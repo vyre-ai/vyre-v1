@@ -26,8 +26,8 @@ runs:
         if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" = "1" ]; then sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || echo "could not lift kernel.apparmor_restrict_unprivileged_userns on this runner"; fi
         sysctl kernel.apparmor_restrict_unprivileged_userns user.max_user_namespaces 2>/dev/null || true
         if bwrap --unshare-all --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev /usr/bin/true; then echo "bwrap namespaces: ok"; else echo "bwrap namespaces: FAILED"; fi
-    - name: Export the web app and find Chromium (a perf file under apps/app/tests drives a real browser against the production export; without it the budget would not run)
-      if: inputs.runner == 'v1-perf' && contains(inputs.files, 'apps/app/tests/')
+    - name: Export the web app and find Chromium (a perf file under apps/app/tests, and test/first-load.perf and test/instant.perf, drive a real browser against the production export; without it the budget would not run)
+      if: inputs.runner == 'v1-perf' && (contains(inputs.files, 'apps/app/tests/') || contains(inputs.files, 'test/first-load.perf') || contains(inputs.files, 'test/instant.perf'))
       shell: bash
       run: |
         H="$(node -e 'import("./scripts/lib/registry-hash.mjs").then((m) => console.log(m.registryHash()))')"
