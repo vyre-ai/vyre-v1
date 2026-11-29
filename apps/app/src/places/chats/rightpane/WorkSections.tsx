@@ -33,6 +33,13 @@ import {
 import type { BrowserData, BrowserView, WorkspaceData, WorkspaceView } from "./work-model.ts";
 
 /** Is the new layout wanted: the browser half is bound, or the workspace is and the agent has no legacy desktop computer. An agent that still has one keeps today's Computer tab until the browser half is bound. */
+/** The folder a terminal row names: a place worth naming (~/portal), never the bare home (~, /home/agent, /people/u..). */
+export function workFolder(cwd: string | undefined, ownPlace: boolean): string | undefined {
+  const f = folderWords(cwd, ownPlace);
+  if (f === undefined || f === "~" || /^\/(home\/agent|people\/u\d+)\/?$/.test(f)) return undefined;
+  return f;
+}
+
 export const usesWorkModel = (d: {
   workspace?: WorkspaceData | undefined;
   browser?: BrowserData | undefined;
@@ -315,16 +322,20 @@ export function WorkSections({ deps, window }: { deps: PaneDeps; window?: Virtua
             key: `session-${sx.terminalId ?? sx.name}`,
             type: "row",
             title: sessionTitle(sx),
-            ...(folderWords(sx.cwd, v.ownPlace === true)
-              ? { suffix: folderWords(sx.cwd, v.ownPlace === true) as string }
-              : {}),
             ...(sx.lastCommand ? { note: `$ ${sx.lastCommand}` } : {}),
             leading: (
               <View style={st.dotLead}>
                 <Dot tone={w.dot} />
               </View>
             ),
-            trailing: <Text style={st.state}>{w.word}</Text>,
+            // a folder shows only when it says something (~/portal); a terminal sitting in a home folder shows none, and never a raw /home/agent
+            ...(workFolder(sx.cwd, v.ownPlace === true)
+              ? { suffix: workFolder(sx.cwd, v.ownPlace === true) as string }
+              : {}),
+            // the dot says Running, Idle or Asleep; a word stays only for what a dot cannot say (Ended, who has the keyboard)
+            ...(["Idle", "Running", "Asleep"].includes(w.word)
+              ? {}
+              : { trailing: <Text style={st.state}>{w.word}</Text> }),
             testID: `session-${sx.name}`,
             ...(sx.terminalId !== undefined
               ? {

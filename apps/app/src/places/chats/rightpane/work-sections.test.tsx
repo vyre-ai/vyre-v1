@@ -705,3 +705,13 @@ test("a person in their own place sees one group, Your terminals, and their fold
   assert.equal(folderWords("/home/agent/x", false), "/home/agent/x", "the owner's own folder is left as it is");
   assert.deepEqual(groupSessions([], "Nova", { ownPlace: true }), []);
 });
+
+test("a terminal row names a folder only when it says something: ~/portal yes, a bare home never", async () => {
+  const { workFolder } = await import("./WorkSections.tsx");
+  assert.equal(workFolder("/home/agent", false), undefined);
+  assert.equal(workFolder("/home/agent/", false), undefined);
+  assert.equal(workFolder("/people/u20000", true), undefined);
+  assert.equal(workFolder("/home/agent/portal", true), "~/portal");
+  assert.equal(workFolder("~/portal", false), "~/portal");
+  assert.equal(workFolder(undefined, false), undefined);
+});

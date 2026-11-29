@@ -1,0 +1,1 @@
+- Computer tab: a terminal row shows its status dot and name only; the raw folder path and the words Idle, Running and Asleep are gone (the dot says them), while Ended and who holds the keyboard stay as words.
