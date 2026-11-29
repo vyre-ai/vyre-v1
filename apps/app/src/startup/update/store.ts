@@ -22,6 +22,8 @@ export interface DesktopUpdates {
   install(onProgress?: (p: Progress) => void): Promise<void>;
   /** "Stop and update now": end the replies still running here, cleanly, and go on with the install. Only while the wait is on. */
   stopNow(): Promise<void>;
+  /** "Later": leave the wait with nothing stopped and nothing installed; the update is found again at the next start. Only while the wait is on. */
+  later(): Promise<void>;
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
@@ -85,6 +87,9 @@ export function desktopUpdates(
     },
     async stopNow() {
       await invoke("update_stop_now");
+    },
+    async later() {
+      await invoke("update_later");
     },
     async install(onProgress) {
       let off: (() => void) | undefined;
