@@ -10,6 +10,7 @@ import { Row } from "../../../../../ui/src/Row/index.tsx";
 import { useResume } from "../../onboarding/ResumeChip.tsx";
 import { DesktopOnly, InstallRow, MobileShell, YouScreen, canBack, current } from "../../mobile/shell/index.ts";
 import type { Entry, MobileNav, NavState } from "../../mobile/shell/index.ts";
+import { Icon } from "../../mobile/shell/icons.tsx";
 import { registerPhoneBack } from "./phone-back.ts";
 import type { LiveQuery, QueryState } from "../../../../../client/src/index.ts";
 import type { CapMap } from "../../../../../generated/types.ts";
@@ -38,6 +39,19 @@ function useLive<T>(q: LiveQuery<T> | null): QueryState<T> {
   const live = (q ?? NEVER) as LiveQuery<T>;
   return useSyncExternalStore(live.subscribe, live.getSnapshot, live.getSnapshot);
 }
+
+/** The You list's second card: the same card as the one YouScreen draws (raised, one line, rounded, the rows inset), so every row of the page looks alike. */
+const youCard = {
+  marginHorizontal: 12,
+  marginTop: 12,
+  borderRadius: 12,
+  backgroundColor: "var(--raised)" as string,
+  borderWidth: 1,
+  borderColor: "var(--line)" as string,
+  overflow: "hidden" as const,
+  padding: 4,
+};
+const chev = <Icon name="chev" size={14} color="var(--ink-4)" />;
 
 function You({
   session,
@@ -70,47 +84,66 @@ function You({
         }}
       />
       <InstallRow />
-      <Row
-        id="you-replies"
-        title="Replies"
-        note={threadsNote(threadsNew)}
-        emphasis={threadsNew > 0}
-        onPress={() => nav.open(entryFor("inbox", "screen=inbox.replies"))}
-      />
-      {resume ? (
+      {/* the rest of the You list is one card with the same rows as the card above it: a row to open ends in a chevron, a row that acts (Sign out) does not */}
+      <View style={youCard} testID="you-more">
         <Row
-          id="you-finish-setup"
-          title="Finish setup"
-          note={`${resume.done} of ${resume.total} done`}
-          onPress={resume.open}
+          id="you-replies"
+          title="Replies"
+          note={threadsNote(threadsNew)}
+          emphasis={threadsNew > 0}
+          trailing={chev}
+          onPress={() => nav.open(entryFor("inbox", "screen=inbox.replies"))}
         />
-      ) : null}
-      <Row id="you-vault" title="Vault" note="Keys, logins and cards" onPress={() => nav.open(entryFor("vault", ""))} />
-      {session.runtime.space.kind === "team" ? (
+        {resume ? (
+          <Row
+            id="you-finish-setup"
+            title="Finish setup"
+            note={`${resume.done} of ${resume.total} done`}
+            trailing={chev}
+            onPress={resume.open}
+          />
+        ) : null}
         <Row
-          id="you-apps"
-          title="Apps"
-          note="Sites, forms and templates"
-          onPress={() => nav.open(entryFor("apps", ""))}
+          id="you-vault"
+          title="Vault"
+          note="Keys, logins and cards"
+          trailing={chev}
+          onPress={() => nav.open(entryFor("vault", ""))}
         />
-      ) : null}
-      {onSwitchSpace
-        ? session.runtime.knownSpaces
-            ?.filter((space) => space.spaceId !== session.def.spaceId)
-            .map((space) => (
-              <Row
-                key={space.spaceId}
-                id={"you-switch-" + space.spaceId}
-                title={space.name}
-                note={space.kind === "personal" ? "Personal Space" : "Team Space"}
-                onPress={() => onSwitchSpace(space.spaceId)}
-              />
-            ))
-        : null}
-      {onAddSpace ? (
-        <Row id="you-add-space" title="Add a Space" note="Create or join another Space" onPress={onAddSpace} />
-      ) : null}
-      <Row id="you-sign-out" title="Sign out" note={`Of ${session.def.name} on this device`} onPress={onSignOut} />
+        {session.runtime.space.kind === "team" ? (
+          <Row
+            id="you-apps"
+            title="Apps"
+            note="Sites, forms and templates"
+            trailing={chev}
+            onPress={() => nav.open(entryFor("apps", ""))}
+          />
+        ) : null}
+        {onSwitchSpace
+          ? session.runtime.knownSpaces
+              ?.filter((space) => space.spaceId !== session.def.spaceId)
+              .map((space) => (
+                <Row
+                  key={space.spaceId}
+                  id={"you-switch-" + space.spaceId}
+                  title={space.name}
+                  note={space.kind === "personal" ? "Personal Space" : "Team Space"}
+                  trailing={chev}
+                  onPress={() => onSwitchSpace(space.spaceId)}
+                />
+              ))
+          : null}
+        {onAddSpace ? (
+          <Row
+            id="you-add-space"
+            title="Add a Space"
+            note="Create or join another Space"
+            trailing={chev}
+            onPress={onAddSpace}
+          />
+        ) : null}
+        <Row id="you-sign-out" title="Sign out" note={`Of ${session.def.name} on this device`} onPress={onSignOut} />
+      </View>
     </ScrollView>
   );
 }
