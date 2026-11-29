@@ -1,0 +1,1 @@
+- Apps: the groups (Sites, Forms, Templates, Sending domains) are drawn in the shell's sidebar column with its search, like Vault, Records and Automations; the place is only the selected group's list. The Apps layout walk is named in the shots workflow.

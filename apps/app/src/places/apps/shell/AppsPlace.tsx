@@ -9,6 +9,7 @@ import { MenuIcon, useMenu } from "../../../../../../ui/src/Menu/index.tsx";
 import { iconMarkup } from "../../../shell/rail/icons.tsx";
 import type { MenuEntry } from "../../../../../../ui/src/Menu/index.tsx";
 import { menuTrigger } from "../../../../../../ui/src/Menu/index.tsx";
+import { SidebarContent, useInSidebarSlot, useOptionalSidebarSlot } from "../../../shell/sidebar/index.ts";
 import { NeedsTeamSpace } from "../../../../../../ui/src/NeedsTeamSpace/index.tsx";
 import { Row } from "../../../../../../ui/src/Row/index.tsx";
 import { States } from "../../../../../../ui/src/States/index.tsx";
@@ -119,7 +120,10 @@ function Page({
 }): ReactElement {
   const d = useAppsData();
   const { width } = useWindowDimensions();
-  const wide = width === 0 || width >= WIDE;
+  // inside the shell the groups are drawn in the shell's one sidebar column (like Vault, Records and Automations): the place is then only its main view, and the column's own search is the search
+  const inSlot = useInSidebarSlot();
+  const slotApi = useOptionalSidebarSlot();
+  const wide = inSlot || width === 0 || width >= WIDE;
   const lists = useLists();
   const groups = GROUPS.filter((g) => !(d.deferred ?? []).includes(g.key));
   const { element, show } = useMenu();
@@ -146,7 +150,8 @@ function Page({
   );
   const [sheet, setSheet] = useState(false);
   const [selected, setSelected] = useState<string | null>(initial?.selected ?? null);
-  const [q, setQ] = useState(initial?.q ?? "");
+  const [qOwn, setQ] = useState(initial?.q ?? "");
+  const q = inSlot && slotApi ? slotApi.query : qOwn;
   const [closed, setClosed] = useState<ReadonlySet<GroupKey>>(new Set(initial?.closed ?? []));
   const [note, setNote] = useState<{ text: string; taskId?: string } | null>(null);
   const [showList, setShowList] = useState(wide || initial?.open === true);
@@ -422,7 +427,29 @@ function Page({
 
   return (
     <View style={s.page} testID="apps-place">
-      {wide || (route.kind === "list" && !showList) ? (
+      {inSlot ? (
+        <SidebarContent title="Apps" searchPlaceholder="Search apps">
+          {() => (
+            <View testID="apps-sidebar" accessibilityRole="menu" accessibilityLabel="Apps">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="New"
+                testID="apps-new"
+                onPress={(e) => {
+                  const p = pointOf(e);
+                  newMenu(p.x, p.y);
+                }}
+                style={(state) => [s.newRow, (state as { hovered?: boolean }).hovered === true && s.over]}
+              >
+                <Text style={s.plus}>+</Text>
+                <Text style={s.newText}>New</Text>
+              </Pressable>
+              <View style={s.groups}>{side}</View>
+            </View>
+          )}
+        </SidebarContent>
+      ) : null}
+      {!inSlot && (wide || (route.kind === "list" && !showList)) ? (
         <View
           style={[s.side, wide ? s.sideWide : s.sideFull]}
           testID="apps-sidebar"
@@ -586,6 +613,16 @@ const s = StyleSheet.create({
   },
   sideWide: { width: 268, flexShrink: 0 },
   sideFull: { flex: 1, borderRightWidth: 0 },
+  newRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 32,
+    marginHorizontal: 8,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+  },
+  newText: { fontSize: 13, color: "var(--ink)" as string },
   sh: { height: 52, flexDirection: "row", alignItems: "center", paddingLeft: 18, paddingRight: 10 },
   title: { fontSize: 15, fontWeight: "600", color: "var(--ink)" as string },
   grow: { flex: 1 },
