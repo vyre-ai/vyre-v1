@@ -644,6 +644,8 @@ export interface ThreadView {
   marked?: boolean;
   onImages(): void;
   onReply(mode: "one" | "all"): void;
+  /** The reply composer is already open on this thread: its own Reply / Reply all control does the job, so the thread draws no second one (one of each). */
+  replying?: boolean;
   onAttachment?(name: string): void;
   /** The inbox a message came in or went out on, as the sidebar names it. */
   viaOf?(mailboxId: string): string;
@@ -757,17 +759,19 @@ export function ThreadCard({ e, v }: { e: ThreadEntry; v: ThreadView }): ReactEl
         <View style={th.thb}>
           {body}
           <View style={th.thf}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Reply"
-              testID={`thread-reply:${t.threadId}`}
-              onPress={() => v.onReply("one")}
-              style={(st: { hovered?: boolean }) => [s.btn, th.thBtn, hover(st) && s.btnOver]}
-            >
-              <Icon name="reply" size={13} color="var(--ink-2)" />
-              <Text style={s.btnText}>Reply</Text>
-            </Pressable>
-            {many ? (
+            {v.replying ? null : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Reply"
+                testID={`thread-reply:${t.threadId}`}
+                onPress={() => v.onReply("one")}
+                style={(st: { hovered?: boolean }) => [s.btn, th.thBtn, hover(st) && s.btnOver]}
+              >
+                <Icon name="reply" size={13} color="var(--ink-2)" />
+                <Text style={s.btnText}>Reply</Text>
+              </Pressable>
+            )}
+            {many && !v.replying ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Reply all"
