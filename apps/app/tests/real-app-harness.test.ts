@@ -83,6 +83,8 @@ const TYPES: Record<string, string> = {
 export interface Edge {
   origin: string;
   close(): void;
+  /** What went wrong on this edge, as it happened: a request the daemon could not be reached for, a connection a client dropped or reset. Read when a page said "Failed to fetch" (rc.45). */
+  events: string[];
 }
 
 /** The app's export on one origin, with the gateway (/v1, /sync, /healthz, the Space's blobs) and the live socket (/live) passed through to the daemon. */
@@ -109,6 +111,12 @@ export function edge(
     p === "/mcp" ||
     p.startsWith("/.well-known/oauth-") ||
     /^\/oauth\/(authorize|register|token|wait)$/.test(p);
+  const events: string[] = [];
+  const note = (what: string): void => {
+    events.push(`${new Date().toISOString().slice(11, 23)} ${what}`);
+    if (events.length > 200) events.shift();
+  };
+  const where = (req: http.IncomingMessage): string => `${req.method ?? ""} ${(req.url ?? "").split("?")[0]}`;
   const handle: http.RequestListener = (req, res) => {
     const u = new URL(req.url ?? "/", "http://edge");
     if (proxied(u.pathname)) {
@@ -127,12 +135,18 @@ export function edge(
           r.pipe(res);
         },
       );
-      up.on("error", () => {
+      up.on("error", (e: NodeJS.ErrnoException) => {
+        note(
+          `upstream error ${e.code ?? ""} ${e.message.slice(0, 80)} on ${where(req)} (reused connection: ${String(up.reusedSocket)})`,
+        );
         res.writeHead(502);
         res.end("daemon unreachable");
       });
       // a viewer that goes away ends the request it made to the daemon, as a gateway does (a live view's stream would otherwise stay open and count as someone watching)
-      res.on("close", () => up.destroy());
+      res.on("close", () => {
+        if (!res.writableFinished) note(`client went away before the answer to ${where(req)}`);
+        up.destroy();
+      });
       req.pipe(up);
       return;
     }
@@ -147,6 +161,11 @@ export function edge(
   // as the daemon: an idle connection stays open longer than a client reuses it (Node closes it after 5 s, and a request sent on it at that moment is reset)
   server.keepAliveTimeout = 125_000;
   server.headersTimeout = 126_000;
+  server.on("clientError", (e: NodeJS.ErrnoException, socket) => {
+    note(`client error ${e.code ?? ""} ${e.message.slice(0, 80)}`);
+    if (socket.writable) socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+    else socket.destroy();
+  });
   server.on("upgrade", (req, socket, head) => {
     let target: URL;
     try {
@@ -171,6 +190,7 @@ export function edge(
       resolve({
         origin: `${tls ? "https" : "http"}://127.0.0.1:${(server.address() as net.AddressInfo).port}`,
         close: () => server.close(),
+        events,
       }),
     );
   });
