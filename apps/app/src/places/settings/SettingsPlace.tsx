@@ -230,7 +230,7 @@ function SettingsBody(props: SettingsProps): ReactElement {
   }
   if (data.openCompany)
     pageRows.push(
-      <View key="g-company" style={n.groupHead} />,
+      <View key="g-company" style={n.groupGap} />,
       <Row
         key="company"
         id="open-company"
@@ -242,7 +242,7 @@ function SettingsBody(props: SettingsProps): ReactElement {
     );
   if (data.openConsole)
     pageRows.push(
-      <View key="g-console" style={n.groupHead} />,
+      <View key="g-console" style={n.groupGap} />,
       <Row
         key="console"
         id="open-console"
@@ -550,6 +550,8 @@ const n = StyleSheet.create({
   },
   hint: { fontSize: 11.5, color: "var(--ink-4)" as string },
   scroll: { paddingHorizontal: 8, paddingBottom: 24 },
+  /** the break before a lone row under the pages (no title to hold): one short gap, not a header's height */
+  groupGap: { height: 10 },
   groupHead: { flexDirection: "row", alignItems: "center", gap: 7, height: 30, paddingHorizontal: 8, marginTop: 8 },
   groupTitle: { fontSize: 12, fontWeight: "600", color: "var(--ink-3)" as string },
   count: {
