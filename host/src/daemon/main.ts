@@ -8,12 +8,12 @@ import { enableCompileCache } from "node:module";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { cacheDirFor, cacheRoot } from "./compile-cache.ts";
+import { cacheDirFor, cacheRoot, cacheVersion } from "./compile-cache.ts";
 
 // the real-server guard (test/loop.guard.server.live.test.ts) asks for a loop monitor from the very start of the process; the product never sets this
 if (process.env["VYRE_LOOP_MONITOR"]) (await import("./loop-monitor.ts")).startLoopMonitor();
 
-const version = process.env["VYRE_VERSION"] ?? "0.0.0-dev";
+const version = cacheVersion();
 const flag = (name: string): string | undefined => {
   const at = process.argv.indexOf(`--${name}`);
   return at >= 0 ? process.argv[at + 1] : undefined;

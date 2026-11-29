@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { enableCompileCache } from "node:module";
-import { cacheDirFor } from "./compile-cache.ts";
+import { cacheDirFor, cacheVersion } from "./compile-cache.ts";
 
 // the lock file the server that started this made in the cache folder is removed when it ends, however it ends
 const lock = process.env["VYRE_COMPILE_CACHE_LOCK"];
@@ -22,10 +22,7 @@ try {
 const standalone = process.env["VYRE_WARM_STANDALONE"] === "1";
 if (standalone) {
   try {
-    const dir = cacheDirFor(
-      process.env["VYRE_DATA_DIR"] || path.join(os.homedir(), ".vyre"),
-      process.env["VYRE_VERSION"] ?? "0.0.0-dev",
-    );
+    const dir = cacheDirFor(process.env["VYRE_DATA_DIR"] || path.join(os.homedir(), ".vyre"), cacheVersion());
     fs.mkdirSync(dir, { recursive: true });
     enableCompileCache(dir); // a folder that holds a cache already (the desktop app keeps one folder across versions) gains what the new version compiles and loses nothing
   } catch {

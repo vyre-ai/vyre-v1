@@ -116,6 +116,13 @@ test(
       );
       assert.equal(await runWarm(env, cwd), 0, "run again, on a folder that holds a cache already");
       assert.ok(walk(mine).length > 0, "it still holds one");
+      // the desktop app names the folder by its own version (VYRE_CACHE_VERSION), whatever VYRE_VERSION says
+      assert.equal(await runWarm({ ...env, VYRE_CACHE_VERSION: "2.0.0-app", VYRE_VERSION: "ignored" }, cwd), 0);
+      assert.ok(
+        walk(path.join(data, "compile-cache", "2.0.0-app")).length > 0,
+        "its folder is named by VYRE_CACHE_VERSION",
+      );
+      assert.ok(!fs.existsSync(path.join(data, "compile-cache", "ignored")));
       assert.deepEqual(
         walk(data).filter((f) => !f.startsWith(`compile-cache${path.sep}`)),
         [],

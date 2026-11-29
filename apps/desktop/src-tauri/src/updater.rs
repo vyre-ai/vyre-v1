@@ -420,7 +420,7 @@ const PREWARM_LIMIT: Duration = Duration::from_secs(60);
 /// After the new bundle is installed and before the app restarts: fill the new version's compile cache (host/src/daemon/warm-cache.ts, run alone by the bundled node) in each data folder, so the first start of
 /// the new version does not parse 4,000 files with the loop held. Time-boxed at PREWARM_LIMIT in all, and it never fails an update: whatever goes wrong, it is logged and the update goes on (the first start is slower, once).
 #[cfg(not(target_os = "windows"))]
-fn prewarm_cache(app: &AppHandle) {
+fn prewarm_cache(app: &AppHandle, version: &str) {
     use tauri_plugin_shell::{process::CommandEvent, ShellExt};
     let started = Instant::now();
     let (runtime, base) = match (crate::sidecar::runtime_dir(app), app.path().app_data_dir()) {
@@ -436,6 +436,7 @@ fn prewarm_cache(app: &AppHandle) {
         let spawned = cmd
             .args([script.to_string_lossy().to_string()])
             .env("VYRE_WARM_STANDALONE", "1")
+            .env("VYRE_CACHE_VERSION", version)
             .env("VYRE_DATA_DIR", data.to_string_lossy().to_string())
             .current_dir(runtime.clone())
             .spawn();
@@ -504,7 +505,7 @@ async fn install(app: &AppHandle, st: &SharedUpdate) -> Result<(), String> {
                 update.install(&bytes).map_err(|e| install_failure(&e.to_string()))?;
                 // the new version's code is in place and nothing runs: fill its start-up cache now, so the first start after the restart is as quick as any other (on Windows the installer ends the app first)
                 #[cfg(not(target_os = "windows"))]
-                prewarm_cache(&installing);
+                prewarm_cache(&installing, &update.version);
                 Ok(())
             },
         )
