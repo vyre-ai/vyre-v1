@@ -46,7 +46,16 @@ export function attentionNote(
   if (a.kind === "home_channel") return a.next;
   if (a.kind === "space_deletion_scheduled") return ATTENTION_SENTENCE[a.kind];
   const sentence = `${ATTENTION_SENTENCE[a.kind]}${forHowLong(now, a.since)}`;
-  const line = sentence === a.title ? "" : sentence;
+  // the title already says the sentence: the line says only how long ("For 2 min"), never the same words again
+  const how = forHowLong(now, a.since).trim();
+  const line =
+    a.title === ATTENTION_SENTENCE[a.kind]
+      ? how === ""
+        ? ""
+        : how[0]!.toUpperCase() + how.slice(1)
+      : sentence === a.title
+        ? ""
+        : sentence;
   const out = compact ? [line, a.next].filter(Boolean).join(". ") : line;
   return out === "" ? null : out;
 }

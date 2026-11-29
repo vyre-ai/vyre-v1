@@ -33,7 +33,17 @@ test("a Needs you row never says its title twice; an older one says for how long
       null,
       "just started: no second line",
     );
-    assert.equal(attentionNote({ kind, title, since: NOW - 3 * 3_600_000, next: "Set up" }, NOW), `${title} for 3 h`);
+    assert.equal(
+      attentionNote({ kind, title, since: NOW - 3 * 3_600_000, next: "Set up" }, NOW),
+      "For 3 h",
+      "the title says the sentence; the line says only how long, not the words again (rc.45 polish 17)",
+    );
+    const other = "A different title";
+    assert.equal(
+      attentionNote({ kind, title: other, since: NOW - 3 * 3_600_000, next: "Set up" }, NOW),
+      `${title} for 3 h`,
+      "a title that does not say it keeps the full line",
+    );
   }
 });
 
