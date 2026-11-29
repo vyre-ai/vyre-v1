@@ -1,0 +1,1 @@
+- The computed-field hidden-value tests look for a leaked number as a whole token, not as a piece of a record id or a timestamp (a random id held "5002" once in about 25 runs and failed records.get_many for the blind person).

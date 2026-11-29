@@ -56,6 +56,9 @@ const fieldsOf = async (
   const r = await who.attempt("records.get", { type, recordId: id });
   return r.ok ? ((r.data as { record: { fields: Record<string, unknown> } }).record.fields ?? {}) : null;
 };
+/** Does this text carry the value? A number counts only as a whole token: "5002" inside a record id or a timestamp is not a leak (a random id held it once in about 25 runs); a word is looked for anywhere, as before. */
+const carries = (text: string, frag: string): boolean =>
+  /^[0-9]+$/.test(frag) ? new RegExp(`(?<![0-9A-Za-z_])${frag}(?![0-9A-Za-z_])`).test(text) : text.includes(frag);
 const until = async (ok: () => Promise<boolean>, ms = 60_000): Promise<void> => {
   const end = Date.now() + ms;
   for (;;) {
@@ -127,7 +130,7 @@ test("a formula over a field the grant hides is not there for that person, and i
   assert.equal("price" in (seen ?? {}), false);
   const list = JSON.stringify((await blind.attempt("records.query", { type, limit: 100 })).data ?? null);
   for (const frag of ["21003", "7001", "total"])
-    assert.equal(list.includes(frag), false, `records.query for the blind person carries "${frag}"`);
+    assert.equal(carries(list, frag), false, `records.query for the blind person carries "${frag}"`);
   // swap: the owner changes the hidden price; what the blind person sees is identical
   const before = JSON.stringify(await fieldsOf(blind, type, id));
   await h.owner.call("records.update", { type, recordId: id, patch: { price: 8002 } });
@@ -230,7 +233,7 @@ test("a lookup and a rollup are there only when every linked record and its fiel
   assert.equal(await seesRollup(), undefined, "one linked invoice is not theirs to see: no sum at all (not 3000)");
   const body = JSON.stringify(await fieldsOf(m, a, acc));
   for (const frag of ["7000", "3000", "billed"])
-    assert.equal(body.includes(frag), false, `the account carries "${frag}" for the person`);
+    assert.equal(carries(body, frag), false, `the account carries "${frag}" for the person`);
   assert.equal(
     "billed_k" in ((await fieldsOf(m, a, acc)) ?? {}),
     false,
@@ -347,7 +350,7 @@ test("a rollup is judged on the records it was computed FROM: an unseen link rem
     );
     const seen = JSON.stringify(await fieldsOf(m, a, acc));
     for (const frag of ["8654", "7654", "1000", "billed"])
-      assert.equal(seen.includes(frag), false, `during the gap the member's read of the account carries "${frag}"`);
+      assert.equal(carries(seen, frag), false, `during the gap the member's read of the account carries "${frag}"`);
   } finally {
     hooks.pump = real;
   }
@@ -568,5 +571,5 @@ test("records.get_many carries computed values by the same rule: the owner and a
   }
   const body = JSON.stringify(rows);
   for (const frag of ["10002", "10004", "10006", "5001", "5002", "5003"])
-    assert.equal(body.includes(frag), false, `get_many for the blind person carries "${frag}"`);
+    assert.equal(carries(body, frag), false, `get_many for the blind person carries "${frag}"`);
 });
