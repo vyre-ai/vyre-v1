@@ -56,7 +56,11 @@ test("the Needs you strip on a page says a card's title once: no second line whe
     next: "Set up",
   };
   assert.equal(hereNote(none, NOW), null, "a new card has one line");
-  assert.equal(hereNote({ ...none, since: NOW - 3 * 3_600_000 }, NOW), "Your team has no AI account for 3 h");
+  assert.equal(
+    hereNote({ ...none, since: NOW - 3 * 3_600_000 }, NOW),
+    "For 3 h",
+    "the card's title says the problem: its line says only how long",
+  );
   assert.match(
     hereNote({ kind: "failing_check", title: "Disk space is low", since: NOW - 60_000, next: "Open Server" }, NOW) ??
       "",
