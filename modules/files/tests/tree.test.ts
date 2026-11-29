@@ -952,3 +952,28 @@ test("files.create_many is all or none: a refused call leaves no file, version o
   );
   assert.deepEqual(count(), before, "nothing was written without a transaction");
 });
+
+test("a person's Personal folder is made when their account exists, once, and never for an agent or another kind (#871)", async () => {
+  const { consumers } = await import("../impl.ts");
+  const run = consumers["files.personal_on_join"].run;
+  const { ctx } = open();
+  const personalRows = (): Row[] =>
+    (ctx.db as ReturnType<typeof memoryDb>)
+      .rows("files_folder")
+      .filter((r) => String(r.root_key ?? "").startsWith("personal:"));
+  assert.deepEqual(await run(ctx as never, { payload: { principalId: "usr_new_member", kind: "person" } }), [
+    "usr_new_member personal folder",
+  ]);
+  assert.equal(personalRows().filter((r) => r.root_key === "personal:usr_new_member").length, 1, "the folder exists");
+  assert.equal(personalRows().find((r) => r.root_key === "personal:usr_new_member")?.owner, "usr_new_member");
+  await run(ctx as never, { payload: { principalId: "usr_new_member", kind: "person" } });
+  assert.equal(
+    personalRows().filter((r) => r.root_key === "personal:usr_new_member").length,
+    1,
+    "a repeat makes no second one",
+  );
+  const before = personalRows().length;
+  assert.deepEqual(await run(ctx as never, { payload: { principalId: "agt_dex", kind: "agent" } }), []);
+  assert.deepEqual(await run(ctx as never, { payload: { principalId: "svc_x", kind: "service" } }), []);
+  assert.equal(personalRows().length, before, "no folder for an agent or a service");
+});

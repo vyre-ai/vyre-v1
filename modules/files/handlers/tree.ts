@@ -801,7 +801,11 @@ export function personalHolder(ctx: Ctx): string {
 }
 
 function ensurePersonal(ctx: Ctx): Row {
-  const holder = personalHolder(ctx);
+  return ensurePersonalOf(ctx, personalHolder(ctx));
+}
+
+/** A person's Personal root, made if they have none: at their first use of Files, and when they join (files.personal_on_join), so a member who joined by an invite is never without the folder their profile photo is kept in. */
+export function ensurePersonalOf(ctx: Ctx, holder: string): Row {
   const key = `personal:${holder}`;
   const existing = one(ctx, "SELECT * FROM files_folder WHERE root_key = ?", key);
   if (existing) return existing;

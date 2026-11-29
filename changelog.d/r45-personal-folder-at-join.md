@@ -1,0 +1,1 @@
+- A person's Personal folder is made when their account exists (claim or invite), so an invited member can choose a profile photo (#871: "There is no personal folder to keep the photo in"); a member who joined earlier gets it the first time they use Files, as before. A walk in the real app has an invited member choose and save a photo.
