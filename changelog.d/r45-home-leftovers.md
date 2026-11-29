@@ -1,0 +1,1 @@
+- The last two places that sent a person to the removed Home place by name (the command palette's New task, and a Memory result) now open Chats directly; Home itself, its provider and its phone entry were removed in rc.22, and a test keeps them gone.
