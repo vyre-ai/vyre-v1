@@ -131,10 +131,14 @@ const b4043: string[] = []; lf(x4043, p + "/findings" + '/' + i4042, b4043, L0);
 if (g4043 === "object") {
 if (g4043 === 'object') { const o4043 = x4043 as Record<string, unknown>;
 if (!("key" in o4043)) e.push(p + "/findings" + '/' + i4042 + "/key" + ': required');
+if (!("title" in o4043)) e.push(p + "/findings" + '/' + i4042 + "/title" + ': required');
 if (!("state" in o4043)) e.push(p + "/findings" + '/' + i4042 + "/state" + ': required');
 if (!("next" in o4043)) e.push(p + "/findings" + '/' + i4042 + "/next" + ': required');
 if ("key" in o4043) lf(o4043["key"], p + "/findings" + '/' + i4042 + "/key", e, L1);
+if ("title" in o4043) lf(o4043["title"], p + "/findings" + '/' + i4042 + "/title", e, L1);
 if ("state" in o4043) lf(o4043["state"], p + "/findings" + '/' + i4042 + "/state", e, L49);
+if ("detail" in o4043) lf(o4043["detail"], p + "/findings" + '/' + i4042 + "/detail", e, L1);
+if ("notSetUp" in o4043) lf(o4043["notSetUp"], p + "/findings" + '/' + i4042 + "/notSetUp", e, L3);
 if ("next" in o4043) lf(o4043["next"], p + "/findings" + '/' + i4042 + "/next", e, L1);
 }
 }

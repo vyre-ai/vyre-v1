@@ -68,3 +68,19 @@ test("a copy that is not the speaking one leaves the title and end alone, howeve
   assert.equal(fields["title"], "Estate review");
   assert.equal(fields["ends_at"], new Date(START + HOUR).toISOString());
 });
+
+test("a calendar sync that brings nothing new writes no meeting update at all (issue 906)", async () => {
+  const h = harness();
+  const a = copy("cev_evt00001", "Estate review", 1),
+    b = copy("cev_evt00002", "Review: estate plan (Dana copy)", 2);
+  await m.ingest(h.ctx, a);
+  await m.ingest(h.ctx, b);
+  await m.ingest(h.ctx, a);
+  await m.ingest(h.ctx, b);
+  const settled = h.calls("records.update").length;
+  for (let pass = 0; pass < 20; pass++) {
+    await m.ingest(h.ctx, a);
+    await m.ingest(h.ctx, b);
+  }
+  assert.equal(h.calls("records.update").length, settled, "forty identical deliveries after it settled wrote nothing");
+});

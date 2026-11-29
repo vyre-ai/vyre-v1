@@ -10,6 +10,7 @@
 //   again and comes back as one line; the next start tries again.
 // The page passes nothing but how long to wait: what is installed and from where is decided here.
 use serde::Serialize;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, Url};
@@ -442,6 +443,65 @@ pub async fn install_desktop_update(app: AppHandle) -> Result<(), String> {
     r
 }
 
+/// The data folders of this app that can hold a Space's compile cache (sidecar.rs `start`: server, personal and vyred under the app's data folder): the ones that exist.
+pub(crate) fn warm_dirs(base: &std::path::Path) -> Vec<std::path::PathBuf> {
+    ["server", "personal", "vyred"].iter().map(|n| base.join(n)).filter(|p| p.is_dir()).collect()
+}
+
+/// Wait for `done` to turn true, at most `limit`, looking every `poll`. True when it did in time.
+pub(crate) fn wait_until(done: &AtomicBool, limit: Duration, poll: Duration) -> bool {
+    let begun = Instant::now();
+    loop {
+        if done.load(Ordering::SeqCst) { return true; }
+        if begun.elapsed() >= limit { return false; }
+        std::thread::sleep(poll);
+    }
+}
+
+/// How long the whole pre-warm may take, over every data folder.
+const PREWARM_LIMIT: Duration = Duration::from_secs(60);
+
+/// After the new bundle is installed and before the app restarts: fill the new version's compile cache (host/src/daemon/warm-cache.ts, run alone by the bundled node) in each data folder, so the first start of
+/// the new version does not parse 4,000 files with the loop held. Time-boxed at PREWARM_LIMIT in all, and it never fails an update: whatever goes wrong, it is logged and the update goes on (the first start is slower, once).
+#[cfg(not(target_os = "windows"))]
+fn prewarm_cache(app: &AppHandle, version: &str) {
+    use tauri_plugin_shell::{process::CommandEvent, ShellExt};
+    let started = Instant::now();
+    let (runtime, base) = match (crate::sidecar::runtime_dir(app), app.path().app_data_dir()) {
+        (Ok(r), Ok(b)) => (r, b),
+        _ => return,
+    };
+    let script = runtime.join("host").join("src").join("daemon").join("warm-cache.ts");
+    if !script.is_file() { println!("vyre-desktop: update: no warm-cache.ts in the new version, start-up cache not prepared"); return; }
+    for data in warm_dirs(&base) {
+        let left = PREWARM_LIMIT.saturating_sub(started.elapsed());
+        if left.is_zero() { println!("vyre-desktop: update: start-up cache: time box reached"); break; }
+        let cmd = match app.shell().sidecar("vyred") { Ok(c) => c, Err(e) => { println!("vyre-desktop: update: start-up cache not prepared: {e}"); return; } };
+        let spawned = cmd
+            .args([script.to_string_lossy().to_string()])
+            .env("VYRE_WARM_STANDALONE", "1")
+            .env("VYRE_CACHE_VERSION", version)
+            .env("VYRE_DATA_DIR", data.to_string_lossy().to_string())
+            .current_dir(runtime.clone())
+            .spawn();
+        let (mut rx, child) = match spawned { Ok(p) => p, Err(e) => { println!("vyre-desktop: update: start-up cache not prepared: {e}"); return; } };
+        let done = Arc::new(AtomicBool::new(false));
+        let flag = done.clone();
+        tauri::async_runtime::spawn(async move {
+            while let Some(event) = rx.recv().await {
+                if matches!(event, CommandEvent::Terminated(_) | CommandEvent::Error(_)) { break; }
+            }
+            flag.store(true, Ordering::SeqCst);
+        });
+        if wait_until(&done, left, Duration::from_millis(200)) {
+            println!("vyre-desktop: update: start-up cache prepared in {} ({} ms in all)", data.display(), started.elapsed().as_millis());
+        } else {
+            let _ = child.kill();
+            println!("vyre-desktop: update: start-up cache for {} cut at the time box", data.display());
+        }
+    }
+}
+
 async fn install(app: &AppHandle, st: &SharedUpdate) -> Result<(), String> {
     let mut update = match st.found() {
         Some(u) => u,
@@ -488,7 +548,11 @@ async fn install(app: &AppHandle, st: &SharedUpdate) -> Result<(), String> {
                 tell(&installing, "installing", 0, None, 0);
                 println!("vyre-desktop: update: installing {}", update.version);
                 // on Windows this starts the installer and ends the app; the installer opens the new Vyre when it is done
-                update.install(&bytes).map_err(|e| install_failure(&e.to_string()))
+                update.install(&bytes).map_err(|e| install_failure(&e.to_string()))?;
+                // the new version's code is in place and nothing runs: fill its start-up cache now, so the first start after the restart is as quick as any other (on Windows the installer ends the app first)
+                #[cfg(not(target_os = "windows"))]
+                prewarm_cache(&installing, &update.version);
+                Ok(())
             },
         )
     })
@@ -505,6 +569,23 @@ mod tests {
     use super::*;
     use minisign_verify::{PublicKey, Signature};
     use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+
+    #[test]
+    fn the_pre_warm_looks_in_the_app_data_folders_that_exist_and_waits_no_longer_than_its_limit() {
+        let base = std::env::temp_dir().join(format!("vyre-prewarm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("server")).unwrap();
+        std::fs::create_dir_all(base.join("vyred")).unwrap();
+        std::fs::write(base.join("personal"), "a file, not a folder").unwrap();
+        assert_eq!(warm_dirs(&base), vec![base.join("server"), base.join("vyred")], "only folders, in the order the sidecar names them");
+        std::fs::remove_dir_all(&base).unwrap();
+        let ended = AtomicBool::new(true);
+        assert!(wait_until(&ended, Duration::from_secs(5), Duration::from_millis(1)), "a process that has ended is not waited for");
+        let never = AtomicBool::new(false);
+        let begun = Instant::now();
+        assert!(!wait_until(&never, Duration::from_millis(60), Duration::from_millis(5)), "one that does not end is given up on");
+        assert!(begun.elapsed() >= Duration::from_millis(60) && begun.elapsed() < Duration::from_secs(2), "at its limit, no sooner and no later");
+    }
 
     #[test]
     fn a_full_disk_gets_one_plain_line_and_other_failures_keep_their_words() {

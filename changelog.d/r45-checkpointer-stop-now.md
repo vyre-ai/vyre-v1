@@ -1,0 +1,1 @@
+- Closing the log sink or the Space store now waits until its checkpoint worker has let go of the database file, so a stopped server leaves nothing holding its data folder (on Windows a folder with a file still held could not be deleted).

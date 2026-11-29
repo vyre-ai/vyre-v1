@@ -1,4 +1,8 @@
 import { sitesAsHost } from "../seams/sites-as-host.ts";
+import { truncateWal } from "../../../lib/wal.ts";
+import { bootBegin, bootMark } from "./boot-timing.ts";
+import { startCheckpointer } from "./checkpointer.ts";
+import { UNIT_MS, loopTurn, loopYield } from "../../../lib/loop-budget.ts";
 import { protectionHolds } from "../../../lib/key-target.ts";
 import type { SiteFacts } from "../../../lib/key-target.ts";
 import { workspaceInTurn } from "./workspace-turns.ts";
@@ -775,6 +779,7 @@ const bootFoldTypes: readonly string[] = [
 ];
 
 export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
+  bootBegin();
   ignoreTestSwitches();
   const cfg = o.config;
   const now = o.now ?? Date.now;
@@ -2039,6 +2044,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   });
   const scheduler = new Scheduler({
     now,
+    stagger: true,
     tickMs: o.intervals?.tick ?? 1000,
     log: sink.logger({ space: space ?? "-", place: "scheduler" }),
     onRun: jobRanLog(sink, () => space ?? "-"),
@@ -2056,9 +2062,17 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       // ---- the Space: modules.db, events.db, access, handlers, invoke, gateway
       db = openDb(paths.modules);
       closers.push(() => db?.close());
+      // modules.db is checkpointed by a worker thread, not by the commit that crosses 1,000 pages on this one (pushed after the close, so it stops first: the closers run in reverse)
+      const checkpointer = startCheckpointer(db, paths.modules);
+      closers.push(() => checkpointer.stop());
+      bootMark("before migrations");
       migrate(db, codeRoot, now);
+      bootMark("migrations");
+      await loopYield(UNIT_MS);
       if (!space) throw new Error("this data directory has no Space yet: pass --space <id> to create one");
       log = await LogClient.open({ path: paths.events, space });
+      bootMark("open events.db");
+      await loopYield(UNIT_MS);
       closers.push(() => log?.close());
       // The chain is checked from the point the last start left (host_chain_checkpoint) to the head: the start waits for the tail only, not for every event of a Space with a long history. A tail that does
       // not verify is checked again from the start, and the whole chain is checked again in the background after every start (the commit gate closes if it fails), so nothing is skipped for good.
@@ -2097,7 +2111,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       const ownedScan: { seq: number; id: string; type: string; actor: string; payload: unknown }[] = [];
       for (let after = 0; ; ) {
         const page = await log.read({ after, limit: 5000, types: bootFoldTypes });
+        let folded = 0;
         for (const e of page) {
+          if (++folded % 200 === 0) await loopYield();
           if (
             e.type === "resource.created" ||
             e.type === "principal.created" ||
@@ -2124,6 +2140,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       if (first.ok && first.seq > accessFedTo) accessFedTo = first.seq;
       // registrations in the Space owner's name from before the mark: marked at every start (only the mark: an existing resource keeps everything else)
       // a Vault folder is the Space's only when its row names no owner (one a person made, the Space owner included, stays theirs)
+      await loopTurn(); // each scan over the folded events is one step: the loop serves a request between them
       const marks = hostOwnedMarks(ownedScan, space)
         .filter((m) => {
           if (m.type !== "vault_folder") return true;
@@ -2192,6 +2209,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             throw new Error(`reconciliation event ID collision for ${event.id ?? "event"}`);
           return repaired;
         };
+        await loopTurn();
         for (const row of missingAgentResources({ space, events: agentAccessEvents })) {
           const repaired = await appendRepair({
             id: `evt_res_${row.id}`,
@@ -2369,6 +2387,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         };
         // Prototype/import logs predate both registrars.  The immutable agent.created
         // payload, not a subsequent host event, is the authority for every repair.
+        await loopTurn();
         for (const repairedEvent of missingAgentPrincipalEvents({ space, events: agentAccessEvents, levelOf })) {
           const repaired = await appendRepair({
             id: `evt_agent_access_${repairedEvent.type.replace(".", "_")}_${repairedEvent.id}`,
@@ -2413,6 +2432,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               r.folderId !== null &&
               access.snap.resource(r.folderId) !== undefined,
           );
+          await loopTurn();
           for (const e of missingAgentHomeEvents({ events: agentAccessEvents, agents: known })) {
             const repaired = await appendRepair({
               id: `evt_agent_home_${e.id}`,
@@ -2444,6 +2464,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
 
       let grantOwnPlaces: ((owner: string) => Promise<void>) | null = null;
       const reg = registry as unknown as RegistryLike;
+      bootMark("log check and the access fold");
+      await loopYield(UNIT_MS);
       const loaded = await loadHost({
         registry: reg,
         modulesJson: readModuleList(path.join(codeRoot, "host/modules.json")),
@@ -2454,6 +2476,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         db,
         ...(o.http ? { fetch: o.http } : {}),
       });
+      bootMark("load modules");
+      await loopYield(UNIT_MS);
       workspacesReady = (): Promise<void> =>
         (
           loaded.moduleExports.get("terminal") as { workspacesReady?: () => Promise<void> } | undefined
@@ -4093,7 +4117,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         },
         // read on this thread through a read-only connection: the log worker's queue (every consumer reads through it after a commit) made each access sync wait behind it
         read: (after, limit) => Promise.resolve(accessLogRead(after, limit)),
-        call: async (events) => (await hookRunner.call("access.sync", { events })) as AccessSnapshot,
+        call: async (events) => {
+          // a sync whose kept store is gone (a start, or a handler wrote access rows since) would read the access tables whole, 0.3 to 4 s of blocked loop on a big Space: the module reads them in slices first and keeps what it read
+          await hookRunner.call("access.prime", {}).catch(() => false);
+          return (await hookRunner.call("access.sync", { events })) as AccessSnapshot;
+        },
         adopt: (s) => access.adopt(s),
         adopted: () => access.adopted(),
         stale: {
@@ -4224,6 +4252,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           });
         }
       }
+      // the last scan of the boot's events is done: the lists are let go, with the payloads decoded from them (lib/decode-payload.ts keeps a decoded payload as long as its bytes live)
+      agentAccessEvents.length = 0;
+      ownedScan.length = 0;
       const personalRuns = new Map<string, Promise<void>>();
       ensurePersonalCalendar = (person) => {
         if (!person || loaded.serving.get("calendar") !== "live") return Promise.resolve();
@@ -4293,6 +4324,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           spaceDb: spaceStorePath(paths.root),
           eventsDb: paths.events,
           markFile: path.join(paths.root, "records-announced.seq"),
+          repairFile: path.join(paths.root, "records-announce-repair.v1"),
+          version: cfg.version,
           startedAt: startedAtMs,
           exists: (id) => access.snap.info(id) !== null,
           spaceOwner: () => access.owner() ?? null,
@@ -5496,7 +5529,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               return fn();
             } finally {
               try {
-                db!.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+                truncateWal(db!);
               } catch {
                 /* a reader holds the log: the next checkpoint takes it */
               }
@@ -5578,7 +5611,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               // the rows are deleted: the write-ahead log still holds their old pages until it is checkpointed away, so it is, here, and the modules database is told to overwrite what it frees from now on
               try {
                 db?.exec("PRAGMA secure_delete = ON");
-                db?.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+                if (db) truncateWal(db);
               } catch {
                 /* a busy database is checkpointed by the next write */
               }
@@ -8078,7 +8111,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     for (const p of hooks?.periodic ?? [])
       scheduler.add({
         name: `hook.${p.name}`,
-        schedule: { everyMs: p.everyMs, ...(p.immediate ? { immediate: true } : {}) },
+        schedule: {
+          everyMs: p.everyMs,
+          ...(p.immediate ? { immediate: true } : {}),
+          ...(p.exact ? { exact: true } : {}),
+        },
         run: async () => {
           if (peerService && !peerService.mayRun(p.name)) return;
           await hooks?.runPeriodic(p.name);
@@ -8300,6 +8337,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       workspacesReady?.() ?? Promise.resolve(),
       new Promise<void>((r) => setTimeout(r, 5000).unref?.()),
     ]).catch(() => undefined);
+    bootMark("wiring and start-up passes");
+    await loopYield(UNIT_MS);
     await new Promise<void>((resolve, reject) => {
       const onError = (err: Error): void => reject(err);
       server.once("error", onError);
@@ -8309,6 +8348,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       });
     });
     boundPort = (server.address() as { port: number }).port;
+    bootMark("listen");
     // A step after the listen that throws (the MCP runtime reads its tool table here) must close the listener it leaves behind, or every restart of this unit meets EADDRINUSE on its own port and the
     // supervisor ends up reporting that instead of the real cause.
     try {

@@ -1,0 +1,1 @@
+- The desktop app now names the start-up cache folder by its own version, so an update gives the new version its own folder and removes the old one.
