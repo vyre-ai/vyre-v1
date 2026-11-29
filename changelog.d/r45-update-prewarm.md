@@ -1,0 +1,1 @@
+- An update now prepares the new version start-up cache before it stops the running server (a one-off container on Linux and Mac servers, the bundled runtime in the desktop app, 60 seconds at most, and the update goes on if it fails), so the first start of a new version is as quick as a restart.
