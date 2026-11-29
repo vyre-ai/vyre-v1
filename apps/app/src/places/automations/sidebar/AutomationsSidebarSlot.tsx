@@ -28,9 +28,7 @@ export function ListHead({ onHome }: { onHome?: () => void }): ReactElement {
             {badge}
           </Text>
         </>
-      ) : (
-        <Text style={n.title}>Home</Text>
-      )}
+      ) : null}
       <View style={{ flex: 1 }} />
       <Pressable
         testID="al-new"
