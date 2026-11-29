@@ -1,0 +1,1 @@
+- Time zone button: a long zone name now gives way with an ellipsis and the time stays whole, instead of the time being cut mid-word.

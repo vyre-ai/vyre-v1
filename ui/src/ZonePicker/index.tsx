@@ -62,9 +62,15 @@ export function ZonePicker({
         onPress={() => setOpen(true)}
         style={({ hovered }: { hovered?: boolean }) => [s.pick, hovered === true && s.over, disabled && s.off]}
       >
+        {/* the name gives way (an ellipsis) and the time never does: the end of the line is what a person reads the button for */}
         <Text numberOfLines={1} style={s.text}>
-          {zoneLine(value, at)}
+          {validZone(value)
+            ? `${zoneLine(value, at)
+                .slice(0, -clockIn(at, value).length - 1)
+                .trimEnd()}`
+            : zoneLine(value, at)}
         </Text>
+        {validZone(value) ? <Text style={s.time}>{clockIn(at, value)}</Text> : null}
         <Text style={s.chev}>{"\u2304"}</Text>
       </Pressable>
       {open ? (
@@ -135,6 +141,7 @@ const s = StyleSheet.create({
   over: { backgroundColor: "var(--hover)" as string },
   off: { opacity: 0.5 },
   text: { fontSize: 13, color: "var(--ink)" as string, flexShrink: 1 },
+  time: { fontSize: 13, color: "var(--ink)" as string, flexShrink: 0, marginLeft: -4 },
   chev: { fontSize: 12, color: "var(--ink-3)" as string },
   search: {
     height: 36,
