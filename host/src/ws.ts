@@ -401,7 +401,7 @@ export function createLiveHub(o: LiveOptions): LiveHub {
   });
   // Node's own answer to a request it cannot read (a 400 and the connection closed) is kept; it is now also said
   server.on("clientError", (error, socket) => {
-    noteSocket("http.client_error", socket, error);
+    noteSocket("http.client_error", socket as net.Socket, error);
     if (socket.writable) socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     else socket.destroy();
   });
