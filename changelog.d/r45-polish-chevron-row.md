@@ -1,0 +1,1 @@
+- Settings: a chevron at the end of a row (such as Keys and sign-ins on a phone) stays at the row's end instead of dropping alone onto its own line.

@@ -197,6 +197,36 @@ const stackParts = (control: ReactNode): ReactNode[] | null => {
 export const STACK_BELOW = 720;
 export const stacksAt = (width: number): boolean => width < STACK_BELOW;
 
+/** A control that is only a mark (a switch, a small button, a value, a chevron or an icon) stays at the row's end. */
+function controlIsSmall(control: ReactNode, inline: boolean): boolean {
+  return (
+    inline ||
+    (isValidElement(control) &&
+      (control.type === Switch || control.type === SmallButton || control.type === Value || control.type === Glyph))
+  );
+}
+
+/**
+ * On a phone a control that needs room (a menu, a field, a stepper) goes under its label and takes the width; a switch, a small button or a chevron stays beside it. A button beside a long sentence would
+ * cut the sentence off, so it goes under it; a chevron or an icon never does (it is a mark, not a control: it stays at the row's end, #rc45 polish).
+ */
+export function controlStacks(o: {
+  narrow: boolean;
+  control: ReactNode;
+  sub: string | undefined;
+  inline: boolean;
+  label: string;
+}): boolean {
+  if (!o.narrow || o.control === undefined || o.control === null) return false;
+  if (isValidElement(o.control) && o.control.type === Glyph) return false;
+  const small = controlIsSmall(o.control, o.inline);
+  const shortPick =
+    isValidElement(o.control) &&
+    o.control.type === Choice &&
+    !pickerStacks(o.label, choiceLabel(o.control.props as ChoiceProps));
+  return (!small && !shortPick) || (o.sub?.length ?? 0) > 34;
+}
+
 export function SettingsRow({
   id,
   label,
@@ -218,18 +248,9 @@ export function SettingsRow({
     indent && { paddingLeft: 20 },
     found && { backgroundColor: "var(--accent-wash)" as string },
   ];
-  // On a phone a control that needs room (a menu, a field, a stepper) goes under its label and takes the width; a switch or a small button stays beside it.
   const narrow = stacksAt(useWindowDimensions().width);
-  const small =
-    inline ||
-    (isValidElement(control) && (control.type === Switch || control.type === SmallButton || control.type === Value));
-  const shortPick =
-    isValidElement(control) &&
-    control.type === Choice &&
-    !pickerStacks(label, choiceLabel(control.props as ChoiceProps));
-  // a button beside a long sentence would cut the sentence off on a phone, so it goes under it
-  const stack =
-    narrow && control !== undefined && control !== null && ((!small && !shortPick) || (sub?.length ?? 0) > 34);
+  const stack = controlStacks({ narrow, control, sub, inline, label });
+  const small = controlIsSmall(control, inline);
   return (
     <>
       <View style={wrap} {...webOnly({ dataSet: { sid: id } })}>
