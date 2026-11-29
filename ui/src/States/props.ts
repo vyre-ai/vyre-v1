@@ -13,6 +13,8 @@ export const STATE_ICONS = [
   "error",
   "done",
   "trash",
+  "lock",
+  "apps",
 ] as const;
 
 export type StateIcon = (typeof STATE_ICONS)[number];

@@ -31,6 +31,8 @@ export const ICON_PATHS: Record<StateIcon, string[]> = {
     "M6.8 7v4M9.2 7v4",
   ],
   done: ["M13.5 8a5.5 5.5 0 11-11 0 5.5 5.5 0 0111 0z", "M5.6 8.2l1.7 1.7 3.2-3.4"],
+  lock: ["M5 7V5a3 3 0 016 0v2", "M4 7h8a1 1 0 011 1v5a1 1 0 01-1 1H4a1 1 0 01-1-1V8a1 1 0 011-1z"],
+  apps: ["M3 3h4v4H3z", "M9 3h4v4H9z", "M3 9h4v4H3z", "M9 9h4v4H9z"],
 };
 
 export function isStateIcon(name: string): name is StateIcon {

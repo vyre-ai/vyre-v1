@@ -108,7 +108,7 @@ function useLists(): Lists {
   }, [sites, forms, templates, domains, domainError, d]);
 }
 
-const EMPTY_ICON = { sites: "files", forms: "doc", templates: "files", domains: "inbox" } as const;
+const EMPTY_ICON = { sites: "apps", forms: "doc", templates: "files", domains: "inbox" } as const;
 
 function Page({
   initial,

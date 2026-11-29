@@ -1,0 +1,1 @@
+- Empty Vault and empty Apps sites show a lock and an apps icon instead of a folder (two new icons in the shared empty-state set).
