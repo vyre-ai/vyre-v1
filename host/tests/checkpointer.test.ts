@@ -50,3 +50,36 @@ test("with the checkpointer, a commit past 1,000 pages is not a checkpoint, and 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// A close that cannot wait (LogSink.close, the Space store's close) used to ask the worker to stop and go on: the worker still held the database file for a moment, and on Windows a folder with a file
+// held in it cannot be deleted (the parity job: "the stopped daemon still holds"). stopNow answers only once the worker's connection is closed.
+test(
+  "stopNow returns only when the worker no longer holds the database file",
+  { skip: process.platform !== "linux" && "reads this process's open files from /proc" },
+  async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-cp-now-"));
+    const file = path.join(dir, "n.db");
+    const holders = (): number =>
+      fs.readdirSync("/proc/self/fd").filter((fd) => {
+        try {
+          return fs.readlinkSync(`/proc/self/fd/${fd}`).startsWith(file);
+        } catch {
+          return false;
+        }
+      }).length;
+    try {
+      for (let round = 0; round < 8; round++) {
+        const db = openDb(file);
+        db.exec("CREATE TABLE IF NOT EXISTS t (id INTEGER PRIMARY KEY, v TEXT)");
+        const cp = startCheckpointer(db, file, { minBytes: 1, everyMs: 5 });
+        await new Promise((r) => setTimeout(r, 60)); // the worker is up and has its connection
+        assert.ok(holders() >= 2, "control: the main thread and the worker both hold the file");
+        cp.stopNow();
+        db.close();
+        assert.equal(holders(), 0, `round ${round}: nothing holds the file once the close has returned`);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);

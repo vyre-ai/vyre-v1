@@ -74,7 +74,7 @@ export function createSpaceStore(o: { path: string; space: string; ours?: (db: u
     close() {
       if (closed) return;
       closed = true;
-      void checkpointer?.stop();
+      checkpointer?.stopNow();
       checkpointer = null;
       opened?.host.close();
       opened = null;
