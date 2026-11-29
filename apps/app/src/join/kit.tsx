@@ -766,7 +766,8 @@ export type GlyphKind =
   | "plus"
   | "out"
   | "globe"
-  | "redo";
+  | "redo"
+  | "trash";
 const GLYPH: Record<GlyphKind, ReactElement[]> = {
   person: [
     createElement("circle", { key: "a", cx: 12, cy: 8.5, r: 4 }),
@@ -851,6 +852,7 @@ const GLYPH: Record<GlyphKind, ReactElement[]> = {
     }),
   ],
   redo: [createElement("path", { key: "a", d: "M5 12a7 7 0 107-7H8.500M11 2.500L8.500 5 11 7.500" })],
+  trash: [createElement("path", { key: "a", d: "M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v6M14 11v6" })],
 };
 const NATIVE_GLYPH: Record<GlyphKind, string> = {
   person: "P",
@@ -873,6 +875,7 @@ const NATIVE_GLYPH: Record<GlyphKind, string> = {
   out: ">",
   globe: "O",
   redo: "R",
+  trash: "X",
 };
 
 /** A line icon from the one set. */
