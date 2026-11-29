@@ -667,7 +667,7 @@ export class LogSink implements SpanSink {
         this.soon = null;
       }
       this.stmts = undefined;
-      void this.checkpointer?.stop();
+      this.checkpointer?.stopNow();
       this.checkpointer = null;
       this.db.close();
     }

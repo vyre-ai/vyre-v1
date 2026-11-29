@@ -10,6 +10,11 @@ export interface PragmaDb {
 export interface Checkpointer {
   /** Stops the worker (its connection closed) and, if it never ran or already died, leaves autocheckpoint as it is. */
   stop(): Promise<void>;
+  /**
+   * The same for a close that cannot wait (LogSink.close, the Space store's close): it answers only once the worker's connection is closed (the worker says so through shared memory), at most two seconds. A
+   * worker that was only asked to stop still held the file for a moment after the close returned, and on Windows a folder with such a file in it cannot be deleted (the parity job's "the stopped daemon still holds").
+   */
+  stopNow(): void;
 }
 
 /** The log size from which the worker checkpoints: the size SQLite's own 1,000 pages of 4 KiB reach. */
@@ -28,6 +33,7 @@ export function startCheckpointer(
 ): Checkpointer {
   let live = true;
   let worker: Worker | null = null;
+  const closed = new Int32Array(new SharedArrayBuffer(4)); // 1 once the worker has closed its connection
   const giveBack = (): void => {
     if (!live) return;
     live = false;
@@ -40,7 +46,7 @@ export function startCheckpointer(
   try {
     db.exec(`PRAGMA wal_autocheckpoint = ${BACKSTOP_PAGES}`);
     worker = new Worker(new URL("./checkpoint-worker.ts", import.meta.url), {
-      workerData: { path: file, minBytes: o.minBytes ?? CHECKPOINT_BYTES, everyMs: o.everyMs ?? 50 },
+      workerData: { path: file, minBytes: o.minBytes ?? CHECKPOINT_BYTES, everyMs: o.everyMs ?? 50, closed },
     });
     worker.unref();
     worker.on("error", giveBack);
@@ -49,6 +55,21 @@ export function startCheckpointer(
     giveBack();
   }
   return {
+    stopNow() {
+      const w = worker;
+      worker = null;
+      if (!w) return;
+      live = false;
+      w.postMessage("stop");
+      // the worker closes its connection on the message and sets the flag; the main thread may block here (it is a close)
+      Atomics.wait(closed, 0, 0, 2000);
+      void w.terminate();
+      try {
+        db.exec("PRAGMA wal_autocheckpoint = 1000");
+      } catch {
+        /* the database is closed */
+      }
+    },
     async stop() {
       const w = worker;
       worker = null;
