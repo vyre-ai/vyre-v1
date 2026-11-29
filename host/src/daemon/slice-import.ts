@@ -32,7 +32,10 @@ function importsOf(file: string): string[] {
 /** The files already loaded (or asked for) by an earlier call: the loader asks for one module after another, and their graphs share most of their files. */
 const done = new Set<string>();
 
-export async function sliceImport(entry: URL, depth = 3): Promise<void> {
+/** Every level of the graph is its own piece: a file that sits below the depth limit is loaded with its parent, and one such file with a large graph under it held the loop for 130 ms (29 Nov, warm real-server guard). */
+export const WHOLE_GRAPH = 64;
+
+export async function sliceImport(entry: URL, depth = WHOLE_GRAPH): Promise<void> {
   const load = async (file: string, levels: number): Promise<void> => {
     if (done.has(file)) return;
     done.add(file);
