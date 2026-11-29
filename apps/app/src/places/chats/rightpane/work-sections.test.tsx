@@ -713,3 +713,9 @@ test("a person in their own place sees one group, Your terminals, and their fold
   assert.equal(folderWords("/home/agent/x", false), "/home/agent/x", "the owner's own folder is left as it is");
   assert.deepEqual(groupSessions([], "Nova", { ownPlace: true }), []);
 });
+
+test("a section head's dot says Ready, Running, Asleep and Live: the word is for a screen reader only; other states keep their word", async () => {
+  const { dotSays } = await import("./WorkParts.tsx");
+  for (const w of ["Ready", "Running", "Asleep", "Live", "Idle"]) assert.equal(dotSays(w), true, w);
+  for (const w of ["Starting", "Waiting", "Not running", "Taken over"]) assert.equal(dotSays(w), false, w);
+});

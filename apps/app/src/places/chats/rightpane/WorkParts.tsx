@@ -30,6 +30,9 @@ export function Dot({ tone, size = 7 }: { tone: DotTone; size?: number }): React
 }
 
 /** "Terminals", then a dot and one word; the quiet buttons go at the right. */
+/** The words a head's dot already says (running, ready, asleep, live): drawn for a screen reader only, so the head shows an indicator and not a word (owner rule, 4 Nov). */
+export const dotSays = (word: string): boolean => ["Ready", "Running", "Asleep", "Live", "Idle"].includes(word);
+
 export function SectionHead({
   text,
   dot,
@@ -49,7 +52,7 @@ export function SectionHead({
         {text}
       </Text>
       {dot ? <Dot tone={dot} /> : null}
-      {word ? <Text style={st.headWord}>{word}</Text> : null}
+      {word ? <Text style={dotSays(word) ? st.srOnly : st.headWord}>{word}</Text> : null}
       <View style={{ flex: 1 }} />
       {right ?? null}
     </View>
@@ -87,6 +90,7 @@ const st = StyleSheet.create({
   },
   headText: { fontSize: 12, fontWeight: "500", color: "var(--ink-3)" as string },
   headWord: { fontSize: 12, color: "var(--ink-3)" as string },
+  srOnly: { position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0 },
   group: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 24, paddingTop: 8, paddingBottom: 2 },
   groupName: { fontSize: 12.5, color: "var(--ink-2)" as string },
   groupTag: { fontSize: 11.5, color: "var(--ink-4)" as string },
