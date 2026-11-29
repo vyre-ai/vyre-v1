@@ -15,7 +15,7 @@ import { TmuxScreen } from "./TmuxScreen.tsx";
 import type { Seat } from "./TmuxScreen.tsx";
 import { Icon, TextButton } from "./parts.tsx";
 import { Dot, GroupHead, SheetScrim, sheetFrame } from "./WorkParts.tsx";
-import { groupSessions, sessionTitle, sessionWords, terminalBar } from "./work-model.ts";
+import { folderWords, groupSessions, sessionTitle, sessionWords, terminalBar } from "./work-model.ts";
 import type { WorkspaceSession } from "./work-model.ts";
 
 const RAIL = 208;
@@ -261,6 +261,8 @@ export function TerminalSheet({
           ? "Your tab"
           : `${(current.ownerId !== undefined ? nameOf?.(current.ownerId) : undefined) ?? current.owner.name ?? "Someone"}'s tab`
         : `${agentName}'s terminal`;
+  // the folder is said here, in the opened terminal's header, and not on the row in the list (indicators, not words)
+  const folder = folderWords(current?.cwd, false);
   const holder = current?.heldBy;
   const hn = holder !== undefined && holder !== me ? (nameOf?.(holder) ?? "Someone") : "";
   const bar = terminalBar({
@@ -291,7 +293,7 @@ export function TerminalSheet({
         )}
         {embedded ? null : (
           <Text style={st.sub} numberOfLines={1}>
-            {owner}
+            {folder ? `${owner} \u00b7 ${folder}` : owner}
           </Text>
         )}
         <View style={{ flex: 1 }} />
@@ -381,6 +383,14 @@ export function TerminalSheet({
         <View testID="terminal-popup-screen" style={st.screen}>
           {lines[sel] ? (
             <TerminalTab key={sel} data={inner} terminalId={sel} readonly={!mine} />
+          ) : ended && !ready ? (
+            // a terminal that ended before anything of it was drawn has no screen to show: say so, with the one way on
+            <View testID="terminal-ended" style={st.endedBody}>
+              <Text style={st.endedTitle}>This terminal ended</Text>
+              {data.agent?.agentId ? (
+                <TextButton label="New terminal" primary disabled={busy} onPress={newTab} testID="terminal-ended-new" />
+              ) : null}
+            </View>
           ) : (
             <TmuxScreen
               key={sel}
@@ -493,4 +503,6 @@ const st = StyleSheet.create({
   tabOn: { backgroundColor: "var(--sel)" as string },
   tabText: { fontSize: 13, color: "var(--ink)" as string, flexShrink: 1 },
   screen: { flex: 1, minWidth: 0, minHeight: 0 },
+  endedBody: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
+  endedTitle: { fontSize: 14, color: "var(--ink-2)" as string },
 });

@@ -133,7 +133,7 @@ test("mounted: Terminals, then Browser; the agent has no computer to set up, and
     const t = textOf(root);
     assert.ok(t.indexOf("Terminals") >= 0 && t.indexOf("Terminals") < t.indexOf("Browser"), "Terminals first");
     assert.ok(
-      t.includes("main") && t.includes("build") && t.includes("~/portal") && t.includes("Client portal launch"),
+      t.includes("main") && t.includes("build") && !t.includes("~/portal") && t.includes("Client portal launch"),
     );
     assert.ok(t.includes("Signed in on its computer") && t.includes("app.example.com"));
     assert.ok(
@@ -633,6 +633,10 @@ test("mounted: a capable computer keeps the row, and pressing it opens the sheet
     await press(find(root, "row-session-main"));
     await flush();
     assert.ok(find(root, "terminal-popup"), "the sheet opened");
+    assert.ok(
+      find(root, "terminal-ended") && find(root, "terminal-ended-new"),
+      "a terminal that ended before anything was drawn says so, with New terminal, not a blank area",
+    );
     assert.ok(find(root, "browser-picture"), "the picture stays");
   } finally {
     off();
@@ -704,14 +708,4 @@ test("a person in their own place sees one group, Your terminals, and their fold
   assert.equal(folderWords("/home/agent/x", true), "~/x");
   assert.equal(folderWords("/home/agent/x", false), "/home/agent/x", "the owner's own folder is left as it is");
   assert.deepEqual(groupSessions([], "Nova", { ownPlace: true }), []);
-});
-
-test("a terminal row names a folder only when it says something: ~/portal yes, a bare home never", async () => {
-  const { workFolder } = await import("./WorkSections.tsx");
-  assert.equal(workFolder("/home/agent", false), undefined);
-  assert.equal(workFolder("/home/agent/", false), undefined);
-  assert.equal(workFolder("/people/u20000", true), undefined);
-  assert.equal(workFolder("/home/agent/portal", true), "~/portal");
-  assert.equal(workFolder("~/portal", false), "~/portal");
-  assert.equal(workFolder(undefined, false), undefined);
 });

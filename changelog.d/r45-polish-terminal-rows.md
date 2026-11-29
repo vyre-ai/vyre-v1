@@ -1,1 +1,1 @@
-- Computer tab: a terminal row shows its status dot and name only; the raw folder path and the words Idle, Running and Asleep are gone (the dot says them), while Ended and who holds the keyboard stay as words.
+- A terminal's folder is said in the opened terminal's header, not on its row in the Computer tab; a terminal that ended before anything was drawn says "This terminal ended" with a New terminal button instead of a blank area.

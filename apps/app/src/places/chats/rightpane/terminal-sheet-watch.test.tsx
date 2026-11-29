@@ -92,3 +92,28 @@ test("with take-over off the ended and the reconnecting states keep their bar", 
   assert.equal(terminalBar({ ...base, online: false, state: "idle" }).title, "Reconnecting");
   assert.deepEqual(terminalBar({ ...base, online: true, state: "idle" }), { title: "", action: null, tone: "quiet" });
 });
+
+test("the opened terminal's header says its folder (the list row does not)", async () => {
+  const off = installDom();
+  try {
+    const live = [
+      { name: "agent", terminalId: "trm_1", state: "idle", cwd: "/home/agent/portal", owner: { kind: "agent" } },
+    ] as never;
+    const root = await mount(
+      createRoot,
+      <TerminalSheet
+        data={data}
+        agentName="Desk"
+        asleep={false}
+        watchOnly
+        sessions={live}
+        start="trm_1"
+        onClose={() => undefined}
+      />,
+    );
+    await flush();
+    assert.ok(textOf(find(root, "terminal-popup") as never).includes("/home/agent/portal"));
+  } finally {
+    off();
+  }
+});
