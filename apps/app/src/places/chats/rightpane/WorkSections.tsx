@@ -483,8 +483,8 @@ export function WorkSections({ deps, window }: { deps: PaneDeps; window?: Virtua
       const caption =
         v.state === "closed"
           ? v.lastActiveAt !== undefined
-            ? `Asleep. Last seen ${when(v.lastActiveAt, clock.now)}`
-            : `Asleep. Opens when ${name} loads a page.`
+            ? `Last seen ${when(v.lastActiveAt, clock.now)}`
+            : `Opens when ${name} loads a page.`
           : v.state === "takeover"
             ? v.mine === true
               ? "You have the browser"

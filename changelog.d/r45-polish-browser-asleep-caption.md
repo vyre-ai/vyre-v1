@@ -1,0 +1,1 @@
+- Computer tab, Browser section: a sleeping browser's caption reads "Last seen 10:51 PM" under the Asleep heading, not "Asleep. Last seen" after it.

@@ -255,7 +255,11 @@ test("mounted: a sleeping browser shows its quiet page and the time it was last 
     const s = createSample();
     const k = stub(ws(), br({ state: "closed", lastActiveAt: s.data.clock().now - 60_000 }));
     const root = await mount(createRoot, paneOver(s, { workspace: k.workspace, browser: k.browser }, depsOf([])));
-    assert.match(textOf(find(root, "browser-caption")), /^Asleep\. Last seen /);
+    assert.match(
+      textOf(find(root, "browser-caption")),
+      /^Last seen /,
+      "the Browser heading already says Asleep; the caption says when it was last seen, not Asleep twice",
+    );
     assert.equal(find(root, "browser-live"), null, "no live picture while asleep");
     await press(find(root, "browser-picture"));
     await flush();
