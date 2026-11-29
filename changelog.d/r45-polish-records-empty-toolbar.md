@@ -1,0 +1,1 @@
+- Records: a table with no rows shows only Fields, Share and New in its toolbar; Find, Filter, Sort, Group, Colour and Export appear once there are rows.
