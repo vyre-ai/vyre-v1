@@ -458,6 +458,8 @@ export function createGateSearch(d: GateSearchDeps): CmdKData {
       return mine(linkedTo(rt, out.hits, taskChats));
     },
     recent: () => mine(d.recent()),
+    // with nothing recent, the places that exist (the rail's own: Inbox, Files, Records, Automations, Apps, Vault), never a suggestion engine
+    places: () => mine(shellHits(state).filter((h) => h.id === INBOX_HIT || h.id.startsWith(PLACE_HIT))),
     actions: (text) =>
       [
         ...askActions(currentScreen()),
