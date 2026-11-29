@@ -269,7 +269,7 @@ test("mounted: a sleeping browser shows its quiet page and the time it was last 
     await press(find(root, "desk-close"));
     const none = stub(ws(), br({ state: "closed" }));
     const r2 = await mount(createRoot, paneOver(s, { workspace: none.workspace, browser: none.browser }, depsOf([])));
-    assert.match(textOf(find(r2, "browser-caption")), /^Asleep\. Opens when .* loads a page\.$/);
+    assert.match(textOf(find(r2, "browser-caption")), /^Opens when .* loads a page\.$/);
   } finally {
     off();
   }
