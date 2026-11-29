@@ -32,6 +32,14 @@ test(
     if (!k) return;
     const page = k.me.page;
     const text = async (id: string): Promise<string> => (await page.getByTestId(id).innerText()).replace(/\s+/g, " ");
+    // the status dot inside a row: its test id is dot-<tone> (run, idle, wait, dead, zz)
+    const dotOf = async (id: string, want: RegExp): Promise<boolean> => {
+      const ids = await page
+        .getByTestId(id)
+        .locator('[data-testid^="dot-"]')
+        .evaluateAll((els) => els.map((e) => e.getAttribute("data-testid") ?? ""));
+      return ids.some((x) => want.test(x));
+    };
     try {
       await page.setViewportSize(WIDE);
       // ---- 1 before anything runs
@@ -55,7 +63,8 @@ test(
       }
       console.log(`WALK head ${head} after ${Date.now() - started} ms`);
       await page.getByTestId("row-session-agent").waitFor({ timeout: 10_000 });
-      assert.match(await text("row-session-agent"), /Running|Idle|Ready/, "the row says what the terminal is doing");
+      // the row says what the terminal is doing by its dot (running or idle), not by a word (owner rule: indicators, not words)
+      assert.ok(await dotOf("row-session-agent", /^dot-(run|idle)$/), "the row's dot says what the terminal is doing");
       await page.getByTestId("row-session-agent").click();
       await page.getByTestId("terminal-popup").waitFor({ timeout: 30_000 });
       head = await text("terminals-head");
@@ -98,7 +107,7 @@ test(
       while (/keyboard/.test(await text("row-session-agent")) && Date.now() - g0 < 12_000)
         await page.waitForTimeout(100);
       console.log(`WALK row after give back: ${await text("row-session-agent")} after ${Date.now() - g0} ms`);
-      assert.match(await text("row-session-agent"), /Running|Idle/);
+      assert.ok(await dotOf("row-session-agent", /^dot-(run|idle)$/), "the row's dot says it is awake");
       await shoot(page, DIR, "computer-tab-running");
 
       // ---- 2b the computer sleeps and is woken from a terminal: Asleep, then Starting in the terminal's bar, then Ready within the budget the bar draws (9 s), and the first command is answered
@@ -107,7 +116,7 @@ test(
       while (!/Asleep/.test(await text("terminals-head")) && Date.now() - slept < 20_000)
         await page.waitForTimeout(250);
       assert.match(await text("terminals-head"), /Asleep/, "a computer with no container says Asleep");
-      assert.match(await text("row-session-agent"), /Asleep/, "and so does the row of its terminal");
+      assert.ok(await dotOf("row-session-agent", /^dot-zz$/), "and so does the dot of its terminal's row");
       await shoot(page, DIR, "computer-asleep-with-terminal");
       await page.getByTestId("row-session-agent").click();
       await page.getByTestId("terminal-popup").waitFor({ timeout: 30_000 });
@@ -223,7 +232,8 @@ test(
         /Asleep/,
         `the browser was stopped: ${JSON.stringify((await k.w.owner.call("computers.browser.profiles", {})).data)}`,
       );
-      assert.match(await text("browser-caption"), /Asleep\. Last seen/, "asleep says when it was last seen");
+      const asleepCaption = await text("browser-caption");
+      assert.match(asleepCaption, /^Last seen /, `asleep says when it was last seen: ${asleepCaption}`);
       await shoot(page, DIR, "browser-asleep-last-seen");
       // woken from the tab: pressing the sleeping picture opens the sheet, which starts the browser and shows it live
       await page.getByTestId("browser-picture").click();
