@@ -3,7 +3,7 @@
 // each one cleans the copies of ALL the fields of the entry in ONE pass over the type's log: a page at a time, the rows of the page are written again first (record.rebased) and only then are the page's old events
 // erased, so a stop between the two repeats the page and never leaves an erased event without its row state; the loop is given back between pages. The host then scrubs the Space log, the kept answers and the search
 // index once for the whole set. A field that is back in the type (restored, or added again under the same key) is not cleaned: its values are live; only the old Trash entry goes.
-import { truncateWal } from "../../../lib/wal.ts";
+import { truncateWalAsync } from "../../../lib/wal.ts";
 import { isErased } from "../../../kernel/src/events/compact.ts";
 import { isSealedRef } from "../../../kernel/src/store/values.ts";
 import { turns } from "../../../lib/yield-loop.ts";
@@ -36,11 +36,12 @@ function holdsAny(payload: Record<string, unknown>, type: string, fields: Readon
  * Fold the journal in and hand freed pages back where the file gives them back by itself (auto_vacuum = incremental), a slice at a time. Never a VACUUM of a live file (it holds the one writer); freed pages are zeroed by
  * secure_delete. `scrubbed` is false when the file cannot shed its freed pages (an older file): the bytes are zeroed but the pages stay, until the planned compact.
  */
-function scrubFile(db: { exec(sql: string): unknown; prepare(sql: string): { get(): unknown } }): {
+async function scrubFile(db: { exec(sql: string): unknown; prepare(sql: string): { get(): unknown } }): Promise<{
   scrubbed: boolean;
   bytes: number;
-} {
-  truncateWal(db);
+}> {
+  // asked again while another connection (the checkpoint worker's pass, a reader) holds the log, with the loop free in between; a log that could not be folded is not scrubbed (the doctor is told, as for a file that cannot shed pages)
+  const folded = await truncateWalAsync(db);
   const bytes =
     Number((db.prepare("PRAGMA page_count").get() as { page_count: number }).page_count) *
     Number((db.prepare("PRAGMA page_size").get() as { page_size: number }).page_size);
@@ -50,8 +51,8 @@ function scrubFile(db: { exec(sql: string): unknown; prepare(sql: string): { get
     db.exec("PRAGMA incremental_vacuum(256)");
     if (Number((db.prepare("PRAGMA freelist_count").get() as { freelist_count: number }).freelist_count) === 0) break;
   }
-  truncateWal(db);
-  return { scrubbed: true, bytes };
+  const foldedAgain = await truncateWalAsync(db);
+  return { scrubbed: folded && foldedAgain, bytes };
 }
 
 /** A purge that could not shed the freed pages of the Space file leaves a row here; the doctor shows it (doctor.ts purgeOwedCompactFinding) until the planned compact. */
@@ -216,7 +217,7 @@ export async function cleanFields(
     else for (const f of names) await v?.scrubField?.(type, f);
   }
   if (host) {
-    const r = scrubFile(host.store.db);
+    const r = await scrubFile(host.store.db);
     if (!r.scrubbed) owe(deps, type, r.bytes, erasedSeqs.length);
   }
   return { events: erasedSeqs.length };
@@ -273,7 +274,7 @@ export async function purgeExpiredTrash(deps: SchemaDeps): Promise<number> {
   tx.run("DELETE FROM sc_trash WHERE id = ? AND restored_at IS NULL", row.id);
   // the Trash entry held the values too: its freed pages are folded in (and vacuumed when the file is small)
   if (deps.host) {
-    const r = scrubFile(deps.host.store.db);
+    const r = await scrubFile(deps.host.store.db);
     if (!r.scrubbed) owe(deps, row.type, r.bytes, 0);
   }
   return 1;

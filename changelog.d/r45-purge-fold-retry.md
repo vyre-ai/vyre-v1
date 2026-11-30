@@ -1,0 +1,1 @@
+- Folding the journal after a purge or a seal asks again while another connection holds it (the server's checkpoint worker's pass, a reader), with the server free in between, and a purge says so when it could not fold it, so a deleted value is not left in the database files.
