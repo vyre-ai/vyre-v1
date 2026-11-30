@@ -62,3 +62,40 @@ test("a since-query pages the same rows as before and is answered from the index
     "the index is made once",
   );
 });
+
+test("prepareSinceIndexes makes the index of a big type at the start, so the first since-query builds nothing; a small type is left to first use", async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-since-prep-")), "s.db");
+  let clock = 1_000;
+  const { host, store } = openRecordStore({ path: file, space: "spc_since2", clock: () => ++clock });
+  await store.define({
+    add_types: [
+      { name: "big", label: "Big", fields: [{ name: "name", kind: "text", label: "Name" }] },
+      { name: "small", label: "Small", fields: [{ name: "name", kind: "text", label: "Name" }] },
+    ] as never,
+  });
+  for (let i = 0; i < 1_050; i++)
+    await store.create("big", `rec_${i.toString(16).padStart(32, "0")}`, { name: `n${i}` });
+  await store.create("small", `rec_${(0).toString(16).padStart(32, "1")}`, { name: "s" });
+  const has = (name: string): number =>
+    host.tx.get<{ n: number }>("SELECT count(*) AS n FROM sqlite_master WHERE name = ?", name)!.n;
+  assert.equal(has("rt_big_updated_at_ix"), 0, "not made before the start");
+  await store.prepareSinceIndexes!();
+  assert.equal(has("rt_big_updated_at_ix"), 1, "the big type has it after the start");
+  assert.equal(has("rt_small_updated_at_ix"), 0, "a small type does not");
+  // a fresh store on the same file (the next start) and its first since-query: no CREATE INDEX is run
+  const again = openRecordStore({ path: file, space: "spc_since2", clock: () => ++clock });
+  await again.store.prepareSinceIndexes!();
+  const made: string[] = [];
+  const real = again.host.tx.exec;
+  again.host.tx.exec = (sql: string) => {
+    if (/CREATE INDEX/i.test(sql)) made.push(sql);
+    return real(sql);
+  };
+  await again.store.query("big", { filter: { field: "updated_at", op: "gt", value: 1_000 }, page: { limit: 10 } });
+  assert.deepEqual(
+    made.filter((q) => /rt_big/.test(q)),
+    [],
+    "the first since-query made no index of the big type, it was there",
+  );
+  void real;
+});

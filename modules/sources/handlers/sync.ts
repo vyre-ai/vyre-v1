@@ -142,7 +142,7 @@ async function listAll(store: Store, type: string): Promise<Map<string, StoredRe
   const turn = turns();
   let cursor: string | undefined;
   do {
-    const p = await store.query(type, { page: { limit: 500, ...(cursor ? { cursor } : {}) } });
+    const p = await store.query(type, { page: { limit: 100, ...(cursor ? { cursor } : {}) } });
     for (const r of p.rows) out.set(r.id, r);
     cursor = p.next_cursor;
     await turn();
@@ -158,7 +158,7 @@ async function listSince(store: Store, type: string, since: number): Promise<Map
   do {
     const p = await store.query(type, {
       filter: { field: "updated_at", op: "gt", value: since },
-      page: { limit: 500, ...(cursor ? { cursor } : {}) },
+      page: { limit: 100, ...(cursor ? { cursor } : {}) },
     });
     for (const r of p.rows) out.set(r.id, r);
     cursor = p.next_cursor;
@@ -421,14 +421,33 @@ function keepLoser(
   );
 }
 
+/** The links of a binding, read a page at a time with the loop given back between pages (a type of tens of thousands of links, each with its JSON base, was one stretch of 270 ms on a firm's server). */
+async function loadLinksSliced(tx: Tx, syncTypeId: string): Promise<Link[]> {
+  const out: Link[] = [];
+  const turn = turns();
+  let after = 0;
+  for (;;) {
+    const page = tx.all<LinkDb & { rid: number }>(
+      "SELECT rowid AS rid, * FROM sy_links WHERE sync_type = ? AND rowid > ? ORDER BY rowid LIMIT 400",
+      syncTypeId,
+      after,
+    );
+    for (const r of page) out.push(toLink(r));
+    if (page.length < 400) return out;
+    after = page[page.length - 1]!.rid;
+    await turn();
+  }
+}
+/** The one link of a record, by its local or its app id: one indexed read, not every link of the binding. */
+const linkOf = (tx: Tx, syncTypeId: string, column: "remote_id" | "local_id", id: string): Link | undefined =>
+  loadLinksFor(tx, syncTypeId, column, [id])[0];
+
 const toLink = (r: LinkDb): Link => ({
   localId: r.local_id,
   remoteId: r.remote_id,
   base: JSON.parse(r.base) as Record<string, unknown>,
   removedAt: r.removed_at,
 });
-const loadLinks = (tx: Tx, syncTypeId: string): Link[] =>
-  tx.all<LinkDb>("SELECT * FROM sy_links WHERE sync_type = ? ORDER BY rowid", syncTypeId).map(toLink);
 /** The links of the records named, by the app's id or by the local id: only those rows are read and decoded, never the whole table of links. */
 const loadLinksFor = (tx: Tx, syncTypeId: string, column: "remote_id" | "local_id", ids: readonly string[]): Link[] => {
   const out: Link[] = [];
@@ -552,7 +571,7 @@ export async function runSync(d: SyncDeps, b: SyncBinding, o: SyncOptions = {}):
       listAll(d.local, b.type),
       o.partial ? Promise.resolve(new Map(o.partial.map((r) => [r.id, r] as const))) : listAll(d.remote, b.remote),
     ]);
-    links = loadLinks(d.tx, b.syncTypeId);
+    links = await loadLinksSliced(d.tx, b.syncTypeId);
   }
   const byLocal = new Map(links.map((l) => [l.localId, l]));
   const byRemote = new Map(links.map((l) => [l.remoteId, l]));
@@ -1063,7 +1082,7 @@ export async function flushOutbox(d: SyncDeps, b: SyncBinding): Promise<number> 
       // A big app that answers "changed since" is never listed to find one record: what it held is what the last pass saw (the link's base)
       const lazy = (d.remote as { lazy?: boolean }).lazy === true;
       const heldBefore = (): StoredRecord | null => {
-        const link = loadLinks(d.tx, b.syncTypeId).find((l) => l.localId === row.local_id);
+        const link = linkOf(d.tx, b.syncTypeId, "local_id", row.local_id);
         if (!link) return null;
         const data: Record<string, unknown> = {};
         for (const [remotePath, localKey] of fieldsByLocal) data[remotePath] = link.base[localKey] ?? null;
@@ -1097,7 +1116,7 @@ export async function flushOutbox(d: SyncDeps, b: SyncBinding): Promise<number> 
       if (row.op === "remove")
         d.tx.run("DELETE FROM sy_links WHERE sync_type = ? AND local_id = ?", b.syncTypeId, row.local_id);
       else {
-        const link = loadLinks(d.tx, b.syncTypeId).find((l) => l.localId === row.local_id);
+        const link = linkOf(d.tx, b.syncTypeId, "local_id", row.local_id);
         const base = { ...(link?.base ?? {}) };
         const local = await d.local.get(b.type, row.local_id);
         for (const k of Object.keys(values)) {
@@ -1183,7 +1202,7 @@ export async function undoPush(
   } else {
     if (!cur) return { undone: false, reason: "the remote record cannot be restored" };
     await d.remote.restore(b.remote, remoteId);
-    const link = loadLinks(d.tx, b.syncTypeId).find((l) => l.remoteId === remoteId);
+    const link = linkOf(d.tx, b.syncTypeId, "remote_id", remoteId);
     if (!link) {
       const local = await d.local.get(b.type, row.local_id, { include_deleted: true });
       const base: Record<string, unknown> = {};
@@ -1245,7 +1264,7 @@ export async function resolveConflict(
   );
   if (!c) throw new Error("no open conflict with that id");
   const f = b.fields.find((x) => x.local === c.field);
-  const link = loadLinks(d.tx, b.syncTypeId).find((l) => l.localId === c.local_id);
+  const link = linkOf(d.tx, b.syncTypeId, "local_id", c.local_id);
   if (!f || !link) throw new Error("the conflict no longer matches a mapped field");
   const local = await d.local.get(b.type, c.local_id);
   if (!local) throw new Error("the record is gone");

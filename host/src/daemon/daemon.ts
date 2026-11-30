@@ -1748,6 +1748,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   let announceSweep: Promise<void> = Promise.resolve();
   /** The one-time scrub of search entries that carry text of removed fields (modules/search/handlers/scrub.ts): started once the daemon serves, a slice at a time, and done for good when its row says so. */
   let startSearchScrub: () => void = () => {};
+  /** Makes the changed-since index of the big record types, set where the Space store is made, run before the server listens. */
+  let prepareSinceIndexes: () => Promise<void> = async () => {};
   let searchScrub: Promise<void> = Promise.resolve();
   let startupWork: () => Promise<void> = async () => {};
   const access = createAccess();
@@ -4723,6 +4725,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       });
       connectorTables = { all: (sql: string, ...a: unknown[]) => spaceStore.open().tx.all(sql, ...a) };
       closers.push(() => spaceStore.close());
+      // the index a sync's changed-since read uses is made for the big types before the server listens (prepareSinceIndexes, run with the start-up passes): no person meets the one-off build, which read 9,500 rows of 60 KB cold
+      prepareSinceIndexes = async (): Promise<void> => {
+        try {
+          await spaceStore.open().store.prepareSinceIndexes?.();
+        } catch {
+          /* a Space with no store yet: the index is built on first use */
+        }
+      };
       // the field rule of `records.get`, for the readers that show what a record's events carried (the event log)
       const eventRecordAccess = createRecordAccess({
         store: () => spaceStore.open().store,
@@ -8399,6 +8409,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       new Promise<void>((r) => setTimeout(r, 5000).unref?.()),
     ]).catch(() => undefined);
     bootMark("wiring and start-up passes");
+    await prepareSinceIndexes();
+    bootMark("since indexes");
     await loopYield(UNIT_MS);
     await new Promise<void>((resolve, reject) => {
       const onError = (err: Error): void => reject(err);
