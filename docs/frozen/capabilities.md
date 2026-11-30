@@ -1122,4 +1122,4 @@ Signed: 27 Nov 2026, lead.
 - Why: the Files list drew the Modified and Made by cells of every folder row empty, so a list of folders looked unfinished (polish sweep 2, 30 Nov). The file rows already carried `updatedAt` and `updatedBy`.
 - Cost: one indexed read per folder row (`MAX(updated_at)` over the folder's live files), beside the child counts the row already reads.
 - Declared errors: unchanged. Snapshot: docs/frozen/snapshots/files.json.
-- Signed: (unsigned, for the lead).
+- Signed: 30 Nov 2026, lead.
