@@ -732,6 +732,7 @@ const SAID: Readonly<Record<string, string>> = {
   "identity.totp_remove": "removed an authenticator",
   "identity.verify_second_factor": "verified a second step",
   "identity.space_name": "renamed the Space",
+  "identity.free_username": "freed a removed member's username",
 };
 
 /** Acts said by hand only when the line names nothing ("assigned a role"); with a name they are built from their parts ("assigned a role to Omar"). */

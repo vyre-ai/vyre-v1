@@ -322,6 +322,17 @@ function SignInStep({ state, dispatch, rules }: Pick<AcceptInviteProps, "invite"
         />
       </Group>
       <ErrorLine testID={taken || (u && !ok) ? "username-error" : "mismatch"}>{line}</ErrorLine>
+      {taken ? (
+        // the name may be the person's own (they joined this Space before): sign in with it instead of making another
+        <TextButton
+          testID="this-is-me"
+          label="This is me, sign in"
+          onPress={() => {
+            set({ siUser: u, siPw: "" });
+            dispatch({ t: "signin" });
+          }}
+        />
+      ) : null}
       {sugg.length ? (
         <View
           testID="suggestions"

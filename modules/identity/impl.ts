@@ -14,7 +14,26 @@ export const codecs = {};
 /** A name that is the Space's own: not empty and never an id (spc_...). */
 const ownName = (name: string): boolean => name !== "" && name.slice(0, 4).toLowerCase() !== "spc_";
 
+/** What a removed member's username becomes: nothing a person can type, so the name is free for the next invite (Meier, 30 Nov: a removed member's username stayed taken and five joins failed). */
+export const removedName = (personId: string): string => `~removed-${personId.toLowerCase()}`;
+
 export const consumers = {
+  /**
+   * A member was removed (the plan applied, the sessions ended): their username is free again. The account row stays, with the person id every audit line and file owner points at, under a name no one can
+   * type; a person who is only suspended keeps their username, since they can be brought back.
+   */
+  "identity.free_username": {
+    on: ["member.removed"],
+    run(ctx: { db: { run(sql: string, ...a: unknown[]): unknown } }, event: { payload: { personId?: unknown } }): void {
+      const id = event.payload.personId;
+      if (typeof id !== "string" || id === "") return;
+      ctx.db.run(
+        `UPDATE identity_accounts SET username = ? WHERE person_id = ? AND username NOT LIKE '~removed-%'`,
+        removedName(id),
+        id,
+      );
+    },
+  },
   /**
    * The sign-in page names the Space by what it is called now (3 Nov: the owner named the Space in setup and every sign-in page went on showing its id until the server restarted, because the row
    * sign-in options reads was refreshed only at boot). A rename is copied here when it is committed; the profile is the spaces module's, read through spaces.get.
