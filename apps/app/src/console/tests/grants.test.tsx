@@ -90,6 +90,7 @@ test("folder names come from the list of folders the viewer may see: a folder in
       rows: [
         { id: "fld_a", title: "Matters" },
         { id: "fld_b", title: "" },
+        { id: "fld_c", title: "fld_01a22dab87e64b06b9db96edd8600943" },
       ],
       total: 2,
     };

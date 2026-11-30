@@ -3,6 +3,8 @@ import { useConsoleData } from "../shell/data.tsx";
 import { useRead } from "../pages/shared.tsx";
 /** What a list says for a shared thing whose name the viewer's own read was refused: never "Someone", which is a person's word (owner walk, 12 Nov). */
 export const CANNOT_OPEN = "an item you cannot open";
+/** An id the Space makes (a person, agent, group, role, folder, file or project): never shown as a name. */
+const ID_LIKE = /^(usr|agt|act|svc|grp|rol|fld|fil|prj)_[a-z0-9]+$/;
 /** A name the Space knows for an id, or null: the id itself and the placeholder "Someone" are not names. */
 export const knownName = (name: string, id: string): string | null =>
   name === "" || name === id || name === "Someone" ? null : name;
@@ -99,7 +101,7 @@ export function useObjectNames(refs: {
         try {
           const out = object(await data.call(request.cap, request.input));
           const title = object(out[request.field])[request.label];
-          return typeof title === "string" && title && !/^(usr|agt|act|svc|grp|rol|fld|fil|prj)_[a-z0-9]+$/.test(title)
+          return typeof title === "string" && title && !ID_LIKE.test(title)
             ? ([id, title] as const)
             : null;
         } catch {
@@ -156,7 +158,8 @@ export async function folderNames(
     const got = object(await call("access.lists", { type: "folder", limit: 200, ...(cursor ? { cursor } : {}) }));
     for (const row of Array.isArray(got["rows"]) ? got["rows"] : []) {
       const r = object(row);
-      if (typeof r["id"] === "string" && typeof r["title"] === "string" && r["title"] !== "")
+      // a title that is only an id (an unnamed folder's list row) is not a name: the page would print the raw id
+      if (typeof r["id"] === "string" && typeof r["title"] === "string" && r["title"] !== "" && !ID_LIKE.test(r["title"]))
         out.set(r["id"], r["title"]);
     }
     cursor = typeof got["next"] === "string" ? got["next"] : undefined;
