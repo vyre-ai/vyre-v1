@@ -1115,3 +1115,11 @@ Signed: 26 Nov 2026, lead.
 - Snapshots: docs/frozen/snapshots/health.json.
 
 Signed: 27 Nov 2026, lead.
+
+## 30 Nov 2026: a folder row carries its Modified time and who made it, for the Files list (lane rc45-polish), for the lead to sign
+
+- What changed, additive in shape: the folder row that `files.list`, `files.tree` children, `files.shared_with_me` and the other calls that answer a folder row return gains two optional fields: `updatedAt` (a timestamp: the latest change of a file inside the folder, or the folder's own time when it holds nothing) and `createdBy` (the person or agent that made the folder; left out for the Space's own folders, whose owner is the Space). Nothing is removed or renamed; a client that does not read them is unaffected.
+- Why: the Files list drew the Modified and Made by cells of every folder row empty, so a list of folders looked unfinished (polish sweep 2, 30 Nov). The file rows already carried `updatedAt` and `updatedBy`.
+- Cost: one indexed read per folder row (`MAX(updated_at)` over the folder's live files), beside the child counts the row already reads.
+- Declared errors: unchanged. Snapshot: docs/frozen/snapshots/files.json.
+- Signed: (unsigned, for the lead).

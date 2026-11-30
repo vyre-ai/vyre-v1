@@ -977,3 +977,18 @@ test("a person's Personal folder is made when their account exists, once, and ne
   assert.deepEqual(await run(ctx as never, { payload: { principalId: "svc_x", kind: "service" } }), []);
   assert.equal(personalRows().length, before, "no folder for an agent or a service");
 });
+
+test("a folder row says when it last changed and who made it: the latest file in it, or its own time when empty", async () => {
+  const { ctx } = open();
+  const tree = await handlers["files.tree"](ctx, {});
+  const personalId = idOf(tree.roots.find((root) => root.key === "personal")?.folderId, "personal");
+  const made = await handlers["files.folder.create"](ctx, { parentId: personalId, name: "Intake" });
+  assert.equal(typeof made.folder.updatedAt, "number", "an empty folder carries its own time");
+  assert.ok(made.folder.updatedAt! > 0);
+  assert.equal(made.folder.createdBy, ctx.principal.id, "made by the person who made it");
+  const empty = (await handlers["files.list"](ctx, { folder: personalId })).folders.find((f) => f.name === "Intake");
+  assert.equal(empty?.updatedAt, made.folder.updatedAt);
+  await handlers["files.create"](ctx, { folderId: made.folder.folderId, name: "a.md", content: { text: "v1" } });
+  const filled = (await handlers["files.list"](ctx, { folder: personalId })).folders.find((f) => f.name === "Intake");
+  assert.ok(filled!.updatedAt! >= made.folder.updatedAt!, "a file in it moves the time on, never back");
+});

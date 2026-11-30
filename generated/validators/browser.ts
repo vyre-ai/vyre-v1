@@ -5,22 +5,22 @@ import type { Check } from './core.ts';
 
 function d_s_72d7e2d7dd(v: unknown, p: string, e: string[]): void {
 {
-const x628 = v;
-const g628 = typeOf(x628);
-const b628: string[] = []; lf(x628, p, b628, L4); if (b628.length) e.push(...b628);
-if (g628 === "array") {
-if (g628 === 'array') { const a628 = x628 as unknown[];
-for (let i628 = 0; i628 < a628.length; i628++) {
+const x630 = v;
+const g630 = typeOf(x630);
+const b630: string[] = []; lf(x630, p, b630, L4); if (b630.length) e.push(...b630);
+if (g630 === "array") {
+if (g630 === 'array') { const a630 = x630 as unknown[];
+for (let i630 = 0; i630 < a630.length; i630++) {
 {
-const x629 = a628[i628];
-const g629 = typeOf(x629);
-const b629: string[] = []; lf(x629, p + '/' + i628, b629, L0); if (b629.length) e.push(...b629);
-if (g629 === "object") {
-if (g629 === 'object') { const o629 = x629 as Record<string, unknown>;
-if (!("agentId" in o629)) e.push(p + '/' + i628 + "/agentId" + ': required');
-if (!("right" in o629)) e.push(p + '/' + i628 + "/right" + ': required');
-if ("agentId" in o629) lf(o629["agentId"], p + '/' + i628 + "/agentId", e, L17);
-if ("right" in o629) lf(o629["right"], p + '/' + i628 + "/right", e, L302);
+const x631 = a630[i630];
+const g631 = typeOf(x631);
+const b631: string[] = []; lf(x631, p + '/' + i630, b631, L0); if (b631.length) e.push(...b631);
+if (g631 === "object") {
+if (g631 === 'object') { const o631 = x631 as Record<string, unknown>;
+if (!("agentId" in o631)) e.push(p + '/' + i630 + "/agentId" + ': required');
+if (!("right" in o631)) e.push(p + '/' + i630 + "/right" + ': required');
+if ("agentId" in o631) lf(o631["agentId"], p + '/' + i630 + "/agentId", e, L17);
+if ("right" in o631) lf(o631["right"], p + '/' + i630 + "/right", e, L302);
 }
 }
 }
@@ -32,23 +32,23 @@ if ("right" in o629) lf(o629["right"], p + '/' + i628 + "/right", e, L302);
 
 function d_s_9ffb25563a(v: unknown, p: string, e: string[]): void {
 {
-const x863 = v;
-const g863 = typeOf(x863);
-const b863: string[] = []; lf(x863, p, b863, L0); if (b863.length) e.push(...b863);
-if (g863 === "object") {
-if (g863 === 'object') { const o863 = x863 as Record<string, unknown>;
-if (!("id" in o863)) e.push(p + "/id" + ': required');
-if (!("host" in o863)) e.push(p + "/host" + ': required');
-if (!("runsIn" in o863)) e.push(p + "/runsIn" + ': required');
-if (!("rights" in o863)) e.push(p + "/rights" + ': required');
-if (!("at" in o863)) e.push(p + "/at" + ': required');
-if (!("updatedAt" in o863)) e.push(p + "/updatedAt" + ': required');
-if ("id" in o863) lf(o863["id"], p + "/id", e, L372);
-if ("host" in o863) lf(o863["host"], p + "/host", e, L1);
-if ("runsIn" in o863) lf(o863["runsIn"], p + "/runsIn", e, L373);
-if ("rights" in o863) d_s_72d7e2d7dd(o863["rights"], p + "/rights", e);
-if ("at" in o863) lf(o863["at"], p + "/at", e, L11);
-if ("updatedAt" in o863) lf(o863["updatedAt"], p + "/updatedAt", e, L11);
+const x865 = v;
+const g865 = typeOf(x865);
+const b865: string[] = []; lf(x865, p, b865, L0); if (b865.length) e.push(...b865);
+if (g865 === "object") {
+if (g865 === 'object') { const o865 = x865 as Record<string, unknown>;
+if (!("id" in o865)) e.push(p + "/id" + ': required');
+if (!("host" in o865)) e.push(p + "/host" + ': required');
+if (!("runsIn" in o865)) e.push(p + "/runsIn" + ': required');
+if (!("rights" in o865)) e.push(p + "/rights" + ': required');
+if (!("at" in o865)) e.push(p + "/at" + ': required');
+if (!("updatedAt" in o865)) e.push(p + "/updatedAt" + ': required');
+if ("id" in o865) lf(o865["id"], p + "/id", e, L372);
+if ("host" in o865) lf(o865["host"], p + "/host", e, L1);
+if ("runsIn" in o865) lf(o865["runsIn"], p + "/runsIn", e, L373);
+if ("rights" in o865) d_s_72d7e2d7dd(o865["rights"], p + "/rights", e);
+if ("at" in o865) lf(o865["at"], p + "/at", e, L11);
+if ("updatedAt" in o865) lf(o865["updatedAt"], p + "/updatedAt", e, L11);
 }
 }
 }

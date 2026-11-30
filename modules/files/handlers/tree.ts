@@ -141,6 +141,10 @@ export interface FolderOut {
   reviewChanges: boolean;
   source?: { mountId: string; provider: string };
   subject?: Subject;
+  /** The latest change inside the folder, or its own time when it is empty. */
+  updatedAt?: number;
+  /** Who made the folder; left out for the Space's own folders. */
+  createdBy?: string;
 }
 
 interface Subject {
@@ -499,14 +503,18 @@ function liveFile(ctx: Ctx, id: string): Row {
   return row;
 }
 
-function childCounts(ctx: Ctx, folderId: string): { fileCount: number; folderCount: number } {
+function childCounts(ctx: Ctx, folderId: string): { fileCount: number; folderCount: number; latest: number } {
   const folders = many(ctx, "SELECT * FROM files_folder WHERE parent_id = ? AND deleted_at IS NULL", folderId).filter(
     (row) => canView(ctx, "folder", row),
   );
   const files = many(ctx, "SELECT * FROM files_file WHERE folder_id = ? AND deleted_at IS NULL", folderId).filter(
     (row) => canView(ctx, "file", row),
   );
-  return { fileCount: files.length, folderCount: folders.length };
+  return {
+    fileCount: files.length,
+    folderCount: folders.length,
+    latest: files.reduce((at, row) => Math.max(at, num(row.updated_at)), 0),
+  };
 }
 
 function canView(ctx: Ctx, type: "file" | "folder", row: Row): boolean {
@@ -704,6 +712,9 @@ export function folderOut(ctx: Ctx, row: Row): FolderOut {
     reviewChanges: flag(row.review_changes),
   };
   if (!isNull(row.parent_id)) out.parentId = String(row.parent_id);
+  // Modified: the latest change inside the folder (a file in it) or the folder's own when it holds nothing; Made by: the person or agent that made it (the Space's own folders have no maker)
+  out.updatedAt = Math.max(num(row.updated_at), counts.latest);
+  if (!isNull(row.owner) && !String(row.owner).startsWith("spc_")) out.createdBy = String(row.owner);
   out.subject = subjectOf(ctx, row);
   const source = sourceOfFolder(ctx, String(row.id));
   if (source) out.source = source;

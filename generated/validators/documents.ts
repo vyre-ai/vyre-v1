@@ -5,17 +5,17 @@ import type { Check } from './core.ts';
 
 function d_s_d3ee8409f2(v: unknown, p: string, e: string[]): void {
 {
-const x1081 = v;
-const g1081 = typeOf(x1081);
-const b1081: string[] = []; lf(x1081, p, b1081, L0); if (b1081.length) e.push(...b1081);
-if (g1081 === "object") {
-if (g1081 === 'object') { const o1081 = x1081 as Record<string, unknown>;
-if (!("fileId" in o1081)) e.push(p + "/fileId" + ': required');
-if (!("name" in o1081)) e.push(p + "/name" + ': required');
-if (!("versionId" in o1081)) e.push(p + "/versionId" + ': required');
-if ("fileId" in o1081) lf(o1081["fileId"], p + "/fileId", e, L40);
-if ("name" in o1081) lf(o1081["name"], p + "/name", e, L1);
-if ("versionId" in o1081) lf(o1081["versionId"], p + "/versionId", e, L166);
+const x1083 = v;
+const g1083 = typeOf(x1083);
+const b1083: string[] = []; lf(x1083, p, b1083, L0); if (b1083.length) e.push(...b1083);
+if (g1083 === "object") {
+if (g1083 === 'object') { const o1083 = x1083 as Record<string, unknown>;
+if (!("fileId" in o1083)) e.push(p + "/fileId" + ': required');
+if (!("name" in o1083)) e.push(p + "/name" + ': required');
+if (!("versionId" in o1083)) e.push(p + "/versionId" + ': required');
+if ("fileId" in o1083) lf(o1083["fileId"], p + "/fileId", e, L40);
+if ("name" in o1083) lf(o1083["name"], p + "/name", e, L1);
+if ("versionId" in o1083) lf(o1083["versionId"], p + "/versionId", e, L166);
 }
 }
 }

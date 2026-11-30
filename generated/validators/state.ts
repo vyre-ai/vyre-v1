@@ -128,18 +128,18 @@ if ("scope" in o383) lf(o383["scope"], p + "/scope", e, L1);
 
 function d_s_ed224ca2c6(v: unknown, p: string, e: string[]): void {
 {
-const x1228 = v;
-const g1228 = typeOf(x1228);
-const b1228: string[] = []; lf(x1228, p, b1228, L0); if (b1228.length) e.push(...b1228);
-if (g1228 === "object") {
-if (g1228 === 'object') { const o1228 = x1228 as Record<string, unknown>;
-if (!("key" in o1228)) e.push(p + "/key" + ': required');
-if (!("value" in o1228)) e.push(p + "/value" + ': required');
-if (!("version" in o1228)) e.push(p + "/version" + ': required');
-if (!("at" in o1228)) e.push(p + "/at" + ': required');
-if ("key" in o1228) lf(o1228["key"], p + "/key", e, L1);
-if ("version" in o1228) lf(o1228["version"], p + "/version", e, L11);
-if ("at" in o1228) lf(o1228["at"], p + "/at", e, L11);
+const x1229 = v;
+const g1229 = typeOf(x1229);
+const b1229: string[] = []; lf(x1229, p, b1229, L0); if (b1229.length) e.push(...b1229);
+if (g1229 === "object") {
+if (g1229 === 'object') { const o1229 = x1229 as Record<string, unknown>;
+if (!("key" in o1229)) e.push(p + "/key" + ': required');
+if (!("value" in o1229)) e.push(p + "/value" + ': required');
+if (!("version" in o1229)) e.push(p + "/version" + ': required');
+if (!("at" in o1229)) e.push(p + "/at" + ': required');
+if ("key" in o1229) lf(o1229["key"], p + "/key", e, L1);
+if ("version" in o1229) lf(o1229["version"], p + "/version", e, L11);
+if ("at" in o1229) lf(o1229["at"], p + "/at", e, L11);
 }
 }
 }

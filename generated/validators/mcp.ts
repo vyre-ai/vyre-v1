@@ -19,17 +19,17 @@ if ("tools" in o362) d_s_fcd2dfbd95(o362["tools"], p + "/tools", e);
 
 function d_s_c282f10646(v: unknown, p: string, e: string[]): void {
 {
-const x1001 = v;
-const g1001 = typeOf(x1001);
-const b1001: string[] = []; lf(x1001, p, b1001, L0); if (b1001.length) e.push(...b1001);
-if (g1001 === "object") {
-if (g1001 === 'object') { const o1001 = x1001 as Record<string, unknown>;
-if (!("agentId" in o1001)) e.push(p + "/agentId" + ': required');
-if (!("person" in o1001)) e.push(p + "/person" + ': required');
-if (!("why" in o1001)) e.push(p + "/why" + ': required');
-if ("agentId" in o1001) lf(o1001["agentId"], p + "/agentId", e, L17);
-if ("person" in o1001) lf(o1001["person"], p + "/person", e, L1);
-if ("why" in o1001) lf(o1001["why"], p + "/why", e, L1);
+const x1004 = v;
+const g1004 = typeOf(x1004);
+const b1004: string[] = []; lf(x1004, p, b1004, L0); if (b1004.length) e.push(...b1004);
+if (g1004 === "object") {
+if (g1004 === 'object') { const o1004 = x1004 as Record<string, unknown>;
+if (!("agentId" in o1004)) e.push(p + "/agentId" + ': required');
+if (!("person" in o1004)) e.push(p + "/person" + ': required');
+if (!("why" in o1004)) e.push(p + "/why" + ': required');
+if ("agentId" in o1004) lf(o1004["agentId"], p + "/agentId", e, L17);
+if ("person" in o1004) lf(o1004["person"], p + "/person", e, L1);
+if ("why" in o1004) lf(o1004["why"], p + "/why", e, L1);
 }
 }
 }
