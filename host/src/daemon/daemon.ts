@@ -1,3 +1,4 @@
+import { insidePass } from "./pass-context.ts";
 import { sitesAsHost } from "../seams/sites-as-host.ts";
 import { truncateWal, truncateWalAsync } from "../../../lib/wal.ts";
 import { bootBegin, bootMark } from "./boot-timing.ts";
@@ -5113,18 +5114,21 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         }
         await truncateWalAsync(d);
       };
-      // the hook and projection consumers have finished the passes that were in flight and the events up to now (at most a minute: a long backlog goes on in the background)
+      // the hook and projection consumers have finished the passes that were in flight and the events up to now (at most a minute: a long backlog goes on in the background). Called from inside a pass (a seal that a
+      // consumer runs) there is nothing to wait for: the pass it would wait on is its own
       const consumersCaughtUp = (): Promise<void> =>
-        Promise.race([
-          Promise.all([hookRunner.pump(), projectionRunner.pump()]).then(
-            () => undefined,
-            () => undefined,
-          ),
-          new Promise<void>((resolve) => {
-            const t = setTimeout(resolve, 60_000);
-            t.unref?.();
-          }),
-        ]);
+        insidePass()
+          ? Promise.resolve()
+          : Promise.race([
+              Promise.all([hookRunner.pump(), projectionRunner.pump()]).then(
+                () => undefined,
+                () => undefined,
+              ),
+              new Promise<void>((resolve) => {
+                const t = setTimeout(resolve, 60_000);
+                t.unref?.();
+              }),
+            ]);
       // `vacuum`: a seal vacuums the modules database whole (its tests hold every byte to be gone); a purge of a possibly big type never does (it would hold the loop), and relies on secure_delete and the planned compact
       const scrubSealedFields = async (
         type: string,

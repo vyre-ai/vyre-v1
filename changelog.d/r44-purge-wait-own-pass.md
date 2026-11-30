@@ -1,0 +1,1 @@
+- A seal that a consumer runs no longer waits for the consumer pass it is itself part of, so sealing a field with many values finishes in seconds, not at a two-minute timeout.
