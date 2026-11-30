@@ -1,0 +1,1 @@
+- A purge of a field now makes sure the search index holds nothing of it before it answers: it waits for the consumers that were mid-way, reads the documents of the type again a slice at a time (whether or not the log still shows an event that carried the field), and folds the journal into the database file, so the removed text is in no page of the file even on a busy machine.

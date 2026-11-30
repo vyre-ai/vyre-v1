@@ -1,5 +1,5 @@
 import { sitesAsHost } from "../seams/sites-as-host.ts";
-import { truncateWal } from "../../../lib/wal.ts";
+import { truncateWal, truncateWalAsync } from "../../../lib/wal.ts";
 import { bootBegin, bootMark } from "./boot-timing.ts";
 import { startCheckpointer } from "./checkpointer.ts";
 import { UNIT_MS, loopTurn, loopYield } from "../../../lib/loop-budget.ts";
@@ -5112,6 +5112,18 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         }
         truncateWal(d);
       };
+      // the hook and projection consumers have finished the passes that were in flight and the events up to now (at most a minute: a long backlog goes on in the background)
+      const consumersCaughtUp = (): Promise<void> =>
+        Promise.race([
+          Promise.all([hookRunner.pump(), projectionRunner.pump()]).then(
+            () => undefined,
+            () => undefined,
+          ),
+          new Promise<void>((resolve) => {
+            const t = setTimeout(resolve, 60_000);
+            t.unref?.();
+          }),
+        ]);
       // `vacuum`: a seal vacuums the modules database whole (its tests hold every byte to be gone); a purge of a possibly big type never does (it would hold the loop), and relies on secure_delete and the planned compact
       const scrubSealedFields = async (
         type: string,
@@ -5156,6 +5168,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         // the log's own worker does these two; they are asked for in parts of 400 events so each part is short
         for (let i = 0; i < seqs.length; i += 400) await spaceLog.compactSeqs(seqs.slice(i, i + 400));
         for (const field of fields) await spaceLog.forgetField(type, field);
+        // the search index is written by consumers that read a record and write its entry a moment later, with turns of the loop between: a pass that began before the purge scrubbed the record can write its entry (and free
+        // pages) after the entries are deleted here, and a busy machine makes that late. The passes in flight are waited for first (bounded: a long backlog goes on in the background), so what the cleanup below
+        // removes is what is there and nothing is written after it from before the purge
+        if (db) await consumersCaughtUp();
         if (db && ids.size) {
           const mine = db;
           try {
@@ -5186,6 +5202,21 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             /* a Space without the search index has nothing to clear */
           }
         }
+        // the documents of the type are read again now, here, a slice at a time with the loop given back, and not left to the consumers (which a busy machine runs a minute late): whatever the index still holds (and this is so whether or not an event of the log still carried the field: a busy machine can have the event not yet written)
+        // of the purged field is replaced by what the records hold now before the purge answers
+        if (db) {
+          try {
+            let pos = "";
+            for (let guard = 0; guard < 1_000_000; guard++) {
+              const r = (await hookRunner.call("search.refresh_type", { type, pos })) as { next: string | null };
+              if (r.next === null) break;
+              pos = r.next;
+              await new Promise<void>((resolve) => setImmediate(resolve));
+            }
+          } catch {
+            /* a Space without the search index has nothing to read again */
+          }
+        }
         // the records are read again by search: the touch is an ordinary record.updated, with no values in it
         for (const id of ids) {
           await spaceLog.appendResult({
@@ -5201,7 +5232,17 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           });
         }
         // the search index is folded into the journal again once the touches are in, and again a moment later when the writer is idle: the erased text is not left in the journal file
-        if (db && ids.size) settleJournal(db);
+        // the touches are folded in by the consumers now, not at some later pass: the entries they write replace the old ones, and the journal is then folded into the file (a retry while another connection holds it), so the
+        // erased text is in no page of the file when the purge answers. The timer below is the second look a moment later, as before.
+        if (db) {
+          await consumersCaughtUp();
+          try {
+            await truncateWalAsync(db);
+          } catch {
+            /* the database is closed: the next start folds it */
+          }
+          settleJournal(db);
+        }
       };
       // a team agent's shared computer (workspace, browser profile, old desktop) holds only Vault items shared for it (host/src/seams/team-vault.ts). Every decision is the kernel's own
       // resolution at this moment (start and end, expiry, ceiling, hidden fields, filter), for the field the handle names; whatever cannot be read is a refusal.

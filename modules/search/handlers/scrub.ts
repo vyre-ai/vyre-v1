@@ -305,3 +305,77 @@ export async function scrubStep(ctx: SearchCtx, sliceMs: number = SLICE_MS): Pro
   } while (s.state === "running" && performance.now() - t0 < sliceMs);
   return { ...s, done: s.state === "done" };
 }
+
+/**
+ * One slice of reading the documents of a record type again after a purge of one of its fields (host/src/daemon/daemon.ts, scrubSealedFields): each document whose text differs from the record as it is now is
+ * rebuilt, and one whose record is gone or cannot be read is taken out, so no text of the purged field waits in the index for the consumers (which a busy machine runs late). `pos` is where the last slice stopped
+ * ("" for the first); the answer says where this one stopped, `null` when the type is read to its end. A slice is at most about SLICE_MS of work and one transaction, the loop given back between calls.
+ */
+export async function refreshStep(
+  ctx: SearchCtx,
+  type: string,
+  pos: string,
+  sliceMs: number = SLICE_MS,
+): Promise<{ next: string | null; rebuilt: number }> {
+  ensure(ctx.db);
+  const t0 = performance.now();
+  let at = pos;
+  let rebuilt = 0;
+  let done = false;
+  const redos: Array<() => void> = [];
+  for (;;) {
+    const [afterEntity, afterId] = at.includes("\u0000") ? at.split("\u0000") : ["", ""];
+    const docs = rowsOf(
+      ctx.db,
+      "SELECT entity, id, title, body FROM search_docs WHERE record_type = ? AND res_type = 'record' AND (entity, id) > (?, ?) ORDER BY entity, id LIMIT ?",
+      type,
+      afterEntity,
+      afterId,
+      PAGE,
+    );
+    let cut = false;
+    for (const d of docs) {
+      if (sliceMs > 0 && at !== pos && performance.now() - t0 > sliceMs) {
+        cut = true;
+        break;
+      }
+      const entity = str(d["entity"]),
+        id = str(d["id"]);
+      let fresh: Awaited<ReturnType<typeof resolve>> = null;
+      let unreadable = false;
+      try {
+        fresh = await resolve(ctx, entity, id);
+      } catch {
+        unreadable = true; // what cannot be read again is taken out (the next change of the record puts it back), never left holding text that may be old
+      }
+      at = `${entity}\u0000${id}`;
+      if (fresh === null && !unreadable) continue; // an entity nobody here reads: left as it is
+      const stale =
+        unreadable ||
+        fresh === null ||
+        "skip" in fresh ||
+        fresh.doc.body.slice(0, BODY_CAP) !== str(d["body"]) ||
+        fresh.doc.title !== str(d["title"]);
+      if (!stale) continue;
+      const doc = fresh !== null && "doc" in fresh ? fresh.doc : null;
+      redos.push(() => {
+        if (doc) putDoc(ctx.db, ctx.space, { ...doc, entity }, ctx.now());
+        else removeDoc(ctx.db, ctx.space, entity, id);
+      });
+      rebuilt++;
+    }
+    if (!cut && docs.length < PAGE) {
+      done = true;
+      break;
+    }
+    if (cut || performance.now() - t0 > sliceMs) break;
+  }
+  if (redos.length) {
+    const go = (): void => {
+      for (const r of redos) r();
+    };
+    if (ctx.db.batch) ctx.db.batch(go);
+    else go();
+  }
+  return { next: done ? null : at, rebuilt };
+}
