@@ -28,6 +28,11 @@ test("empty Records, Vault, Apps, a first Cmd-K and Settings look finished", asy
     await open(me, s, "/automations");
     await me.page.getByText("No automations yet.").first().waitFor({ timeout: 20_000 });
     assert.equal(await me.page.getByText("Home", { exact: true }).count(), 0, "no stray Home word");
+    assert.match(
+      await me.page.getByTestId("al-new").innerText(),
+      /New automation/,
+      "the plus is a labelled row, not a bare plus",
+    );
     await shoot(me.page, OUT, "automations-empty");
     // Privacy and security: the Your Spaces row is spaced
     await open(me, s, "/settings#page=signin");

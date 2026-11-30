@@ -27,9 +27,9 @@ export function ListHead({ onHome }: { onHome?: () => void }): ReactElement {
           <Text testID="nav-needs-count" style={n.count}>
             {badge}
           </Text>
+          <View style={{ flex: 1 }} />
         </>
       ) : null}
-      <View style={{ flex: 1 }} />
       <Pressable
         testID="al-new"
         accessibilityRole="button"
@@ -43,8 +43,10 @@ export function ListHead({ onHome }: { onHome?: () => void }): ReactElement {
             () => undefined,
           )
         }
+        style={n.newRow}
       >
         <Text style={n.plus}>+</Text>
+        <Text style={n.newText}>New automation</Text>
       </Pressable>
     </Pressable>
   );
@@ -85,7 +87,9 @@ export function AutomationsSidebarSlot({
 }
 
 const n = StyleSheet.create({
-  plus: { fontSize: 20, color: "var(--ink-2)" as string, paddingHorizontal: 6 },
+  plus: { fontSize: 18, color: "var(--ink-2)" as string },
+  newRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  newText: { fontSize: 13, color: "var(--ink-2)" as string },
   fill: { flex: 1, minHeight: 0 },
   head: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, height: 36 },
   title: { fontSize: 13, fontWeight: "600", color: "var(--ink)" as string },
