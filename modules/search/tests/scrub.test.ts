@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // The one-time scrub of search entries that carry text of removed fields: documents of the types that had a destructive schema change are read again from the records, those whose text differs are rebuilt, the types are
 // held back from every way search shows an item until their last document is read, a stop in the middle resumes, and a finished job never runs again.
 import test from "node:test";

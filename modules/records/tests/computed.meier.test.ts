@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // Computed fields at a firm's shape (30 Nov 2026, the Meier mini: records.computed ran 52 s in blocks of 10 to 20 s after the update): matters of 100 fields that link to thousands of people of 100 fields each, with a
 // lookup and a rollup over the link. A backfill and a recompute of one record must give the loop back inside any one record's work, not only between records: no stretch over 50 ms.
 import test from "node:test";

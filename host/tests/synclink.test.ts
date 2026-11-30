@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // A join object (who is on which deal) relates two already-synced records through a many-to-many relation: a row that appears relates, a row that changes its ends moves the relation,
 // a row the app no longer returns unrelates only when no other live join row holds the same pair, an end not pulled yet waits and is tried again, and a repeat pass changes nothing.
 import test from "node:test";
