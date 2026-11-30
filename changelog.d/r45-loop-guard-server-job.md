@@ -1,0 +1,1 @@
+- A second check job measures the freeze on the server alone in its own process (the warm start), next to the in-process one; it reports for now.

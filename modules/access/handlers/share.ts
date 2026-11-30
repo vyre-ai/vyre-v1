@@ -195,6 +195,9 @@ export const shareKept = {
   logCompared: 0,
   baseReused: 0,
   baseCopied: 0,
+  copyNoFrom: 0,
+  copyOtherMap: 0,
+  copyNoLog: 0,
 };
 
 /** What the store holds besides resources and grants, as text that does not depend on the order things were put in (a store built by events and one loaded from the tables hold the same things in different orders). */
@@ -1190,7 +1193,11 @@ function publish(ctx: AccessCtx, store: AccessStore, ss: ShareStore, resources?:
       people: peopleOf(store),
     };
   } else {
+    if (!from) shareKept.copyNoFrom++;
+    else if (from.base.resMap !== store.resources || from.base.resVersion === undefined) shareKept.copyOtherMap++;
     const up = from ? bringUp(from.base, store) : null;
+    if (from && !up && from.base.resMap === store.resources && from.base.resVersion !== undefined)
+      shareKept.copyNoLog++;
     if (up) {
       base = up;
       shareKept.baseReused++;

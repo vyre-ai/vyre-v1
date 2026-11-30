@@ -14,6 +14,7 @@ import type { Guard } from "./support/loop-guard-kit.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import { syncCounts, readCounts, tailRefused, nonResBy } from "../modules/access/consumers.ts";
 import { storeLoads } from "../modules/access/projections.ts";
+import { shareKept } from "../modules/access/handlers/share.ts";
 import { AccessStore } from "../modules/access/projections.ts";
 import { listenedAt } from "../host/src/daemon/boot-timing.ts";
 
@@ -124,7 +125,7 @@ test(
         const counts: string[] = [];
         const snap = (label: string): void =>
           void counts.push(
-            `${label}: access.sync hydrated ${syncCounts.hydrated} (cold ${syncCounts.cold}, counter moved ${syncCounts.moved}, sliced ${syncCounts.sliced}, no roles ${syncCounts.empty}), rebuilt ${syncCounts.rebuilt}, in place ${syncCounts.inPlace}, read views ${readCounts.views}; writer stores: warm ${storeLoads.warm}, sliced ${storeLoads.sliced}, whole ${storeLoads.whole}, tables moved since ${storeLoads.stale}, none left ${storeLoads.none}, read again ${storeLoads.retried}, caught up ${storeLoads.caughtUp}, kept with no tail ${storeLoads.noTail}, caught-up refused ${JSON.stringify(tailRefused)} by ${JSON.stringify(nonResBy)}`,
+            `${label}: access.sync hydrated ${syncCounts.hydrated} (cold ${syncCounts.cold}, counter moved ${syncCounts.moved}, sliced ${syncCounts.sliced}, no roles ${syncCounts.empty}), rebuilt ${syncCounts.rebuilt}, in place ${syncCounts.inPlace}, read views ${readCounts.views}; writer stores: warm ${storeLoads.warm}, sliced ${storeLoads.sliced}, whole ${storeLoads.whole}, tables moved since ${storeLoads.stale}, none left ${storeLoads.none}, read again ${storeLoads.retried}, caught up ${storeLoads.caughtUp}, kept with no tail ${storeLoads.noTail}, caught-up refused ${JSON.stringify(tailRefused)} by ${JSON.stringify(nonResBy)}; share state: ${JSON.stringify(shareKept)}`,
           );
         await d.startupWork();
         await new Promise((ok) => setTimeout(ok, 5_000));
