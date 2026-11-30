@@ -186,6 +186,13 @@ test("nothing recent but places that exist: the first open lists those places un
     c.getState().rows.map((r) => (r.type === "head" ? r.title : r.type)),
     ["Places", "hit"],
   );
+  // a place carries its own icon (a folder for Files), not the Settings sliders it is listed under
+  const markup = renderToStaticMarkup(<CmdKBody controller={c} autoFocus={false} />);
+  assert.ok(markup.includes("M2.500 4.500a1 1 0 011-1h3"), "the Files place draws its folder");
+  assert.ok(
+    !markup.includes("cx=&quot;6&quot; cy=&quot;5&quot;") && !markup.includes('cx="6" cy="5"'),
+    "not the Settings sliders",
+  );
   c.setRaw("zzzz");
   assert.deepEqual(
     c.getState().rows.map((r) => r.type),
