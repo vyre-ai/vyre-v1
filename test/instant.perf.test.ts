@@ -26,7 +26,8 @@ export const INSTANT_BUDGET_MS = {
 const LINK = { latency: 20, downloadThroughput: (24 * 1_000_000) / 8, uploadThroughput: 625_000 };
 const median = (a: number[]): number =>
   a.length === 0 ? -1 : Math.round(a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)]!);
-const RUNS = Number(process.env["VYRE_INSTANT_RUNS"] ?? 5);
+// 3 runs, the median of three: the file has a 120 s cap (test/slow.json, the most a file may have), and a run is about 30 s (VYRE_INSTANT_RUNS raises it where there is time)
+const RUNS = Number(process.env["VYRE_INSTANT_RUNS"] ?? 3);
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -357,6 +358,9 @@ test("instant feel: a press is answered inside 100 ms, the first screen shows th
           /* blocked */
         }
       }, session);
+      // the test runs under tsx in CI (scripts/test-run.ts), which wraps every named function it compiles in __name(...): a function sent to the page needs that helper there, or the probe stops at its
+      // first line and window.__probe.first.rows is never set (the 20 s timeout in CI; under plain node there is no wrapper and it ran)
+      await ctx.addInitScript("window.__name = window.__name || ((f) => f);");
       await ctx.addInitScript(probe);
       const page = await ctx.newPage();
       const cdp = await ctx.newCDPSession(page);
@@ -401,7 +405,7 @@ test("instant feel: a press is answered inside 100 ms, the first screen shows th
         act: () => Promise<void>,
         marked: string,
         ready: string,
-        settle = 1200,
+        settle = 600,
       ): Promise<void> => {
         await page.evaluate(() => {
           const p = (window as Any).__probe;
