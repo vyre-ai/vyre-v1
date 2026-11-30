@@ -936,26 +936,60 @@ export async function applyLinks(o: {
   tx.exec(
     "CREATE TABLE IF NOT EXISTS sy_related (sync_type TEXT NOT NULL, lft TEXT NOT NULL, rgt TEXT NOT NULL, PRIMARY KEY (sync_type, lft, rgt))",
   );
-  for (const r of o.rows) {
-    const l = idText(r.data[link.from.at]),
-      g = idText(r.data[link.to.at]);
-    if (l && g)
-      tx.run(
-        "INSERT INTO sy_pairs (sync_type, remote_id, lft, rgt, live) VALUES (?, ?, ?, ?, 1) ON CONFLICT(sync_type, remote_id) DO UPDATE SET lft = excluded.lft, rgt = excluded.rgt, live = 1",
+  // The pairs of a pass are written in slices: each statement on its own was a commit, thousands of them in one stretch (1.4 s of the Meier mini's loop for one pass of join rows), and the loop is given back between
+  // slices. A slice is one savepoint, released before the loop is given back, so nothing else's write lands inside it.
+  const turn = turns(10);
+  let sliceOpen = false;
+  const slice = async (): Promise<void> => {
+    if (sliceOpen && performance.now() - sliceFrom < 10) return;
+    if (sliceOpen) {
+      tx.exec("RELEASE link_slice");
+      sliceOpen = false;
+      await turn();
+      await new Promise<void>((done) => setImmediate(done));
+    }
+    tx.exec("SAVEPOINT link_slice");
+    sliceOpen = true;
+    sliceFrom = performance.now();
+  };
+  let sliceFrom = 0;
+  const endSlice = (): void => {
+    if (sliceOpen) tx.exec("RELEASE link_slice");
+    sliceOpen = false;
+  };
+  try {
+    for (const r of o.rows) {
+      await slice();
+      const l = idText(r.data[link.from.at]),
+        g = idText(r.data[link.to.at]);
+      if (l && g)
+        tx.run(
+          "INSERT INTO sy_pairs (sync_type, remote_id, lft, rgt, live) VALUES (?, ?, ?, ?, 1) ON CONFLICT(sync_type, remote_id) DO UPDATE SET lft = excluded.lft, rgt = excluded.rgt, live = 1",
+          sid,
+          r.id,
+          l,
+          g,
+        );
+      else tx.run("UPDATE sy_pairs SET live = 0 WHERE sync_type = ? AND remote_id = ?", sid, r.id);
+    }
+    if (o.seen)
+      for (const p of tx.all<{ remote_id: string }>(
+        "SELECT remote_id FROM sy_pairs WHERE sync_type = ? AND live = 1",
         sid,
-        r.id,
-        l,
-        g,
-      );
-    else tx.run("UPDATE sy_pairs SET live = 0 WHERE sync_type = ? AND remote_id = ?", sid, r.id);
+      )) {
+        await slice();
+        if (!o.seen.has(p.remote_id))
+          tx.run("UPDATE sy_pairs SET live = 0 WHERE sync_type = ? AND remote_id = ?", sid, p.remote_id);
+      }
+  } catch (e) {
+    if (sliceOpen) {
+      tx.exec("ROLLBACK TO link_slice");
+      tx.exec("RELEASE link_slice");
+      sliceOpen = false;
+    }
+    throw e;
   }
-  if (o.seen)
-    for (const p of tx.all<{ remote_id: string }>(
-      "SELECT remote_id FROM sy_pairs WHERE sync_type = ? AND live = 1",
-      sid,
-    ))
-      if (!o.seen.has(p.remote_id))
-        tx.run("UPDATE sy_pairs SET live = 0 WHERE sync_type = ? AND remote_id = ?", sid, p.remote_id);
+  endSlice();
 
   const adds = tx.all<{ lft: string; rgt: string }>(
     "SELECT DISTINCT lft, rgt FROM sy_pairs p WHERE sync_type = ? AND live = 1 AND NOT EXISTS (SELECT 1 FROM sy_related r WHERE r.sync_type = p.sync_type AND r.lft = p.lft AND r.rgt = p.rgt)",
@@ -1001,6 +1035,7 @@ export async function applyLinks(o: {
     toDrop: Pair[] = [];
   let waiting = 0;
   for (const p of adds) {
+    await turn();
     const a = localOf(link.from.type, p.lft),
       b = localOf(link.to.type, p.rgt);
     if (!a || !b) {
@@ -1012,6 +1047,7 @@ export async function applyLinks(o: {
     toAdd.push({ ...p, ends: [`${link.from.type}|${a}`, `${link.to.type}|${b}`] });
   }
   for (const p of drops) {
+    await turn();
     const a = localOf(link.from.type, p.lft),
       b = localOf(link.to.type, p.rgt);
     if (a && b) {
@@ -1022,6 +1058,7 @@ export async function applyLinks(o: {
   }
   const failed = new Set<string>();
   for (const e of edits.values()) {
+    await turn();
     try {
       const rec = await local.get(e.type, e.id);
       if (!rec) {
@@ -1040,16 +1077,20 @@ export async function applyLinks(o: {
   const ok = (p: Pair): boolean => p.ends.every((x) => !failed.has(x));
   let made = 0,
     removed = 0;
-  for (const p of toAdd)
+  for (const p of toAdd) {
+    await turn();
     if (ok(p)) {
       tx.run("INSERT OR IGNORE INTO sy_related (sync_type, lft, rgt) VALUES (?, ?, ?)", sid, p.lft, p.rgt);
       made++;
     } else waiting++;
-  for (const p of toDrop)
+  }
+  for (const p of toDrop) {
+    await turn();
     if (ok(p)) {
       tx.run("DELETE FROM sy_related WHERE sync_type = ? AND lft = ? AND rgt = ?", sid, p.lft, p.rgt);
       removed++;
     }
+  }
   return { made, removed, waiting };
 }
 
