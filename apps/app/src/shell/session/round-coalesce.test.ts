@@ -126,3 +126,83 @@ test("the hooks say when reads are in flight and call a waiting function once wh
   assert.equal(idle, 2, "at once when nothing is in flight");
   hooks.close();
 });
+
+test("page first: a round asked while the page's reads are in flight starts only after them, or after the cap at the latest", () => {
+  const c = clock();
+  let pageFlying = true;
+  const pageIdlers: (() => void)[] = [];
+  let rounds = 0;
+  const make = () =>
+    createRoundCoalescer({
+      run: () => void rounds++,
+      busy: () => false,
+      onIdle: (f) => (f(), () => undefined),
+      wait: () => 120,
+      page: { busy: () => pageFlying, onIdle: (f) => (pageIdlers.push(f), () => undefined), holdMs: 1000 },
+      set: c.set,
+      clear: c.clear,
+    });
+  // the page's reads end first: the round starts after them (and its short wait), not before
+  let r = make();
+  r.tick();
+  c.advance(500);
+  assert.equal(rounds, 0, "held while the page's reads are in flight");
+  assert.equal(r.pending(), true);
+  pageFlying = false;
+  for (const f of pageIdlers.splice(0)) f();
+  c.advance(119);
+  assert.equal(rounds, 0);
+  c.advance(1);
+  assert.equal(rounds, 1, "one round, after the page's reads and its short wait");
+  // the page's reads never end: the round is held for one second at most, so a list is never held stale for longer
+  pageFlying = true;
+  rounds = 0;
+  r = make();
+  r.tick();
+  c.advance(999);
+  assert.equal(rounds, 0);
+  c.advance(1 + 120);
+  assert.equal(rounds, 1, "after the cap");
+  // ticks while held ask for the same one round
+  rounds = 0;
+  r = make();
+  for (let i = 0; i < 8; i++) {
+    r.tick();
+    c.advance(20);
+  }
+  c.advance(2000);
+  assert.equal(rounds, 1, "eight ticks, one round");
+});
+
+test("the hooks count the page's reads: a newly watched query is one, a round's re-read is not", async () => {
+  let n = 0;
+  const releases: (() => void)[] = [];
+  const hooks = createRemoteScreenHooks({
+    screens: new Map() as never,
+    read: () =>
+      new Promise((res) => {
+        n++;
+        releases.push(() => res({ n }));
+      }),
+  });
+  assert.equal(hooks.pageBusy(), false);
+  const q = hooks.capQuery("a.b", {});
+  const off = q.subscribe(() => undefined); // a press watched it: the page's read
+  assert.equal(hooks.pageBusy(), true);
+  let idle = 0;
+  hooks.onPageIdle(() => void idle++);
+  releases.shift()!();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(hooks.pageBusy(), false);
+  assert.equal(idle, 1);
+  hooks.invalidate(); // a round's re-read of what is watched
+  assert.equal(hooks.busy(), true);
+  assert.equal(hooks.pageBusy(), false, "a round's read is not the page's");
+  const end = hooks.pageRead(); // a one-off call of the page
+  assert.equal(hooks.pageBusy(), true);
+  end();
+  assert.equal(hooks.pageBusy(), false);
+  releases.shift()!();
+  off();
+  hooks.close();
+});

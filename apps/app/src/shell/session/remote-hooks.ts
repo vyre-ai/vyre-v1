@@ -80,6 +80,12 @@ export interface RemoteHooks extends ScreenHooks {
   busy(): boolean;
   /** Call `f` once, the next time no read is in flight (at once when none is); returns how to take it back. */
   onIdle(f: () => void): () => void;
+  /** Reads the page itself is waiting on: a query newly watched (a press opened something) or a one-off call: begin one, call the result when it ends. */
+  pageRead(): () => void;
+  /** Is any of the page's own reads in flight? */
+  pageBusy(): boolean;
+  /** Call `f` once, the next time none of the page's own reads is in flight (at once when none is). */
+  onPageIdle(f: () => void): () => void;
   close(): void;
 }
 
@@ -128,6 +134,15 @@ export function createRemoteScreenHooks(opts: RemoteHooksOptions): RemoteHooks {
   const now = opts.now ?? Date.now;
   // reads in flight, and who waits for none to be
   let flying = 0;
+  let pageFlying = 0;
+  const pageIdlers = new Set<() => void>();
+  const pageEnded = (): void => {
+    if (pageFlying > 0) return;
+    for (const f of [...pageIdlers]) {
+      pageIdlers.delete(f);
+      f();
+    }
+  };
   const idlers = new Set<() => void>();
   const settled = (): void => {
     if (flying > 0) return;
@@ -141,7 +156,7 @@ export function createRemoteScreenHooks(opts: RemoteHooksOptions): RemoteHooks {
     for (const l of [...e.listeners]) l();
   };
 
-  const fetchEntry = (e: Entry): void => {
+  const fetchEntry = (e: Entry, page = false): void => {
     if (closed) return;
     if (e.inflight) {
       e.dirty = true;
@@ -149,11 +164,16 @@ export function createRemoteScreenHooks(opts: RemoteHooksOptions): RemoteHooks {
     }
     e.inflight = true;
     flying++;
+    if (page) pageFlying++;
     e.lastAt = now();
     e.stale = false;
     const done = (): void => {
       e.inflight = false;
       flying--;
+      if (page) {
+        pageFlying--;
+        pageEnded();
+      }
       if (e.dirty && !closed) {
         e.dirty = false;
         fetchEntry(e);
@@ -249,7 +269,7 @@ export function createRemoteScreenHooks(opts: RemoteHooksOptions): RemoteHooks {
         subscribe(l) {
           made.listeners.add(l);
           noteWatched(made);
-          if (made.snap.status === "loading" || made.stale) fetchEntry(made);
+          if (made.snap.status === "loading" || made.stale) fetchEntry(made, true);
           return () => {
             made.listeners.delete(l);
           };
@@ -474,6 +494,25 @@ export function createRemoteScreenHooks(opts: RemoteHooksOptions): RemoteHooks {
         }
         warm(entryFor(t.cap, input));
       }
+    },
+    pageRead() {
+      pageFlying++;
+      let ended = false;
+      return () => {
+        if (ended) return;
+        ended = true;
+        pageFlying--;
+        pageEnded();
+      };
+    },
+    pageBusy: () => pageFlying > 0,
+    onPageIdle(f) {
+      if (pageFlying === 0) {
+        f();
+        return () => undefined;
+      }
+      pageIdlers.add(f);
+      return () => void pageIdlers.delete(f);
     },
     busy: () => flying > 0,
     onIdle(f) {

@@ -142,6 +142,8 @@ export interface RealSession {
 export const TOUCH_EVERY_MS = 60_000;
 /** How often a hidden window re-reads what is on screen. */
 export const HIDDEN_REFRESH_MS = 30_000;
+/** The most a round of shell re-reads is held for the page's own reads (page first). */
+export const PAGE_FIRST_MS = 1_000;
 /** Is the window hidden (minimized, another desktop, a background tab)? Without a document (tests, native) it counts as showing. */
 const hidden = (): boolean =>
   (globalThis as { document?: { visibilityState?: string } }).document?.visibilityState === "hidden";
@@ -397,6 +399,8 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     busy: () => hooks.busy(),
     onIdle: (f) => hooks.onIdle(f),
     wait: () => (hidden() ? HIDDEN_REFRESH_MS : 120),
+    // the page first: what a press asked for is read before the shell catches up (a round is held for the page's reads, one second at most)
+    page: { busy: () => hooks.pageBusy(), onIdle: (f) => hooks.onPageIdle(f), holdMs: PAGE_FIRST_MS },
   });
   const refresh = (): void => {
     if (!closed) rounds.tick();
@@ -455,7 +459,14 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   };
 
   const once: CapCall = async (cap, input, opts) => {
-    const r = await reach(cap, input, opts);
+    // a read the page makes itself comes before the shell's re-read round (round-coalesce.ts page first)
+    const endPage = reads?.has(cap) ? hooks.pageRead() : (): void => undefined;
+    let r: unknown;
+    try {
+      r = await reach(cap, input, opts);
+    } finally {
+      endPage();
+    }
     // a read a page makes itself (not through the screen hooks) is kept for the next launch as well, when it is one of the reads that may be: the page starts from it with `recall`
     if (
       o.kept &&

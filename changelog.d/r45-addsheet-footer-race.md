@@ -1,0 +1,1 @@
+- test/addsheet-footer: waits for the record's title to reach the search index before asking for the footer (the sheet names a record by search.resolve, written a moment after the record is made; asked too early it says records with no name), which made it fail on busy runners.
