@@ -1,6 +1,7 @@
 // Sealing a field (modules/schema/handlers/seal.ts) takes the plaintext out of every copy. The idempotency table keeps the answer of each keyed write, and a record write answers with the record,
 // so an old create or update holds the value in its result. This blanks that field in those answers (the answer stays, so a retry of the key still gets one) and scrubs the freed pages.
 import type { DatabaseSync } from "node:sqlite";
+import { truncateWal } from "../../../lib/wal.ts";
 
 const isSealedValue = (v: unknown): boolean =>
   !!v && typeof v === "object" && typeof (v as { sealed?: unknown }).sealed === "string";
@@ -54,9 +55,9 @@ export function forgetField(db: DatabaseSync, type: string, field: string): numb
     n++;
   }
   if (n) {
-    db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    truncateWal(db);
     db.exec("VACUUM");
-    db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    truncateWal(db);
   }
   return n;
 }

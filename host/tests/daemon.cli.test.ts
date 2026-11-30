@@ -652,7 +652,8 @@ test("`vyre server start|status|stop` starts the daemon with the flags given, re
   const io = mkIo(
     { VYRE_DATA_DIR: dir },
     {
-      sleep: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 20))),
+      // the real interval: `server start` polls 100 times, a 10 s budget, and a daemon booted in this process on a loaded runner needs more than the 2 s that a 20 ms sleep left it
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       spawnDaemon: (args) => {
         void startDaemon({
           config: loadConfig(args, {}, "9.9.9"),
