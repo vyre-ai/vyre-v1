@@ -1,4 +1,4 @@
-import { openRetryDelay } from "./open-retry.ts";
+import { openRetryDelay, scheduleOpenRetry } from "./open-retry.ts";
 import { NewTabSidebar } from "../tabs/NewTabSidebar.tsx";
 import { takeOpenHow } from "../tabs/open-how.ts";
 import { lookApplier, startupPlan } from "../providers/settings-look.ts";
@@ -191,6 +191,8 @@ export function ShellHost({
   const reopened = useRef(0);
   // how many times the first open has been tried again by itself after a failed fetch (open-retry.ts)
   const autoTries = useRef(0);
+  // the pending try again, if any: taken back when the effect that scheduled it is cleaned up (a replaced shell never re-opens)
+  const cancelRetry = useRef<(() => void) | null>(null);
   // This device kept this session's first screen: until the session is there (a few ms: it opens from the kept facts) the place is not drawn at all, so the loading frame is never the first
   // thing under the launch screen. It is given up after a moment, and the place then draws its loading frame as it always did.
   const [keptComing, setKeptComing] = useState(() =>
@@ -271,7 +273,11 @@ export function ShellHost({
       const wait = openRetryDelay(e, autoTries.current);
       if (wait !== null) {
         autoTries.current += 1;
-        setTimeout(() => setAttempt((n) => n + 1), wait);
+        cancelRetry.current?.();
+        cancelRetry.current = scheduleOpenRetry(() => {
+          cancelRetry.current = null;
+          if (!off) setAttempt((n) => n + 1);
+        }, wait);
         return;
       }
       setFailed(e instanceof Error && e.message ? e.message : "The Space did not answer.");
@@ -381,6 +387,8 @@ export function ShellHost({
     });
     return () => {
       off = true;
+      cancelRetry.current?.();
+      cancelRetry.current = null;
       opened?.close("shell effect cleanup");
       setSession(null);
     };

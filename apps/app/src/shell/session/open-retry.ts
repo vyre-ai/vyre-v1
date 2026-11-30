@@ -13,3 +13,12 @@ export function openRetryDelay(error: unknown, tries: number): number | null {
   if (!(error instanceof TypeError)) return null;
   return OPEN_RETRY_MS[tries] ?? null;
 }
+
+/**
+ * The one try again, as a timer that can be taken back: it returns its cancel. The shell keeps the cancel and calls it when the effect that scheduled the try is cleaned up (the shell was replaced: a sign out,
+ * another Space, an invite opened), so a late try never re-opens a session the person has already left.
+ */
+export function scheduleOpenRetry(again: () => void, waitMs: number): () => void {
+  const t = setTimeout(again, waitMs);
+  return () => clearTimeout(t);
+}
