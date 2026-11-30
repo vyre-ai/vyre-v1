@@ -641,3 +641,16 @@ test("mark_working: a member who may not manage the Space cannot call a failing 
   const job = { ...k.mk("svc_host"), trusted: true, canManageSpace: () => false };
   assert.equal((await k.hs["connections.mark_working"](job, { connectionId: made.connectionId })).state, "active");
 });
+
+test("a trusted server call sees a Space connection although it holds no seat in the Space; a guest still does not (#937)", async () => {
+  const k = kit();
+  k.install(ACME);
+  const made = (await create(k, { secrets: { Acme_Key: "#AcmeKey" } })).connection;
+  const host = { ...k.mk("svc_host"), trusted: true, canManageSpace: () => false, canViewSpace: () => false };
+  assert.equal((await k.hs["connections.mark_working"](host, { connectionId: made.connectionId })).state, "active");
+  const guest = { ...k.mk("usr_guest"), canManageSpace: () => false, canViewSpace: () => false };
+  await assert.rejects(
+    k.hs["connections.mark_working"](guest, { connectionId: made.connectionId }),
+    code("validation.not_found"),
+  );
+});
