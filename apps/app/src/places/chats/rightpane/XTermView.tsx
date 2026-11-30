@@ -14,6 +14,7 @@ import {
   frameOf,
   rowsThatFit,
   rowsToDraw,
+  SCREEN_WRAP,
 } from "./xterm-frame.ts";
 import type { XShot } from "./xterm-frame.ts";
 
@@ -231,10 +232,10 @@ export function XTermView({
     if (host.current) ro.observe(host.current);
     return () => ro.disconnect();
   }, []);
-  // the screen's width is tmux's: any spare width is the skin's own background on both sides, so it reads as one surface
+  // the screen's width is tmux's: the text starts at the pane's own padding, and any spare width is the skin's own background on its right (centred, 30 Nov 2026, it started a quarter of the way in)
   return createElement(
     "div",
-    { style: { display: "flex", justifyContent: "center" } },
+    { style: SCREEN_WRAP },
     createElement("div", { ref: host, "data-testid": "terminal-xterm", style: { display: "inline-block" } }),
   );
 }

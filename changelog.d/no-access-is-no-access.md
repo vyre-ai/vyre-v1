@@ -1,0 +1,1 @@
+A person who may not open an agent's computer is told so: the desk and the Browser sheet say "You can't open <agent>'s computer" and who to ask to share it, with no Try again and no repeated attempts, instead of "The browser could not start".

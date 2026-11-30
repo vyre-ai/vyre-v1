@@ -171,7 +171,9 @@ export function browserData(d: {
       try {
         await d.call("computers.browser.stream", { agentId });
       } catch (e) {
-        throw new Error(sentence(e));
+        // the Space's code stays on the error: a refusal for access is not a start that failed (Desk and BrowserSheet read it)
+        const code = (e as { code?: unknown } | null)?.code;
+        throw Object.assign(new Error(sentence(e)), typeof code === "string" ? { code } : {});
       }
       for (const r of refreshers) r();
     },

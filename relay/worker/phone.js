@@ -783,13 +783,22 @@ export async function onHost(request, env, name, artifact = false) {
     return passthrough(request, env);
   }
   const relayWss = String(env.RELAY_PUBLIC_URL || "wss://relay.vyre.run");
-  /** @param {string} route @returns {Promise<{ online: boolean, seenAt: number | null }>} */
+  /** @param {string} route @returns {Promise<{ online: boolean, seenAt: number | null, boxKey?: { box: string, pub: string, sig: string } }>} */
   const stateOf = async (route) => {
     try {
       const j = /** @type {any} */ (
         await (await env.ROUTES.get(env.ROUTES.idFromName(route)).fetch("https://route/online")).json()
       );
-      return { online: Boolean(j.online), seenAt: typeof j.seenAt === "number" ? j.seenAt : null };
+      const k = j.boxKey;
+      const boxKey =
+        k && typeof k.box === "string" && typeof k.pub === "string" && typeof k.sig === "string"
+          ? { box: k.box, pub: k.pub, sig: k.sig }
+          : undefined;
+      return {
+        online: Boolean(j.online),
+        seenAt: typeof j.seenAt === "number" ? j.seenAt : null,
+        ...(boxKey ? { boxKey } : {}),
+      };
     } catch {
       return { online: false, seenAt: null };
     }
@@ -806,7 +815,10 @@ export async function onHost(request, env, name, artifact = false) {
     })),
   ];
   const routes = [...all0.filter((r) => !r.server), ...all0.filter((r) => r.server)];
-  let states = /** @type {{ online: boolean, seenAt: number | null }[] | null} */ (null);
+  let states =
+    /** @type {{ online: boolean, seenAt: number | null, boxKey?: { box: string, pub: string, sig: string } }[] | null} */ (
+      null
+    );
   const all = async () => (states ??= await Promise.all(routes.map((r) => stateOf(r.route))));
   if (members.length) {
     const s = await all();
@@ -853,6 +865,10 @@ export async function onHost(request, env, name, artifact = false) {
         relay: relayWss,
         online: await online(),
         hooks: true,
+        // the box key this name's own computer says devices should pin, signed with its route key (relay/client/attest.js checks it): a device with no link pins it and signs in over the channel
+        ...(s.find((x, i) => routes[i]?.route === info.route && x.boxKey)?.boxKey
+          ? { boxKey: s.find((x, i) => routes[i]?.route === info.route && x.boxKey)?.boxKey }
+          : {}),
         // when a computer of the Space was last seen, for "is asleep" said somewhere other than this name's own page
         seenAt: s.reduce(
           (/** @type {number | null} */ m, x) => (x.seenAt && (!m || x.seenAt > m) ? x.seenAt : m),

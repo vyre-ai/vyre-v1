@@ -201,7 +201,14 @@ export function HaveAccount({
       >
         {stage === "home" ? (
           <Step id={`${prefix}-home`}>
-            <Title title="Use your Vyre account" sub="Enter the address of a Space you are already in" />
+            <Title
+              title={space ? `Join ${space}` : "Use your Vyre account"}
+              sub={
+                space
+                  ? "Use your Vyre account: enter the address of a Space you are already in"
+                  : "Enter the address of a Space you are already in"
+              }
+            />
             <Group>
               <Field
                 testID={`${prefix}-address`}
@@ -228,7 +235,11 @@ export function HaveAccount({
           </Step>
         ) : stage === "password" ? (
           <Step id={`${prefix}-password`}>
-            <Title title={`Sign in to ${at}`} sub="With your Vyre account" />
+            {/* the page is about the Space being joined; the account is the one from the Space the person is signed in to (30 Nov: it said "Sign in to Redwood Meridian" on Meier's invite) */}
+            <Title
+              title={space ? `Join ${space}` : `Sign in to ${at}`}
+              sub={space ? `Sign in to ${at} with your Vyre account` : "With your Vyre account"}
+            />
             <Group>
               <Field
                 testID={`${prefix}-username`}

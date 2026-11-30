@@ -1,0 +1,1 @@
+Small fixes from the rc.45 log audit: the Files live list asks who a mounted folder is shared with only once when the person may not read it (it asked every few seconds), an Automation edit the Space refuses for access says "You can open this Automation but not change it" once and autosave stops, and an agent the Space says is not there is not asked about again for 15 seconds.

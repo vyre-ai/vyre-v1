@@ -22,11 +22,11 @@ import { RightPaneDataProvider, useScreenQuery } from "./data.tsx";
 import type { CapMap } from "../../../../../../generated/types.ts";
 import { barOf } from "./BrowserSheet.tsx";
 import { BrowserNotStarted, startOver, useSetup } from "./BrowserNotStarted.tsx";
-import { browserHead } from "./work-model.ts";
+import { browserHead, isDenied } from "./work-model.ts";
 import type { DeskStep, WorkspaceView } from "./work-model.ts";
 import type { PaneDeps } from "./actions.ts";
 import type { BrowserView } from "./work-model.ts";
-import { Dot } from "./WorkParts.tsx";
+import { Dot, SCRIM_BLUR } from "./WorkParts.tsx";
 import { backoffMs } from "./surface.ts";
 import { keyAction, keysMayAct, needsShift } from "./desk-model.ts";
 import type { ActiveKind } from "./desk-model.ts";
@@ -201,6 +201,8 @@ export function Desk({
   const [wakeGaveUp, setWakeGaveUp] = useState(false);
   // what the last start was refused with: the bar says it in plain words (never "Almost ready" for ever), with Try again
   const [failure, setFailure] = useState<string | null>(null);
+  // the Space refused this person for access: the state says so, no try is repeated and none is offered
+  const [denied, setDenied] = useState(false);
   useEffect(() => {
     if (!known || view.state !== "closed") return undefined;
     let live = true;
@@ -213,6 +215,12 @@ export function Desk({
       .catch((e: unknown) => {
         if (!live) return;
         const said = e instanceof Error && e.message ? e.message : "The browser did not start.";
+        if (isDenied(e)) {
+          setDenied(true);
+          setFailure(said);
+          setWakeGaveUp(true);
+          return;
+        }
         session.note(said);
         setFailure(said);
         if (wakeTry + 1 >= WAKE_TRIES) setWakeGaveUp(true);
@@ -398,7 +406,7 @@ export function Desk({
 
   const e = edgesOf(mode, win);
   const head = browserHead(view);
-  const bar = barOf(view, name, mine, Date.now() - t0.current, failure, data.self === true, !wakeGaveUp);
+  const bar = barOf(view, name, mine, Date.now() - t0.current, failure, data.self === true, !wakeGaveUp, denied);
   const setupFor = useSetup(data, bar.action === "setup");
   const online = useWindowOnline();
   const live = view.state === "open" || (view.state === "takeover" && mine);
@@ -468,10 +476,11 @@ export function Desk({
                 >
                   {live ? (
                     data.renderLive?.(agentId, { state: view.state, control: mine })
-                  ) : (starting || view.state === "error") && startOver(bar) ? (
+                  ) : (starting || view.state === "error") && (startOver(bar) || bar.action === "denied") ? (
                     <BrowserNotStarted
                       title={bar.title}
                       note={bar.note}
+                      denied={bar.action === "denied"}
                       busy={busy}
                       needsSetup={bar.action === "setup"}
                       setup={setupFor}
@@ -499,7 +508,7 @@ export function Desk({
                     />
                   ) : null}
                 </View>
-                {starting && startOver(bar) ? null : (
+                {starting && (startOver(bar) || bar.action === "denied") ? null : (
                   <View
                     testID="desk-bar"
                     style={[
@@ -904,6 +913,7 @@ const st = StyleSheet.create({
     bottom: 0,
     zIndex: 99997,
     backgroundColor: "rgba(10,9,16,0.55)",
+    ...(SCRIM_BLUR as object),
     transitionProperty: "opacity",
     transitionDuration: "300ms",
   } as never,

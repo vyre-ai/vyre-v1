@@ -8,6 +8,7 @@ import worker, * as W from "../index.js";
 import { createRuntime } from "../fake-cf.js";
 import { forgetUnclaimed } from "../phone.js";
 import * as wire from "./wire.js";
+import { attestedBoxKey } from "../../client/attest.js";
 
 const { newRouteKey, routeId, authMessage, signRoute } = wire;
 
@@ -119,7 +120,7 @@ async function box(rt) {
     s.ws.send(JSON.stringify(m));
     return s.json();
   };
-  return { s, route, say, close: () => s.ws.close(1000, "bye") };
+  return { s, route, key, say, close: () => s.ws.close(1000, "bye") };
 }
 
 for (const hibernateEveryEvent of [false, true]) {
@@ -948,4 +949,62 @@ test("a name that came back to the relay answers /sw.js with a worker that retir
   assert.equal(r.headers.get("cache-control"), "no-store");
   const text = await r.text();
   for (const w of ["skipWaiting", "clients.claim", "unregister", "navigate"]) assert.ok(text.includes(w), w);
+});
+
+test("a box's signed key statement reaches the name's info.json and checks out on a device; one that does not check out never does", async (t) => {
+  const rt = world(t);
+  const a = await box(rt);
+  await a.say({ t: "host.claim", name: "alex-phone", label: "Home laptop" });
+  const none = await (await rt.fetch("https://alex-phone.vyre.run/__vyre/info.json")).json();
+  assert.equal(none.boxKey, undefined, "no statement yet: no key");
+  assert.equal(await attestedBoxKey(none), null);
+  const boxKey = Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+  const sign = (/** @type {any} */ key, /** @type {string} */ route, /** @type {string} */ k) =>
+    signRoute(key.priv, Buffer.from(`vyre-box-key-v1\n${route}\n${k}`)).toString("base64url");
+  // a statement signed by some other key, a changed key and a changed route are all dropped
+  const other = wire.newRouteKey();
+  a.s.ws.send(
+    JSON.stringify({
+      t: "boxkey",
+      box: boxKey,
+      pub: other.pub.toString("base64url"),
+      sig: sign(other, a.route, boxKey),
+    }),
+  );
+  a.s.ws.send(
+    JSON.stringify({
+      t: "boxkey",
+      box: boxKey,
+      pub: a.key.pub.toString("base64url"),
+      sig: sign(a.key, a.route, "x".repeat(43)),
+    }),
+  );
+  a.s.ws.send(
+    JSON.stringify({
+      t: "boxkey",
+      box: boxKey,
+      pub: a.key.pub.toString("base64url"),
+      sig: sign(a.key, "a".repeat(26), boxKey),
+    }),
+  );
+  await rt.settle();
+  assert.equal((await (await rt.fetch("https://alex-phone.vyre.run/__vyre/info.json")).json()).boxKey, undefined);
+  // the box's own: kept, served, and a device pins it
+  const sig = sign(a.key, a.route, boxKey);
+  a.s.ws.send(JSON.stringify({ t: "boxkey", box: boxKey, pub: a.key.pub.toString("base64url"), sig }));
+  await rt.settle();
+  const info = await (await rt.fetch("https://alex-phone.vyre.run/__vyre/info.json")).json();
+  assert.deepEqual(info.boxKey, { box: boxKey, pub: a.key.pub.toString("base64url"), sig });
+  assert.equal(await attestedBoxKey(info), boxKey, "the device checks the route and the signature, then pins");
+  // it stays while the box sleeps: a new browser can pin and sign in when the computer is next on
+  a.close();
+  await rt.settle();
+  const asleep = await (await rt.fetch("https://alex-phone.vyre.run/__vyre/info.json")).json();
+  assert.equal(asleep.online, false);
+  assert.equal(await attestedBoxKey(asleep), boxKey);
+  // the device refuses what it cannot check: another route, a tampered key, a missing field
+  assert.equal(await attestedBoxKey({ ...asleep, route: "b".repeat(26) }), null);
+  assert.equal(await attestedBoxKey({ ...asleep, boxKey: { ...asleep.boxKey, box: "y".repeat(43) } }), null);
+  assert.equal(await attestedBoxKey({ ...asleep, boxKey: { box: boxKey } }), null);
+  assert.equal(await attestedBoxKey(null), null);
 });

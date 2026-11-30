@@ -359,6 +359,12 @@ export function startReason(said: string, self = false): { title: string; note: 
   return { title: "The browser could not start", note: s.slice(0, 140) || "Try again.", stops: false };
 }
 
+/** A start the Space refused for access (permission.no_grant and its kin): not a failure to start, and no try will change it. */
+export const isDenied = (e: unknown): boolean => {
+  const code = (e as { code?: unknown } | null)?.code;
+  return typeof code === "string" && code.startsWith("permission.");
+};
+
 /** The stage words of a start, by how long it has taken against its budget. */
 export function startStage(elapsedMs: number, budgetMs = 9000): string {
   return elapsedMs < budgetMs * 0.4

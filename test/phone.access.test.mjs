@@ -17,6 +17,7 @@ import { HOST_TABLES } from "../host/src/daemon/hosttables.ts";
 import { pollCommands, defaultNetworkPort } from "../host/src/daemon/commands.ts";
 import { createPhonePort } from "../host/src/daemon/phone.ts";
 import { startRelayBox } from "../host/src/seams/relay.ts";
+import { attestedBoxKey } from "../relay/client/attest.js";
 
 function world(names = () => "ok") {
   const rt = createRuntime({
@@ -121,11 +122,15 @@ test("a host claims a name, the gateway serves the shell, and a phone's bridge r
   assert.match(await shell.text(), /Home laptop/);
   const info = await (await rt.fetch("https://alex.vyre.run/__vyre/info.json")).json();
   assert.equal(info.online, true);
+  // #933: the box says which key to pin, signed with its route key, and a device that has no link checks and pins THAT key (relay/client/attest.js): the same key the host's claim answer gave
+  await rt.settle();
+  const again = await (await rt.fetch("https://alex.vyre.run/__vyre/info.json")).json();
+  assert.equal(await attestedBoxKey(again), r.box_key, "the attested key is the box key");
   // what the phone's service worker does: dial /v1/device with the pinned key, ask the box for a path
   const conn = connect({
     relay: info.relay,
     route: info.route,
-    box: r.box_key,
+    box: await attestedBoxKey(again),
     WebSocket: rt.WebSocket,
     crypto: webCrypto(),
     keyStore: memoryKeyStore(),

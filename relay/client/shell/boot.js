@@ -2,6 +2,7 @@
 // The shell page's script (bundle entry, iife, shell-dist/__vyre/boot.js). It takes the box key from the link's fragment, keeps it as this phone's pin, and starts the service worker
 // that carries every later request to the box. An invite link carries the invite's own key instead, kept apart (pins.js). With no pin it says where to get the link; it never trusts a key the relay supplies.
 import { pins, BOX_RE } from "./pins.js";
+import { attestedBoxKey } from "../attest.js";
 
 const status = /** @param {string} t */ (t) => {
   const s = document.getElementById("s");
@@ -163,6 +164,13 @@ async function go() {
     return;
   }
   if (!have) {
+    // no link, no key kept here: the name's own info.json may carry the box key the box signed with its route key. It is checked here (the route key hashes to the route, and signed this key) and pinned,
+    // and the person signs in with their username and password over the channel, with no link to find (#933)
+    const attested = await attestedBoxKey(info);
+    if (attested !== null && BOX_RE.test(attested)) {
+      await pins.set(name, attested);
+      return start();
+    }
     status("Open this Space from its link");
     offerLink();
     return;
