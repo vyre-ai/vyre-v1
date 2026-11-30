@@ -85,6 +85,15 @@ test("a used team Space: Records views, Files, Vault, Console, Inbox and the pho
           "a list row shows the values it has (the email), not the type name",
         );
       await shoot(me.page, OUT, `records-${kind.toLowerCase()}`);
+      if (kind === "Board") {
+        // a board with no lanes yet offers its next step: one press groups by the first field it can run on
+        const group = me.page.getByRole("button", { name: /^Group by / });
+        assert.equal(await group.count(), 1, "the empty board has a Group by button");
+        await group.click();
+        await me.page.waitForTimeout(1000);
+        assert.equal(await me.page.getByText("Pick a field to group by.").count(), 0, "lanes drawn after the press");
+        await shoot(me.page, OUT, "records-board-grouped");
+      }
     }
     await go("/files", "files");
     await go("/vault", "vault");
@@ -129,7 +138,10 @@ test("a used team Space: Records views, Files, Vault, Console, Inbox and the pho
       await go(route, `phone-${name}`);
     await open(me, s, "/records");
     await me.page.waitForTimeout(1200);
-    assert.ok((await me.page.locator("body").innerText()).includes("example.test"), "the phone Records list shows the email under a contact");
+    assert.ok(
+      (await me.page.locator("body").innerText()).includes("example.test"),
+      "the phone Records list shows the email under a contact",
+    );
     await guard.check("end of the walk");
     assert.deepEqual(me.errors, [], "no page errors");
   } finally {
