@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-na
 import { Overlay } from "../../../../../../ui/src/Overlay/index.tsx";
 import { useEscapeLayer } from "../../../../../../ui/src/Overlay/escape.ts";
 import { Icon, TextButton } from "./parts.tsx";
-import { browserHead, startStage } from "./work-model.ts";
+import { START_GIVE_UP_MS, browserHead, startReason, startStage } from "./work-model.ts";
 import type { BrowserData, BrowserView } from "./work-model.ts";
 import { Dot, SHEET_INSET, SheetScrim, sheetFrame } from "./WorkParts.tsx";
 
@@ -36,10 +36,14 @@ export function BrowserSheet({
   useEffect(() => {
     if (view.state !== "closed" || woke.current) return;
     woke.current = true;
-    data
-      .open(agentId)
-      .catch((e: unknown) => onNote(e instanceof Error && e.message ? e.message : "The browser did not start."));
+    data.open(agentId).catch((e: unknown) => {
+      const said = e instanceof Error && e.message ? e.message : "The browser did not start.";
+      setFailure(said);
+      onNote(said);
+    });
   }, [view.state, agentId, data, onNote]);
+  // what the last start was refused with: the bar says it in plain words and offers Try again, instead of "Almost ready" for ever
+  const [failure, setFailure] = useState<string | null>(null);
   const starting = view.state === "closed" || view.state === "starting";
   const t0 = useRef(Date.now());
   const [, tick] = useState(0);
@@ -58,14 +62,18 @@ export function BrowserSheet({
   const run = (f: () => Promise<void>): void => {
     setBusy(true);
     void f()
-      .catch((e: unknown) => onNote(e instanceof Error && e.message ? e.message : "That did not work. Try again."))
+      .catch((e: unknown) => {
+        const said = e instanceof Error && e.message ? e.message : "That did not work. Try again.";
+        if (view.state === "closed" || view.state === "starting") setFailure(said);
+        onNote(said);
+      })
       .finally(() => setBusy(false));
   };
   // the frame keeps its 8:5 shape and fits the window under the header and the bar
   const wide = win.width >= 900;
   const maxH = Math.max(160, win.height - (wide ? 190 : 150));
   const width = Math.min(win.width - (wide ? 2 * SHEET_INSET + 32 : 32), maxH * RATIO);
-  const bar = barOf(view, name, mine, Date.now() - t0.current);
+  const bar = barOf(view, name, mine, Date.now() - t0.current, failure);
   // while someone else has taken the browser over, nobody but them gets a picture of it (the server refuses it too)
   const live = view.state === "open" || (view.state === "takeover" && mine);
   return (
@@ -97,6 +105,19 @@ export function BrowserSheet({
             </Text>
           ) : null}
           <View style={{ flex: 1 }} />
+          {bar.action === "retry" ? (
+            <TextButton
+              label="Try again"
+              primary
+              disabled={busy}
+              onPress={() => {
+                setFailure(null);
+                t0.current = Date.now();
+                run(() => data.open(agentId));
+              }}
+              testID="browser-retry"
+            />
+          ) : null}
           {bar.action === "take" ? (
             <TextButton
               label="Take over"
@@ -147,11 +168,34 @@ interface Bar {
   title: string;
   note?: string;
   tone: "quiet" | "wait" | "bad";
-  action: "take" | "give" | "restart" | "resume" | null;
+  action: "take" | "give" | "restart" | "resume" | "retry" | null;
 }
-export function barOf(v: BrowserView, name: string, mine: boolean, elapsedMs: number): Bar {
-  if (v.state === "closed" || v.state === "starting")
+export function barOf(
+  v: BrowserView,
+  name: string,
+  mine: boolean,
+  elapsedMs: number,
+  /** What the last try to start it was refused with, if it was (the Space's own sentence). */
+  failure: string | null = null,
+  /** A computer of the person's own runs it (a Personal Space). */
+  self = false,
+  /** More tries are coming by themselves. */
+  retrying = false,
+): Bar {
+  if (v.state === "closed" || v.state === "starting") {
+    if (failure !== null) {
+      const why = startReason(failure, self);
+      return { title: why.title, note: retrying && why.stops ? "Starting it again..." : why.note, tone: "bad", action: "retry" };
+    }
+    if (elapsedMs >= START_GIVE_UP_MS)
+      return {
+        title: "The browser did not start",
+        note: "It is taking too long. Try again.",
+        tone: "bad",
+        action: "retry",
+      };
     return { title: "Starting the browser", note: startStage(elapsedMs), tone: "wait", action: null };
+  }
   if (v.state === "waiting")
     return { title: "Waiting for room", ...(v.line ? { note: v.line } : {}), tone: "wait", action: null };
   if (v.state === "error") return { title: "The browser stopped", tone: "bad", action: "restart" };

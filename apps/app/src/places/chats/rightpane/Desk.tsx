@@ -198,13 +198,22 @@ export function Desk({
   // WAKE_TRIES times, and then the bar says so and a Try again starts over; before rc.44 one failure was final until the desk was closed and opened again.
   const [wakeTry, setWakeTry] = useState(0);
   const [wakeGaveUp, setWakeGaveUp] = useState(false);
+  // what the last start was refused with: the bar says it in plain words (never "Almost ready" for ever), with Try again
+  const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
     if (!known || view.state !== "closed") return undefined;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    data.open(agentId).catch((e: unknown) => {
+    data
+      .open(agentId)
+      .then(() => {
+        if (live) setFailure(null);
+      })
+      .catch((e: unknown) => {
       if (!live) return;
-      session.note(e instanceof Error && e.message ? e.message : "The browser did not start.");
+      const said = e instanceof Error && e.message ? e.message : "The browser did not start.";
+      session.note(said);
+      setFailure(said);
       if (wakeTry + 1 >= WAKE_TRIES) setWakeGaveUp(true);
       else timer = setTimeout(() => setWakeTry((n) => n + 1), backoffMs(wakeTry));
     });
@@ -388,7 +397,7 @@ export function Desk({
 
   const e = edgesOf(mode, win);
   const head = browserHead(view);
-  const bar = barOf(view, name, mine, Date.now() - t0.current);
+  const bar = barOf(view, name, mine, Date.now() - t0.current, failure, data.self === true, !wakeGaveUp);
   const online = useWindowOnline();
   const live = view.state === "open" || (view.state === "takeover" && mine);
   return (
@@ -575,12 +584,14 @@ export function Desk({
                       testID="browser-restart"
                     />
                   ) : null}
-                  {starting && wakeGaveUp ? (
+                  {starting && bar.action === "retry" ? (
                     <Pill
                       label="Try again"
                       disabled={busy}
                       onPress={() => {
                         setWakeGaveUp(false);
+                        setFailure(null);
+                        t0.current = Date.now();
                         setWakeTry((n) => n + 1);
                       }}
                       testID="browser-wake-retry"
