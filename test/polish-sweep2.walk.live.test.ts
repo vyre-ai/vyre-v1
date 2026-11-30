@@ -136,6 +136,13 @@ test("a used team Space: Records views, Files, Vault, Console, Inbox and the pho
       ["settings", "/settings"],
     ] as const)
       await go(route, `phone-${name}`);
+    await open(me, s, "/automations");
+    await me.page.getByTestId("al-new").waitFor({ timeout: 20_000 });
+    assert.match(
+      await me.page.getByTestId("al-new").innerText(),
+      /New automation/,
+      "the phone can make the first automation",
+    );
     await open(me, s, "/records");
     await me.page.waitForTimeout(1200);
     assert.ok(
