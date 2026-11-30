@@ -1,1 +1,2 @@
 - test/instant.perf: with VYRE_INSTANT_DEBUG=1 the home visits also log each asset and answer with the time since the visit began, and the long animation frames.
+- test/instant.perf: VYRE_INSTANT_PROFILE=1 prints the second visit's CPU profile by script and function; VYRE_INSTANT_PRELOAD=1 preloads the scripts the first visit loaded (an experiment: it gained nothing).

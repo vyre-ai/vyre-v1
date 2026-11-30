@@ -383,12 +383,36 @@ test("instant feel: a press is answered inside 100 ms, the first screen shows th
           reads.push(`<${m[1]!.replaceAll("/", ".")}@${Date.now() - navAt}`);
       });
       let navAt = Date.now();
+      const assetsSeen: string[] = [];
+      page.on("response", (r) => {
+        const u = new URL(r.url());
+        if (u.pathname.startsWith("/_expo/") && u.pathname.endsWith(".js")) assetsSeen.push(u.pathname);
+      });
       // HOME: a first visit, then the same browser again
       for (const [v, into] of [
         [0, home],
         [1, again],
       ] as const) {
+        if (v === 1 && process.env["VYRE_INSTANT_PRELOAD"] === "1")
+          await page.addInitScript(
+            (urls: string[]) => {
+              for (const u of urls) {
+                const l = document.createElement("link");
+                l.rel = "preload";
+                l.as = "script";
+                l.href = u;
+                (document.head ?? document.documentElement).appendChild(l);
+              }
+            },
+            [...new Set(assetsSeen)],
+          );
         navAt = Date.now();
+        const profiling = process.env["VYRE_INSTANT_PROFILE"] === "1" && v === 1;
+        if (profiling) {
+          await cdp.send("Profiler.enable");
+          await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
+          await cdp.send("Profiler.start");
+        }
         await page.goto(`${d.url}/chats`, { waitUntil: "commit" });
         await page
           .waitForFunction(() => (window as Any).__probe?.first?.rows !== undefined, null, { timeout: 20_000 })
@@ -397,6 +421,32 @@ test("instant feel: a press is answered inside 100 ms, the first screen shows th
             console.log(`INSTANT-FAIL ${(await page.evaluate(() => document.body.innerText)).slice(0, 600)}`);
             throw e;
           });
+        if (profiling) {
+          const { profile } = (await cdp.send("Profiler.stop")) as Any;
+          const dt = profile.timeDeltas as number[];
+          const byUrl = new Map<string, number>();
+          const byFn = new Map<string, number>();
+          const nodes = new Map<number, Any>(profile.nodes.map((n: Any) => [n.id, n]));
+          profile.samples.forEach((id: number, i: number) => {
+            const n = nodes.get(id);
+            const cf = n.callFrame;
+            const url = (cf.url as string).split("/").pop() ?? "";
+            byUrl.set(
+              url || cf.functionName || "(native)",
+              (byUrl.get(url || cf.functionName || "(native)") ?? 0) + (dt[i] ?? 0) / 1000,
+            );
+            const k = `${cf.functionName || "(anon)"} ${url}:${cf.lineNumber}:${cf.columnNumber}`;
+            byFn.set(k, (byFn.get(k) ?? 0) + (dt[i] ?? 0) / 1000);
+          });
+          const top = (m: Map<string, number>, n: number): string[] =>
+            [...m.entries()]
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, n)
+              .map(([k, ms]) => `${Math.round(ms)} ms  ${k}`);
+          console.log(
+            `INSTANT-PROFILE by script\n${top(byUrl, 18).join("\n")}\nINSTANT-PROFILE by function\n${top(byFn, 30).join("\n")}`,
+          );
+        }
         await page.waitForTimeout(v === 0 ? 2500 : 1500); // what the page keeps for the next visit is written after the screen has settled
         const f = await page.evaluate(() => {
           const p = (window as Any).__probe;
