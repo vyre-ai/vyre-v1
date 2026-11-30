@@ -7,7 +7,8 @@ import { createSitesRunner } from "../../host/src/sites-runner/server.ts";
 import { unixSocketHttp, type DockerHttp } from "../../sandbox/src/docker.ts";
 
 /** A real-shaped Space id: `spc_` and 24 hex, as the Space makes them. */
-export const spaceId = (): string => `spc_${[...Array(24)].map(() => Math.floor(Math.random() * 16).toString(16)).join("")}`;
+export const spaceId = (): string =>
+  `spc_${[...Array(24)].map(() => Math.floor(Math.random() * 16).toString(16)).join("")}`;
 
 export async function dockerThroughRunner(socket = "/var/run/docker.sock"): Promise<{
   http: DockerHttp;

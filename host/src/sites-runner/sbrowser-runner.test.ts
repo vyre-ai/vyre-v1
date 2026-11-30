@@ -644,7 +644,10 @@ test("the names the product builds pass the runner's path and name checks with r
   // an agent's computer and its parts
   ok(judge(req("POST", "/containers/create", `name=vyre-comp-${compHex}`)), "create a computer");
   ok(judge(req("POST", "/containers/create", `name=vyre-comp-${compHex}-home-rm`)), "create the home helper");
-  ok(judge(req("POST", `/networks/vyre-compnet-${compHex.replace(/-/g, "").slice(-16)}/connect`)), "join a computer network");
+  ok(
+    judge(req("POST", `/networks/vyre-compnet-${compHex.replace(/-/g, "").slice(-16)}/connect`)),
+    "join a computer network",
+  );
   ok(judge(req("DELETE", `/volumes/vyre-comp-${compHex}-profile`)), "remove a computer profile volume");
   // a site's
   ok(judge(req("POST", "/networks/vyre-site-0123456789abcdef/connect")), "join a site network");
