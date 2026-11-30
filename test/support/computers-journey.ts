@@ -257,12 +257,28 @@ export function computersJourney(kind: "team" | "personal"): void {
       if ((await me.page.getByTestId("side-pane").count()) === 0) await me.page.getByTestId("pane-button").click(); // the chat header's own button; the pane starts closed
       await me.page.getByTestId("side-pane").waitFor({ timeout: 20_000 });
       await me.page.getByTestId("tab-computer").or(me.page.getByTestId("tab-computer-selected")).first().click(); // the agent pane opens on its Computer tab by itself (chat frame, 14 Nov: c77534521): it has no pane-agent header and the tab may already be selected
-      // what a person reads: the Browser says in one line that there is nowhere to run it, and nothing in the tab can be pressed to no effect or waits for ever
-      await me.page.getByTestId("browser-note").waitFor({ timeout: 20_000 });
-      assert.match(
-        await me.page.getByTestId("browser-note").innerText(),
-        /nowhere to run a browser yet. Add a compute server/,
+      // what a person reads (30 Nov 2026): the Browser area is one centred state, not a line: the title, the reason, and the one way on, which is a place to go (Add a computer) for someone who may add one, never a Try again that cannot work
+      await me.page.getByTestId("browser-not-started").waitFor({ timeout: 20_000 });
+      const state = await me.page.getByTestId("browser-not-started").innerText();
+      if (kind === "personal") {
+        assert.match(state, /This computer can't run a browser/);
+        assert.match(state, /Docker isn't running here\. Start Docker, or add a server in Settings > This device\./);
+      } else {
+        assert.match(state, /This Space has nowhere to run a browser yet/);
+        assert.match(state, /A computer that can run one has to be added\./);
+      }
+      await me.page.getByTestId("browser-setup").waitFor({ timeout: 20_000 });
+      assert.equal(
+        await me.page.getByTestId("browser-setup").innerText(),
+        "Add a computer",
+        "the owner is sent to where a computer is added",
       );
+      assert.equal(
+        await me.page.getByTestId("browser-retry").count(),
+        0,
+        "Try again is not offered: another try cannot help",
+      );
+      assert.doesNotMatch(state, /Ask an admin/, "the owner may add one, so is not told to ask");
       for (const id of [
         "browser-picture",
         "browser-take",
