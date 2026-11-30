@@ -13,7 +13,7 @@ const TRACE = process.env["VYRE_SLICE_TRACE"] === "1";
 const turn = (): Promise<void> => new Promise((r) => setImmediate(r));
 
 /** The relative files `file` imports (not type-only imports), as absolute paths. */
-function importsOf(file: string): string[] {
+export function importsOf(file: string): string[] {
   let text: string;
   try {
     text = fs.readFileSync(file, "utf8");

@@ -7,109 +7,25 @@
 // state and leave every read right. A control without any change proves the fast path is live (the counters), so the scenarios are not vacuous. Forcing a check to pass turns each of them red.
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { openDb } from "../../../host/src/daemon/sqlite.ts";
 import type { HostDb } from "../../../host/src/daemon/sqlite.ts";
-import { migrate } from "../../../host/src/daemon/hosttables.ts";
-import { scopedDb } from "../../../host/src/ctx/db.ts";
-import { hostCalls } from "../consumers.ts";
+import { shareKept, keptBaseCheck } from "../handlers/share.ts";
+import { changedResources, keepWarm, peekWarm, storeOf } from "../projections.ts";
+import {
+  SPACE,
+  sync,
+  ev,
+  res,
+  ctxOf,
+  fresh,
+  seed,
+  follows,
+  listed,
+  mine,
+  grants,
+  shareTo,
+  unshareFrom,
+} from "./fastpaths.kit.ts";
 import type { LogEvent } from "../consumers.ts";
-import { handlers } from "../handlers/index.ts";
-import type { AccessCtx } from "../projections.ts";
-import { shareKept } from "../handlers/share.ts";
-
-const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const NOW = 1_800_000_000_000;
-const SPACE = "spc_fp";
-const TRACE = "0123456789abcdef0123456789abcdef";
-const sync = hostCalls["access.sync"] as unknown as (ctx: unknown, input: { events: LogEvent[] }) => unknown;
-
-type Ctx = AccessCtx & {
-  origin: string;
-  depth: number;
-  call(cap: string, input: unknown): Promise<unknown>;
-  log: { warn(): void };
-};
-function ctxOf(raw: HostDb, principal = "usr_owner", kind = "person"): Ctx {
-  return {
-    space: SPACE,
-    principal: { kind, id: principal },
-    trace: { traceId: TRACE },
-    now: () => NOW,
-    db: scopedDb("access", raw, TRACE),
-    emit: () => undefined,
-    origin: "gateway",
-    depth: 0,
-    call: async () => null,
-    log: { warn: () => undefined },
-  } as Ctx;
-}
-function fresh(tag: string): HostDb {
-  const dir = fs.mkdtempSync(path.join(process.env["TMPDIR"] ?? os.tmpdir(), `access-fp-${tag}-`));
-  const raw = openDb(path.join(dir, "modules.db"));
-  migrate(raw, ROOT, () => NOW);
-  return raw;
-}
-let seq = 0;
-const ev = (type: string, payload: unknown): LogEvent => ({ seq: ++seq, type, payload });
-const res = (id: string, type: string, parent: string | null, label = 0, owner = "usr_owner"): LogEvent =>
-  ev("resource.created", { id, type, parent_id: parent, label, owner_id: owner, holds: 0 });
-function seed(raw: HostDb): void {
-  sync(ctxOf(raw), {
-    events: [
-      res(SPACE, "space", null),
-      ...["usr_owner", "usr_mia", "usr_noor"].map((id) =>
-        ev("principal.created", { id, kind: "person", name: id.slice(4), status: "active" }),
-      ),
-      ev("principal.role_set", { holder: "usr_owner", role: "rol_owner" }),
-      ev("principal.role_set", { holder: "usr_mia", role: "rol_member" }),
-      ev("principal.role_set", { holder: "usr_noor", role: "rol_member" }),
-      ev("group.member_added", { group: "grp_everyone", member: "usr_mia" }),
-      res("contact", "record_type", SPACE),
-      res("rec_1", "record", "contact", 0, "usr_owner"),
-      res("fld_1", "folder", SPACE),
-      res("fld_a", "folder", SPACE),
-      res("fld_b", "folder", SPACE),
-      res("fld_c", "folder", SPACE),
-      ev("grant.created", {
-        id: "gr_grp",
-        subject_kind: "group",
-        subject_id: "grp_everyone",
-        resource_type: "folder",
-        resource_id: "fld_1",
-        level: "edit",
-        by: "usr_owner",
-      }),
-    ],
-  });
-}
-const follows = (raw: HostDb, folder: string) =>
-  (handlers["access.audience_set"] as unknown as (c: unknown, i: unknown) => Promise<unknown>)(
-    ctxOf(raw, "svc_host", "service"),
-    {
-      resource: { type: "folder", id: folder },
-      follows: "rec_1",
-    },
-  );
-const listed = (raw: HostDb, who: string) =>
-  (handlers["access.lists"] as unknown as (c: unknown, i: unknown) => Promise<{ rows: { id: string }[] }>)(
-    ctxOf(raw, who),
-    { type: "folder" },
-  ).then((r) => r.rows.map((x) => x.id).sort());
-const mine = (raw: HostDb, person: string, id?: string): number =>
-  Number(
-    (
-      raw.all(
-        `SELECT COUNT(*) AS n FROM access_my_access WHERE person = ?${id ? " AND resourceId = ?" : ""}`,
-        ...(id ? [person, id] : [person]),
-      )[0] as { n: number }
-    ).n,
-  );
-const grants = (raw: HostDb, id: string): number =>
-  Number((raw.all("SELECT COUNT(*) AS n FROM access_grants WHERE id = ?", id)[0] as { n: number }).n);
 
 /** A, the control (B without a change: the fast paths must be live), the change, B. */
 async function around(tag: string, change: (raw: HostDb) => void | Promise<void>): Promise<HostDb> {
@@ -223,8 +139,6 @@ test("fold lag: an access event logged but not yet folded is not in the tables, 
 
 // ---- the checks that the scenarios above cannot reach through a writer, each with the test that is red without it ----
 
-import { changedResources, keepWarm, peekWarm, storeOf } from "../projections.ts";
-
 test("keepWarm refuses a store when anything wrote to the access tables after the store was read, and keeps it when nothing did", () => {
   const raw = fresh("keep");
   seed(raw);
@@ -285,20 +199,6 @@ test("my_access rows written by anyone else between two calls take the settle sk
 // A grant writer works on a view that shares the sync's sealed resource map. The copy it publishes for the next call to compare against is that map as it stood: when the map has not changed since the
 // copy it was brought up from, the copy is kept as it is; when it changed, only the keys its log names are brought up to date; when the log no longer reaches back, it is copied whole. In every case the copy
 // must hold exactly the resources of the store (keptBaseCheck), and the next call must act on what changed in between.
-
-import { keptBaseCheck } from "../handlers/share.ts";
-
-const shareTo = (raw: HostDb, folder: string, who: string, level = "view") =>
-  (handlers["access.share"] as unknown as (c: unknown, i: unknown) => Promise<unknown>)(ctxOf(raw, "usr_owner"), {
-    resource: { type: "folder", id: folder },
-    subject: { kind: "person", id: who },
-    level,
-  });
-const unshareFrom = (raw: HostDb, folder: string, who: string) =>
-  (handlers["access.unshare"] as unknown as (c: unknown, i: unknown) => Promise<unknown>)(ctxOf(raw, "usr_owner"), {
-    resource: { type: "folder", id: folder },
-    subject: { kind: "person", id: who },
-  });
 
 test("control: a share after a share keeps the copy of the resources instead of copying them again, and the copy is the store's resources", async () => {
   const raw = fresh("reuse");

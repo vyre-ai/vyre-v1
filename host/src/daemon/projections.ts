@@ -5,6 +5,7 @@
 //   delivery at least once: the cursor moves after the handler returns, so a crash repeats at most the event in flight; the handlers are idempotent (the contract of AsyncConsumer).
 //   failure  a projection that throws is retried on the next pass; after MAX_TRIES it is skipped and logged so one bad event cannot hold the rest.
 // Passes never overlap; a call made during a pass runs another when it ends.
+import { asPass } from "./pass-context.ts";
 import { UNIT_MS, loopOverBudget, loopTurn } from "../../../lib/loop-budget.ts";
 import type { StoredEvent } from "../../../kernel/src/log/index.ts";
 import type { AsyncConsumer, ProjectionDef, Tx } from "../../../kernel/src/store/projection.ts";
@@ -184,7 +185,7 @@ export function createProjectionRunner(d: ProjectionRunnerDeps): ProjectionRunne
   let running: Promise<void> | null = null,
     again = false;
   const run = (): Promise<void> =>
-    (async () => {
+    asPass(async () => {
       try {
         await loopTurn(); // a macrotask of its own before the first event: the request whose commit started the pass does not carry its work; `running` is assigned before the first check
         do {
@@ -195,7 +196,7 @@ export function createProjectionRunner(d: ProjectionRunnerDeps): ProjectionRunne
       } finally {
         running = null;
       }
-    })();
+    });
 
   return {
     projections: list,
