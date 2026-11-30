@@ -1,0 +1,1 @@
+- Computed lookups and rollups read only the one field they need from each linked record (it parsed every linked record of a hundred fields whole), and a record that links to hundreds of others is recomputed with the server given back between chunks, so a firm's first fill of a rollup no longer holds the server for seconds.
