@@ -3,7 +3,7 @@
 // What is typed is sent and forgotten here: nothing keeps it, and a hidden prompt does not print it, so no screen draws it.
 import { createElement, useEffect, useRef, useState } from "react";
 import { useSurface } from "./use-surface.ts";
-import { SOCKET_DEAD_MS, SOCKET_PING_MS, socketUrl, surfaceLine } from "./BrowserLive.tsx";
+import { SOCKET_DEAD_MS, SOCKET_PING_MS, STREAM_FAILS_BEFORE_POLL, socketUrl, surfaceLine } from "./BrowserLive.tsx";
 import { EMPTY_FEED, applyFeed, parseFeed } from "./terminal-feed.ts";
 import type { Feed } from "./terminal-feed.ts";
 import { isFinal } from "./surface.ts";
@@ -516,6 +516,9 @@ export function TmuxScreen({
   // with a new ticket and the number the screen has, so what was missed comes with it; two refusals in a row and this screen goes on by polling
   const feed = useRef<Feed>(EMPTY_FEED);
   const refusals = useRef(0);
+  // sockets lost before they ever gave a screen, one after another: a path the socket cannot take (behind a relay that does not carry it) is not a blip, and the screen goes on by polling instead of saying
+  // Reconnecting for ever
+  const unconfirmed = useRef(0);
   useEffect(() => {
     if (!wantStream || opened === null) return undefined;
     const WS = (globalThis as { WebSocket?: new (u: string) => WebSocket }).WebSocket;
@@ -527,6 +530,10 @@ export function TmuxScreen({
     const lostIt = (why: string): void => {
       if (over) return;
       over = true;
+      if (!confirmed && ++unconfirmed.current >= STREAM_FAILS_BEFORE_POLL) {
+        setStreamOff(true);
+        return;
+      }
       surfaceRef.current.lost(why);
     };
     ws.onopen = () => {
@@ -548,6 +555,7 @@ export function TmuxScreen({
       feed.current = r.feed;
       if (m.t === "screen" || m.t === "ok" || m.t === "diff") {
         refusals.current = 0;
+        unconfirmed.current = 0;
         if (!confirmed) {
           confirmed = true;
           surfaceRef.current.connected();
