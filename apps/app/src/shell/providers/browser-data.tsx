@@ -145,7 +145,8 @@ export function browserData(d: {
           }
         })().catch((e: unknown) => {
           // a Space that cannot run a browser answers every read with a refusal: say so in one plain line instead of drawing a placeholder that never fills. A later good answer replaces it.
-          if (live && !shown) on({ state: "error", canTakeOver: false, sites: [], line: unavailableLine(e, d.self === true) });
+          if (live && !shown)
+            on({ state: "error", canTakeOver: false, sites: [], line: unavailableLine(e, d.self === true) });
         });
       };
       refreshers.add(pull);
