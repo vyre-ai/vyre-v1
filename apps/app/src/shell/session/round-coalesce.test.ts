@@ -79,7 +79,14 @@ test("a burst of 8 ticks while a round is in flight gives at most 2 rounds, and 
 test("a flush runs the waiting round at once; with nothing waiting it does nothing; stop drops what waits", () => {
   const c = clock();
   let ran = 0;
-  const r = createRoundCoalescer({ run: () => void ran++, busy: () => false, onIdle: (f) => (f(), () => undefined), wait: () => 120, set: c.set, clear: c.clear });
+  const r = createRoundCoalescer({
+    run: () => void ran++,
+    busy: () => false,
+    onIdle: (f) => (f(), () => undefined),
+    wait: () => 120,
+    set: c.set,
+    clear: c.clear,
+  });
   r.flush();
   assert.equal(ran, 0);
   r.tick();
