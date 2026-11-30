@@ -301,6 +301,21 @@ export function createRecordStore(host: ProjectionHost, o: RecordStoreOptions = 
       yield record(type, r);
   }
 
+  const sinceIndexName = (type: string, field: string): string => `${table(type)}_${field}_ix`;
+  const sinceMade = new Set<string>();
+  /** Makes (once per type and field) the index a since-query reads: (time, id, deleted_at), which covers it. False when it cannot be made (the general read answers). */
+  function sinceIndex(type: string, field: string): boolean {
+    const key = `${type}|${field}`;
+    if (sinceMade.has(key)) return true;
+    try {
+      tx.exec(`CREATE INDEX IF NOT EXISTS ${sinceIndexName(type, field)} ON ${table(type)} (${field}, id, deleted_at)`);
+      sinceMade.add(key);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   const SINCE_OPS: Record<string, string> = { gt: ">", gte: ">=", lt: "<", lte: "<=" };
   /** Pages in SQL when the query has no sort and no filter beyond one comparison of created_at or updated_at with a number; null when the general path must answer. */
   function keyset(type: string, spec: QuerySpec): Page<StoredRecord> | null {
@@ -330,7 +345,20 @@ export function createRecordStore(host: ProjectionHost, o: RecordStoreOptions = 
       args.push(key[0]);
     }
     const limit = Math.max(1, Math.min(spec.page.limit, 500));
-    const got = tx.all<Row>(`SELECT * FROM ${table(type)} WHERE ${where} ORDER BY id LIMIT ?`, ...args, limit + 1);
+    // a filter on a time (the sync asking for what changed since) reads the ids from an index of that time, not the whole table in id order: a type of 9,500 rows of 60 KB was a scan that took a second on a cold disk
+    let got: Row[] | undefined;
+    if (f && sinceIndex(type, f.field as string)) {
+      try {
+        got = tx.all<Row>(
+          `SELECT t.* FROM ${table(type)} t WHERE t.id IN (SELECT id FROM ${table(type)} INDEXED BY ${sinceIndexName(type, f.field as string)} WHERE ${where} ORDER BY id LIMIT ?) ORDER BY t.id`,
+          ...args,
+          limit + 1,
+        );
+      } catch {
+        got = undefined;
+      }
+    }
+    got ??= tx.all<Row>(`SELECT * FROM ${table(type)} WHERE ${where} ORDER BY id LIMIT ?`, ...args, limit + 1);
     const out = got.slice(0, limit).map((r) => record(type, r));
     return {
       rows: out,
