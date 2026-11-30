@@ -1,0 +1,1 @@
+A member who was removed from a Space no longer holds their username: it is free for the next invite as soon as the removal is done (the account stays under a name no one can type, so every audit line keeps its person). On the invite page a taken username now offers "This is me, sign in", which opens the sign-in step with that name filled in.
