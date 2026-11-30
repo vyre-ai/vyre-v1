@@ -113,3 +113,50 @@ test(
     }
   },
 );
+
+test(
+  "D: a person who may not open the agent's computer is told so: no Try again, no repeated tries (#934)",
+  { timeout: 300_000 },
+  async (t) => {
+    const k = await world(t);
+    if (!k) return;
+    const page = k.me.page;
+    try {
+      await page.setViewportSize(WIDE);
+      let asked = 0;
+      // the Space refuses the live view for access, as it does for an admin who was not given this agent (permission.no_grant)
+      await page.route("**/v1/computers/browser/stream", (route) => {
+        asked++;
+        return route.fulfill({
+          status: 403,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "permission.no_grant", message: "You cannot watch this agent's browser.", traceId: "t" },
+          }),
+        });
+      });
+      const row = k.browserd.rows.get(k.agentId)!;
+      row.running = false;
+      await k.computerTab();
+      await page.getByTestId("browser-picture").waitFor({ timeout: 20_000 });
+      await page.getByTestId("browser-picture").click();
+      await page.getByTestId("desk").waitFor({ timeout: 10_000 });
+      await page.getByTestId("browser-not-started").waitFor({ timeout: 20_000 });
+      await page.waitForTimeout(3000);
+      const state = (await page.getByTestId("browser-not-started").innerText()).replace(/\s+/g, " ");
+      console.log(`NEVER-STARTS D: ${state} (asked ${asked})`);
+      await shoot(page, DIR, "D-denied");
+      if (!LOOK) {
+        assert.match(state, /You can't open .+'s computer/, state);
+        assert.match(state, /shared with/);
+        assert.ok(!/could not start|Try again/i.test(state), state);
+        assert.equal(await page.getByTestId("browser-retry").count(), 0, "no Try again");
+        assert.equal(await page.getByTestId("browser-setup").count(), 0, "no button");
+        assert.equal(await page.getByTestId("desk-bar").count(), 0, "no footer bar over it");
+        assert.equal(asked, 1, `one ask, none repeated (asked ${asked})`);
+      }
+    } finally {
+      await k.close();
+    }
+  },
+);
