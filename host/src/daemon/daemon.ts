@@ -1,5 +1,5 @@
 import { sitesAsHost } from "../seams/sites-as-host.ts";
-import { truncateWal } from "../../../lib/wal.ts";
+import { truncateWal, truncateWalAsync } from "../../../lib/wal.ts";
 import { bootBegin, bootMark } from "./boot-timing.ts";
 import { startCheckpointer } from "./checkpointer.ts";
 import { UNIT_MS, loopTurn, loopYield } from "../../../lib/loop-budget.ts";
@@ -5039,31 +5039,33 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         tries = 8,
       ): void => {
         const timer = setTimeout(() => {
-          try {
-            d.all("PRAGMA wal_checkpoint(PASSIVE)");
-            const r = d.all("PRAGMA wal_checkpoint(TRUNCATE)")[0] as { busy?: number } | undefined;
-            if (!r?.busy) return;
-            if (tries > 1) return settleJournal(d, tries - 1);
-            // the journal could not be folded after every try: the host says so in its log and counts it for the doctor (host_journal_owed in the modules database)
-            sink.log({
-              space: spaceId,
-              level: 40,
-              msg: "journal.not_folded",
-              place: "boot",
-              attrs: { file: "modules.db-wal", tries: 8 },
-            });
-            d.run?.(
-              `CREATE TABLE IF NOT EXISTS host_journal_owed (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, file TEXT NOT NULL, tries INTEGER NOT NULL)`,
-            );
-            d.run?.(
-              "INSERT INTO host_journal_owed (at, file, tries) VALUES (?, ?, ?)",
-              Date.now(),
-              "modules.db-wal",
-              8,
-            );
-          } catch {
-            /* the database is closed: the next start folds it */
-          }
+          void (async () => {
+            try {
+              d.all("PRAGMA wal_checkpoint(PASSIVE)");
+              // the checkpoint worker looks at this file every 50 ms and holds the checkpoint lock for a moment: a truncate that meets it answers busy and truncates nothing, so it is asked again (a second or two in all) before the try is counted as failed
+              if (await truncateWalAsync(d)) return;
+              if (tries > 1) return settleJournal(d, tries - 1);
+              // the journal could not be folded after every try: the host says so in its log and counts it for the doctor (host_journal_owed in the modules database)
+              sink.log({
+                space: spaceId,
+                level: 40,
+                msg: "journal.not_folded",
+                place: "boot",
+                attrs: { file: "modules.db-wal", tries: 8 },
+              });
+              d.run?.(
+                `CREATE TABLE IF NOT EXISTS host_journal_owed (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, file TEXT NOT NULL, tries INTEGER NOT NULL)`,
+              );
+              d.run?.(
+                "INSERT INTO host_journal_owed (at, file, tries) VALUES (?, ?, ?)",
+                Date.now(),
+                "modules.db-wal",
+                8,
+              );
+            } catch {
+              /* the database is closed: the next start folds it */
+            }
+          })();
         }, 2_000);
         timer.unref?.();
       };
@@ -5073,7 +5075,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         exec(sql: string): unknown;
         all(sql: string, ...a: unknown[]): unknown[];
       }): Promise<void> => {
-        d.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+        await truncateWalAsync(d);
         const mode = Number((d.all("PRAGMA auto_vacuum")[0] as { auto_vacuum?: number } | undefined)?.auto_vacuum ?? 0);
         if (mode !== 2) return;
         for (let guard = 0; guard < 10_000; guard++) {
@@ -5084,7 +5086,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           if (free === 0) break;
           await new Promise<void>((resolve) => setImmediate(resolve));
         }
-        d.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+        await truncateWalAsync(d);
       };
       // `vacuum`: a seal vacuums the modules database whole (its tests hold every byte to be gone); a purge of a possibly big type never does (it would hold the loop), and relies on secure_delete and the planned compact
       const scrubSealedFields = async (
