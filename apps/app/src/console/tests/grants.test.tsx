@@ -90,11 +90,20 @@ test("folder names come from the list of folders the viewer may see: a folder in
       rows: [
         { id: "fld_a", title: "Matters" },
         { id: "fld_b", title: "" },
+        { id: "fld_c", title: "fld_c" },
       ],
-      total: 2,
+      total: 3,
     };
   });
-  assert.deepEqual([...names], [["fld_a", "Matters"]]);
+  assert.deepEqual(
+    [...names],
+    [
+      ["fld_a", "Matters"],
+      ["fld_b", ""],
+      ["fld_c", ""],
+    ],
+    "a visible folder with no real name is in the map with an empty name: the page says Folder, never its id",
+  );
   assert.equal(names.get("fld_personal_of_someone") ?? CANNOT_OPEN, CANNOT_OPEN);
   assert.deepEqual(calls, ['access.lists {"type":"folder","limit":200}'], "one list, never files.folder.get");
 });
