@@ -1,0 +1,1 @@
+- A browser or app catching up with a big Space asks the server for as many changes at a time as fit a short pull (it was 500 at a time, 450 ms a pull for rows of 100 fields), so opening a record on a firm's Space no longer waits behind it.
