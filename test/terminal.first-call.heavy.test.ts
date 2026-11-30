@@ -15,7 +15,7 @@ import { createToolSession } from "../agent/src/tools/index.ts";
 import { loadGenerated } from "../agent/src/tools/harness.ts";
 import { validateInput } from "../generated/validators.ts";
 import { HostError, makeError } from "../host/src/routes/errors.ts";
-import { runnerHttp } from "./support/runner-docker.ts";
+import { runnerHttp } from "../sandbox/src/runner-docker.ts";
 
 const ON = process.env["VYRE_HEAVY_DOCKER"] === "1";
 const skip: string | false = ON ? false : "needs VYRE_HEAVY_DOCKER=1 (the workspace is a real container)";

@@ -19,7 +19,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDockerApi, unixSocketHttp } from "../../../sandbox/src/docker.ts";
 import { createDockerSpaceBrowser } from "../sbrowser/docker.ts";
-import { browserViaRunner } from "../../../test/support/runner-docker.ts";
+import { browserViaRunner } from "../../../sandbox/src/runner-docker.ts";
 import { bindSpaceBrowser } from "../sbrowser/port.ts";
 import { resetAgentInfo } from "../sbrowser/agentinfo.ts";
 import { harness } from "../fixtures/harness.ts";

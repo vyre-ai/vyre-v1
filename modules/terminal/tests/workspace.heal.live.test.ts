@@ -13,7 +13,7 @@ import type { TermCtx } from "../projections.ts";
 import { buildWorkspaceManager, workspaceName } from "../workspace.ts";
 import type { WorkspaceManager } from "../workspace.ts";
 import { harness, reset } from "../fixtures/harness.ts";
-import { runnerHttp } from "../../../test/support/runner-docker.ts";
+import { runnerHttp } from "../../../sandbox/src/runner-docker.ts";
 
 const ON = process.env["VYRE_HEAVY_DOCKER"] === "1";
 const skip: string | false = ON ? false : "needs VYRE_HEAVY_DOCKER=1 (the workspace is a real container)";
