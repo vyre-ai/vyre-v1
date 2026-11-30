@@ -451,8 +451,12 @@ function MailboxSheet({
         accessibilityLabel={p.label}
         testID={`connect-${p.key}`}
         onPress={() => pick(p.key)}
-        style={[s.chip, provider === p.key && s.chipOn]}
+        style={s.chip}
       >
+        {/* a picklist is a list of choices with a dot on the one chosen, not a row of rounded chips (owner rule, 24 Oct) */}
+        <View style={[s.dot, provider === p.key && s.dotOn]}>
+          {provider === p.key ? <View style={s.dotIn} testID={`connect-${p.key}-chosen`} /> : null}
+        </View>
         <Text style={[s.chipText, provider === p.key && s.chipTextOn]}>{p.label}</Text>
       </Pressable>,
     );
@@ -823,17 +827,21 @@ function DropboxSheet({
 }
 
 const s = StyleSheet.create({
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chips: { gap: 2 },
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+  chip: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 36, paddingHorizontal: 4 },
+  dot: {
+    width: 16,
+    height: 16,
     borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "var(--line)" as string,
+    borderWidth: 1.5,
+    borderColor: "var(--ink-4)" as string,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  chipOn: { backgroundColor: "var(--accent-wash)" as string, borderColor: "var(--accent-line)" as string },
-  chipText: { fontSize: 13, color: "var(--ink-2)" as string },
+  dotOn: { borderColor: "var(--accent)" as string },
+  dotIn: { width: 8, height: 8, borderRadius: 4, backgroundColor: "var(--accent)" as string },
+  chipText: { fontSize: 14, color: "var(--ink-2)" as string },
   chipTextOn: { color: "var(--ink)" as string, fontWeight: "600" },
   label: { fontSize: 12, color: "var(--ink-3)" as string },
   input: {
