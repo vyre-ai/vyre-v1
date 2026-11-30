@@ -84,6 +84,16 @@ export function useObjectNames(refs: {
       const request = resourceNameRequest(ref);
       if (request) requests.set(`r:${ref.type}:${ref.id}`, request);
     }
+    const folders = current.resources.filter((r) => r.type === "folder");
+    const folderLabels = folders.length
+      ? (async (): Promise<[string, string][]> => {
+          const seen = await folderNames(data.call);
+          return folders.map((f) => [`r:folder:${f.id}`, seen.get(f.id) ?? CANNOT_OPEN] as [string, string]);
+        })()
+      : Promise.resolve([] as [string, string][]);
+    void folderLabels.then((rows) => {
+      if (live && rows.length) setLabels((prev) => ({ ...prev, ...Object.fromEntries(rows) }));
+    });
     void Promise.all(
       [...requests].map(async ([id, request]) => {
         try {
@@ -125,7 +135,8 @@ export function resourceNameRequest(ref: {
   const adapters: Record<string, { cap: string; input: string; field: string; label: string }> = {
     record_type: { cap: "schema.types.get", input: "type", field: "type", label: "title" },
     agent: { cap: "agents.get", input: "agentId", field: "agent", label: "name" },
-    folder: { cap: "files.folder.get", input: "folderId", field: "folder", label: "name" },
+    // a folder is not read by its own id: an admin is refused another person's Personal folder (every member has one), and the refusal was a failed call on the page. The names of the folders the viewer may see come
+    // from one list (folderNames), and one that is not in it reads as an item they cannot open, with no call made.
   };
   if (ref.type === "record")
     return { cap: "search.resolve", input: { kind: "record", itemId: ref.id }, field: "hit", label: "title" };
@@ -133,4 +144,23 @@ export function resourceNameRequest(ref: {
   return adapter
     ? { cap: adapter.cap, input: { [adapter.input]: ref.id }, field: adapter.field, label: adapter.label }
     : null;
+}
+
+/** The names of the folders the viewer may see, from the list of what they may see (a few pages at most): the answer for a folder a Console list names, with no read that is bound to be refused. */
+export async function folderNames(
+  call: (cap: string, input: unknown) => Promise<unknown>,
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  let cursor: string | undefined;
+  for (let page = 0; page < 5; page++) {
+    const got = object(await call("access.lists", { type: "folder", limit: 200, ...(cursor ? { cursor } : {}) }));
+    for (const row of Array.isArray(got["rows"]) ? got["rows"] : []) {
+      const r = object(row);
+      if (typeof r["id"] === "string" && typeof r["title"] === "string" && r["title"] !== "")
+        out.set(r["id"], r["title"]);
+    }
+    cursor = typeof got["next"] === "string" ? got["next"] : undefined;
+    if (!cursor) break;
+  }
+  return out;
 }
