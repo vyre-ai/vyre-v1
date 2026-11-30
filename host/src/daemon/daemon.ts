@@ -2479,13 +2479,6 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       });
       bootMark("load modules");
       await loopYield(UNIT_MS);
-      // the index a sync's changed-since read uses, made for the big types now, before the server listens, so no person meets the one-off build (a person's first sync after an update read 9,500 rows of 60 KB cold)
-      try {
-        await spaceStore.open().store.prepareSinceIndexes?.();
-      } catch {
-        /* a Space with no store yet: the index is built on first use */
-      }
-      bootMark("since indexes");
       workspacesReady = (): Promise<void> =>
         (
           loaded.moduleExports.get("terminal") as { workspacesReady?: () => Promise<void> } | undefined
@@ -4730,6 +4723,13 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       });
       connectorTables = { all: (sql: string, ...a: unknown[]) => spaceStore.open().tx.all(sql, ...a) };
       closers.push(() => spaceStore.close());
+      // the index a sync's changed-since read uses, made for the big types now, before the server listens, so no person meets the one-off build (a person's first sync after an update read 9,500 rows of 60 KB cold)
+      try {
+        await spaceStore.open().store.prepareSinceIndexes?.();
+      } catch {
+        /* a Space with no store yet: the index is built on first use */
+      }
+      bootMark("since indexes");
       // the field rule of `records.get`, for the readers that show what a record's events carried (the event log)
       const eventRecordAccess = createRecordAccess({
         store: () => spaceStore.open().store,
