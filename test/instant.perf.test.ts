@@ -370,13 +370,25 @@ test("instant feel: a press is answered inside 100 ms, the first screen shows th
       const reads: string[] = [];
       page.on("request", (r) => {
         const m = /\/v1\/(.+)$/.exec(new URL(r.url()).pathname);
-        if (m) reads.push(m[1]!.replaceAll("/", "."));
+        if (m) reads.push(`${m[1]!.replaceAll("/", ".")}>${Date.now() - navAt}`);
       });
+      // with VYRE_INSTANT_DEBUG=1: when each answer came back, from the start of the visit
+      page.on("response", (r) => {
+        const m = /\/v1\/(.+)$/.exec(new URL(r.url()).pathname);
+        if (!m && process.env["VYRE_INSTANT_DEBUG"] === "1")
+          reads.push(
+            `[asset ${new URL(r.url()).pathname.slice(-40)} ${r.status()} cache=${r.headers()["cache-control"] ?? "-"} fromCache=${(r as Any).fromServiceWorker?.() ?? ""} @${Date.now() - navAt}]`,
+          );
+        if (m && process.env["VYRE_INSTANT_DEBUG"] === "1")
+          reads.push(`<${m[1]!.replaceAll("/", ".")}@${Date.now() - navAt}`);
+      });
+      let navAt = Date.now();
       // HOME: a first visit, then the same browser again
       for (const [v, into] of [
         [0, home],
         [1, again],
       ] as const) {
+        navAt = Date.now();
         await page.goto(`${d.url}/chats`, { waitUntil: "commit" });
         await page
           .waitForFunction(() => (window as Any).__probe?.first?.rows !== undefined, null, { timeout: 20_000 })
@@ -392,7 +404,9 @@ test("instant feel: a press is answered inside 100 ms, the first screen shows th
           return { ...p.first, cls: p.cls, usable, shifts: p.shifts, seen: p.seen };
         });
         if (process.env["VYRE_INSTANT_DEBUG"] === "1")
-          console.log(`INSTANT-DBG home.${v} ${JSON.stringify({ ...f, reads: reads.splice(0) })}`);
+          console.log(
+            `INSTANT-DBG home.${v} ${JSON.stringify({ ...f, reads: reads.splice(0), loaf: await page.evaluate(() => (window as Any).__probe.loaf) })}`,
+          );
         into.rows.push(f.rows);
         into.usable.push(f.usable);
         into.loadingMs.push(f.loading === undefined ? 0 : f.loadingLast - f.loading + 16);

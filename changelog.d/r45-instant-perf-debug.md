@@ -1,0 +1,1 @@
+- test/instant.perf: with VYRE_INSTANT_DEBUG=1 the home visits also log each asset and answer with the time since the visit began, and the long animation frames.
