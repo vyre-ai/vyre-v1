@@ -33,7 +33,6 @@ async function watchBar(k: NonNullable<Awaited<ReturnType<typeof world>>>, name:
   return seen;
 }
 
-
 test(
   "C: a Personal Space on a computer whose Docker is not running: the bar names this computer and says to start Docker",
   { timeout: 300_000 },
