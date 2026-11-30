@@ -5098,7 +5098,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         exec(sql: string): unknown;
         all(sql: string, ...a: unknown[]): unknown[];
       }): Promise<void> => {
-        d.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+        truncateWal(d);
         const mode = Number((d.all("PRAGMA auto_vacuum")[0] as { auto_vacuum?: number } | undefined)?.auto_vacuum ?? 0);
         if (mode !== 2) return;
         for (let guard = 0; guard < 10_000; guard++) {
@@ -5109,7 +5109,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           if (free === 0) break;
           await new Promise<void>((resolve) => setImmediate(resolve));
         }
-        d.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+        truncateWal(d);
       };
       // `vacuum`: a seal vacuums the modules database whole (its tests hold every byte to be gone); a purge of a possibly big type never does (it would hold the loop), and relies on secure_delete and the planned compact
       const scrubSealedFields = async (

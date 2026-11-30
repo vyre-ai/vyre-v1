@@ -1,0 +1,1 @@
+- A field purge or seal now waits until the modules database's write-ahead log is really truncated (it is asked again while the checkpoint worker holds the file), so a removed value never stays behind in modules.db-wal.
