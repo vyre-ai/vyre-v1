@@ -316,6 +316,8 @@ export function createRecordStore(host: ProjectionHost, o: RecordStoreOptions = 
     }
   }
 
+  /** A type of at least this many records gets its since-index at the start (smaller ones build theirs on first use: a build over a small table is not a stretch). */
+  const SINCE_INDEX_MIN_ROWS = 1_000;
   const SINCE_OPS: Record<string, string> = { gt: ">", gte: ">=", lt: "<", lte: "<=" };
   /** Pages in SQL when the query has no sort and no filter beyond one comparison of created_at or updated_at with a number; null when the general path must answer. */
   function keyset(type: string, spec: QuerySpec): Page<StoredRecord> | null {
@@ -490,6 +492,19 @@ export function createRecordStore(host: ProjectionHost, o: RecordStoreOptions = 
       }
       if (changes.length) emit("schema.applied", "schema", undefined, { set, removed });
       return { applied: changes.length > 0, changes };
+    },
+    async prepareSinceIndexes() {
+      for (const def of tx
+        .all<{ def: string }>("SELECT def FROM rs_types ORDER BY rowid")
+        .map((r) => JSON.parse(r.def) as TypeDef)) {
+        try {
+          const n = Number(tx.get<{ n: number }>(`SELECT count(*) AS n FROM ${table(def.name)}`)?.n ?? 0);
+          if (n >= SINCE_INDEX_MIN_ROWS) sinceIndex(def.name, "updated_at");
+        } catch {
+          /* a type with no table yet */
+        }
+        await new Promise<void>((done) => setImmediate(done));
+      }
     },
     async types() {
       return tx

@@ -151,6 +151,8 @@ export class StoreError extends Error {
 }
 
 export interface Store {
+  /** Makes, during the start and before the server listens, the index a changed-since read uses for every type big enough to need one, so no person's first sync meets the one-off build. Optional: a store without it builds it on first use. */
+  prepareSinceIndexes?(): Promise<void>;
   define(diff: DefineDiff): Promise<DefineResult>;
   types(): Promise<readonly TypeDef[]>;
   /** Canonical local schema metadata, read in the same tick as a synchronous projection. */
