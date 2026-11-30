@@ -1,0 +1,1 @@
+- A start of the server no longer makes every device rescan every row of the Space from nothing. The access stamp a device was checked under is now a generation number kept per person, which a start takes from the last process, so the first minutes of an update on a firm of 275,000 rows no longer carry the rescan of each device (about 36 s of work).
