@@ -1,0 +1,1 @@
+- Erasing a person or forgetting a field in the event log, and forgetting an agent's kept answers, now ask again while another connection holds the journal, so the erased text is not left in the database files.

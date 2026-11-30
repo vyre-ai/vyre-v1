@@ -1,4 +1,5 @@
 // The idempotency table in events.db (ARCH 4.2): key -> first result, kept 30 days. Synchronous; it runs inside the db worker next to the log.
+import { truncateWal } from "../../../lib/wal.ts";
 import type { DatabaseSync } from "node:sqlite";
 
 export const IDEM_TTL_MS = 30 * 24 * 3600 * 1000;
@@ -60,9 +61,9 @@ export class IdempotencyTable {
           .run(needle, needle).changes,
       );
     if (n > 0) {
-      this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      truncateWal(this.db);
       this.db.exec("VACUUM");
-      this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      truncateWal(this.db);
     }
     return n;
   }
