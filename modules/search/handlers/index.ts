@@ -87,11 +87,15 @@ async function titleFieldOf(ctx: SearchCtx, type: string): Promise<string> {
 }
 
 /** The keys of the type's fields as its schema holds them now; empty when the schema cannot be read (then nothing is left out). */
+const FORCE_MIN_MS = 10_000;
 async function typeInfoOf(ctx: SearchCtx, type: string, fresh: boolean): Promise<{ field: string; keys: Set<string> }> {
   const key = `${ctx.space}\u0000${type}`;
   const have = titleFields.get(key);
   const now = ctx.now();
   if (!fresh && have && now >= have.at && now - have.at < TITLE_FIELD_TTL_MS) return have;
+  // a forced read of the schema is at most one in FORCE_MIN_MS for a type: a type whose rows still hold a dropped key asks for it on every record (the one-time scrub reads thousands of them), and each read of a type of a
+  // hundred fields was a stretch of the loop (a real install: 5 to 10 records in a block of 11 s). A schema change itself drops the cache (noteTitleChange), so a key added since is not missed for longer than this.
+  if (fresh && have && now >= have.at && now - have.at < FORCE_MIN_MS) return have;
   const t = await read<{ type?: Record<string, unknown> }>(ctx, "schema.types.get", { type });
   const field = text(t?.type?.["titleField"]);
   const keys = new Set<string>(

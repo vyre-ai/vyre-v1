@@ -282,3 +282,57 @@ test("refreshStep with a slice time stops after the document that used it up and
   const r = await refreshStep(h.ctx, "matter", "", 0.0001);
   assert.ok(r.next !== null && r.rebuilt < 40, "one slice did not read the whole type");
 });
+
+test("a type whose rows still hold a dropped key reads its schema once, not once per record: 300 records scrub with a slow schema read and no slice over 50 ms", async () => {
+  let schemaReads = 0;
+  const burn = (ms: number): void => {
+    const t = performance.now();
+    while (performance.now() - t < ms);
+  };
+  const gone = new Set<string>(),
+    broken = new Set<string>();
+  void gone;
+  void broken;
+  const h = harness({
+    respond: {
+      // the record still holds a key ("dropped") that the type no longer has
+      "records.get": (i) => ({
+        record: {
+          id: String(i["recordId"]),
+          type: "matter",
+          label: 1,
+          fields: { name: `Matter ${i["recordId"]}`, dropped: "old words" },
+          updatedAt: 5,
+        },
+      }),
+      // a type of a hundred fields: one read of it is a stretch of work
+      "schema.types.get": () => {
+        schemaReads++;
+        burn(30);
+        return { type: { key: "matter", titleField: "name", fields: [{ key: "name" }, { key: "status" }] } };
+      },
+      "schema.changes.list": () => ({ changes: [{ destructive: true, types: ["matter"] }] }),
+    },
+  });
+  for (const id of ids(300))
+    seed(h, {
+      id,
+      title: `Matter ${id}`,
+      body: `zqold${id}`,
+      kind: "record",
+      entity: "record:matter",
+      recordType: "matter",
+      resource: { type: "record", id },
+    });
+  let worst = 0;
+  for (let steps = 0; steps < 2000; steps++) {
+    const t = performance.now();
+    const r = await scrubStep(h.ctx, 5);
+    worst = Math.max(worst, performance.now() - t);
+    if (r.done) break;
+    h.advance(1_000);
+  }
+  assert.equal(stale(h), 0, "every document was rebuilt");
+  assert.ok(schemaReads <= 5, `the schema was read ${schemaReads} times for 300 records`);
+  assert.ok(worst < 50, `the longest slice was ${worst.toFixed(0)} ms (bound 50)`);
+});

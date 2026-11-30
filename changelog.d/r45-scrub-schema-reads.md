@@ -1,0 +1,1 @@
+- The one-time search scrub after an update no longer asks for a record type's schema again for every record whose row still holds a dropped field (one read per record, 1 to 2 s each on a type of a hundred fields, froze a firm's server for up to 20 seconds); the schema is read at most once in ten seconds for a type.
