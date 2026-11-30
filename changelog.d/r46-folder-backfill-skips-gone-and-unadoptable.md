@@ -1,0 +1,1 @@
+- The Projects folder sweep adopts a record without a lead or share who is gone from the Space, and marks a record it cannot adopt so the ten-minute sweep stops retrying it (#939).
