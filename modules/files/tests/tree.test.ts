@@ -992,3 +992,33 @@ test("a folder row says when it last changed and who made it: the latest file in
   const filled = (await handlers["files.list"](ctx, { folder: personalId })).folders.find((f) => f.name === "Intake");
   assert.ok(filled!.updatedAt! >= made.folder.updatedAt!, "a file in it moves the time on, never back");
 });
+
+test("a folder row's updatedAt follows the files THIS reader may see: a member who cannot see file X gets the folder's time, the owner gets X's", async () => {
+  const { ctx } = open();
+  const tree = await handlers["files.tree"](ctx, {});
+  const personalId = idOf(tree.roots.find((root) => root.key === "personal")?.folderId, "personal");
+  const shared = await handlers["files.folder.create"](ctx, { parentId: personalId, name: "Shared plans" });
+  const folderTime = shared.folder.updatedAt!;
+  const x = await handlers["files.create"](ctx, {
+    folderId: shared.folder.folderId,
+    name: "x.md",
+    content: { text: "private change" },
+  });
+  const xTime = x.file.updatedAt;
+  assert.ok(xTime > folderTime, "file X was changed after the folder was made");
+  const rowOf = async (reader: Ctx): Promise<number | undefined> =>
+    (await handlers["files.list"](reader, { folder: personalId })).folders.find((f) => f.name === "Shared plans")
+      ?.updatedAt;
+  // the owner sees X: the folder says when X changed
+  assert.equal(await rowOf(ctx), xTime);
+  // a member who may see the folder but not X: the folder's own time, never X's
+  const member: Ctx = {
+    ...ctx,
+    principal: { kind: "person", id: "per_member" },
+    authorize: (_action, resource) =>
+      resource.id === x.file.fileId
+        ? { effect: "deny", reason: "test", decisionId: "dec_deny" }
+        : { effect: "allow", reason: "test", decisionId: "dec_allow" },
+  };
+  assert.equal(await rowOf(member), folderTime, "X's change time is not told to a reader who cannot see X");
+});
