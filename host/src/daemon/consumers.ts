@@ -9,6 +9,7 @@
 // ctx.emit, ctx.call, ctx.db (the module's own tables) and ctx.log behave as they do in a handler, and what is emitted commits with the same ids, clock and publish. The caller is the
 // host service with `preAuth`: a hook acts as the system, not as a person.
 // The async consumers a module also exports as projections (`mode: "async"`, kernel ProjectionHost) have another shape and are not touched here.
+import { asPass } from "./pass-context.ts";
 import { UNIT_MS, loopOverBudget, loopTurn } from "../../../lib/loop-budget.ts";
 import { isErased } from "../../../kernel/src/events/compact.ts";
 import type { StoredEvent } from "../../../kernel/src/log/index.ts";
@@ -546,7 +547,7 @@ export function createHookRunner(d: HookRunnerDeps): HookRunner {
     abandoned = false;
   let inFlight: { consumer: string; event: string; seq: number } | null = null;
   const run = (): Promise<void> =>
-    (async () => {
+    asPass(async () => {
       try {
         // a macrotask of its own before the first delivery: the pump is started by the commit of a request, and its first deliveries must not run in that request's turn; it also lets `running` be assigned before the first check, even with nothing to run
         await loopTurn();
@@ -563,7 +564,7 @@ export function createHookRunner(d: HookRunnerDeps): HookRunner {
       } finally {
         running = null;
       } // set in the same tick as the last check of `again`, so a call can never be told "a pass is running" by a pass that has finished
-    })();
+    });
 
   return {
     caps,
