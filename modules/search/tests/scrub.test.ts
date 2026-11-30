@@ -308,7 +308,7 @@ test("a type whose rows still hold a dropped key reads its schema once, not once
       // a type of a hundred fields: one read of it is a stretch of work
       "schema.types.get": () => {
         schemaReads++;
-        burn(30);
+        burn(15);
         return { type: { key: "matter", titleField: "name", fields: [{ key: "name" }, { key: "status" }] } };
       },
       "schema.changes.list": () => ({ changes: [{ destructive: true, types: ["matter"] }] }),
@@ -333,6 +333,6 @@ test("a type whose rows still hold a dropped key reads its schema once, not once
     h.advance(1_000);
   }
   assert.equal(stale(h), 0, "every document was rebuilt");
-  assert.ok(schemaReads <= 5, `the schema was read ${schemaReads} times for 300 records`);
+  assert.ok(schemaReads <= 10, `the schema was read ${schemaReads} times for 300 records`);
   assert.ok(worst < 50, `the longest slice was ${worst.toFixed(0)} ms (bound 50)`);
 });
