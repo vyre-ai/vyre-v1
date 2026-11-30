@@ -75,6 +75,8 @@ const cpuMs = (): number => {
  * rows need to be all hidden in 81 pulls (about 2.3 s), the bound the revoke test holds it to.
  */
 const SCAN_SLICE_MS = 25;
+/** Rows of the table's order read at a time by the not-held pass of the rescan. */
+const SCAN_WINDOW = 300;
 const SCAN_ASK_MAX = 175;
 /** The feed read of one pull stops after this much CPU and says there is more: a pull of the largest page (5,000 rows) otherwise holds the loop for as long as its rows take. A pull of a few hundred rows (golden's, a small Space) is under it, so it is whole. */
 const PULL_CPU_MS = 120;
@@ -317,30 +319,50 @@ function rescanChanged(
   const COLS = "r.entity, r.id, r.owner_id, r.label, r.deleted, r.enc, r.vis, r.seq, r.updated_at, r.fields";
   const EVIS = "(CASE WHEN s.at_seq > ? THEN s.prev_vis ELSE s.vis END)";
   for (;;) {
-    const rows =
-      phase === "h"
-        ? db.all<RowRec>(
-            `SELECT ${COLS} FROM sync_seen_rows s JOIN sync_rows r ON r.entity = s.entity AND r.id = s.id
+    // The rows the device does not hold are found among a short window of the table's own order, not by one statement over all of it: a device that holds nearly every row has almost no row that
+    // qualifies, so LIMIT 100 never ended the walk and one statement read all of sync_rows (1.2 s to 5.2 s on a firm's 275,000 rows, 188 s of a 300 s profile). The window is a cheap range of the key; the
+    // device's own rows are looked at only for the rows in it.
+    let windowEnd: { entity: string; id: string } | null = null;
+    let windowFull = false;
+    let rows: RowRec[];
+    if (phase === "h") {
+      rows = db.all<RowRec>(
+        `SELECT ${COLS} FROM sync_seen_rows s JOIN sync_rows r ON r.entity = s.entity AND r.id = s.id
               WHERE s.person = ? AND s.device = ? AND r.deleted = 0 AND ${EVIS} = 1 AND (s.entity > ? OR (s.entity = ? AND s.id > ?))
               ORDER BY s.entity, s.id LIMIT 100`,
-            who.person,
-            who.device,
-            cursor,
-            ent,
-            ent,
-            rid,
-          )
-        : db.all<RowRec>(
+        who.person,
+        who.device,
+        cursor,
+        ent,
+        ent,
+        rid,
+      );
+    } else {
+      const win = db.all<{ entity: string; id: string }>(
+        "SELECT entity, id FROM sync_rows WHERE (entity, id) > (?, ?) ORDER BY entity, id LIMIT ?",
+        ent,
+        rid,
+        SCAN_WINDOW,
+      );
+      if (win.length) {
+        windowEnd = win[win.length - 1]!;
+        windowFull = win.length === SCAN_WINDOW;
+      }
+      rows = windowEnd
+        ? db.all<RowRec>(
             `SELECT ${COLS} FROM sync_rows r LEFT JOIN sync_seen_rows s ON s.person = ? AND s.device = ? AND s.entity = r.entity AND s.id = r.id
-              WHERE r.deleted = 0 AND (s.id IS NULL OR ${EVIS} = 0) AND (r.entity > ? OR (r.entity = ? AND r.id > ?))
+              WHERE (r.entity, r.id) > (?, ?) AND (r.entity, r.id) <= (?, ?) AND r.deleted = 0 AND (s.id IS NULL OR ${EVIS} = 0)
               ORDER BY r.entity, r.id LIMIT 100`,
             who.person,
             who.device,
-            cursor,
-            ent,
             ent,
             rid,
-          );
+            windowEnd.entity,
+            windowEnd.id,
+            cursor,
+          )
+        : [];
+    }
     let full = false;
     for (const row of rows) {
       if ((phase === "h") !== sees(row)) ask(row.entity, row.id);
@@ -353,7 +375,13 @@ function rescanChanged(
       }
     }
     if (full) break;
-    if (rows.length < 100) {
+    // the rows of the window are all looked at: the place is the window's end (a window with no qualifying row is passed over, not read again)
+    if (phase === "m" && rows.length < 100 && windowEnd) {
+      ent = windowEnd.entity;
+      rid = windowEnd.id;
+    }
+    const more = phase === "h" ? rows.length >= 100 : rows.length >= 100 || windowFull;
+    if (!more) {
       if (phase === "m") {
         done = true;
         break;
