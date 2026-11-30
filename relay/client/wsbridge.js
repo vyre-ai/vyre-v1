@@ -8,8 +8,10 @@
 // The page chooses nothing: it names a URL, the app keeps only its path and query (a ticket), refuses any path that is not one of the allowed streams, caps how many sockets a page holds open and how big
 // a message is, and never gives the page a header. Bytes cross as base64 in JSON because a WebView message is a string. Plain JavaScript, no dependencies; Node-tested with a fake WebView and a fake socket.
 
-/** The streams a WebView page may open: Glass's screen. Anything else is refused with a close code the page sees. */
-export const ALLOWED = Object.freeze([/^\/v1\/streams\/computers\/glass(\?[^\s\0#]*)?$/]);
+import { PATH_AND_QUERY } from "./streams.js";
+
+/** The streams a page may open (streams.js, the one list): the Space's live socket, Glass, a terminal's screen and an agent's browser. Anything else is refused with a close code the page sees. */
+export const ALLOWED = PATH_AND_QUERY;
 export const MAX_SOCKETS = 2;
 /** A relay frame is 1 MiB with its framing; a message that would not fit is refused before it is sent. */
 export const MAX_MESSAGE = (1 << 20) - 64;

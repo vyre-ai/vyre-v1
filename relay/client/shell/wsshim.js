@@ -1,7 +1,9 @@
 // Runs in the box's own page, before the app's scripts (the service worker adds <script src="/__vyre-ws.js"> to the page's HTML and answers that request with SHIM_SOURCE, so the deploy's two
 // bundles are all there is to ship). The app opens its live socket with the platform's WebSocket; here that
 // goes to the service worker, which carries it over the encrypted channel. Only same-origin streams the worker allows are taken; every other WebSocket stays the browser's own.
-export function installShim() {
+import { PATHNAME_SOURCES } from "../streams.js";
+
+export function installShim(patterns) {
   var sw = navigator.serviceWorker;
   if (!sw || window.__vyreWs) return;
   var Native = window.WebSocket;
@@ -23,6 +25,9 @@ export function installShim() {
     for (var i = 0; i < r.length; i++) b[i] = r.charCodeAt(i);
     return b.buffer;
   };
+  var allowed = (patterns || []).map(function (p) {
+    return new RegExp(p);
+  });
   var ours = function (url) {
     try {
       var u = new URL(String(url), location.href);
@@ -30,7 +35,9 @@ export function installShim() {
       return (
         scheme === location.protocol &&
         u.host === location.host &&
-        (/^\/sync\/v1\/ws$/.test(u.pathname) || /^\/v1\/streams\/computers\/glass$/.test(u.pathname))
+        allowed.some(function (re) {
+          return re.test(u.pathname);
+        })
       );
     } catch (e) {
       return false;
@@ -125,4 +132,4 @@ export function installShim() {
 }
 
 /** The shim as a script the page can load: the function above, self-contained, called once. */
-export const SHIM_SOURCE = `(${installShim.toString()})();`;
+export const SHIM_SOURCE = `(${installShim.toString()})(${JSON.stringify(PATHNAME_SOURCES)});`;

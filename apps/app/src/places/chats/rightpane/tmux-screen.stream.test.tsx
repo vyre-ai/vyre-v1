@@ -176,3 +176,34 @@ test("a host that captures a screen but does not stream one keeps the screen and
     restore();
   }
 });
+
+test("a socket lost three times before any screen came goes on by polling terminal.capture, not Reconnecting for ever", async () => {
+  const restore = installDom();
+  const back = install();
+  try {
+    const r = rig();
+    const root = await mount(
+      createRoot,
+      <TmuxScreen call={r.call} terminalId="trm_1" keys={false} spaceUrl="http://s" />,
+    );
+    await flush();
+    // each socket is lost the moment it opens, as one the relay does not carry is
+    for (let i = 0; i < 8 && FakeSocket.all.length < 3; i++) {
+      await sleep(20);
+      FakeSocket.all[FakeSocket.all.length - 1]?.onclose?.();
+      await flush();
+      await sleep(700);
+      await flush();
+    }
+    FakeSocket.all[FakeSocket.all.length - 1]?.onclose?.();
+    await flush();
+    await sleep(300);
+    await flush();
+    assert.equal(FakeSocket.all.length, 3, "no fourth socket");
+    assert.ok(r.calls.includes("terminal.capture"), "the screen is polled");
+    assert.equal(find(root, "terminal-screen-state"), null, "and it does not say Reconnecting");
+  } finally {
+    back();
+    restore();
+  }
+});

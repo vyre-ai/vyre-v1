@@ -4,9 +4,10 @@
 // here are ever opened (the Space's live socket, and an agent computer's screen).
 import { createWsBridge, ALLOWED } from "../wsbridge.js";
 
-/** The Space's live socket carries the session token in its query; the box checks it as it does for a direct connection. */
-export const PAGE_STREAMS = Object.freeze([...ALLOWED, /^\/sync\/v1\/ws(\?[^\s\0#]*)?$/]);
-export const MAX_PAGE_SOCKETS = 4;
+/** The Space's live socket carries the session token in its query; the box checks it as it does for a direct connection. The list is streams.js's, the same one the page's shim reads. */
+export const PAGE_STREAMS = ALLOWED;
+/** The sync socket, a terminal's screen and an agent's browser, a second pane of each, and Glass. */
+export const MAX_PAGE_SOCKETS = 8;
 
 /**
  * @param {{ conn: () => { socket(path: string): any } | null }} o `conn` gives the open Connection, or null before there is one
