@@ -2,7 +2,7 @@
   "version": "1.0.0-rc.45",
   "lines": [
     "A browser is never stuck on Almost ready: it says why it did not start and offers Try again.",
-    "A stopped browser restarts itself when an agent opens it again.",
+    "A stopped browser restarts itself, and an agent's browser opens on servers again.",
     "Big Spaces open records about twice as fast.",
     "Sync and update freezes are cut on large Spaces.",
     "A renamed field is still found in search."
