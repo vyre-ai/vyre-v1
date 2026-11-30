@@ -161,8 +161,8 @@ export function ListView({
   const tf = def.fields.find((f) => f.key === def.titleField);
   const badge = badgeFieldOf(def);
   const who = def.fields.find((f) => f.type === "person");
-  // up to six candidates: a row shows the first three that have a value (a contact with only an email shows the email), and the type name is not said under every row
-  const note = cardFields(def, st.v.hidden, badge?.key ?? null, 6);
+  // every field is a candidate: a row shows the first three that have a value (a contact with only an email shows the email), and the type name is not said under every row
+  const note = cardFields(def, st.v.hidden, badge?.key ?? null, 24);
 
   return (
     <View style={l.main} testID="records-list" accessibilityLabel={`${def.plural} list`}>
