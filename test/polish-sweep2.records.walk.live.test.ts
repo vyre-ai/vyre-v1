@@ -7,7 +7,7 @@ import { guardCrashes } from "../apps/app/tests/crash-guard.ts";
 import { bootScreens, browserOrSkip, shoot } from "./support/mail-browser.ts";
 import { OUT, seedUsedSpace, sweepSeat } from "./support/polish-sweep2-world.ts";
 
-test("a used team Space (1 of 5): Records views, Files and Vault draw and look finished", async (t) => {
+test("a used team Space (1 of 9): Records views draw and look finished", async (t) => {
   const env = await browserOrSkip();
   if (typeof env === "string") {
     t.skip(env);
@@ -48,8 +48,6 @@ test("a used team Space (1 of 5): Records views, Files and Vault draw and look f
         await shoot(me.page, OUT, "records-board-grouped");
       }
     }
-    await go("/files", "files");
-    await go("/vault", "vault");
     await guard.check("end of the walk");
     assert.deepEqual(me.errors, [], "no page errors");
   } finally {

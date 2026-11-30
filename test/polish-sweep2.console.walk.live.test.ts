@@ -7,7 +7,7 @@ import { guardCrashes } from "../apps/app/tests/crash-guard.ts";
 import { bootScreens, browserOrSkip, shoot } from "./support/mail-browser.ts";
 import { OUT, seedUsedSpace, sweepSeat } from "./support/polish-sweep2-world.ts";
 
-test("a used team Space (2 of 5): every Console page draws and looks finished", async (t) => {
+test("a used team Space (3 of 9): every Console page draws and looks finished", async (t) => {
   const env = await browserOrSkip();
   if (typeof env === "string") {
     t.skip(env);

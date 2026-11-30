@@ -4,10 +4,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { guardCrashes } from "../apps/app/tests/crash-guard.ts";
-import { SIZES, bootScreens, browserOrSkip, open, shoot } from "./support/mail-browser.ts";
+import { SIZES, bootScreens, browserOrSkip } from "./support/mail-browser.ts";
 import { OUT, seedUsedSpace, sweepSeat } from "./support/polish-sweep2-world.ts";
 
-test("a used team Space (4 of 5): the phone layout draws, Chats to Vault and look finished", async (t) => {
+test("a used team Space (5 of 9): the phone layout draws, Chats and Inbox and look finished", async (t) => {
   const env = await browserOrSkip();
   if (typeof env === "string") {
     t.skip(env);
@@ -23,9 +23,6 @@ test("a used team Space (4 of 5): the phone layout draws, Chats to Vault and loo
     for (const [name, route] of [
       ["chats", "/chat"],
       ["inbox", "/mail"],
-      ["records", "/records"],
-      ["files", "/files"],
-      ["vault", "/vault"],
     ] as const)
       await go(route, `phone-${name}`);
     await guard.check("end of the walk");
