@@ -34,7 +34,7 @@ test("removing a member frees the username, keeps the person id, and touches no 
   assert.deepEqual(run.on, ["member.removed"]);
   const w = world();
   assert.ok(accountByName(w.ctx as never, "irfad"), "taken before");
-  run.run(w.ctx, { payload: { personId: "usr_old", by: "usr_owner" } });
+  run.run(w.ctx, { payload: { personId: "usr_old" } });
   assert.equal(accountByName(w.ctx as never, "irfad"), undefined, "free after");
   assert.equal(w.rows.get("usr_old"), removedName("usr_old"));
   assert.equal(w.rows.get("usr_other"), "dana");
