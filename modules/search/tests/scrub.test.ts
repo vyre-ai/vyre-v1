@@ -2,7 +2,7 @@
 // held back from every way search shows an item until their last document is read, a stop in the middle resumes, and a finished job never runs again.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scrubStep, SCRUB_KEY } from "../handlers/scrub.ts";
+import { scrubStep, refreshStep, SCRUB_KEY } from "../handlers/scrub.ts";
 import { query } from "../handlers/query.ts";
 import { harness, seed } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
@@ -241,4 +241,44 @@ test("while a read is being tried again the type stays held back and the positio
   const again = await scrubStep(h.ctx, 0);
   assert.equal(again.waiting, true, "no new try before the pause is over");
   assert.equal(h.calls("records.get").length, 4);
+});
+
+test("refreshStep (a purge of a field reads the type's documents again): stale text is rebuilt, a record that is gone or unreadable leaves the index, other types are left alone, and a stop resumes by the position", async () => {
+  const { h, list, gone, broken } = world({ n: 40, extra: 5 });
+  gone.add(list[3]!);
+  broken.add(list[9]!);
+  let pos = "";
+  let rebuilt = 0;
+  let calls = 0;
+  for (;;) {
+    const r = await refreshStep(h.ctx, "matter", pos, 0);
+    calls++;
+    rebuilt += r.rebuilt;
+    assert.ok(calls < 100);
+    if (r.next === null) break;
+    assert.notEqual(r.next, pos, "it moves on");
+    pos = r.next;
+  }
+  assert.ok(calls > 1, "read in more than one slice");
+  assert.equal(stale(h), 0, "no document of the type holds the old text");
+  assert.equal(rebuilt, 40, "every document of the type was stale: rebuilt or taken out");
+  assert.equal(
+    Number(h.rows("SELECT count(*) AS c FROM search_docs WHERE record_type = 'matter'")[0]!["c"]),
+    38,
+    "the gone one and the unreadable one are out",
+  );
+  assert.equal(
+    Number(h.rows("SELECT count(*) AS c FROM search_docs WHERE body LIKE '%zqkeepold%'")[0]!["c"]),
+    5,
+    "another type is left as it is",
+  );
+  assert.equal(Number(h.rows("SELECT count(*) AS c FROM search_fts WHERE search_fts MATCH 'zqold*'")[0]!["c"]), 0);
+  const again = await refreshStep(h.ctx, "matter", "", 0);
+  assert.equal(again.rebuilt, 0, "a second look finds nothing to change");
+});
+
+test("refreshStep with a slice time stops after the document that used it up and says where", async () => {
+  const { h } = world({ n: 40 });
+  const r = await refreshStep(h.ctx, "matter", "", 0.0001);
+  assert.ok(r.next !== null && r.rebuilt < 40, "one slice did not read the whole type");
 });

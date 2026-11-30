@@ -18,7 +18,7 @@ import {
   setLister,
   DEFAULT_SOURCES,
 } from "./handlers/index.ts";
-import { scrubStep } from "./handlers/scrub.ts";
+import { scrubStep, refreshStep } from "./handlers/scrub.ts";
 import { forgetVectors, rowsOf, setEmbedder, setSource } from "./projections.ts";
 import type { Embedder, Source, SearchCtx } from "./projections.ts";
 
@@ -211,6 +211,9 @@ export const periodic = {
 export const hostCalls = {
   /** The one-time scrub of text of removed fields: one slice of work, answers where the job stands (handlers/scrub.ts). The host calls it until it is done, on the first start of the build that has it. */
   "search.scrub_removed_fields": (ctx: EraseCtx): Promise<unknown> => scrubStep(ctx as unknown as SearchCtx),
+  /** One slice of reading the documents of a record type again (a purge of a field of it asks, until it is read to its end): handlers/scrub.ts refreshStep. */
+  "search.refresh_type": (ctx: EraseCtx, i: { type: string; pos: string }): Promise<unknown> =>
+    refreshStep(ctx as unknown as SearchCtx, i.type, i.pos),
   "search.erase_agent": (ctx: EraseCtx, i: EraseIn): Footprint => {
     if (i.dry === true) return {};
     // the agent's own entry, and what the index kept of anything under its folder

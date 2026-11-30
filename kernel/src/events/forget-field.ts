@@ -2,6 +2,7 @@
 // so an old create or update holds the value in its result. This blanks that field in those answers (the answer stays, so a retry of the key still gets one) and scrubs the freed pages.
 import { truncateWal } from "../../../lib/wal.ts";
 import type { DatabaseSync } from "node:sqlite";
+import { truncateWal } from "../../../lib/wal.ts";
 
 const isSealedValue = (v: unknown): boolean =>
   !!v && typeof v === "object" && typeof (v as { sealed?: unknown }).sealed === "string";

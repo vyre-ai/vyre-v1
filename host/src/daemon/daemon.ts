@@ -270,6 +270,8 @@ import { createWebhookRoute } from "../routes/webhooks.ts";
 import { createComputeRoute } from "../routes/compute.ts";
 import { createComputeStream } from "../routes/compute-stream.ts";
 import { createBrowserStream } from "../routes/browser-stream.ts";
+import { createTerminalStream } from "../routes/terminal-stream.ts";
+import type { TerminalStreamDeps } from "../routes/terminal-stream.ts";
 import { createReporter } from "../machines/reporter.ts";
 import { createSampler, realDeps } from "../machines/sample.ts";
 import type { SampleDeps } from "../machines/sample.ts";
@@ -1251,6 +1253,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     open: (t, a) => browserOpen(t, a),
     mayInput: (a, p) => browserInput(a, p),
   });
+  // the live stream of a terminal's screen, relayed (host/src/routes/terminal-stream.ts); the terminal module spends the ticket and keeps one watcher per terminal (modules/terminal/watch.ts)
+  let terminalOpen: TerminalStreamDeps["open"] = () => Promise.resolve(null);
+  const terminalStream = createTerminalStream({ open: (t, k, r, send) => terminalOpen(t, k, r, send) });
   // a person's own computer links with their signed-in session (lane l-runson); who it is comes from the same resolver as the gateway, once the Space is open
   let closeIdleSessions: (person?: string) => Promise<number> = () => Promise.resolve(0);
   let idleSessions: (person?: string) => number = () => 0;
@@ -1307,6 +1312,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       m.person,
     );
     if (m.person) browserStream.endPerson(m.person);
+    if (m.person) terminalStream.endPerson(m.person);
     // the cookie sessions of artifacts and sites a person opened (sites_ticket rows of theirs) hold no session id: they end with any session end of the person, as the live views do
     if (m.person) {
       try {
@@ -1317,6 +1323,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     }
   };
   closers.push(() => computeStream.close());
+  // the live views of browsers and terminals end with the Space, so a viewer sees it go at once and opens again
+  closers.push(() => void browserStream.endAll());
+  closers.push(() => void terminalStream.endAll());
   // A device-role daemon (the Vyre app's, on the person's own computer) links to each Team Space its person is signed in to here, so their chats there can run on this computer (lane l-runson).
   // A daemon that hosts a Space does not: its Space is here, and its turns already run here.
   const linkDevice = async (l: TeamLink, signal: AbortSignal): Promise<void> => {
@@ -2661,6 +2670,22 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         } | null;
       browserInput = async (agentId, personId) =>
         (await hookRunner.call("computers.browser_stream_input", { agentId, personId })) === true;
+      terminalOpen = async (terminalId, ticket, since, send) => {
+        const mod = loaded.moduleExports.get("terminal") as
+          | {
+              openScreen?: (
+                db: unknown,
+                t: string,
+                k: string,
+                r: number | undefined,
+                now: number,
+                send: (text: string) => void,
+              ) => ReturnType<TerminalStreamDeps["open"]>;
+            }
+          | undefined;
+        if (!mod?.openScreen || !db) return null;
+        return await mod.openScreen(db, terminalId, ticket, since, now(), send);
+      };
       computeStreamOpen = async (ticket, computerId) =>
         (await hookRunner.call("computers.stream_open", { ticket, computerId })) as {
           nodeId: string;
@@ -5088,6 +5113,18 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         }
         await truncateWalAsync(d);
       };
+      // the hook and projection consumers have finished the passes that were in flight and the events up to now (at most a minute: a long backlog goes on in the background)
+      const consumersCaughtUp = (): Promise<void> =>
+        Promise.race([
+          Promise.all([hookRunner.pump(), projectionRunner.pump()]).then(
+            () => undefined,
+            () => undefined,
+          ),
+          new Promise<void>((resolve) => {
+            const t = setTimeout(resolve, 60_000);
+            t.unref?.();
+          }),
+        ]);
       // `vacuum`: a seal vacuums the modules database whole (its tests hold every byte to be gone); a purge of a possibly big type never does (it would hold the loop), and relies on secure_delete and the planned compact
       const scrubSealedFields = async (
         type: string,
@@ -5132,6 +5169,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         // the log's own worker does these two; they are asked for in parts of 400 events so each part is short
         for (let i = 0; i < seqs.length; i += 400) await spaceLog.compactSeqs(seqs.slice(i, i + 400));
         for (const field of fields) await spaceLog.forgetField(type, field);
+        // the search index is written by consumers that read a record and write its entry a moment later, with turns of the loop between: a pass that began before the purge scrubbed the record can write its entry (and free
+        // pages) after the entries are deleted here, and a busy machine makes that late. The passes in flight are waited for first (bounded: a long backlog goes on in the background), so what the cleanup below
+        // removes is what is there and nothing is written after it from before the purge
+        if (db) await consumersCaughtUp();
         if (db && ids.size) {
           const mine = db;
           try {
@@ -5162,6 +5203,21 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             /* a Space without the search index has nothing to clear */
           }
         }
+        // the documents of the type are read again now, here, a slice at a time with the loop given back, and not left to the consumers (which a busy machine runs a minute late): whatever the index still holds (and this is so whether or not an event of the log still carried the field: a busy machine can have the event not yet written)
+        // of the purged field is replaced by what the records hold now before the purge answers
+        if (db) {
+          try {
+            let pos = "";
+            for (let guard = 0; guard < 1_000_000; guard++) {
+              const r = (await hookRunner.call("search.refresh_type", { type, pos })) as { next: string | null };
+              if (r.next === null) break;
+              pos = r.next;
+              await new Promise<void>((resolve) => setImmediate(resolve));
+            }
+          } catch {
+            /* a Space without the search index has nothing to read again */
+          }
+        }
         // the records are read again by search: the touch is an ordinary record.updated, with no values in it
         for (const id of ids) {
           await spaceLog.appendResult({
@@ -5177,7 +5233,17 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           });
         }
         // the search index is folded into the journal again once the touches are in, and again a moment later when the writer is idle: the erased text is not left in the journal file
-        if (db && ids.size) settleJournal(db);
+        // the touches are folded in by the consumers now, not at some later pass: the entries they write replace the old ones, and the journal is then folded into the file (a retry while another connection holds it), so the
+        // erased text is in no page of the file when the purge answers. The timer below is the second look a moment later, as before.
+        if (db) {
+          await consumersCaughtUp();
+          try {
+            await truncateWalAsync(db);
+          } catch {
+            /* the database is closed: the next start folds it */
+          }
+          settleJournal(db);
+        }
       };
       // a team agent's shared computer (workspace, browser profile, old desktop) holds only Vault items shared for it (host/src/seams/team-vault.ts). Every decision is the kernel's own
       // resolution at this moment (start and end, expiry, ceiling, hidden fields, filter), for the field the handle names; whatever cannot be read is a refusal.
@@ -6105,6 +6171,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           createComputersHost({
             dataDir: paths.root,
             version: cfg.version,
+            space: { id: spaceId, personal: cfg.spaceKind === "personal" },
             ...(o.computersSocketPath !== undefined ? { socketPath: o.computersSocketPath } : {}),
             // On a Team server vyred holds no Docker socket: agent computers are made and run through the runner beside it (the same one that runs sites), which refuses anything else
             ...(o.computersSocketPath === undefined && computersRunnerSocket()
@@ -7613,7 +7680,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
 
       const mkHub = (): LiveHub =>
         createLiveHub({
-          claims: (req) => computeStream.claims(req) || browserStream.claims(req) || chromeDirect.claims(req),
+          claims: (req) =>
+            computeStream.claims(req) ||
+            browserStream.claims(req) ||
+            terminalStream.claims(req) ||
+            chromeDirect.claims(req),
           // a socket shows its address to the browser console and to logs: a device with no header presents a one-time ticket, never its session token
           session: (h, url) => {
             const ticket = url.searchParams.get("ticket");
@@ -8153,6 +8224,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             takeVisitor(req); // the relay's visitor headers are read and removed here too (seams/visitor-proof.ts)
             if (computeStream.claims(req)) computeStream.upgrade(req, socket, head);
             else if (browserStream.claims(req)) browserStream.upgrade(req, socket, head);
+            else if (terminalStream.claims(req)) terminalStream.upgrade(req, socket, head);
             else if (chromeDirect.claims(req)) chromeDirect.upgrade(req, socket, head);
           },
           (where, error) =>
