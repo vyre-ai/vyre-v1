@@ -35,8 +35,8 @@ test("a used team Space: Records views, Files, Vault, Console, Inbox and the pho
     const tree = (await w.owner.ok("files.tree", {}).catch(() => ({ roots: [] }))) as {
       roots: Array<{ key: string; folderId?: string }>;
     };
-    const root =
-      tree.roots.find((r) => r.folderId !== undefined && r.key !== "personal")?.folderId ??
+    const root = tree.roots.find((r) => r.key === "personal" && r.folderId !== undefined)?.folderId;
+    tree.roots.find((r) => r.folderId !== undefined && r.key !== "personal")?.folderId ??
       tree.roots.find((r) => r.folderId !== undefined)?.folderId;
     for (const [i, name] of ["Contracts", "Invoices", "Client intake"].entries())
       if (root)
@@ -128,6 +128,13 @@ test("a used team Space: Records views, Files, Vault, Console, Inbox and the pho
       await shoot(me.page, OUT, `console-${page.toLowerCase()}`);
     }
     await go("/mail", "inbox");
+    if ((await me.page.getByTestId("connect-gmail").count()) > 0) {
+      await me.page.getByTestId("connect-gmail").first().click();
+      await me.page.getByTestId("connect-mailbox").waitFor({ timeout: 15_000 });
+      assert.ok(await me.page.getByTestId("connect-google-chosen").count(), "the chosen provider has the dot");
+      await shoot(me.page, OUT, "inbox-connect-sheet");
+      await me.page.keyboard.press("Escape");
+    }
     // the phone layout: every tab and the places reached from You
     await me.page.setViewportSize(SIZES.phone);
     for (const [name, route] of [
