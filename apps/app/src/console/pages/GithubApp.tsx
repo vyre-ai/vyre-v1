@@ -25,6 +25,30 @@ const open = (url: string): void => {
   (globalThis as { open?: (u: string, t: string, f: string) => unknown }).open?.(url, "_blank", "noopener,noreferrer");
 };
 
+/**
+ * The Space's GitHub App and its installs. The installs are read only once the App itself reads back: a Space with a sign-in app but no GitHub App has no key to ask GitHub with, and the
+ * call is sure to fail (provider.auth_failed on the server, every time the page opens). With no App the page says GitHub is not connected.
+ */
+export async function readApp(
+  call: (cap: string, input: unknown) => Promise<unknown>,
+  ownApp: boolean,
+): Promise<{ app: App | null; installs: Installs }> {
+  if (!ownApp) return { app: null, installs: [] };
+  let app: App | null = null;
+  try {
+    app = (await call("github.app.get", {})) as App;
+  } catch {
+    return { app: null, installs: [] }; // no App yet: the page says so
+  }
+  if (!app) return { app: null, installs: [] };
+  try {
+    const out = (await call("github.installations.list", {})) as { installations: Installs };
+    return { app, installs: out.installations };
+  } catch {
+    return { app, installs: [] }; // none to list
+  }
+}
+
 /** Is the app usable: GitHub made it for this Space, or the client id and secret are saved. */
 export const appComplete = (sign: Sign, app: App | null): boolean =>
   app !== null || (Boolean(sign.clientId) && sign.secretSet);
@@ -139,20 +163,7 @@ export function GithubAppPage(): ReactElement {
     if (ownApp === null) return undefined;
     let live = true;
     void (async () => {
-      let a: App | null = null;
-      let i: Installs = [];
-      if (ownApp) {
-        try {
-          a = (await data.call("github.app.get", {})) as App;
-        } catch {
-          /* no app yet: the page says so */
-        }
-        try {
-          i = ((await data.call("github.installations.list", {})) as { installations: Installs }).installations;
-        } catch {
-          /* none to list */
-        }
-      }
+      const { app: a, installs: i } = await readApp((cap, input) => data.call(cap, input), ownApp);
       if (live) {
         setApp(a);
         setInstalls(i);

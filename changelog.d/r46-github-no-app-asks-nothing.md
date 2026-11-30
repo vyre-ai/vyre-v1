@@ -1,0 +1,1 @@
+- The Console GitHub page no longer asks GitHub for installations when the Space has no GitHub App, which failed with provider.auth_failed every time the page opened (#939).
