@@ -641,6 +641,8 @@ test("the names the product builds pass the runner's path and name checks with r
   ok(judge(req("POST", `/networks/vyre-wsnet-${wsHash}/connect`)), "join a workspace network");
   ok(judge(req("DELETE", `/volumes/vyre-ws-${AGENT}-home`)), "remove a workspace home");
   ok(judge(req("DELETE", `/volumes/vyre-ws-${AGENT}-files`)), "remove a workspace files volume");
+  ok(judge(req("DELETE", `/volumes/vyre-ws-${AGENT}-people`)), "remove a workspace people volume");
+  no(judge(req("DELETE", `/volumes/vyre-ws-${AGENT}-other`)), "no other workspace volume");
   // an agent's computer and its parts
   ok(judge(req("POST", "/containers/create", `name=vyre-comp-${compHex}`)), "create a computer");
   ok(judge(req("POST", "/containers/create", `name=vyre-comp-${compHex}-home-rm`)), "create the home helper");
