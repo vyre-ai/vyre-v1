@@ -90,7 +90,11 @@ export function useObjectNames(refs: {
     const folderLabels = folders.length
       ? (async (): Promise<[string, string][]> => {
           const seen = await folderNames(data.call);
-          return folders.map((f) => [`r:folder:${f.id}`, seen.get(f.id) ?? CANNOT_OPEN] as [string, string]);
+          // a folder in the list has its name, or, when the list holds no real name for it (its title is its id), no label here, so the page says "Folder", never the id; one not in it cannot be opened
+          return folders.flatMap((f): [string, string][] => {
+            const title = seen.get(f.id);
+            return title === undefined ? [[`r:folder:${f.id}`, CANNOT_OPEN]] : title === "" ? [] : [[`r:folder:${f.id}`, title]];
+          });
         })()
       : Promise.resolve([] as [string, string][]);
     void folderLabels.then((rows) => {
@@ -156,14 +160,10 @@ export async function folderNames(
     const got = object(await call("access.lists", { type: "folder", limit: 200, ...(cursor ? { cursor } : {}) }));
     for (const row of Array.isArray(got["rows"]) ? got["rows"] : []) {
       const r = object(row);
-      // a title that is only an id (an unnamed folder's list row) is not a name: the page would print the raw id
-      if (
-        typeof r["id"] === "string" &&
-        typeof r["title"] === "string" &&
-        r["title"] !== "" &&
-        !ID_LIKE.test(r["title"])
-      )
-        out.set(r["id"], r["title"]);
+      if (typeof r["id"] !== "string") continue;
+      const title = typeof r["title"] === "string" ? r["title"] : "";
+      // a title that is only the folder's own id (the list has no name for it) is no name
+      out.set(r["id"], title === "" || title === r["id"] || /^(usr|agt|act|svc|grp|rol|fld|fil|prj)_[a-z0-9]+$/.test(title) ? "" : title);
     }
     cursor = typeof got["next"] === "string" ? got["next"] : undefined;
     if (!cursor) break;
