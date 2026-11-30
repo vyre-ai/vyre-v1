@@ -1276,17 +1276,61 @@ export async function onPersonCreated(ctx: AgentsCtx, event: PrincipalEvent): Pr
   const have = allAgents(ctx.db).find((a) => a.ownerId === person && isAssistant(a));
   if (have) return [have.id];
   const names = assistantNames(person, event.payload.name);
-  for (const name of names) {
+  // After the three names, numbered ones: a folder under Agents/ can outlive its agent (a removed member's assistant folder waits for an approval to be deleted), and its name is then taken in Files
+  // though no agent has it. The assistant takes the next name that is free in both, rather than failing and being skipped for good (Meier, 30 Nov: five tries, then no assistant).
+  const base = names[names.length - 1] as string;
+  const candidates = [...names, ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${base} ${n}`)];
+  let tried = 0;
+  for (const name of candidates) {
     if (agentByName(ctx.db, name)) continue;
-    // the person is the asker, so the maker and the owner are the same and no one is asked to manage access
-    const made = await make(
-      { ...ctx, actingFor: person },
-      { name, role: "assistant", ownerId: person, idempotencyKey: `assistant-${person}` },
-      "assistant",
-    );
-    return [made.agent.agentId];
+    try {
+      // the person is the asker, so the maker and the owner are the same and no one is asked to manage access
+      const made = await make(
+        { ...ctx, actingFor: person },
+        {
+          name,
+          role: "assistant",
+          ownerId: person,
+          idempotencyKey: tried === 0 ? `assistant-${person}` : `assistant-${person}-${tried}`,
+        },
+        "assistant",
+      );
+      return [made.agent.agentId];
+    } catch (e) {
+      if (codeOf(e) !== "validation.duplicate") throw e;
+      tried++;
+    }
   }
   return [];
+}
+
+/**
+ * Every active person has their assistant: made at boot and once a day for anyone whose principal.created was skipped or failed (a consumer gives up after a few tries). The people are read from
+ * access; a person with an assistant is left alone, and a failure for one person never stops the rest.
+ */
+export async function ensureMissingAssistants(ctx: AgentsCtx): Promise<string[]> {
+  ensure(ctx.db);
+  const listed = await tolerant<{ principals?: Array<{ id: string; kind: string; name: string; status: string }> }>(
+    ctx,
+    "access.principals.list",
+    { kind: "person", limit: 500 },
+    {},
+  );
+  const made: string[] = [];
+  for (const p of listed.principals ?? []) {
+    if (p.kind !== "person" || !p.id.startsWith("usr_") || p.status !== "active") continue;
+    if (allAgents(ctx.db).some((a) => a.ownerId === p.id && isAssistant(a))) continue;
+    try {
+      made.push(
+        ...(await onPersonCreated(ctx, {
+          payload: { principalId: p.id, kind: "person", name: p.name },
+        } as PrincipalEvent)),
+      );
+    } catch (e) {
+      ctx.log.warn("agents: an assistant could not be made", { person: p.id, code: codeOf(e) });
+    }
+  }
+  return made;
 }
 
 export interface PersonLeftEvent {

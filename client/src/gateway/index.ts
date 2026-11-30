@@ -128,6 +128,21 @@ export function isConnectionReset(e: unknown): boolean {
   return false;
 }
 
+/** The agent-id shape the Space's contract takes (generated/mcp-tools.json: ^agt_[a-z0-9]+$). */
+const AGENT_ID = /^agt_[a-z0-9]+$/;
+/** The capabilities that take an agent's id and answer a bad one with a validation error the person never needed to cause. */
+const TAKES_AGENT_ID = /^(agents\.|terminal\.workspace$|computers\.)/;
+/**
+ * An agent id that cannot be one (empty, a placeholder, a name) is asked of nobody: the Space would answer validation.bad_input for it, three times a screen (Meier, 30 Nov 2026: a member whose Assistant
+ * was never made had the app asking agents.get, agents.summary and terminal.workspace with a malformed id). It is the same "no such agent" the Space answers for one that is gone, so every screen already
+ * knows what to do with it, and nothing goes out.
+ */
+export function malformedAgentId(cap: string, input: unknown): boolean {
+  if (!TAKES_AGENT_ID.test(cap) || input === null || typeof input !== "object" || !("agentId" in input)) return false;
+  const id = (input as { agentId?: unknown }).agentId;
+  return id === undefined ? false : typeof id !== "string" || !AGENT_ID.test(id);
+}
+
 export function createCapCaller(o: CapCallerOptions): CapCall {
   const base = o.baseUrl.replace(/\/+$/, "");
   const doFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
@@ -156,6 +171,13 @@ export function createCapCaller(o: CapCallerOptions): CapCall {
         });
 
   const call: CapCall = async (cap, input = {}, opts = {}) => {
+    if (malformedAgentId(cap, input))
+      throw new CapError({
+        code: "validation.not_found",
+        message: "That agent does not exist.",
+        traceId: "",
+        status: 404,
+      });
     // The session token is read when the call is made, before anything is awaited: a session that ends while the route table loads must not send this call out without it.
     const token = o.token();
     index ??= load().then(indexByCap);
