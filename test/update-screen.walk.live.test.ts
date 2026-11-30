@@ -11,6 +11,8 @@ const OUT = "shots-evidence/update-screen";
 
 /** The desktop shell's update commands, answered on the page; the test sends the shell's progress events through window.__shell. */
 async function standIn(page: import("playwright-core").Page): Promise<void> {
+  // the test runner compiles this file with esbuild's keepNames, which wraps the named functions below in __name(...); the page has no such helper, so the whole script threw and the shell stand-in never existed
+  await page.addInitScript("window.__name = window.__name || ((f) => f);");
   await page.addInitScript(() => {
     const w = window as unknown as {
       __TAURI__: unknown;
