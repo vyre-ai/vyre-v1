@@ -5216,6 +5216,20 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           } catch {
             /* a Space without the search index has nothing to read again */
           }
+          // the full text index keeps the terms of a replaced document in its segment pages until they are merged, and freed pages are handed back where the file allows it: when no event named a record (the block
+          // above did this for the records it named), the same few slices are done here, the loop given back between them
+          if (!ids.size) {
+            try {
+              db.exec("PRAGMA secure_delete = ON");
+              for (let step = 0; step < 40; step++) {
+                db.exec("INSERT INTO search_fts(search_fts, rank) VALUES('merge', 32)");
+                await new Promise<void>((resolve) => setImmediate(resolve));
+              }
+              await reclaimFreePages(db);
+            } catch {
+              /* a Space without the search index has nothing to merge */
+            }
+          }
         }
         // the records are read again by search: the touch is an ordinary record.updated, with no values in it
         for (const id of ids) {
