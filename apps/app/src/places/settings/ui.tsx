@@ -258,7 +258,10 @@ export function SettingsRow({
           <Row
             id={id}
             title={label}
-            {...(sub ? { note: sub, tall: sub.length > (narrow ? 30 : 56) } : {})}
+            {...(sub
+              ? // a row whose control is stacked under it has the whole width for its line, so it needs no taller row to wrap in (the Handle row's extra space above its field, on a phone)
+                { note: sub, tall: !stack && sub.length > (narrow ? 30 : 56) }
+              : {})}
             {...(subAlert ? { noteLead: "Failed", noteLeadTone: "warning" as const } : {})}
             {...(lead ? { leading: <View style={s.lead}>{lead}</View> } : {})}
             {...(control && !stack

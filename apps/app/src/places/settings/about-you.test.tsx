@@ -249,3 +249,9 @@ test("a chevron at the end of a row stays at the row's end on a phone, even besi
     "never on a computer",
   );
 });
+
+test("a row whose control is stacked under it takes no taller row for its line (the phone Handle row)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("./ui.tsx", import.meta.url), "utf8");
+  assert.match(src, /tall: !stack && sub\.length >/, "tall only when the control is beside the label");
+});
