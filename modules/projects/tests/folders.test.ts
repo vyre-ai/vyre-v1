@@ -305,7 +305,7 @@ test("adopting a record that already has a project does nothing", async () => {
 
 // ---- the files folder of any record
 
-import { fileIntoRecord, recordFilesFolder } from "../handlers/folders.ts";
+import { fileIntoRecord, followRecords, recordFilesFolder } from "../handlers/folders.ts";
 
 test("a record that is not a project gets its files folder under Record files on first use, and the same one after", async () => {
   const h = harness();
@@ -680,4 +680,21 @@ test("a record event asks the schema for its type once, not once for the files a
     actor: DANA,
   } as never);
   assert.equal(h.only("schema.types.get").length, 1, "one read of the type for the event");
+});
+
+test("the sweep that brings old folders to follow their records runs to the end once, not at every start", async () => {
+  const h = harness();
+  const id = mkRecord(h, { title: "Old deal" });
+  await created(h, id);
+  await backfill(h.ctx); // the project and its folder exist
+  const calls = (): number => h.only("access.audience_set").length;
+  const start = (): typeof h.ctx => ({ ...h.ctx, db: Object.create(h.ctx.db) as typeof h.ctx.db });
+  h.ctx.db.run("DELETE FROM projects_sweeps"); // a Space the sweep has not been through yet
+  const before = calls();
+  await followRecords(start());
+  const first = calls() - before;
+  assert.ok(first > 0, "a start with the sweep not yet done sweeps every folder");
+  const mid = calls();
+  await followRecords(start());
+  assert.equal(calls() - mid, 0, "a later start does not ask for any folder again");
 });
