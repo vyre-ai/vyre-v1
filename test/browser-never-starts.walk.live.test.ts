@@ -20,7 +20,9 @@ async function watchBar(k: NonNullable<Awaited<ReturnType<typeof world>>>, name:
   for (const at of [3, 12, 25, 40]) {
     await page.waitForTimeout(Math.max(0, at * 1000 - (Date.now() - t0)));
     const bar = await page
-      .getByTestId("desk-bar")
+      .getByTestId("browser-not-started")
+      .or(page.getByTestId("desk-bar"))
+      .first()
       .innerText()
       .catch(() => "(no bar)");
     const line = bar.replace(/\s+/g, " ").trim();
@@ -114,10 +116,9 @@ test(
           `still starting after 25 s: ${late}`,
         );
         assert.match(late, /stopped|could not|did not start/i, `says what happened: ${late}`);
-        assert.ok(
-          (await page.getByTestId("browser-wake-retry").or(page.getByTestId("browser-restart")).count()) > 0,
-          "a Try again",
-        );
+        assert.equal(await page.getByTestId("browser-retry").count(), 1, "one Try again, in the centred state");
+        assert.equal(await page.getByTestId("desk-bar").count(), 0, "no footer bar over it");
+        assert.equal(await page.getByTestId("browser-not-started").count(), 1, "the centred state");
       }
     } finally {
       await k.close();

@@ -21,6 +21,7 @@ import { AGENT_PAGE_SCREEN } from "./ThreadsTab.tsx";
 import { RightPaneDataProvider, useScreenQuery } from "./data.tsx";
 import type { CapMap } from "../../../../../../generated/types.ts";
 import { barOf } from "./BrowserSheet.tsx";
+import { BrowserNotStarted, startOver } from "./BrowserNotStarted.tsx";
 import { browserHead } from "./work-model.ts";
 import type { DeskStep, WorkspaceView } from "./work-model.ts";
 import type { PaneDeps } from "./actions.ts";
@@ -210,13 +211,13 @@ export function Desk({
         if (live) setFailure(null);
       })
       .catch((e: unknown) => {
-      if (!live) return;
-      const said = e instanceof Error && e.message ? e.message : "The browser did not start.";
-      session.note(said);
-      setFailure(said);
-      if (wakeTry + 1 >= WAKE_TRIES) setWakeGaveUp(true);
-      else timer = setTimeout(() => setWakeTry((n) => n + 1), backoffMs(wakeTry));
-    });
+        if (!live) return;
+        const said = e instanceof Error && e.message ? e.message : "The browser did not start.";
+        session.note(said);
+        setFailure(said);
+        if (wakeTry + 1 >= WAKE_TRIES) setWakeGaveUp(true);
+        else timer = setTimeout(() => setWakeTry((n) => n + 1), backoffMs(wakeTry));
+      });
     return () => {
       live = false;
       if (timer) clearTimeout(timer);
@@ -466,6 +467,18 @@ export function Desk({
                 >
                   {live ? (
                     data.renderLive?.(agentId, { state: view.state, control: mine })
+                  ) : starting && startOver(bar) ? (
+                    <BrowserNotStarted
+                      title={bar.title}
+                      note={bar.note}
+                      busy={busy}
+                      onRetry={() => {
+                        setWakeGaveUp(false);
+                        setFailure(null);
+                        t0.current = Date.now();
+                        setWakeTry((n) => n + 1);
+                      }}
+                    />
                   ) : (
                     <View style={st.skeleton}>
                       <View style={[st.sk, { width: "46%" }]} />
@@ -483,121 +496,110 @@ export function Desk({
                     />
                   ) : null}
                 </View>
-                <View
-                  testID="desk-bar"
-                  style={[
-                    st.bar,
-                    bar.tone === "wait" && st.barWait,
-                    bar.tone === "bad" && st.barBad,
-                    mine && st.barMine,
-                  ]}
-                >
-                  {view.held ? (
-                    <>
-                      <Icon name="shield" size={16} color="var(--warn)" />
-                      <Text style={st.barBold} numberOfLines={1}>
-                        {view.held.mayAnswer ? "Send asks you first" : "A send is waiting for approval"}
-                      </Text>
-                      {view.held.mayAnswer ? (
-                        <Text style={st.barNote} numberOfLines={1}>
-                          {view.held.count > 1 ? `${view.held.what} and ${view.held.count - 1} more` : view.held.what}
+                {starting && startOver(bar) ? null : (
+                  <View
+                    testID="desk-bar"
+                    style={[
+                      st.bar,
+                      bar.tone === "wait" && st.barWait,
+                      bar.tone === "bad" && st.barBad,
+                      mine && st.barMine,
+                    ]}
+                  >
+                    {view.held ? (
+                      <>
+                        <Icon name="shield" size={16} color="var(--warn)" />
+                        <Text style={st.barBold} numberOfLines={1}>
+                          {view.held.mayAnswer ? "Send asks you first" : "A send is waiting for approval"}
                         </Text>
-                      ) : view.held.count > 1 ? (
-                        <Text style={st.barNote} numberOfLines={1}>{`${view.held.count} waiting`}</Text>
-                      ) : null}
-                    </>
-                  ) : (
-                    <>
-                      <Text style={st.barBold} numberOfLines={1}>
-                        {online ? bar.title : "Offline"}
-                      </Text>
-                      {!online ? (
-                        <Text style={st.barNote} numberOfLines={1}>
-                          The picture comes back when the connection does.
+                        {view.held.mayAnswer ? (
+                          <Text style={st.barNote} numberOfLines={1}>
+                            {view.held.count > 1 ? `${view.held.what} and ${view.held.count - 1} more` : view.held.what}
+                          </Text>
+                        ) : view.held.count > 1 ? (
+                          <Text style={st.barNote} numberOfLines={1}>{`${view.held.count} waiting`}</Text>
+                        ) : null}
+                      </>
+                    ) : (
+                      <>
+                        <Text style={st.barBold} numberOfLines={1}>
+                          {online ? bar.title : "Offline"}
                         </Text>
-                      ) : bar.note ? (
-                        <Text style={st.barNote} numberOfLines={1}>
-                          {bar.note}
-                        </Text>
-                      ) : null}
-                    </>
-                  )}
-                  <View style={{ flex: 1 }} />
-                  {view.held?.mayAnswer ? (
-                    <>
+                        {!online ? (
+                          <Text style={st.barNote} numberOfLines={1}>
+                            The picture comes back when the connection does.
+                          </Text>
+                        ) : bar.note ? (
+                          <Text style={st.barNote} numberOfLines={1}>
+                            {bar.note}
+                          </Text>
+                        ) : null}
+                      </>
+                    )}
+                    <View style={{ flex: 1 }} />
+                    {view.held?.mayAnswer ? (
+                      <>
+                        <Pill
+                          label="Not now"
+                          quiet
+                          disabled={busy}
+                          onPress={() => answer("reject")}
+                          testID="browser-deny"
+                        />
+                        <Pill label="Allow" disabled={busy} onPress={() => answer("approve")} testID="browser-allow" />
+                      </>
+                    ) : null}
+                    {live && view.state === "open" && view.canTakeOver && data.pause ? (
+                      isPaused ? null : (
+                        <Tip
+                          icon="pause"
+                          tip="Pause (Space)"
+                          testID="browser-pause"
+                          disabled={busy}
+                          onPress={() => togglePause(false)}
+                        />
+                      )
+                    ) : null}
+                    {live && view.state === "open" && canStop ? (
+                      <Tip icon="stop" tip="Stop (Shift S)" testID="browser-stop" disabled={busy} onPress={stop} />
+                    ) : null}
+                    {bar.action === "resume" ? (
                       <Pill
-                        label="Not now"
-                        quiet
+                        label="Resume"
+                        hint="Space"
                         disabled={busy}
-                        onPress={() => answer("reject")}
-                        testID="browser-deny"
+                        onPress={() => togglePause(true)}
+                        testID="browser-resume"
                       />
-                      <Pill label="Allow" disabled={busy} onPress={() => answer("approve")} testID="browser-allow" />
-                    </>
-                  ) : null}
-                  {live && view.state === "open" && view.canTakeOver && data.pause ? (
-                    isPaused ? null : (
-                      <Tip
-                        icon="pause"
-                        tip="Pause (Space)"
-                        testID="browser-pause"
+                    ) : null}
+                    {bar.action === "take" || bar.action === "resume" ? (
+                      <Pill
+                        label="Take over"
+                        hint="T"
                         disabled={busy}
-                        onPress={() => togglePause(false)}
+                        onPress={() => run(() => data.takeOver(agentId))}
+                        testID="browser-take"
+                        quiet={bar.action === "resume"}
                       />
-                    )
-                  ) : null}
-                  {live && view.state === "open" && canStop ? (
-                    <Tip icon="stop" tip="Stop (Shift S)" testID="browser-stop" disabled={busy} onPress={stop} />
-                  ) : null}
-                  {bar.action === "resume" ? (
-                    <Pill
-                      label="Resume"
-                      hint="Space"
-                      disabled={busy}
-                      onPress={() => togglePause(true)}
-                      testID="browser-resume"
-                    />
-                  ) : null}
-                  {bar.action === "take" || bar.action === "resume" ? (
-                    <Pill
-                      label="Take over"
-                      hint="T"
-                      disabled={busy}
-                      onPress={() => run(() => data.takeOver(agentId))}
-                      testID="browser-take"
-                      quiet={bar.action === "resume"}
-                    />
-                  ) : null}
-                  {bar.action === "give" ? (
-                    <Pill
-                      label="Give back"
-                      disabled={busy}
-                      onPress={() => run(() => data.giveBack(agentId))}
-                      testID="browser-give"
-                    />
-                  ) : null}
-                  {bar.action === "restart" ? (
-                    <Pill
-                      label="Restart"
-                      disabled={busy}
-                      onPress={() => run(() => data.open(agentId))}
-                      testID="browser-restart"
-                    />
-                  ) : null}
-                  {starting && bar.action === "retry" ? (
-                    <Pill
-                      label="Try again"
-                      disabled={busy}
-                      onPress={() => {
-                        setWakeGaveUp(false);
-                        setFailure(null);
-                        t0.current = Date.now();
-                        setWakeTry((n) => n + 1);
-                      }}
-                      testID="browser-wake-retry"
-                    />
-                  ) : null}
-                </View>
+                    ) : null}
+                    {bar.action === "give" ? (
+                      <Pill
+                        label="Give back"
+                        disabled={busy}
+                        onPress={() => run(() => data.giveBack(agentId))}
+                        testID="browser-give"
+                      />
+                    ) : null}
+                    {bar.action === "restart" ? (
+                      <Pill
+                        label="Restart"
+                        disabled={busy}
+                        onPress={() => run(() => data.open(agentId))}
+                        testID="browser-restart"
+                      />
+                    ) : null}
+                  </View>
+                )}
               </>
             ) : null}
           </>

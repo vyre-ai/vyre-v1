@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-na
 import { Overlay } from "../../../../../../ui/src/Overlay/index.tsx";
 import { useEscapeLayer } from "../../../../../../ui/src/Overlay/escape.ts";
 import { Icon, TextButton } from "./parts.tsx";
+import { BrowserNotStarted, startOver } from "./BrowserNotStarted.tsx";
 import { START_GIVE_UP_MS, browserHead, startReason, startStage } from "./work-model.ts";
 import type { BrowserData, BrowserView } from "./work-model.ts";
 import { Dot, SHEET_INSET, SheetScrim, sheetFrame } from "./WorkParts.tsx";
@@ -94,62 +95,62 @@ export function BrowserSheet({
           <View style={{ flex: 1 }} />
           <TextButton label="Close" onPress={close} testID="browser-popup-close" />
         </View>
-        <View
-          testID="browser-popup-bar"
-          style={[st.bar, bar.tone === "wait" && st.barWait, bar.tone === "bad" && st.barBad, mine && st.barMine]}
-        >
-          <Text style={st.barBold}>{bar.title}</Text>
-          {bar.note ? (
-            <Text style={st.barNote} numberOfLines={1}>
-              {bar.note}
-            </Text>
-          ) : null}
-          <View style={{ flex: 1 }} />
-          {bar.action === "retry" ? (
-            <TextButton
-              label="Try again"
-              primary
-              disabled={busy}
-              onPress={() => {
-                setFailure(null);
-                t0.current = Date.now();
-                run(() => data.open(agentId));
-              }}
-              testID="browser-retry"
-            />
-          ) : null}
-          {bar.action === "take" ? (
-            <TextButton
-              label="Take over"
-              primary
-              disabled={busy}
-              onPress={() => run(() => data.takeOver(agentId))}
-              testID="browser-take"
-            />
-          ) : null}
-          {bar.action === "give" ? (
-            <TextButton
-              label="Give back"
-              primary
-              disabled={busy}
-              onPress={() => run(() => data.giveBack(agentId))}
-              testID="browser-give"
-            />
-          ) : null}
-          {bar.action === "restart" ? (
-            <TextButton
-              label="Restart"
-              primary
-              disabled={busy}
-              onPress={() => run(() => data.open(agentId))}
-              testID="browser-restart"
-            />
-          ) : null}
-        </View>
+        {starting && startOver(bar) ? null : (
+          <View
+            testID="browser-popup-bar"
+            style={[st.bar, bar.tone === "wait" && st.barWait, bar.tone === "bad" && st.barBad, mine && st.barMine]}
+          >
+            <Text style={st.barBold}>{bar.title}</Text>
+            {bar.note ? (
+              <Text style={st.barNote} numberOfLines={1}>
+                {bar.note}
+              </Text>
+            ) : null}
+            <View style={{ flex: 1 }} />
+            {bar.action === "take" ? (
+              <TextButton
+                label="Take over"
+                primary
+                disabled={busy}
+                onPress={() => run(() => data.takeOver(agentId))}
+                testID="browser-take"
+              />
+            ) : null}
+            {bar.action === "give" ? (
+              <TextButton
+                label="Give back"
+                primary
+                disabled={busy}
+                onPress={() => run(() => data.giveBack(agentId))}
+                testID="browser-give"
+              />
+            ) : null}
+            {bar.action === "restart" ? (
+              <TextButton
+                label="Restart"
+                primary
+                disabled={busy}
+                onPress={() => run(() => data.open(agentId))}
+                testID="browser-restart"
+              />
+            ) : null}
+          </View>
+        )}
         <View style={st.stage}>
           <View testID="browser-live" style={[st.frame, { width, height: width / RATIO }, mine && st.frameMine]}>
             {live ? (
               data.renderLive?.(agentId, { state: view.state, control: mine })
+            ) : starting && startOver(bar) ? (
+              <BrowserNotStarted
+                title={bar.title}
+                note={bar.note}
+                busy={busy}
+                onRetry={() => {
+                  setFailure(null);
+                  t0.current = Date.now();
+                  run(() => data.open(agentId));
+                }}
+              />
             ) : (
               <View style={st.skeleton}>
                 <View style={[st.sk, { width: "46%" }]} />
@@ -185,7 +186,12 @@ export function barOf(
   if (v.state === "closed" || v.state === "starting") {
     if (failure !== null) {
       const why = startReason(failure, self);
-      return { title: why.title, note: retrying && why.stops ? "Starting it again..." : why.note, tone: "bad", action: "retry" };
+      return {
+        title: why.title,
+        note: retrying && why.stops ? "Starting it again..." : why.note,
+        tone: "bad",
+        action: "retry",
+      };
     }
     if (elapsedMs >= START_GIVE_UP_MS)
       return {

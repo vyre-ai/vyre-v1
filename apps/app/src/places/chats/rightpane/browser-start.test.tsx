@@ -60,3 +60,28 @@ test("the Browser section's own line names the computer: this one on a Personal 
   assert.match(unavailableLine(e, false), /^This Space has nowhere to run a browser\./);
   assert.equal(unavailableLine(new Error("Waiting for room.")), "Waiting for room.");
 });
+
+test("a start that is over is one centred state with one Try again; while it is started again by itself it is a spinner and no button", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { BrowserNotStarted, AGAIN_NOTE, startOver } = await import("./BrowserNotStarted.tsx");
+  const over = renderToStaticMarkup(
+    <BrowserNotStarted
+      title="The browser stopped"
+      note="Docker may not be running on this computer."
+      busy={false}
+      onRetry={() => undefined}
+    />,
+  );
+  assert.ok(over.includes("The browser stopped") && over.includes("Docker may not be running"));
+  assert.equal(over.split('data-testid="browser-retry"').length - 1, 1, "one Try again");
+  const again = renderToStaticMarkup(
+    <BrowserNotStarted title="The browser stopped" note={AGAIN_NOTE} busy={false} onRetry={() => undefined} />,
+  );
+  assert.ok(again.includes("browser-starting-again") && !again.includes('data-testid="browser-retry"'));
+  assert.equal(startOver(barOf(closed, "Dex", false, 30_000)), true);
+  assert.equal(
+    startOver(barOf(closed, "Dex", false, 2_000)),
+    false,
+    "still starting: the skeleton and the stage words",
+  );
+});
