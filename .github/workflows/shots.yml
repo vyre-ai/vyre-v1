@@ -217,8 +217,8 @@ jobs:
           for f in $MINTED; do grep -q "^ok .*$f" walks-minted.out || { echo "$f did not pass with a minted Space id" >&2; exit 1; }; done
           unset VYRE_FIXTURE_SPACE_ID
           # the update screen (Later, Stop and update now, the reply it waits on) against the export (rc.45)
-          node scripts/test-run.ts --slow --no-cache --no-skip --jobs 1 --files test/update-screen.walk.live.test.ts test/apps-place.layout.walk.live.test.ts test/polish-places.walk.live.test.ts test/polish-sweep2.walk.live.test.ts 2>&1 | tee walks-update.out
-          for T in update-screen apps-place.layout polish-places polish-sweep2; do grep -q "^ok .*test/$T.walk.live.test.ts" walks-update.out || { echo "$T walk did not pass" >&2; exit 1; }; done
+          node scripts/test-run.ts --slow --no-cache --no-skip --jobs 1 --files test/update-screen.walk.live.test.ts test/apps-place.layout.walk.live.test.ts test/polish-places.walk.live.test.ts test/polish-sweep2.walk.live.test.ts test/browser-never-starts.walk.live.test.ts 2>&1 | tee walks-update.out
+          for T in update-screen apps-place.layout polish-places polish-sweep2 browser-never-starts; do grep -q "^ok .*test/$T.walk.live.test.ts" walks-update.out || { echo "$T walk did not pass" >&2; exit 1; }; done
           # the chat's Terminal tab over a real agent workspace: it needs Docker and the workspace image as well as the export and Chromium
           docker build -q -t "vyre/agent-workspace:walk-${{ github.run_id }}" images/agent-workspace
           VYRE_HEAVY_DOCKER=1 VYRE_WORKSPACE_IMAGE="vyre/agent-workspace:walk-${{ github.run_id }}" node scripts/test-run.ts --slow --no-cache --no-skip --jobs 1 --files test/terminal.pane.workspace.live.test.ts 2>&1 | tee walks-pane.out

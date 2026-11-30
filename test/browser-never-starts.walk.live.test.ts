@@ -31,62 +31,129 @@ async function watchBar(k: NonNullable<Awaited<ReturnType<typeof world>>>, name:
   return seen;
 }
 
-test("A: the Space has no browser to run (no Docker): the bar says so, with a way on", { timeout: 300_000 }, async (t) => {
-  const k = await world(t);
-  if (!k) return;
-  const page = k.me.page;
-  try {
-    await page.setViewportSize(WIDE);
-    // no Docker: the host has no browser to bind and the Space's browser calls are refused
-    bindSpaceBrowser(null);
-    await k.computerTab();
-    await page.getByTestId("browser-head").waitFor({ timeout: 20_000 });
-    await page.waitForTimeout(4000);
-    await shoot(page, DIR, "A-pane");
-    console.log(`NEVER-STARTS A pane: ${(await page.getByTestId("work-list").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 400)}`);
-    // the picture opens the browser when there is one; with none, the section itself must say why (and what to do)
-    if ((await page.getByTestId("browser-picture").count()) === 0) {
-      const section = (await page.getByTestId("work-list").innerText()).replace(/\s+/g, " ");
-      if (!LOOK) assert.match(section, /Docker|can.?t run a browser|nowhere to run/i, `the Browser section says why: ${section}`);
-      return;
+test(
+  "A: the Space has no browser to run (no Docker): the bar says so, with a way on",
+  { timeout: 300_000 },
+  async (t) => {
+    const k = await world(t);
+    if (!k) return;
+    const page = k.me.page;
+    try {
+      await page.setViewportSize(WIDE);
+      // no Docker: the host has no browser to bind and the Space's browser calls are refused
+      bindSpaceBrowser(null);
+      await k.computerTab();
+      await page.getByTestId("browser-head").waitFor({ timeout: 20_000 });
+      await page.waitForTimeout(4000);
+      await shoot(page, DIR, "A-pane");
+      console.log(
+        `NEVER-STARTS A pane: ${(
+          await page
+            .getByTestId("work-list")
+            .innerText()
+            .catch(() => "")
+        )
+          .replace(/\s+/g, " ")
+          .slice(0, 400)}`,
+      );
+      // the picture opens the browser when there is one; with none, the section itself must say why (and what to do)
+      if ((await page.getByTestId("browser-picture").count()) === 0) {
+        const section = (await page.getByTestId("work-list").innerText()).replace(/\s+/g, " ");
+        if (!LOOK)
+          assert.match(
+            section,
+            /Docker|can.?t run a browser|nowhere to run/i,
+            `the Browser section says why: ${section}`,
+          );
+        return;
+      }
+      await page.getByTestId("browser-picture").click();
+      await page.getByTestId("desk").waitFor({ timeout: 10_000 });
+      const seen = await watchBar(k, "A");
+      if (!LOOK) {
+        const late = seen.slice(2).join(" | ");
+        assert.ok(
+          !/Almost ready|Making the computer|Opening the browser/.test(late),
+          `still starting after 25 s: ${late}`,
+        );
+        assert.match(late, /Docker|can.?t run a browser|nowhere to run/i, `says why: ${late}`);
+      }
+    } finally {
+      await k.close();
     }
-    await page.getByTestId("browser-picture").click();
-    await page.getByTestId("desk").waitFor({ timeout: 10_000 });
-    const seen = await watchBar(k, "A");
-    if (!LOOK) {
-      const late = seen.slice(2).join(" | ");
-      assert.ok(!/Almost ready|Making the computer|Opening the browser/.test(late), `still starting after 25 s: ${late}`);
-      assert.match(late, /Docker|can.?t run a browser|nowhere to run/i, `says why: ${late}`);
-    }
-  } finally {
-    await k.close();
-  }
-});
+  },
+);
 
-test("B: the browser's container exited and does not start again: the bar says it stopped, with Try again", { timeout: 300_000 }, async (t) => {
-  const k = await world(t);
-  if (!k) return;
-  const page = k.me.page;
-  try {
-    await page.setViewportSize(WIDE);
-    // asleep, and every start fails the way an exited container that cannot be started again does
-    const row = k.browserd.rows.get(k.agentId)!;
-    row.running = false;
-    k.browserd.sb.stream = async () => {
-      throw new ToolError("unavailable", "The Space browser could not make its container. It will be tried again on the next call.");
-    };
-    await k.computerTab();
-    await page.getByTestId("browser-picture").waitFor({ timeout: 20_000 });
-    await page.getByTestId("browser-picture").click();
-    await page.getByTestId("desk").waitFor({ timeout: 10_000 });
-    const seen = await watchBar(k, "B");
-    if (!LOOK) {
-      const late = seen.slice(2).join(" | ");
-      assert.ok(!/Almost ready|Making the computer|Opening the browser/.test(late), `still starting after 25 s: ${late}`);
-      assert.match(late, /stopped|could not|did not start/i, `says what happened: ${late}`);
-      assert.ok((await page.getByTestId("browser-wake-retry").or(page.getByTestId("browser-restart")).count()) > 0, "a Try again");
+test(
+  "B: the browser's container exited and does not start again: the bar says it stopped, with Try again",
+  { timeout: 300_000 },
+  async (t) => {
+    const k = await world(t);
+    if (!k) return;
+    const page = k.me.page;
+    try {
+      await page.setViewportSize(WIDE);
+      // asleep, and every start fails the way an exited container that cannot be started again does
+      const row = k.browserd.rows.get(k.agentId)!;
+      row.running = false;
+      k.browserd.sb.stream = async () => {
+        throw new ToolError(
+          "unavailable",
+          "The Space browser could not make its container. It will be tried again on the next call.",
+        );
+      };
+      await k.computerTab();
+      await page.getByTestId("browser-picture").waitFor({ timeout: 20_000 });
+      await page.getByTestId("browser-picture").click();
+      await page.getByTestId("desk").waitFor({ timeout: 10_000 });
+      const seen = await watchBar(k, "B");
+      if (!LOOK) {
+        const late = seen.slice(2).join(" | ");
+        assert.ok(
+          !/Almost ready|Making the computer|Opening the browser/.test(late),
+          `still starting after 25 s: ${late}`,
+        );
+        assert.match(late, /stopped|could not|did not start/i, `says what happened: ${late}`);
+        assert.ok(
+          (await page.getByTestId("browser-wake-retry").or(page.getByTestId("browser-restart")).count()) > 0,
+          "a Try again",
+        );
+      }
+    } finally {
+      await k.close();
     }
-  } finally {
-    await k.close();
-  }
-});
+  },
+);
+
+test(
+  "C: a Personal Space on a computer whose Docker is not running: the bar names this computer and says to start Docker",
+  { timeout: 300_000 },
+  async (t) => {
+    const k = await world(t, { kind: "personal" });
+    if (!k) return;
+    const page = k.me.page;
+    try {
+      await page.setViewportSize(WIDE);
+      const row = k.browserd.rows.get(k.agentId)!;
+      row.running = false;
+      k.browserd.sb.stream = async () => {
+        throw new ToolError(
+          "unavailable",
+          "The Space browser could not look at its container. It will be tried again on the next call.",
+        );
+      };
+      await k.computerTab();
+      await page.getByTestId("browser-picture").waitFor({ timeout: 20_000 });
+      await page.getByTestId("browser-picture").click();
+      await page.getByTestId("desk").waitFor({ timeout: 10_000 });
+      const seen = await watchBar(k, "C");
+      if (!LOOK) {
+        const late = seen.slice(1).join(" | ");
+        assert.ok(!/Almost ready/.test(late), `not almost ready: ${late}`);
+        assert.match(late, /Docker may not be running on this computer/i, `names this computer: ${late}`);
+      }
+    } finally {
+      await k.close();
+    }
+  },
+);
