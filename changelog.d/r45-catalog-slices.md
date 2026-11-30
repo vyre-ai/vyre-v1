@@ -1,0 +1,1 @@
+- The tool catalog is built in smaller pieces (the repeated-fragment sharing runs a tool at a time), so no stretch of building it holds the server for more than a few tens of milliseconds.

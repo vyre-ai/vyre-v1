@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { select as walk } from "./ci-select.mjs";
 import { CODE, TEST, imports, closure } from "./lib/graph.mjs";
 import { shardFiles, toMatrix } from "./shard.ts";
+import { isLoopBound } from "./loop-bound.ts";
 
 export type Selection = { all: boolean; files: string[]; why: string[]; uncovered: string[]; edges: string[] };
 type Input = { changed: string[]; tracked: Set<string>; read: (f: string) => string };
@@ -221,8 +222,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
           ? picked.filter((f) => !perf.has(f))
           : picked;
     // the event-loop guards run alone on the pinned perf host in their own job (check.yml, loop-guard): a slow shard would hold them to its 120 s cap and fail them for being slow, not for a block
+    const loopBoundFile = (f: string): boolean => {
+      try {
+        return isLoopBound(fs.readFileSync(path.join(repo, f), "utf8"));
+      } catch {
+        return false; // a deleted file
+      }
+    };
     const files = dropUnaffectedPerf(
-      picked2.filter((f) => !OWN_JOB.test(f)),
+      picked2.filter((f) => !OWN_JOB.test(f) && !loopBoundFile(f)),
       changedPaths,
       perf,
       tracked,

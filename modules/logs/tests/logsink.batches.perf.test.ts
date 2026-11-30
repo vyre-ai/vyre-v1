@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // The speed half of logsink.batches.test.ts (a perf file, ruling 46): how long the log sink holds the event loop. Fifty thousand lines go through the sink and the mirror's write while a timer measures how late it
 // runs; the longest wait is the longest the loop was held. r39 profile on the firm's server: 643 ms of flush, 383 ms of observe and 365 ms of the mirror's write in 60 s.
 import test from "node:test";

@@ -13,6 +13,8 @@ import { dayMonth } from "./model.ts";
 import { Icon, LeadIcon, PaneList, TextButton } from "./parts.tsx";
 import type { Entry } from "./parts.tsx";
 import { deskOpen, useDesk } from "./desk-store.ts";
+import { barOf } from "./BrowserSheet.tsx";
+import { BrowserNotStarted, useSetup } from "./BrowserNotStarted.tsx";
 import { TerminalSheet } from "./TerminalSheet.tsx";
 import { NO_COMPUTER_LINE, noComputerFor } from "./TerminalPaneTab.tsx";
 import { PreviewImage } from "./PreviewImage.tsx";
@@ -25,7 +27,6 @@ import {
   olderDesktopMenu,
   sessionTitle,
   sessionWords,
-  folderWords,
   sharedWait,
   terminalsHead,
   whoseSide,
@@ -142,6 +143,13 @@ export function WorkSections({ deps, window }: { deps: PaneDeps; window?: Virtua
   const when = useWhenText();
   const ws = useWatched<WorkspaceView>(data.workspace, agentId);
   const br = useWatched<BrowserView>(data.browser, agentId);
+  // where this person may add a computer for the browser (only asked when no computer can run it)
+  const browserSetup = useSetup(
+    data.browser,
+    br.status === "ready" &&
+      br.view.state === "error" &&
+      barOf(br.view, name, false, 0, null, data.browser?.self === true).action === "setup",
+  );
   const [busy, setBusy] = useState(false);
   // the browser opens in the desk (desk-store.ts): a full view that can shrink to a small live picture and stays when this tab is left; this tab only asks for it
   const desk = useDesk();
@@ -315,16 +323,16 @@ export function WorkSections({ deps, window }: { deps: PaneDeps; window?: Virtua
             key: `session-${sx.terminalId ?? sx.name}`,
             type: "row",
             title: sessionTitle(sx),
-            ...(folderWords(sx.cwd, v.ownPlace === true)
-              ? { suffix: folderWords(sx.cwd, v.ownPlace === true) as string }
-              : {}),
             ...(sx.lastCommand ? { note: `$ ${sx.lastCommand}` } : {}),
             leading: (
               <View style={st.dotLead}>
                 <Dot tone={w.dot} />
               </View>
             ),
-            trailing: <Text style={st.state}>{w.word}</Text>,
+            // the dot says Running, Idle or Asleep; a word stays only for what a dot cannot say (Ended, who has the keyboard)
+            ...(["Idle", "Running", "Asleep"].includes(w.word)
+              ? {}
+              : { trailing: <Text style={st.state}>{w.word}</Text> }),
             testID: `session-${sx.name}`,
             ...(sx.terminalId !== undefined
               ? {
@@ -465,6 +473,25 @@ export function WorkSections({ deps, window }: { deps: PaneDeps; window?: Virtua
       });
     if (hideBrowser) {
       // (nothing drawn)
+    } else if (v.state === "error" && barOf(v, name, false, 0, null, data.browser?.self === true).action === "setup") {
+      // no computer here can run the browser: the same state the desk shows (a quiet icon, the title, the reason, one button), so a person never meets two looks for one problem
+      const why = barOf(v, name, false, 0, null, data.browser?.self === true);
+      entries.push({
+        key: "browser-cannot",
+        type: "block",
+        node: (
+          <View testID="browser-note" style={{ height: 200 }}>
+            <BrowserNotStarted
+              title={why.title}
+              note={why.note}
+              busy={false}
+              needsSetup
+              setup={browserSetup}
+              onRetry={() => run(() => data.browser!.open(agentId))}
+            />
+          </View>
+        ),
+      });
     } else if (!v.canTakeOver) {
       // a browser that cannot run says so in one line; a person who may not open it is told why
       const said = v.state === "error" || v.state === "waiting" ? v.line : undefined;
@@ -484,8 +511,8 @@ export function WorkSections({ deps, window }: { deps: PaneDeps; window?: Virtua
       const caption =
         v.state === "closed"
           ? v.lastActiveAt !== undefined
-            ? `Asleep. Last seen ${when(v.lastActiveAt, clock.now)}`
-            : `Asleep. Opens when ${name} loads a page.`
+            ? `Last seen ${when(v.lastActiveAt, clock.now)}`
+            : `Opens when ${name} loads a page.`
           : v.state === "takeover"
             ? v.mine === true
               ? "You have the browser"

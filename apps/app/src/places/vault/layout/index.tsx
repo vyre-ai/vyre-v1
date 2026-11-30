@@ -715,7 +715,7 @@ function Page({
               <States
                 kind="empty"
                 title="Your vault is empty"
-                icon="files"
+                icon="lock"
                 action={{ label: "Add an item", onPress: () => setAdding({}) }}
               />
             ) : selection.kind === "health" ? (
@@ -724,7 +724,7 @@ function Page({
               <States
                 kind="empty"
                 title={EMPTY_TITLE[selection.kind] ?? "Nothing here yet"}
-                icon="files"
+                icon="lock"
                 action={{ label: "Add an item", onPress: () => setAdding({}) }}
               />
             )}

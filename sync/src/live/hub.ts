@@ -73,12 +73,28 @@ const weigh = (x: unknown): number => encoder.encode(JSON.stringify(x)).length;
 /** A device holds one connection; while it races two endpoints it holds two. */
 export const MAX_PER_DEVICE = 2;
 
+/** How long one pull of the stream may take, aimed for: the event loop is held for the whole of it (one pull of 500 changes of records of 100 fields was 450 ms on a Space of 9,400 matters). */
+export const PULL_TARGET_MS = 15;
+const PULL_FLOOR = 10;
+/**
+ * The number of changes to ask for next, from what the last pull cost per change: down at once to what fits PULL_TARGET_MS, up by at most half again a pull, between PULL_FLOOR and `max`. A pull that
+ * returned nothing says nothing about the cost and leaves the number as it is.
+ */
+export function nextPullLimit(prev: number, tookMs: number, got: number, max: number): number {
+  if (got <= 0) return prev;
+  const fits = Math.floor(PULL_TARGET_MS / Math.max(tookMs / got, 0.005));
+  const next = fits < prev ? fits : Math.min(fits, Math.ceil(prev * 1.5));
+  return Math.max(Math.min(PULL_FLOOR, max), Math.min(next, max));
+}
+
 export function createLiveHub(d: LiveDeps): LiveHub {
   const hbMs = d.heartbeatMs ?? HEARTBEAT_MS;
   const deadMs = d.deadMs ?? HEARTBEAT_DEAD_MS;
   const helloMs = d.helloMs ?? 10_000;
   const window = d.window ?? 8;
   const batch = d.batch ?? 500;
+  // what one pull asks for: it starts small and follows what a change costs here (a Space of rows with a hundred fields is dear), so no pull holds the loop for long
+  let pullLimit = Math.min(batch, 50);
   const yieldMs = d.yieldMs ?? 20;
   const evBytes = d.evBytes ?? EV_BUDGET;
   const frameMax = d.frameMax ?? FRAME_MAX;
@@ -219,7 +235,9 @@ export function createLiveHub(d: LiveDeps): LiveHub {
           stalled = true;
           break;
         }
-        const res = d.pull(who, { cursor: sent, epoch, limit: batch }, evBytes);
+        const pulled = performance.now();
+        const res = d.pull(who, { cursor: sent, epoch, limit: pullLimit }, evBytes);
+        pullLimit = nextPullLimit(pullLimit, performance.now() - pulled, res.changes.length + res.hide.length, batch);
         if (res.reset === "purge") {
           send({ t: "purge", epoch: res.epoch });
           close("purged");

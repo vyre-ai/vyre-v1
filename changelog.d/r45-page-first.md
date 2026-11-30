@@ -1,0 +1,1 @@
+- A round of shell re-reads waits for the page's own reads (what a press on a thing asked for), one second at most, so a record or place paints first and the shell catches up a moment later.

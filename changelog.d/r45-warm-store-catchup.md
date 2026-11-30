@@ -1,0 +1,1 @@
+- A change to the folders of a project no longer reads every access row of the Space again: the writer brings its kept copy up to date with the resources and shares made since, so the folder sweep at start-up reads the tables twice, not twenty-five times, and the server is held less.

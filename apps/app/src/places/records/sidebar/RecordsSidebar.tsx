@@ -392,7 +392,8 @@ function Sidebar({
         }}
       />,
     );
-  if (data.askVyre && hit("Ask Vyre"))
+  // the invitation above already says "Ask Vyre to set it up": one way to ask, not two beside each other
+  if (data.askVyre && !inviting && hit("Ask Vyre"))
     manage.push(
       <SideRow
         key="ask"

@@ -26,6 +26,7 @@ import { nameOr } from "../../places/chats/names.ts";
 import { creditedToPerson, offered } from "../session/private-agents.ts";
 import { workspaceData } from "./workspace-data.ts";
 import { browserData } from "./browser-data.tsx";
+import { adminPages, adminTarget } from "./settings-admin.ts";
 import { requestChannelSheet } from "../../places/chats/channels/request.ts";
 
 export interface ChatsActions {
@@ -383,6 +384,26 @@ export function workData(rt: ShellRuntime): Pick<ChatRightPaneData, "workspace" 
       newKey: () => `ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
       openTerminal: (terminalId) => rt.open({ screen: "chats.terminal-tab", args: { terminalId } }),
     }),
-    browser: browserData({ call: rt.call, me: rt.me.id, nameOf: nameLookup(rt), spaceUrl: rt.baseUrl }),
+    browser: browserData({
+      call: rt.call,
+      me: rt.me.id,
+      nameOf: nameLookup(rt),
+      spaceUrl: rt.baseUrl,
+      ...(rt.space.kind === "personal" ? { self: true } : {}),
+      // never send anyone to a page they cannot open: a Personal Space's person has Settings > This device; a team Space sends only an admin who may open the Console's Computers page
+      setup: async () => {
+        if (rt.space.kind === "personal")
+          return {
+            label: "Add a computer",
+            open: () => rt.open({ screen: "settings.page", args: { page: "computers" } }),
+          };
+        if (rt.plainRole === true) return null;
+        const allowed = await rt.call("console.nav", {}).then(
+          (out) => adminPages(out as Parameters<typeof adminPages>[0]).has("machines"),
+          () => false,
+        );
+        return allowed ? { label: "Add a computer", open: () => rt.open(adminTarget("console.machines")) } : null;
+      },
+    }),
   };
 }

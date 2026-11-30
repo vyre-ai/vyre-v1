@@ -1,0 +1,1 @@
+- Phone You tab: Replies, Finish setup, Vault, Apps, other Spaces and Add a Space now sit in one card with chevrons, the same as the rows above them.

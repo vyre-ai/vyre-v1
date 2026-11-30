@@ -102,7 +102,9 @@ const write = (
 };
 
 /** Links read through one relation for one value: a relation may hold up to MAX_LINKS (20,000); they are read in chunks of this many, with the loop given back between chunks. */
-const CHUNK = 500;
+const CHUNK = 250;
+/** A record whose data is longer than this (about 300 links) is recomputed alone, outside a slice's savepoint, so the loop can be given back inside its work. */
+const HEAVY_DATA = 24_000;
 let sliceStart = 0;
 /** True while a backfill slice holds its savepoint: the loop is not given back inside one (a write by someone else would land in it); the backfill yields between slices itself. */
 let inSavepoint = false;
@@ -140,16 +142,31 @@ async function* linked(
   env: ComputedEnv,
   target: string,
   ids: readonly string[],
+  field: string,
 ): AsyncGenerator<{ id: string; data: Record<string, unknown> }> {
+  // only the one field the value reads is taken out of each linked row, by SQLite: a linked record of a hundred fields was parsed whole (a few KB of JSON) for each of up to 20,000 links, which is what held the
+  // loop for seconds on a firm's Space. A field that is not a plain one of the row (it may be computed on the target) is read by fieldOf from the side table, so the row is not needed for it.
+  const path = `$.${JSON.stringify(field)}`;
   for (let at = 0; at < ids.length; at += CHUNK) {
     const part = ids.slice(at, at + CHUNK);
-    const rows = env.tx.all<{ id: string; data: string }>(
-      `SELECT id, data FROM rt_${target} WHERE deleted_at IS NULL AND id IN (${part.map(() => "?").join(",")})`,
+    const rows = env.tx.all<{ id: string; v: string | null; t: string | null }>(
+      `SELECT id, json_extract(data, ?) AS v, json_type(data, ?) AS t FROM rt_${target} WHERE deleted_at IS NULL AND id IN (${part.map(() => "?").join(",")})`,
+      path,
+      path,
       ...part,
     );
-    for (const r of rows) yield { id: r.id, data: JSON.parse(r.data) as Record<string, unknown> };
+    for (const r of rows) yield { id: r.id, data: field === "" || r.t === null ? {} : { [field]: plain(r.v, r.t) } };
     await tick();
   }
+}
+
+/** A value taken out of a row by json_extract, as the JSON it was: text and numbers come back as themselves, an object or a list as its text, which is parsed. */
+function plain(v: unknown, t: string): unknown {
+  if (t === "object" || t === "array") return typeof v === "string" ? (JSON.parse(v) as unknown) : null;
+  if (t === "true") return true;
+  if (t === "false") return false;
+  if (t === "null") return null;
+  return v;
 }
 
 /**
@@ -197,7 +214,7 @@ export async function recomputeRecord(
         const field = String(d.options["field"] ?? "");
         const found: unknown[] = [];
         let count = 0;
-        for await (const t of linked(env, target, ids)) {
+        for await (const t of linked(env, target, ids, field)) {
           readIds.push(t.id);
           count++;
           found.push(fieldOf(env, targetDefs, target, t, field));
@@ -380,12 +397,31 @@ export async function backfillType(env: ComputedEnv, type: string): Promise<{ do
           "0".repeat(32),
           "The server is stopping, so this fill is kept and goes on when it is back.",
         );
+      // a record that links to many others (its data holds the links) is read through its links in chunks with the loop given back between them (tick), which a savepoint does not allow: it is done alone, outside one,
+      // and its progress is written after it
+      if (page[at]!.data.length > HEAVY_DATA) {
+        const r = page[at++]!;
+        sliceStart = performance.now();
+        await recomputeRecord(pass, type, r.id, {
+          type,
+          id: r.id,
+          version: 0,
+          data: JSON.parse(r.data) as Record<string, never>,
+          created_at: 0,
+          updated_at: 0,
+        });
+        last = r.id;
+        doneRows++;
+        progress(last, doneRows, "running");
+        await yieldLoop();
+        continue;
+      }
       // one slice: as many records as fit in SLICE_MS, written in one transaction, then the loop is given back
       const start = performance.now();
       env.tx.exec("SAVEPOINT computed_slice");
       inSavepoint = true;
       try {
-        while (at < page.length && performance.now() - start < SLICE_MS) {
+        while (at < page.length && performance.now() - start < SLICE_MS && page[at]!.data.length <= HEAVY_DATA) {
           const r = page[at++]!;
           await recomputeRecord(pass, type, r.id, {
             type,

@@ -226,7 +226,8 @@ pub fn start(app: &AppHandle, shared: &Shared, restarts: usize) {
         let entry = runtime.join("host").join("src").join("daemon").join("main.ts");
         std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
         let args = if shared.server { server_launch_args(entry, &data)? } else { launch_args(entry, &data, shared.personal)? };
-        let cmd = app.shell().sidecar("vyred").map_err(|e| e.to_string())?.args(args).current_dir(runtime);
+        // the compile cache folder is named by the app's own version, so an update leaves each version its own and removes the old (host/src/daemon/compile-cache.ts); VYRE_VERSION is not set here, it also picks the server's images
+        let cmd = app.shell().sidecar("vyred").map_err(|e| e.to_string())?.args(args).env("VYRE_CACHE_VERSION", app.package_info().version.to_string()).current_dir(runtime);
         cmd.spawn().map_err(|e| e.to_string())
     })();
 

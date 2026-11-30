@@ -1,0 +1,1 @@
+- A walk in the real app proves the update screen while replies run (#873): it names the chat it waits on, or the first and how many others, counts the wait down, and Stop and update now asks the shell once and the screen says it is stopping, then installing. Pictures of one reply and several, light and dark, desktop and phone.

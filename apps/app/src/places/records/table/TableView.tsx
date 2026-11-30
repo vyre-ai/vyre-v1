@@ -1009,6 +1009,9 @@ function Grid({
   );
   const total = items ? items.length : (count ?? loaded?.rows.length ?? 0);
 
+  // a table with no rows (and nothing filtered or found) has nothing to find, filter, sort, group, colour or export: only what is usable shows
+  const nothingToWorkOn =
+    loaded !== undefined && loaded !== null && total === 0 && v.clauses.length === 0 && v.find === "";
   const edited = isEdited(v, base);
   const set = (next: TableViewState): void => {
     setV(next);
@@ -1468,53 +1471,57 @@ function Grid({
           ) : null}
         </View>
         <View style={styles.grow} />
-        {finding ? (
-          <TextInput
-            value={v.find}
-            onChangeText={(t) => set({ ...v, find: t })}
-            placeholder={`Find in ${def.plural.toLowerCase()}`}
-            placeholderTextColor="var(--ink-3)"
-            accessibilityLabel="Find"
-            testID="records-find"
-            autoFocus
-            onKeyPress={(e) => {
-              if (e.nativeEvent.key === "Escape") {
-                set({ ...v, find: "" });
-                setFinding(false);
-              }
-            }}
-            style={styles.find}
-          />
-        ) : (
-          <HeadButton icon="find" label="Find" bare testID="records-find-btn" onPress={() => setFinding(true)} />
+        {nothingToWorkOn ? null : (
+          <>
+            {finding ? (
+              <TextInput
+                value={v.find}
+                onChangeText={(t) => set({ ...v, find: t })}
+                placeholder={`Find in ${def.plural.toLowerCase()}`}
+                placeholderTextColor="var(--ink-3)"
+                accessibilityLabel="Find"
+                testID="records-find"
+                autoFocus
+                onKeyPress={(e) => {
+                  if (e.nativeEvent.key === "Escape") {
+                    set({ ...v, find: "" });
+                    setFinding(false);
+                  }
+                }}
+                style={styles.find}
+              />
+            ) : (
+              <HeadButton icon="find" label="Find" bare testID="records-find-btn" onPress={() => setFinding(true)} />
+            )}
+            <HeadButton
+              icon="filter"
+              label="Filter"
+              detail={v.clauses.length ? String(v.clauses.length) : undefined}
+              on={lit(v.clauses.length > 0)}
+              bare={tight}
+              testID="records-filter"
+              onPress={keep("filter")}
+            />
+            <HeadButton
+              icon="sort"
+              label="Sort"
+              detail={sortKey ? def.fields.find((f) => f.key === sortKey.field)?.title : undefined}
+              on={lit(sortKey !== undefined)}
+              bare={tight}
+              testID="records-sort"
+              onPress={(x, y) => menu.show(sortEntries(), x, y, "other")}
+            />
+            <HeadButton
+              icon="group"
+              label="Group"
+              detail={groupField?.title}
+              on={lit(groupField !== undefined)}
+              bare={tight}
+              testID="records-group"
+              onPress={(x, y) => menu.show(groupEntries(), x, y, "other")}
+            />
+          </>
         )}
-        <HeadButton
-          icon="filter"
-          label="Filter"
-          detail={v.clauses.length ? String(v.clauses.length) : undefined}
-          on={lit(v.clauses.length > 0)}
-          bare={tight}
-          testID="records-filter"
-          onPress={keep("filter")}
-        />
-        <HeadButton
-          icon="sort"
-          label="Sort"
-          detail={sortKey ? def.fields.find((f) => f.key === sortKey.field)?.title : undefined}
-          on={lit(sortKey !== undefined)}
-          bare={tight}
-          testID="records-sort"
-          onPress={(x, y) => menu.show(sortEntries(), x, y, "other")}
-        />
-        <HeadButton
-          icon="group"
-          label="Group"
-          detail={groupField?.title}
-          on={lit(groupField !== undefined)}
-          bare={tight}
-          testID="records-group"
-          onPress={(x, y) => menu.show(groupEntries(), x, y, "other")}
-        />
         <HeadButton
           icon="eye"
           label="Fields"
@@ -1523,15 +1530,17 @@ function Grid({
           testID="records-fields"
           onPress={data.canEditSchema === true ? () => setPanel({}) : keep("fields")}
         />
-        <HeadButton
-          icon="colour"
-          label="Colour"
-          detail={colourField?.title}
-          on={lit(colourField !== undefined)}
-          bare={tight}
-          testID="records-colour"
-          onPress={keep("colour")}
-        />
+        {nothingToWorkOn ? null : (
+          <HeadButton
+            icon="colour"
+            label="Colour"
+            detail={colourField?.title}
+            on={lit(colourField !== undefined)}
+            bare={tight}
+            testID="records-colour"
+            onPress={keep("colour")}
+          />
+        )}
         {access.on && access.hasShared ? (
           <HeadButton
             icon="people"
@@ -1551,7 +1560,7 @@ function Grid({
             onPress={() => data.share?.open({ type: "record_type", id: type, name: def.plural })}
           />
         ) : null}
-        {access.on && access.can.export ? (
+        {access.on && access.can.export && !nothingToWorkOn ? (
           <HeadButton icon="download" label="Export" bare={tight} testID="records-export-btn" onPress={exportView} />
         ) : null}
         {headerExtra}

@@ -5,17 +5,17 @@ import type { Check } from './core.ts';
 
 function d_s_5a5759d472(v: unknown, p: string, e: string[]): void {
 {
-const x496 = v;
-const g496 = typeOf(x496);
-const b496: string[] = []; lf(x496, p, b496, L0); if (b496.length) e.push(...b496);
-if (g496 === "object") {
-if (g496 === 'object') { const o496 = x496 as Record<string, unknown>;
-if (!("kind" in o496)) e.push(p + "/kind" + ': required');
-if ("kind" in o496) lf(o496["kind"], p + "/kind", e, L253);
-if ("bucket" in o496) lf(o496["bucket"], p + "/bucket", e, L1);
-if ("region" in o496) lf(o496["region"], p + "/region", e, L1);
-if ("path" in o496) lf(o496["path"], p + "/path", e, L1);
-if ("vaultName" in o496) lf(o496["vaultName"], p + "/vaultName", e, L1);
+const x498 = v;
+const g498 = typeOf(x498);
+const b498: string[] = []; lf(x498, p, b498, L0); if (b498.length) e.push(...b498);
+if (g498 === "object") {
+if (g498 === 'object') { const o498 = x498 as Record<string, unknown>;
+if (!("kind" in o498)) e.push(p + "/kind" + ': required');
+if ("kind" in o498) lf(o498["kind"], p + "/kind", e, L253);
+if ("bucket" in o498) lf(o498["bucket"], p + "/bucket", e, L1);
+if ("region" in o498) lf(o498["region"], p + "/region", e, L1);
+if ("path" in o498) lf(o498["path"], p + "/path", e, L1);
+if ("vaultName" in o498) lf(o498["vaultName"], p + "/vaultName", e, L1);
 }
 }
 }

@@ -1419,6 +1419,37 @@ update_continue() {
   update_apply
 }
 
+# prewarm_cache: fills the new release's compile cache in the data folder before the server is stopped, so the first start of the new version is as quick as a restart (the server, started with no cache, parses about
+# 4,000 files and holds its loop for 100 ms to 300 ms at a time while it does). One throwaway container of the new image runs host/src/daemon/warm-cache.ts against the same data folder; nothing in it opens a database or
+# starts a server. The old server keeps running meanwhile, so the Space is not down a second longer. It is time-boxed (VYRE_PREWARM_SECS, 60 by default) and it never fails an update: whatever goes wrong, the update goes on
+# and the new version starts without a cache, once, as before. VYRE_PREWARM=off skips it.
+prewarm_cache() {
+  [ "${VYRE_PREWARM:-}" != off ] || return 0
+  [ -d "$DATA_DIR/space" ] || return 0
+  _pimg=$(sed -n 's/^VYRE_IMAGE=//p' "$DIR/releases/$REL_VERSION/images.lock" | head -n 1)
+  [ -n "$_pimg" ] || return 0
+  _pname="vyre-prewarm-$$"
+  _psecs=${VYRE_PREWARM_SECS:-60}
+  say "  Preparing the new version's start-up cache (up to $_psecs s; the server keeps running)."
+  docker run --rm --name "$_pname" --network none --user 1000:1000 -v "$DATA_DIR/space:/data" -e VYRE_WARM_STANDALONE=1 -e VYRE_DATA_DIR=/data --entrypoint node "$_pimg" /opt/vyre/host/src/daemon/warm-cache.ts >/dev/null 2>&1 &
+  _ppid=$!
+  _pi=0
+  while kill -0 "$_ppid" 2>/dev/null; do
+    if [ "$_pi" -ge "$_psecs" ]; then
+      docker rm -f "$_pname" >/dev/null 2>&1 || true
+      kill "$_ppid" 2>/dev/null || true
+      say "  (the start-up cache took more than $_psecs s; the new version starts without it, once)"
+      break
+    fi
+    sleep 1
+    _pi=$((_pi + 1))
+  done
+  if [ "$_pi" -lt "$_psecs" ]; then
+    wait "$_ppid" 2>/dev/null || say "  (the start-up cache could not be prepared; the new version starts without it, once)"
+  else wait "$_ppid" 2>/dev/null || true; fi
+  return 0
+}
+
 # update_apply: pulls, backup, stop, switch, health check, roll back. Run by the new release's script (update_continue) or, for a new release that cannot, by the old one.
 update_apply() {
   for k in VYRE_IMAGE VYRE_AGENT_IMAGE VYRE_BROWSER_IMAGE VYRE_WORKSPACE_IMAGE VYRE_SANDBOX_IMAGE; do
@@ -1429,6 +1460,7 @@ update_apply() {
     if [ "$k" = VYRE_AGENT_IMAGE ]; then docker pull -q "$ref" >/dev/null 2>&1 || say "  (skipped: the old agent desktop image is not available for this computer, and nothing new needs it)"; continue; fi
     docker pull -q "$ref" >/dev/null || die "could not pull $ref; nothing was changed."
   done
+  prewarm_cache
   trap update_interrupted INT TERM HUP
   if [ "$STOPPED_BACKUP" = 1 ]; then
     # the old order, for a person who wants one copy that is consistent across every database file: the server is down for the whole backup

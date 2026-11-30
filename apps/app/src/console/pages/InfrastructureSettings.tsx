@@ -461,6 +461,7 @@ export function SpaceProfile(): ReactElement {
                 <RowField
                   label="Legal name"
                   testID="infra-space-legal"
+                  placeholder="Add your legal name"
                   value={legal}
                   onChange={setLegal}
                   onCommit={saveLegal}
@@ -641,6 +642,7 @@ export function SpaceProfile(): ReactElement {
                   <RowField
                     label="Domain"
                     testID="infra-space-host"
+                    placeholder="Add a domain"
                     value={host}
                     onChange={setHost}
                     onCommit={() => undefined}

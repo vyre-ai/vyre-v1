@@ -76,7 +76,7 @@ const labelOf = (v: unknown): number => Math.max(0, Math.min(3, Math.trunc(num(v
 // A record type's title field, asked of the schema once in a while and not for each record: schema.types.get returns the whole type (578 fields of a firm's matter), and a bulk write of ten thousand records
 // asked it ten thousand times (a third of the time the full-text consumer spent on a record). A change of the title field reaches the documents indexed after this window; one reindex puts the rest right.
 const TITLE_FIELD_TTL_MS = 10_000;
-const titleFields = new Map<string, { at: number; field: string; keys: Set<string> }>();
+const titleFields = new Map<string, { at: number; field: string; keys: Set<string>; absent?: Set<string> }>();
 /** The cached title field of a type is forgotten (its schema changed). */
 export function dropTitleField(space: string, type: string): void {
   titleFields.delete(`${space}\u0000${type}`);
@@ -87,7 +87,12 @@ async function titleFieldOf(ctx: SearchCtx, type: string): Promise<string> {
 }
 
 /** The keys of the type's fields as its schema holds them now; empty when the schema cannot be read (then nothing is left out). */
-async function typeInfoOf(ctx: SearchCtx, type: string, fresh: boolean): Promise<{ field: string; keys: Set<string> }> {
+async function typeInfoOf(
+  ctx: SearchCtx,
+  type: string,
+  fresh: boolean,
+  absent?: Iterable<string>,
+): Promise<{ field: string; keys: Set<string>; absent?: Set<string> }> {
   const key = `${ctx.space}\u0000${type}`;
   const have = titleFields.get(key);
   const now = ctx.now();
@@ -100,11 +105,13 @@ async function typeInfoOf(ctx: SearchCtx, type: string, fresh: boolean): Promise
       .filter((k) => k !== ""),
   );
   if (t) {
-    titleFields.set(key, { at: now, field, keys });
+    // the keys a row held that this fresh read of the schema does not have: they are not asked about again until the schema changes (a row that still holds a dropped key made every record read the schema)
+    const gone = new Set<string>([...(absent ?? [])].filter((k) => !keys.has(k)));
+    titleFields.set(key, { at: now, field, keys, absent: gone });
     // what the documents of this type were titled by: noted once, at the first one; a change of the title field moves it only when the documents have been titled again (retitleRun)
     ctx.db.run("INSERT OR IGNORE INTO search_meta (k, v) VALUES (?, ?)", `tf:${type}`, field);
   }
-  return { field, keys };
+  return { field, keys, absent: new Set<string>([...(absent ?? [])].filter((k) => !keys.has(k))) };
 }
 
 /**
@@ -182,6 +189,8 @@ export function noteFieldChange(
 ): number {
   ensure(ctx.db);
   const { reindex, dropped } = typesOfFieldChange(e);
+  // a rename, restore, retype or drop changes the type's keys: the cached schema (and the limit on forced reads of it) is let go, so the documents read again below see the new keys
+  for (const type of [...reindex, ...dropped]) dropTitleField(ctx.space, type);
   for (const type of dropped) {
     ctx.db.run("DELETE FROM search_meta WHERE k = ?", `reindex:${type}`);
     ctx.db.run(
@@ -383,8 +392,11 @@ const recordSource: Source = async (ctx, id, sub) => {
   if (type) {
     let info = await typeInfoOf(ctx, type, false);
     // a row may still hold a key its type no longer has (a field being dropped, its rows not yet rewritten): the words of such a key are never the record's. A key the cached schema lacks is checked against a fresh read first (a field just added).
-    if (info.keys.size > 0 && Object.keys(fields).some((k) => !info.keys.has(k)))
-      info = await typeInfoOf(ctx, type, true);
+    if (info.keys.size > 0) {
+      const unknown = Object.keys(fields).filter((k) => !info.keys.has(k));
+      // only a key the schema was not already found to lack makes a fresh read
+      if (unknown.some((k) => !info.absent?.has(k))) info = await typeInfoOf(ctx, type, true, unknown);
+    }
     titleField = info.field;
     if (info.keys.size > 0) fields = Object.fromEntries(Object.entries(fields).filter(([k]) => info.keys.has(k)));
   }

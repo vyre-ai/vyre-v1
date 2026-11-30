@@ -95,6 +95,9 @@ export function YourSpaces({
   );
 }
 
+/** What Clear old data deletes. */
+export const CLEAR_NOTE = "Clear old data removes this browser's saved copy. Your sign-in stays.";
+
 /**
  * A Space that could not be reached, after the quiet retries: its name, what that means, Try again, and under it the fixes that fit where the person is (Clear old data in a browser that
  * holds some, Open in browser in the desktop app). While `reconnecting` the same sheet says so and nothing can be pressed twice.
@@ -179,7 +182,7 @@ export function NotAnswering({
             {onClear ? (
               <Button
                 quiet
-                icon="redo"
+                icon="trash"
                 testID="not-answering-clear"
                 label="Clear old data"
                 disabled={!!reconnecting}
@@ -202,11 +205,14 @@ export function NotAnswering({
       >
         <Step id="not-answering">
           <Title title={title ?? notAnswering(space)} sub={sub ?? NOT_ANSWERING_SUB} />
-          <View style={{ flexGrow: 1, minHeight: 24 }} />
+          <View style={{ height: 16 }} />
           {reconnecting ? (
             <QuietLine testID="not-answering-line">{RECONNECTING}</QuietLine>
           ) : checking ? (
             <QuietLine testID="not-answering-line">Checking</QuietLine>
+          ) : onClear ? (
+            // what Clear old data deletes, in one plain line, where the person reads it before pressing
+            <QuietLine testID="not-answering-clear-note">{CLEAR_NOTE}</QuietLine>
           ) : (
             <View style={{ minHeight: 28 }} />
           )}

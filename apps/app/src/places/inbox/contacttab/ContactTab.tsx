@@ -854,6 +854,7 @@ function Tab({ conversationId, contactId, ...props }: ContactTabProps): ReactEle
                     onSig: (id) => setSigs((q) => toggled(q, id)),
                     onImages: () => setImages(true),
                     onReply: (mode) => reTarget(t.threadId, mode),
+                    replying: draft.th === t.threadId,
                     viaOf: (id) => titles.get(id) ?? "",
                     chipsOf: (id) => {
                       const i = items.find((x) => x.id === id);

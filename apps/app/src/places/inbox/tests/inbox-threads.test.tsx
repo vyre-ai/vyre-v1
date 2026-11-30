@@ -107,6 +107,38 @@ test("screen: the open thread shows older messages as one line, then New since y
   assert.ok(!has(out, `data-testid="email:${"eml_w1"}"`), "the older Scout thread is closed");
 });
 
+test("one of each: an open thread draws Reply, and none while the reply composer is already on it", () => {
+  const scout = mailThreads["andrea"]![0]!;
+  const draw = (replying: boolean): string =>
+    renderToStaticMarkup(
+      <ThreadCard
+        e={{ kind: "thread", key: `thread:${SCOUT}`, thread: scout, at: scout.lastAt }}
+        v={{
+          mine: ME,
+          fresh: new Set(),
+          now: SAMPLE_NOW,
+          offsetMin: 0,
+          open: true,
+          msgOpen: () => true,
+          quoteOpen: () => false,
+          sigOpen: () => false,
+          onToggle: () => undefined,
+          onMessage: () => undefined,
+          onQuote: () => undefined,
+          onSig: () => undefined,
+          onImages: () => undefined,
+          onReply: () => undefined,
+          replying,
+        }}
+      />,
+    );
+  assert.ok(draw(false).includes(`data-testid="thread-reply:${SCOUT}"`), "no composer on it: the thread has its Reply");
+  assert.ok(
+    !draw(true).includes(`data-testid="thread-reply:${SCOUT}"`),
+    "the composer is on it: one Reply, the composer's",
+  );
+});
+
 test("screen: under Andrea the same Scout thread shows whole; his HTML welcome is sanitised with the image held", () => {
   const { out } = tab("andrea");
   assert.ok(has(out, `data-testid="thread:${SCOUT}"`));

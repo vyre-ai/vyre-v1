@@ -131,3 +131,46 @@ test("joining reads as sentences a person says (owner walk, 12 Nov: 'Vyre accept
   ])
     assert.equal(leaksCode(auditSentence({ actor: "Vyre", action: a })), null, a);
 });
+
+test("every identity act reads as a sentence: none is built from its parts into sign-in settings", () => {
+  const acts = [
+    "sign_in",
+    "sign_out",
+    "sign_in_options",
+    "carry_sign_in",
+    "carry_use",
+    "change_password",
+    "claim_issue",
+    "ensure_space",
+    "github_link",
+    "github_sign_in",
+    "github_unlink",
+    "set_github",
+    "keys_get",
+    "keys_put",
+    "link_account",
+    "pair_create",
+    "pair_redeem",
+    "passkey_register",
+    "passkey_remove",
+    "recovery_fetch",
+    "recovery_restore",
+    "recovery_save",
+    "reset_start",
+    "reset_preview",
+    "reset_complete",
+    "sso_join_start",
+    "sso_link",
+    "sso_sign_in",
+    "totp_begin",
+    "totp_confirm",
+    "totp_remove",
+    "verify_second_factor",
+    "space_name",
+  ];
+  for (const a of acts) {
+    const line = auditSentence({ actor: "Mia", action: `identity.${a}` });
+    assert.ok(!/sign-in settings|sign in sign-in|sign is out/.test(line), `${a}: ${line}`);
+  }
+  assert.equal(auditSentence({ actor: "Mia", action: "identity.sign_out" }), "Mia signed out");
+});

@@ -87,6 +87,7 @@ export function SettingControl({ row }: { row: SettingRow }): ReactElement {
           label={label}
           testID={`ctl-${row.key}`}
           {...(c.pattern ? { pattern: c.pattern } : {})}
+          {...(EMPTY_WORDS[row.key] ? { placeholder: EMPTY_WORDS[row.key]! } : {})}
           mono={c.mono === true}
           onCommit={(n) => void change(row, n)}
         />
@@ -123,6 +124,12 @@ export function SettingControl({ row }: { row: SettingRow }): ReactElement {
       return <Value text={summaryOf(v)} testID={`ctl-${row.key}`} />;
   }
 }
+
+/** What an empty optional text row says in its box, as Handle and Title do: a box with nothing in it and nothing to say is unfinished. */
+export const EMPTY_WORDS: Readonly<Record<string, string>> = {
+  "profile.pronouns": "Add pronouns",
+  "profile.public_phone": "Add a number",
+};
 
 function HoursControl({ row }: { row: SettingRow }): ReactElement {
   const change = useChange();

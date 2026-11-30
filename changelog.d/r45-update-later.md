@@ -1,0 +1,1 @@
+- The update screen has a Later: while replies run it closes the screen and the app opens, nothing is stopped and nothing is installed now, and the update is found again at the next start. The desktop shell has a new update_later command with unit tests (the desktop CI job compiles and runs them).

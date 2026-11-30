@@ -1,0 +1,1 @@
+- Cmd-K: a first open with nothing recent lists the places that exist (Inbox, Files, Records, Automations, Apps, Vault) under Places, instead of an empty box.

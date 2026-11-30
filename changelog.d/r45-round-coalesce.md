@@ -1,0 +1,1 @@
+- The shell's lists are re-read in rounds that never pile up: ticks from the Space that arrive while a round is in flight ask for one more round after it, not one each (round-coalesce.ts), so a busy Space no longer fires the same lists eight times for one press.

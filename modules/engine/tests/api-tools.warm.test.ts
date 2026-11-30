@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // The tool catalog is built in the idle ticks after the engine module loads, not by the first agent turn (a 176 ms stretch). It is built a slice at a time with a turn of the loop between slices (so no tick
 // holds the loop for the whole of it), which takes a few ticks: the test waits for it, with a bound.
 import test from "node:test";

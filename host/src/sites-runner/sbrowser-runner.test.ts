@@ -612,3 +612,50 @@ test("a Space's own network may carry one /28 block of Vyre's range and no other
   assert.ok("why" in net("vyre-sbrowsernet", block("10.213.7.48/28")), "the shared network takes no block");
   assert.ok("body" in net("vyre-sbrowsernet"), "and still works without one");
 });
+
+// Every name the product builds, as the real ids make them, through the runner's first look (judge). A Space id is `spc_` and 24 hex: the underscore and the length once got a Space browser's network refused (rc.44, MLA, 30 Nov).
+test("the names the product builds pass the runner's path and name checks with real-shaped ids", async () => {
+  const { judge } = await import("./policy.ts");
+  const { createHash } = await import("node:crypto");
+  const SPACE = "spc_2a7c98c337e1dfd2e05e1aab";
+  const AGENT = "agt_01a22cae4fc5456d9ea77cd63eb35322";
+  const COMP = "cmt_01a1ade6e04243ed96480a1c828db371";
+  const compHex = COMP.replace(/^cmt_/, "");
+  const sb = `vyre-sbrowser-${SPACE}`;
+  const wsHash = createHash("sha256").update(AGENT).digest("hex").slice(0, 16);
+  const req = (method: string, path: string, query = "") => ({ method, path, query: new URLSearchParams(query) });
+  const ok = (v: { ok: boolean }, label: string) => assert.equal(v.ok, true, label);
+  const no = (v: { ok: boolean }, label: string) => assert.equal(v.ok, false, label);
+  // the Space's own browser: network, join, volume, container
+  ok(judge(req("GET", `/networks/${sb}net`)), "read the Space browser network");
+  ok(judge(req("POST", `/networks/${sb}net/connect`)), "join the ingress to it");
+  ok(judge(req("DELETE", `/networks/${sb}net`)), "remove it");
+  ok(judge(req("POST", "/networks/vyre-sbrowsernet/connect")), "the shared one");
+  ok(judge(req("DELETE", `/volumes/${sb}-data`)), "remove its volume");
+  ok(judge(req("POST", "/containers/create", `name=${sb}`)), "create its container");
+  ok(judge(req("POST", "/containers/create", `name=vyre-sbmig-${SPACE}`)), "create the migration container");
+  ok(judge(req("POST", `/containers/${sb}/start`)), "start it");
+  // an agent's workspace and its parts
+  ok(judge(req("POST", "/containers/create", `name=vyre-ws-${AGENT}`)), "create a workspace");
+  ok(judge(req("POST", "/containers/create", `name=vyre-wsinit-${AGENT}`)), "create a workspace init");
+  ok(judge(req("POST", `/networks/vyre-wsnet-${wsHash}/connect`)), "join a workspace network");
+  ok(judge(req("DELETE", `/volumes/vyre-ws-${AGENT}-home`)), "remove a workspace home");
+  ok(judge(req("DELETE", `/volumes/vyre-ws-${AGENT}-files`)), "remove a workspace files volume");
+  ok(judge(req("DELETE", `/volumes/vyre-ws-${AGENT}-people`)), "remove a workspace people volume");
+  no(judge(req("DELETE", `/volumes/vyre-ws-${AGENT}-other`)), "no other workspace volume");
+  // an agent's computer and its parts
+  ok(judge(req("POST", "/containers/create", `name=vyre-comp-${compHex}`)), "create a computer");
+  ok(judge(req("POST", "/containers/create", `name=vyre-comp-${compHex}-home-rm`)), "create the home helper");
+  ok(
+    judge(req("POST", `/networks/vyre-compnet-${compHex.replace(/-/g, "").slice(-16)}/connect`)),
+    "join a computer network",
+  );
+  ok(judge(req("DELETE", `/volumes/vyre-comp-${compHex}-profile`)), "remove a computer profile volume");
+  // a site's
+  ok(judge(req("POST", "/networks/vyre-site-0123456789abcdef/connect")), "join a site network");
+  // a name that is none of ours is still refused
+  no(judge(req("POST", "/networks/bridge/connect")), "the default bridge");
+  no(judge(req("POST", "/networks/vyre-server_default/connect")), "the server's own network");
+  no(judge(req("POST", `/networks/vyre-other-${SPACE}net/connect`)), "a stranger's name");
+  no(judge(req("POST", "/containers/create", `name=vyre-sbrowser-${SPACE}x/y`)), "a path in a name");
+});

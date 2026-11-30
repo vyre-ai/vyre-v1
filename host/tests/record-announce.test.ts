@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // The replay's scan: a high-water mark so a start reads only record events newer than the last clean scan, the first start that sets the mark and makes nothing, records of live calls (made since the daemon started)
 // left alone, and the replay never run as a principal that no longer exists.
 import test from "node:test";

@@ -1,0 +1,1 @@
+- A browser that did not start: the browser area shows one centred state (a quiet browser icon, the title, the reason, one Try again) instead of grey skeleton bars; while it is started again by itself, a small spinner. The footer bar is gone while it shows.

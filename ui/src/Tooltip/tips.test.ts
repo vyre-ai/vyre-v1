@@ -218,3 +218,19 @@ test("the tip's layer order is above the Dialog and full-size Sheet veil and abo
   const menuZ = Number(/layer: \{[^}]*zIndex: (\d+)/.exec(src("../Menu/index.tsx"))![1]);
   assert.ok(tipZ > veilZ && tipZ > menuZ, `tip ${tipZ} over veil ${veilZ} and menu ${menuZ}`);
 });
+
+test("a press that swaps the thing under a still pointer (Send becomes Stop) shows no tip until the pointer moves", async () => {
+  const { fire, label } = rig();
+  const send = el({ tt: "Send" });
+  const stop = el({ tt: "Stop" });
+  fire("mouseover", { target: send, clientX: 40, clientY: 50 });
+  fire("mousedown", { clientX: 40, clientY: 50 });
+  fire("mouseover", { target: stop, clientX: 40, clientY: 50 });
+  await wait(TIP_DELAY_MS + 60);
+  assert.equal(label.style["display"], "none", "the browser's mouseover on a still pointer is not a hover");
+  fire("mousemove", { clientX: 44, clientY: 50 });
+  fire("mouseover", { target: stop, clientX: 44, clientY: 50 });
+  await wait(TIP_DELAY_MS + 60);
+  assert.equal(label.style["display"], "block", "once the pointer really moves, hover works again");
+  assert.equal(label.textContent, "Stop");
+});

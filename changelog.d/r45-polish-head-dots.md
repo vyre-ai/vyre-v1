@@ -1,0 +1,1 @@
+- Computer tab: the Terminals and Browser headings show a status dot and no word for Ready, Running, Asleep and Live (the word stays for screen readers); Starting, Waiting and Not running keep their words.

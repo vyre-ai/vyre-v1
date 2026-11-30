@@ -514,6 +514,46 @@ export class AccessStore {
   invalidate(): void {
     this.snap = null;
   }
+  /**
+   * Take what changed in the sync's kept store since this store was kept (resources registered, grants handlers handed over), as the tables hold it now. Records there are frozen and replaced, never changed:
+   * this store gets its own copies. The snapshot it holds is patched in place, as the kept store's own is, instead of being built again from every resource. False where this store keeps no copy of the rows it
+   * read (`resBase`): it could not tell later what it changed, so the caller reads the tables.
+   */
+  adoptChanges(c: {
+    resources: ReadonlyArray<readonly [string, ResourceRec | null]>;
+    grants: ReadonlyArray<{ del: readonly string[]; put: readonly GrantRec[] }>;
+  }): boolean {
+    if (!this.resBase) return false;
+    let held = this.snap !== null && this.snapEpoch === this.epoch ? this.snap : null;
+    for (const [id, r] of c.resources) {
+      if (r) {
+        const own = structuredClone(r);
+        this.resources.set(id, own);
+        this.resBase.set(id, { ...own });
+        held?.putResource(kernelResource(own));
+      } else {
+        this.resources.delete(id);
+        this.resBase.delete(id);
+        held = null; // a row removed: the snapshot is built again when asked
+      }
+    }
+    for (const g of c.grants) {
+      for (const id of g.del) {
+        this.grants.delete(id);
+        held?.revokeGrant(id);
+      }
+      for (const x of g.put) {
+        const own = structuredClone(x);
+        this.grants.set(own.id, own);
+        held?.putGrant(kernelGrant(own));
+      }
+    }
+    this.epoch++;
+    this.snap = held;
+    this.snapEpoch = held ? this.epoch : -1;
+    return true;
+  }
+
   /** Take `snap` as this store's snapshot at the current epoch (the kept store of access.sync, after it changed the snapshot in place). */
   adoptSnapshot(snap: AccessSnapshot): void {
     this.snap = snap;
@@ -1536,13 +1576,56 @@ export function grantWriter<C extends object, A extends unknown[], R>(
  * is 39 page reads per call, and the folder sweep makes one call per project): it is taken only while the counter stands where the call left it, so nothing else has written since, and it is handed
  * to one call at a time (taking it removes it; a call that finishes puts it back with keepWarm).
  */
-const WARM = new WeakMap<object, { store: AccessStore; stamp: number }>();
+/** How a writer got its store (the guard prints them): from the warm store a call left behind, read again because the tables moved since (`stale`) or because none was left (`none`), in slices or whole. */
+export const storeLoads = { warm: 0, stale: 0, none: 0, sliced: 0, whole: 0, retried: 0, caughtUp: 0, noTail: 0 };
+/** Where access.sync's kept store stood when a writer's warm store was kept beside it (consumers.ts `tail`): what `since` needs to say what changed after. */
+export interface SyncTail {
+  store: object;
+  nonRes: number;
+  version: number;
+  stamp: number;
+  grantSeq: number;
+}
+export interface TailChanges {
+  resources: ReadonlyArray<readonly [string, ResourceRec | null]>;
+  grants: ReadonlyArray<{ del: readonly string[]; put: readonly GrantRec[] }>;
+}
+let syncTail: {
+  tail(ctx: AccessCtx): SyncTail | null;
+  since(ctx: AccessCtx, from: SyncTail): TailChanges | null;
+} | null = null;
+export function setSyncTail(f: NonNullable<typeof syncTail>): void {
+  syncTail = f;
+}
+const WARM = new WeakMap<object, { store: AccessStore; stamp: number; tail: SyncTail | null }>();
 function takeWarm(ctx: AccessCtx): AccessStore | null {
   const raw = rawDbOf(ctx.db);
   const w = raw ? WARM.get(raw) : undefined;
-  if (!raw || !w) return null;
+  if (!raw || !w) {
+    storeLoads.none++;
+    return null;
+  }
   WARM.delete(raw);
-  if (stampNow(ctx.db) !== w.stamp) return null;
+  const now = stampNow(ctx.db);
+  if (now !== w.stamp) {
+    // the tables moved since this store was kept. When all that moved is resources the sync registered (a folder made, a record registered) and the sync's kept store is the one this was kept beside, the
+    // store takes those resources and is used as it is; anything else, and it is read again
+    const changes = w.tail && now !== null && now !== undefined ? syncTail?.since(ctx, w.tail) : null;
+    let taken = false;
+    try {
+      taken = changes ? w.store.adoptChanges(changes) : false;
+    } catch {
+      taken = false; // half applied: the store is let go and read again
+    }
+    if (taken) {
+      storeLoads.caughtUp++;
+      LOAD_STAMP.set(w.store, now as number);
+      return w.store;
+    }
+    storeLoads.stale++;
+    return null;
+  }
+  storeLoads.warm++;
   LOAD_STAMP.set(w.store, w.stamp);
   return w.store;
 }
@@ -1581,7 +1664,10 @@ export function keepWarm(ctx: AccessCtx, store: AccessStore, writes: number | nu
   if (stampNow(ctx.db) !== w.after) return;
   resourceAdopter?.(ctx, { loaded, after: w.after, ids, store });
   LOAD_STAMP.set(store, w.after);
-  WARM.set(raw, { store, stamp: w.after });
+  const tail = syncTail?.tail(ctx) ?? null;
+  // the kept store accounts for every write up to where this store was left (its own rows were handed over just above): only then is it a point to catch up from
+  if (!tail || tail.stamp !== w.after) storeLoads.noTail++;
+  WARM.set(raw, { store, stamp: w.after, tail: tail && tail.stamp === w.after ? tail : null });
 }
 
 export function storeOf(ctx: AccessCtx): AccessStore {
@@ -1601,6 +1687,7 @@ export function storeOf(ctx: AccessCtx): AccessStore {
       return warm;
     }
   }
+  storeLoads.whole++;
   let kept = true;
   s = loadStore(
     ctx.db,
@@ -1631,8 +1718,10 @@ export async function primeStore(ctx: AccessCtx): Promise<void> {
   for (let tries = 0; tries < 4; tries++) {
     const before = stampNow(ctx.db);
     if (before === null || before === undefined) return;
+    if (tries > 0) storeLoads.retried++;
     const s = await loadStoreSliced(ctx.db, turn);
     if (!s || STORES.has(ctx.db)) return;
+    storeLoads.sliced++;
     await s.snapshotSliced();
     if (STORES.has(ctx.db)) return;
     if (stampNow(ctx.db) !== before) continue;

@@ -5,13 +5,13 @@ import type { Check } from './core.ts';
 
 function d_s_a966ed63d5(v: unknown, p: string, e: string[]): void {
 {
-const x895 = v;
-const g895 = typeOf(x895);
-const b895: string[] = []; lf(x895, p, b895, L4); if (b895.length) e.push(...b895);
-if (g895 === "array") {
-if (g895 === 'array') { const a895 = x895 as unknown[];
-for (let i895 = 0; i895 < a895.length; i895++) {
-d_s_c963887871(a895[i895], p + '/' + i895, e);
+const x898 = v;
+const g898 = typeOf(x898);
+const b898: string[] = []; lf(x898, p, b898, L4); if (b898.length) e.push(...b898);
+if (g898 === "array") {
+if (g898 === 'array') { const a898 = x898 as unknown[];
+for (let i898 = 0; i898 < a898.length; i898++) {
+d_s_c963887871(a898[i898], p + '/' + i898, e);
 }
 }
 }
@@ -20,25 +20,25 @@ d_s_c963887871(a895[i895], p + '/' + i895, e);
 
 function d_s_c963887871(v: unknown, p: string, e: string[]): void {
 {
-const x1037 = v;
-const g1037 = typeOf(x1037);
-const b1037: string[] = []; lf(x1037, p, b1037, L0); if (b1037.length) e.push(...b1037);
-if (g1037 === "object") {
-if (g1037 === 'object') { const o1037 = x1037 as Record<string, unknown>;
-if (!("id" in o1037)) e.push(p + "/id" + ': required');
-if (!("person" in o1037)) e.push(p + "/person" + ': required');
-if (!("name" in o1037)) e.push(p + "/name" + ': required');
-if (!("class" in o1037)) e.push(p + "/class" + ': required');
-if (!("epoch" in o1037)) e.push(p + "/epoch" + ': required');
-if ("id" in o1037) lf(o1037["id"], p + "/id", e, L263);
-if ("person" in o1037) lf(o1037["person"], p + "/person", e, L22);
-if ("name" in o1037) lf(o1037["name"], p + "/name", e, L1);
-if ("class" in o1037) lf(o1037["class"], p + "/class", e, L444);
-if ("epoch" in o1037) lf(o1037["epoch"], p + "/epoch", e, L11);
-if ("lastSeenAt" in o1037) lf(o1037["lastSeenAt"], p + "/lastSeenAt", e, L11);
-if ("location" in o1037) lf(o1037["location"], p + "/location", e, L1);
-if ("revokedAt" in o1037) lf(o1037["revokedAt"], p + "/revokedAt", e, L11);
-if ("current" in o1037) lf(o1037["current"], p + "/current", e, L3);
+const x1039 = v;
+const g1039 = typeOf(x1039);
+const b1039: string[] = []; lf(x1039, p, b1039, L0); if (b1039.length) e.push(...b1039);
+if (g1039 === "object") {
+if (g1039 === 'object') { const o1039 = x1039 as Record<string, unknown>;
+if (!("id" in o1039)) e.push(p + "/id" + ': required');
+if (!("person" in o1039)) e.push(p + "/person" + ': required');
+if (!("name" in o1039)) e.push(p + "/name" + ': required');
+if (!("class" in o1039)) e.push(p + "/class" + ': required');
+if (!("epoch" in o1039)) e.push(p + "/epoch" + ': required');
+if ("id" in o1039) lf(o1039["id"], p + "/id", e, L263);
+if ("person" in o1039) lf(o1039["person"], p + "/person", e, L22);
+if ("name" in o1039) lf(o1039["name"], p + "/name", e, L1);
+if ("class" in o1039) lf(o1039["class"], p + "/class", e, L444);
+if ("epoch" in o1039) lf(o1039["epoch"], p + "/epoch", e, L11);
+if ("lastSeenAt" in o1039) lf(o1039["lastSeenAt"], p + "/lastSeenAt", e, L11);
+if ("location" in o1039) lf(o1039["location"], p + "/location", e, L1);
+if ("revokedAt" in o1039) lf(o1039["revokedAt"], p + "/revokedAt", e, L11);
+if ("current" in o1039) lf(o1039["current"], p + "/current", e, L3);
 }
 }
 }
@@ -46,31 +46,31 @@ if ("current" in o1037) lf(o1037["current"], p + "/current", e, L3);
 
 function d_s_e7faf3c88c(v: unknown, p: string, e: string[]): void {
 {
-const x1196 = v;
-const g1196 = typeOf(x1196);
-const b1196: string[] = []; lf(x1196, p, b1196, L4); if (b1196.length) e.push(...b1196);
-if (g1196 === "array") {
-if (g1196 === 'array') { const a1196 = x1196 as unknown[];
-for (let i1196 = 0; i1196 < a1196.length; i1196++) {
-{
-const x1197 = a1196[i1196];
+const x1197 = v;
 const g1197 = typeOf(x1197);
-const b1197: string[] = []; lf(x1197, p + '/' + i1196, b1197, L0); if (b1197.length) e.push(...b1197);
-if (g1197 === "object") {
-if (g1197 === 'object') { const o1197 = x1197 as Record<string, unknown>;
-if (!("id" in o1197)) e.push(p + '/' + i1196 + "/id" + ': required');
-if (!("principal" in o1197)) e.push(p + '/' + i1196 + "/principal" + ': required');
-if (!("kind" in o1197)) e.push(p + '/' + i1196 + "/kind" + ': required');
-if (!("startedAt" in o1197)) e.push(p + '/' + i1196 + "/startedAt" + ': required');
-if (!("lastSeenAt" in o1197)) e.push(p + '/' + i1196 + "/lastSeenAt" + ': required');
-if ("id" in o1197) lf(o1197["id"], p + '/' + i1196 + "/id", e, L464);
-if ("principal" in o1197) d_s_6c1eb10d98(o1197["principal"], p + '/' + i1196 + "/principal", e);
-if ("deviceId" in o1197) lf(o1197["deviceId"], p + '/' + i1196 + "/deviceId", e, L263);
-if ("kind" in o1197) lf(o1197["kind"], p + '/' + i1196 + "/kind", e, L486);
-if ("startedAt" in o1197) lf(o1197["startedAt"], p + '/' + i1196 + "/startedAt", e, L11);
-if ("lastSeenAt" in o1197) lf(o1197["lastSeenAt"], p + '/' + i1196 + "/lastSeenAt", e, L11);
-if ("location" in o1197) lf(o1197["location"], p + '/' + i1196 + "/location", e, L1);
-if ("current" in o1197) lf(o1197["current"], p + '/' + i1196 + "/current", e, L3);
+const b1197: string[] = []; lf(x1197, p, b1197, L4); if (b1197.length) e.push(...b1197);
+if (g1197 === "array") {
+if (g1197 === 'array') { const a1197 = x1197 as unknown[];
+for (let i1197 = 0; i1197 < a1197.length; i1197++) {
+{
+const x1198 = a1197[i1197];
+const g1198 = typeOf(x1198);
+const b1198: string[] = []; lf(x1198, p + '/' + i1197, b1198, L0); if (b1198.length) e.push(...b1198);
+if (g1198 === "object") {
+if (g1198 === 'object') { const o1198 = x1198 as Record<string, unknown>;
+if (!("id" in o1198)) e.push(p + '/' + i1197 + "/id" + ': required');
+if (!("principal" in o1198)) e.push(p + '/' + i1197 + "/principal" + ': required');
+if (!("kind" in o1198)) e.push(p + '/' + i1197 + "/kind" + ': required');
+if (!("startedAt" in o1198)) e.push(p + '/' + i1197 + "/startedAt" + ': required');
+if (!("lastSeenAt" in o1198)) e.push(p + '/' + i1197 + "/lastSeenAt" + ': required');
+if ("id" in o1198) lf(o1198["id"], p + '/' + i1197 + "/id", e, L464);
+if ("principal" in o1198) d_s_6c1eb10d98(o1198["principal"], p + '/' + i1197 + "/principal", e);
+if ("deviceId" in o1198) lf(o1198["deviceId"], p + '/' + i1197 + "/deviceId", e, L263);
+if ("kind" in o1198) lf(o1198["kind"], p + '/' + i1197 + "/kind", e, L486);
+if ("startedAt" in o1198) lf(o1198["startedAt"], p + '/' + i1197 + "/startedAt", e, L11);
+if ("lastSeenAt" in o1198) lf(o1198["lastSeenAt"], p + '/' + i1197 + "/lastSeenAt", e, L11);
+if ("location" in o1198) lf(o1198["location"], p + '/' + i1197 + "/location", e, L1);
+if ("current" in o1198) lf(o1198["current"], p + '/' + i1197 + "/current", e, L3);
 }
 }
 }

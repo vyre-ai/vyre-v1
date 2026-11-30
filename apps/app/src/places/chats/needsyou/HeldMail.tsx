@@ -106,6 +106,7 @@ const s = StyleSheet.create({
   wide: { flexDirection: "row", alignItems: "flex-start" },
   draft: {
     flex: 1.6,
+    minWidth: 0,
     gap: 6,
     padding: 14,
     borderRadius: 10,
@@ -113,7 +114,16 @@ const s = StyleSheet.create({
     borderColor: "var(--line)" as string,
     backgroundColor: "var(--sunk)" as string,
   },
-  record: { flex: 1, gap: 6, padding: 14, borderRadius: 10, borderWidth: 1, borderColor: "var(--line)" as string },
+  // minWidth 0: a long address wraps inside the card instead of running out of its edge
+  record: {
+    flex: 1,
+    minWidth: 0,
+    gap: 6,
+    padding: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "var(--line)" as string,
+  },
   head: {
     fontSize: 11,
     fontWeight: "600",
@@ -123,7 +133,7 @@ const s = StyleSheet.create({
   },
   meta: { flexDirection: "row", gap: 10 },
   k: { width: 56, fontSize: 12.5, color: "var(--ink-3)" as string },
-  v: { flex: 1, fontSize: 13.5, color: "var(--ink)" as string },
+  v: { flex: 1, minWidth: 0, fontSize: 13.5, color: "var(--ink)" as string },
   subject: { fontWeight: "600" },
   body: { fontSize: 14, lineHeight: 21, color: "var(--ink)" as string, marginTop: 6 },
   rtitle: { fontSize: 15, fontWeight: "600", color: "var(--accent)" as string },

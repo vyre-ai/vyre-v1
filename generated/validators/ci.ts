@@ -5,50 +5,50 @@ import type { Check } from './core.ts';
 
 function d_s_c51df3c0c7(v: unknown, p: string, e: string[]): void {
 {
-const x1010 = v;
-const g1010 = typeOf(x1010);
-const b1010: string[] = []; lf(x1010, p, b1010, L0); if (b1010.length) e.push(...b1010);
-if (g1010 === "object") {
-if (g1010 === 'object') { const o1010 = x1010 as Record<string, unknown>;
-if (!("enabled" in o1010)) e.push(p + "/enabled" + ': required');
-if (!("provider" in o1010)) e.push(p + "/provider" + ': required');
-if (!("vaultKeyRef" in o1010)) e.push(p + "/vaultKeyRef" + ': required');
-if (!("region" in o1010)) e.push(p + "/region" + ': required');
-if (!("size" in o1010)) e.push(p + "/size" + ': required');
-if (!("image" in o1010)) e.push(p + "/image" + ': required');
-if (!("maxConcurrent" in o1010)) e.push(p + "/maxConcurrent" + ': required');
-if (!("monthlyCapUsd" in o1010)) e.push(p + "/monthlyCapUsd" + ': required');
-if (!("maxJobMinutes" in o1010)) e.push(p + "/maxJobMinutes" + ': required');
-if (!("labels" in o1010)) e.push(p + "/labels" + ': required');
-if ("enabled" in o1010) lf(o1010["enabled"], p + "/enabled", e, L3);
-if ("provider" in o1010) lf(o1010["provider"], p + "/provider", e, L436);
-if ("vaultKeyRef" in o1010) {
+const x1013 = v;
+const g1013 = typeOf(x1013);
+const b1013: string[] = []; lf(x1013, p, b1013, L0); if (b1013.length) e.push(...b1013);
+if (g1013 === "object") {
+if (g1013 === 'object') { const o1013 = x1013 as Record<string, unknown>;
+if (!("enabled" in o1013)) e.push(p + "/enabled" + ': required');
+if (!("provider" in o1013)) e.push(p + "/provider" + ': required');
+if (!("vaultKeyRef" in o1013)) e.push(p + "/vaultKeyRef" + ': required');
+if (!("region" in o1013)) e.push(p + "/region" + ': required');
+if (!("size" in o1013)) e.push(p + "/size" + ': required');
+if (!("image" in o1013)) e.push(p + "/image" + ': required');
+if (!("maxConcurrent" in o1013)) e.push(p + "/maxConcurrent" + ': required');
+if (!("monthlyCapUsd" in o1013)) e.push(p + "/monthlyCapUsd" + ': required');
+if (!("maxJobMinutes" in o1013)) e.push(p + "/maxJobMinutes" + ': required');
+if (!("labels" in o1013)) e.push(p + "/labels" + ': required');
+if ("enabled" in o1013) lf(o1013["enabled"], p + "/enabled", e, L3);
+if ("provider" in o1013) lf(o1013["provider"], p + "/provider", e, L436);
+if ("vaultKeyRef" in o1013) {
 {
-const x1011 = o1010["vaultKeyRef"];
-const t1011_0: string[] = [];
-lf(x1011, p + "/vaultKeyRef", t1011_0, L7);
-const t1011_1: string[] = [];
-lf(x1011, p + "/vaultKeyRef", t1011_1, L86);
-if (![t1011_0, t1011_1].some((x) => x.length === 0)) e.push(p + "/vaultKeyRef" + ': matches none of anyOf');
+const x1014 = o1013["vaultKeyRef"];
+const t1014_0: string[] = [];
+lf(x1014, p + "/vaultKeyRef", t1014_0, L7);
+const t1014_1: string[] = [];
+lf(x1014, p + "/vaultKeyRef", t1014_1, L86);
+if (![t1014_0, t1014_1].some((x) => x.length === 0)) e.push(p + "/vaultKeyRef" + ': matches none of anyOf');
 }
 }
-if ("region" in o1010) lf(o1010["region"], p + "/region", e, L1);
-if ("size" in o1010) lf(o1010["size"], p + "/size", e, L1);
-if ("image" in o1010) lf(o1010["image"], p + "/image", e, L1);
-if ("maxConcurrent" in o1010) lf(o1010["maxConcurrent"], p + "/maxConcurrent", e, L437);
-if ("monthlyCapUsd" in o1010) lf(o1010["monthlyCapUsd"], p + "/monthlyCapUsd", e, L438);
-if ("maxJobMinutes" in o1010) lf(o1010["maxJobMinutes"], p + "/maxJobMinutes", e, L439);
-if ("labels" in o1010) {
+if ("region" in o1013) lf(o1013["region"], p + "/region", e, L1);
+if ("size" in o1013) lf(o1013["size"], p + "/size", e, L1);
+if ("image" in o1013) lf(o1013["image"], p + "/image", e, L1);
+if ("maxConcurrent" in o1013) lf(o1013["maxConcurrent"], p + "/maxConcurrent", e, L437);
+if ("monthlyCapUsd" in o1013) lf(o1013["monthlyCapUsd"], p + "/monthlyCapUsd", e, L438);
+if ("maxJobMinutes" in o1013) lf(o1013["maxJobMinutes"], p + "/maxJobMinutes", e, L439);
+if ("labels" in o1013) {
 {
-const x1012 = o1010["labels"];
-const g1012 = typeOf(x1012);
-const b1012: string[] = []; lf(x1012, p + "/labels", b1012, L4); if (b1012.length) e.push(...b1012);
-if (g1012 === "array") {
-if (g1012 === 'array') { const a1012 = x1012 as unknown[];
-if (a1012.length < 1) e.push(p + "/labels" + ': too few items');
-if (a1012.length > 5) e.push(p + "/labels" + ': too many items');
-for (let i1012 = 0; i1012 < a1012.length; i1012++) {
-lf(a1012[i1012], p + "/labels" + '/' + i1012, e, L440);
+const x1015 = o1013["labels"];
+const g1015 = typeOf(x1015);
+const b1015: string[] = []; lf(x1015, p + "/labels", b1015, L4); if (b1015.length) e.push(...b1015);
+if (g1015 === "array") {
+if (g1015 === 'array') { const a1015 = x1015 as unknown[];
+if (a1015.length < 1) e.push(p + "/labels" + ': too few items');
+if (a1015.length > 5) e.push(p + "/labels" + ': too many items');
+for (let i1015 = 0; i1015 < a1015.length; i1015++) {
+lf(a1015[i1015], p + "/labels" + '/' + i1015, e, L440);
 }
 }
 }

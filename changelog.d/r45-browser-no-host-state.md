@@ -1,0 +1,1 @@
+- No browser can run (no Docker, no computer bound): the Browser section shows the same centred state as the desk. The way on is a button only where this person may open the page: Settings > This device on a Personal Space, the Console's Computers page for a team Space's admin; everyone else is told to ask an admin. No text names a page the person cannot open.

@@ -1,0 +1,1 @@
+- The server loads the engine code in smaller pieces at start (the model list no longer ties the engine runtime into one 22-file group), so no single piece holds the server for more than a few tens of milliseconds.

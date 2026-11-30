@@ -275,6 +275,7 @@ test("the frame before data and the empty Vault", () => {
   const empty = createSampleVault({ ...northwind, items: [], history: [], providers: [], requests: [] });
   const out = html(empty);
   assert.ok(has(out, "Your vault is empty") && has(out, "Add an item"));
+  assert.ok(has(out, 'data-icon="lock"'), "an empty Vault shows a lock, not a folder");
   assert.ok(has(html(createSampleVault(), { initial: { kind: "health" } }), "GoHighLevel"));
   assert.ok(has(html(createSampleVault(harbor), { initial: { kind: "cards" } }), "Harbor Visa"));
 });

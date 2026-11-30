@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // What the Trash mark costs access.lists: the first list after 1,000 and 5,000 folders were made (TRASH_PERF_SIZES=1000,10000,40000 for the large run) (the view is built), a second list (the kept view), and one folder with a subtree put in Trash and the first list after it.
 // CPU time of this thread, one run each (testkit/src/cpu-time.ts); the numbers are printed, and the one limit is that a list of the largest Space stays inside a second of CPU. A speed number counts only on the perf runners (ruling 46).
 import { after, before, test } from "node:test";

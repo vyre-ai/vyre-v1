@@ -1,0 +1,1 @@
+- Console AI page: the first card has the space every section has, so the Add account button no longer touches it.

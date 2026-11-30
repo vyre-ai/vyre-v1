@@ -1,0 +1,1 @@
+- Settings, Your Spaces: "Open now" and the line beside it ("Transfer ownership first" or Leave) are spaced apart instead of run together.

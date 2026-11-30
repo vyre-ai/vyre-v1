@@ -52,10 +52,25 @@ const KIND_ICON: Partial<Record<Hit["kind"], string>> = {
   ),
 };
 
+/** A place found by its name carries its own icon (the rail's), not the Settings one it is listed under. */
+const PLACE_ICON: Readonly<Record<string, string | undefined>> = {
+  vault: SVG(
+    '<path d="M5 7V5a3 3 0 016 0v2"/><path d="M4 7h8a1 1 0 011 1v5a1 1 0 01-1 1H4a1 1 0 01-1-1V8a1 1 0 011-1z"/>',
+  ),
+  files: SVG(
+    '<path d="M2.500 4.500a1 1 0 011-1h3l1.500 1.500h4.500a1 1 0 011 1v6.500a1 1 0 01-1 1h-9a1 1 0 01-1-1z"/>',
+  ),
+  records: KIND_ICON.record,
+  automations: KIND_ICON.automation,
+  apps: KIND_ICON.app,
+};
+
 /** The 20 px tile before a result: the shared face for people and agents, a line icon for everything else. */
 function Tile({ hit }: { hit: Hit }): ReactElement {
   const named = hit.kind === "person" || hit.kind === "agent";
-  const icon = KIND_ICON[hit.kind];
+  const icon =
+    (hit.id.startsWith("shell:place:") ? PLACE_ICON[hit.id.slice("shell:place:".length)] : undefined) ??
+    KIND_ICON[hit.kind];
   return (
     <View style={styles.tile}>
       {named ? (

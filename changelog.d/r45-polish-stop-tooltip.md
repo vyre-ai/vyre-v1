@@ -1,0 +1,1 @@
+- After you press Send, the "Stop" tip no longer appears over the button that took its place; a tip shows only when the pointer moves onto a thing.

@@ -208,3 +208,50 @@ test("a stacked control lines up with its label (no extra left padding or margin
     "the look: the icon beside the button",
   );
 });
+
+test("a chevron at the end of a row stays at the row's end on a phone, even beside a long sentence; a button beside a long sentence still goes under it", async () => {
+  const { controlStacks, Glyph, SmallButton, Switch } = await import("./ui.tsx");
+  const long = "Add, replace or remove them. Manage in Vault";
+  const chevron = <Glyph name="chevR" size={13} />;
+  assert.equal(
+    controlStacks({ narrow: true, control: chevron, sub: long, inline: false, label: "Keys and sign-ins" }),
+    false,
+  );
+  assert.equal(
+    controlStacks({
+      narrow: true,
+      control: <SmallButton label="Open" onPress={() => undefined} />,
+      sub: long,
+      inline: false,
+      label: "x",
+    }),
+    true,
+  );
+  assert.equal(
+    controlStacks({
+      narrow: true,
+      control: <Switch value onChange={() => undefined} />,
+      sub: "short",
+      inline: false,
+      label: "x",
+    }),
+    false,
+  );
+  assert.equal(
+    controlStacks({
+      narrow: false,
+      control: <SmallButton label="Open" onPress={() => undefined} />,
+      sub: long,
+      inline: false,
+      label: "x",
+    }),
+    false,
+    "never on a computer",
+  );
+});
+
+test("a row whose control is stacked under it takes no taller row for its line (the phone Handle row)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("./ui.tsx", import.meta.url), "utf8");
+  assert.match(src, /tall: !stack && sub\.length >/, "tall only when the control is beside the label");
+});

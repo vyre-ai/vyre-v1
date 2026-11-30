@@ -1,0 +1,1 @@
+- Records board with no lanes yet: the empty state offers one press, "Group by <field>", instead of only telling the person to pick a field.

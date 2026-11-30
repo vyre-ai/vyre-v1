@@ -41,6 +41,7 @@ import { openAskPane } from "../ask/pane.ts";
 import { AutomationsSidebarSlot } from "../../places/automations/sidebar/AutomationsSidebarSlot.tsx";
 import { RunsList } from "../../places/automations/screens/RunsList.tsx";
 import { AutomationsList } from "../../places/automations/sidebar/AutomationsList.tsx";
+import { ListHead } from "../../places/automations/sidebar/AutomationsSidebarSlot.tsx";
 import type { StudioView } from "../../places/automations/sidebar/AutomationsSidebarSlot.tsx";
 import { keysFromAccounts } from "../../places/automations/values/typed.ts";
 import { nameOf } from "./misc-common.ts";
@@ -488,6 +489,8 @@ function PhoneList({ view, onView }: { view: StudioView; onView(next: StudioView
   const [q, setQ] = useState("");
   return (
     <View style={s.phoneList} testID="automations-phone-list">
+      {/* the same head as the sidebar's: what needs you, and the way to make the first automation (a phone with none had no next step) */}
+      <ListHead onHome={() => onView("automations")} />
       <TextInput
         value={q}
         onChangeText={setQ}

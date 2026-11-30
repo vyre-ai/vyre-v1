@@ -1,11 +1,10 @@
 {
-  "version": "1.0.0-rc.44",
+  "version": "1.0.0-rc.45",
   "lines": [
-    "Big Spaces stay responsive: the longest pause drops from half a second to a tenth, and the app restarts after an update in half the time.",
-    "An agent's browser and terminal reconnect by themselves, open in under a second, and each Space now has its own browser.",
-    "When an agent needs you to sign in, a card asks in the chat and in Needs you: take over, sign in, press Done.",
-    "Agents can run background jobs that keep going through restarts; the Computer tab lists them with Stop.",
-    "Records gain formula, lookup and rollup fields, and a field hidden from you stays hidden in search, export, views and mentions.",
-    "Synced records all show after an update, hourly syncs stop failing, and the health check lists every check and what is not set up."
+    "A browser is never stuck on Almost ready: it says why it did not start and offers Try again.",
+    "A stopped browser restarts itself, and an agent's browser opens on servers again.",
+    "Big Spaces open records about twice as fast.",
+    "Sync and update freezes are cut on large Spaces.",
+    "A renamed field is still found in search."
   ]
 }

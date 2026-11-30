@@ -1,6 +1,7 @@
 // A held send in Needs you: the draft is found in the task, read as the person will, with its record beside it; the buttons say Allow and Deny (one approval vocabulary); a task that is not a held send is untouched.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot } from "test-renderer";
 import { find, flush, installDom, textOf } from "../../../../../../ui/src/testing/dom.ts";
@@ -114,6 +115,11 @@ test("the card shows the draft and, once read, the record beside it, as a link",
     assert.equal(textOf(find(node, "held-subject")), "Your engagement");
     assert.equal(textOf(find(node, "held-body")), "Dear Dana");
     assert.match(textOf(find(node, "held-record")), /Fox & Co.*Company.*Email.*hi@fox\.test/s);
+    // the cards may shrink below their text, so a long address wraps in its card (the walk showed it running out of the edge); styles compile to classes here, so the source is read
+    const src = readFileSync(new URL("./HeldMail.tsx", import.meta.url), "utf8");
+    assert.match(src, /record: \{[^}]*minWidth: 0/s, "the record card can shrink");
+    assert.match(src, /draft: \{[^}]*minWidth: 0/s, "the draft card can shrink");
+    assert.match(src, /\bv: \{[^}]*minWidth: 0/s, "the value text can shrink");
   } finally {
     await act(async () => {
       root.unmount();

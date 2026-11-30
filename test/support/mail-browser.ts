@@ -172,6 +172,12 @@ export async function seat(
   page.on("console", (m) => {
     if (m.type() === "error") logs.push(`console ${m.text().slice(0, 300)}`);
   });
+  // a request that never got an HTTP answer is the browser's "Failed to fetch": it is kept with the time, to be read next to the edge's own events (open() below)
+  page.on("requestfailed", (r) =>
+    logs.push(
+      `${new Date().toISOString().slice(11, 23)} request failed ${r.method()} ${new URL(r.url()).pathname} ${r.failure()?.errorText ?? ""}`,
+    ),
+  );
   page.on("response", (r) => {
     if (r.status() >= 400) logs.push(`${r.status()} ${new URL(r.url()).pathname}`);
   });
@@ -219,9 +225,34 @@ export async function open(seatOf: Seat, s: Screens, route: string): Promise<voi
           .catch(() => "")
       )
         .slice(0, 300)
-        .replace(/\s+/g, " ")} | refused: ${seatOf.logs.slice(-6).join("; ")} | ${(e as Error).message.split("\n")[0]}`,
+        .replace(
+          /\s+/g,
+          " ",
+        )} | refused: ${seatOf.logs.slice(-6).join("; ")} | edge: ${s.web.events.slice(-6).join("; ") || "nothing"} | ${(e as Error).message.split("\n")[0]}`,
     );
   }
+  // The app says "Couldn't reach <Space>" when its first read fails (a connection reset as the page began, seen about once in twenty runs of a walk on a busy box). That is a failure of the product, never waited
+  // out: the test fails at once and says what the browser and the edge saw, so the cause is found from this message the next time it happens.
+  if (
+    await seatOf.page
+      .getByText(/Couldn.t reach/)
+      .first()
+      .waitFor({ state: "visible", timeout: 1_500 })
+      .then(
+        () => true,
+        () => false,
+      )
+  )
+    throw new Error(
+      `${route}: the app could not reach the Space on its first read. Browser: ${seatOf.logs.slice(-8).join("; ")} | edge: ${s.web.events.slice(-8).join("; ") || "nothing"} | page: ${(
+        await seatOf.page
+          .locator("body")
+          .innerText()
+          .catch(() => "")
+      )
+        .slice(0, 200)
+        .replace(/\s+/g, " ")}`,
+    );
   const onboarding = seatOf.page.getByTestId("onboarding");
   if (
     await onboarding.waitFor({ timeout: 4_000 }).then(

@@ -1,0 +1,1 @@
+The runner takes the name of a workspace's people volume: removing an agent for good on a server left that volume behind, and the pass that forgets deleted agents never finished. A test now builds every name the product makes (Space browser, workspace) with real-shaped ids and sends it through the runner.

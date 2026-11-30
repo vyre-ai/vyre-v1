@@ -1,3 +1,4 @@
+import { createRoundCoalescer } from "./round-coalesce.ts";
 import { setLinkOrigin } from "../../share/rows.ts";
 import { judge, needsJudging, noAccessLine } from "../reach/target.ts";
 import { MAKES_A_THREAD, noteMade, threadOfStart } from "./just-made.ts";
@@ -141,6 +142,8 @@ export interface RealSession {
 export const TOUCH_EVERY_MS = 60_000;
 /** How often a hidden window re-reads what is on screen. */
 export const HIDDEN_REFRESH_MS = 30_000;
+/** The most a round of shell re-reads is held for the page's own reads (page first). */
+export const PAGE_FIRST_MS = 1_000;
 /** Is the window hidden (minimized, another desktop, a background tab)? Without a document (tests, native) it counts as showing. */
 const hidden = (): boolean =>
   (globalThis as { document?: { visibilityState?: string } }).document?.visibilityState === "hidden";
@@ -387,15 +390,20 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   });
   const stopPerms = livePerms ? hooks.onInvalidate(rereadPerms) : (): void => undefined;
   // While the window is hidden a change re-reads the screen at most every HIDDEN_REFRESH_MS; showing it again re-reads at once whatever is waiting.
-  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  // a tick asks for ONE round of re-reads, started once the round in flight is over and its short wait has passed, however many ticks came meanwhile (round-coalesce.ts)
   const reread = (urgent = false): void => {
-    if (refreshTimer !== null) clearTimeout(refreshTimer);
-    refreshTimer = null;
     if (!closed) hooks.invalidate(urgent ? { now: true } : undefined);
   };
+  const rounds = createRoundCoalescer({
+    run: () => reread(),
+    busy: () => hooks.busy(),
+    onIdle: (f) => hooks.onIdle(f),
+    wait: () => (hidden() ? HIDDEN_REFRESH_MS : 120),
+    // the page first: what a press asked for is read before the shell catches up (a round is held for the page's reads, one second at most)
+    page: { busy: () => hooks.pageBusy(), onIdle: (f) => hooks.onPageIdle(f), holdMs: PAGE_FIRST_MS },
+  });
   const refresh = (): void => {
-    if (closed || refreshTimer !== null) return;
-    refreshTimer = setTimeout(reread, hidden() ? HIDDEN_REFRESH_MS : 120);
+    if (!closed) rounds.tick();
   };
   const page = (
     globalThis as {
@@ -413,7 +421,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
       o.kept?.flush();
       return;
     }
-    if (refreshTimer !== null) reread(true);
+    rounds.flush(() => reread(true));
     touchShown();
   };
   page?.addEventListener?.("visibilitychange", shown);
@@ -451,7 +459,14 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   };
 
   const once: CapCall = async (cap, input, opts) => {
-    const r = await reach(cap, input, opts);
+    // a read the page makes itself comes before the shell's re-read round (round-coalesce.ts page first)
+    const endPage = reads?.has(cap) ? hooks.pageRead() : (): void => undefined;
+    let r: unknown;
+    try {
+      r = await reach(cap, input, opts);
+    } finally {
+      endPage();
+    }
     // a read a page makes itself (not through the screen hooks) is kept for the next launch as well, when it is one of the reads that may be: the page starts from it with `recall`
     if (
       o.kept &&
@@ -976,7 +991,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
       console.info(`vyre session closed: ${why}`);
       clearInterval(poll);
       for (const t of warmTimers) clearTimeout(t);
-      if (refreshTimer !== null) clearTimeout(refreshTimer);
+      rounds.stop();
       page?.removeEventListener?.("visibilitychange", shown);
       page?.removeEventListener?.("pointerdown", touch);
       page?.removeEventListener?.("keydown", touch);

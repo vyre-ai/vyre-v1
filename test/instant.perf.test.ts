@@ -26,7 +26,8 @@ export const INSTANT_BUDGET_MS = {
 const LINK = { latency: 20, downloadThroughput: (24 * 1_000_000) / 8, uploadThroughput: 625_000 };
 const median = (a: number[]): number =>
   a.length === 0 ? -1 : Math.round(a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)]!);
-const RUNS = Number(process.env["VYRE_INSTANT_RUNS"] ?? 5);
+// 3 runs, the median of three: the file has a 120 s cap (test/slow.json, the most a file may have), and a run is about 30 s (VYRE_INSTANT_RUNS raises it where there is time)
+const RUNS = Number(process.env["VYRE_INSTANT_RUNS"] ?? 3);
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -357,6 +358,9 @@ test("instant feel: a press is answered inside 100 ms, the first screen shows th
           /* blocked */
         }
       }, session);
+      // the test runs under tsx in CI (scripts/test-run.ts), which wraps every named function it compiles in __name(...): a function sent to the page needs that helper there, or the probe stops at its
+      // first line and window.__probe.first.rows is never set (the 20 s timeout in CI; under plain node there is no wrapper and it ran)
+      await ctx.addInitScript("window.__name = window.__name || ((f) => f);");
       await ctx.addInitScript(probe);
       const page = await ctx.newPage();
       const cdp = await ctx.newCDPSession(page);
@@ -366,13 +370,49 @@ test("instant feel: a press is answered inside 100 ms, the first screen shows th
       const reads: string[] = [];
       page.on("request", (r) => {
         const m = /\/v1\/(.+)$/.exec(new URL(r.url()).pathname);
-        if (m) reads.push(m[1]!.replaceAll("/", "."));
+        if (m) reads.push(`${m[1]!.replaceAll("/", ".")}>${Date.now() - navAt}`);
+      });
+      // with VYRE_INSTANT_DEBUG=1: when each answer came back, from the start of the visit
+      page.on("response", (r) => {
+        const m = /\/v1\/(.+)$/.exec(new URL(r.url()).pathname);
+        if (!m && process.env["VYRE_INSTANT_DEBUG"] === "1")
+          reads.push(
+            `[asset ${new URL(r.url()).pathname.slice(-40)} ${r.status()} cache=${r.headers()["cache-control"] ?? "-"} fromCache=${(r as Any).fromServiceWorker?.() ?? ""} @${Date.now() - navAt}]`,
+          );
+        if (m && process.env["VYRE_INSTANT_DEBUG"] === "1")
+          reads.push(`<${m[1]!.replaceAll("/", ".")}@${Date.now() - navAt}`);
+      });
+      let navAt = Date.now();
+      const assetsSeen: string[] = [];
+      page.on("response", (r) => {
+        const u = new URL(r.url());
+        if (u.pathname.startsWith("/_expo/") && u.pathname.endsWith(".js")) assetsSeen.push(u.pathname);
       });
       // HOME: a first visit, then the same browser again
       for (const [v, into] of [
         [0, home],
         [1, again],
       ] as const) {
+        if (v === 1 && process.env["VYRE_INSTANT_PRELOAD"] === "1")
+          await page.addInitScript(
+            (urls: string[]) => {
+              for (const u of urls) {
+                const l = document.createElement("link");
+                l.rel = "preload";
+                l.as = "script";
+                l.href = u;
+                (document.head ?? document.documentElement).appendChild(l);
+              }
+            },
+            [...new Set(assetsSeen)],
+          );
+        navAt = Date.now();
+        const profiling = process.env["VYRE_INSTANT_PROFILE"] === "1" && v === 1;
+        if (profiling) {
+          await cdp.send("Profiler.enable");
+          await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
+          await cdp.send("Profiler.start");
+        }
         await page.goto(`${d.url}/chats`, { waitUntil: "commit" });
         await page
           .waitForFunction(() => (window as Any).__probe?.first?.rows !== undefined, null, { timeout: 20_000 })
@@ -381,6 +421,32 @@ test("instant feel: a press is answered inside 100 ms, the first screen shows th
             console.log(`INSTANT-FAIL ${(await page.evaluate(() => document.body.innerText)).slice(0, 600)}`);
             throw e;
           });
+        if (profiling) {
+          const { profile } = (await cdp.send("Profiler.stop")) as Any;
+          const dt = profile.timeDeltas as number[];
+          const byUrl = new Map<string, number>();
+          const byFn = new Map<string, number>();
+          const nodes = new Map<number, Any>(profile.nodes.map((n: Any) => [n.id, n]));
+          profile.samples.forEach((id: number, i: number) => {
+            const n = nodes.get(id);
+            const cf = n.callFrame;
+            const url = (cf.url as string).split("/").pop() ?? "";
+            byUrl.set(
+              url || cf.functionName || "(native)",
+              (byUrl.get(url || cf.functionName || "(native)") ?? 0) + (dt[i] ?? 0) / 1000,
+            );
+            const k = `${cf.functionName || "(anon)"} ${url}:${cf.lineNumber}:${cf.columnNumber}`;
+            byFn.set(k, (byFn.get(k) ?? 0) + (dt[i] ?? 0) / 1000);
+          });
+          const top = (m: Map<string, number>, n: number): string[] =>
+            [...m.entries()]
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, n)
+              .map(([k, ms]) => `${Math.round(ms)} ms  ${k}`);
+          console.log(
+            `INSTANT-PROFILE by script\n${top(byUrl, 18).join("\n")}\nINSTANT-PROFILE by function\n${top(byFn, 30).join("\n")}`,
+          );
+        }
         await page.waitForTimeout(v === 0 ? 2500 : 1500); // what the page keeps for the next visit is written after the screen has settled
         const f = await page.evaluate(() => {
           const p = (window as Any).__probe;
@@ -388,7 +454,9 @@ test("instant feel: a press is answered inside 100 ms, the first screen shows th
           return { ...p.first, cls: p.cls, usable, shifts: p.shifts, seen: p.seen };
         });
         if (process.env["VYRE_INSTANT_DEBUG"] === "1")
-          console.log(`INSTANT-DBG home.${v} ${JSON.stringify({ ...f, reads: reads.splice(0) })}`);
+          console.log(
+            `INSTANT-DBG home.${v} ${JSON.stringify({ ...f, reads: reads.splice(0), loaf: await page.evaluate(() => (window as Any).__probe.loaf) })}`,
+          );
         into.rows.push(f.rows);
         into.usable.push(f.usable);
         into.loadingMs.push(f.loading === undefined ? 0 : f.loadingLast - f.loading + 16);
@@ -401,7 +469,7 @@ test("instant feel: a press is answered inside 100 ms, the first screen shows th
         act: () => Promise<void>,
         marked: string,
         ready: string,
-        settle = 1200,
+        settle = 600,
       ): Promise<void> => {
         await page.evaluate(() => {
           const p = (window as Any).__probe;

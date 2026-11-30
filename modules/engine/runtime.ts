@@ -4,6 +4,7 @@
 import { checkpointTurn, pointWanted } from "./checkpoints.ts";
 import { turnMayStart } from "./rewind-gate.ts";
 import path from "node:path";
+import { bindRuntimeApi } from "./runtime-api.ts";
 import { wireHooks } from "./hooks-wire.ts";
 import { callHooksOf } from "./hooks-port.ts";
 import { createTurnEngine } from "../../agent/src/turn-engine/engine.ts";
@@ -1904,3 +1905,5 @@ export async function wakeAfterUnblock(ctx: EngineCtx, taskId: string): Promise<
   engine.wake(row.thread_id, row.agent_id);
   return true;
 }
+
+bindRuntimeApi({ engineHost, completerOf, ensureRuntime });

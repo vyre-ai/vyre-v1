@@ -50,46 +50,46 @@ if (g122 === 'object') { const o122 = x122 as Record<string, unknown>;
 
 function d_s_9dd37bdda3(v: unknown, p: string, e: string[]): void {
 {
-const x854 = v;
-const g854 = typeOf(x854);
-const b854: string[] = []; lf(x854, p, b854, L4); if (b854.length) e.push(...b854);
-if (g854 === "array") {
-if (g854 === 'array') { const a854 = x854 as unknown[];
-for (let i854 = 0; i854 < a854.length; i854++) {
-{
-const x855 = a854[i854];
-const g855 = typeOf(x855);
-const b855: string[] = []; lf(x855, p + '/' + i854, b855, L0); if (b855.length) e.push(...b855);
-if (g855 === "object") {
-if (g855 === 'object') { const o855 = x855 as Record<string, unknown>;
-if (!("id" in o855)) e.push(p + '/' + i854 + "/id" + ': required');
-if (!("at" in o855)) e.push(p + '/' + i854 + "/at" + ': required');
-if (!("level" in o855)) e.push(p + '/' + i854 + "/level" + ': required');
-if (!("msg" in o855)) e.push(p + '/' + i854 + "/msg" + ': required');
-if ("id" in o855) lf(o855["id"], p + '/' + i854 + "/id", e, L2);
-if ("at" in o855) lf(o855["at"], p + '/' + i854 + "/at", e, L11);
-if ("level" in o855) lf(o855["level"], p + '/' + i854 + "/level", e, L370);
-if ("traceId" in o855) lf(o855["traceId"], p + '/' + i854 + "/traceId", e, L81);
-if ("spanId" in o855) lf(o855["spanId"], p + '/' + i854 + "/spanId", e, L1);
-if ("actor" in o855) lf(o855["actor"], p + '/' + i854 + "/actor", e, L1);
-if ("onBehalf" in o855) lf(o855["onBehalf"], p + '/' + i854 + "/onBehalf", e, L1);
-if ("runId" in o855) lf(o855["runId"], p + '/' + i854 + "/runId", e, L39);
-if ("place" in o855) lf(o855["place"], p + '/' + i854 + "/place", e, L1);
-if ("cap" in o855) lf(o855["cap"], p + '/' + i854 + "/cap", e, L1);
-if ("entity" in o855) lf(o855["entity"], p + '/' + i854 + "/entity", e, L1);
-if ("entityId" in o855) lf(o855["entityId"], p + '/' + i854 + "/entityId", e, L1);
-if ("result" in o855) lf(o855["result"], p + '/' + i854 + "/result", e, L1);
-if ("durMs" in o855) lf(o855["durMs"], p + '/' + i854 + "/durMs", e, L88);
-if ("costMicros" in o855) lf(o855["costMicros"], p + '/' + i854 + "/costMicros", e, L2);
-if ("label" in o855) lf(o855["label"], p + '/' + i854 + "/label", e, L2);
-if ("msg" in o855) lf(o855["msg"], p + '/' + i854 + "/msg", e, L1);
-if ("attrs" in o855) {
-{
-const x856 = o855["attrs"];
+const x856 = v;
 const g856 = typeOf(x856);
-const b856: string[] = []; lf(x856, p + '/' + i854 + "/attrs", b856, L0); if (b856.length) e.push(...b856);
-if (g856 === "object") {
-if (g856 === 'object') { const o856 = x856 as Record<string, unknown>;
+const b856: string[] = []; lf(x856, p, b856, L4); if (b856.length) e.push(...b856);
+if (g856 === "array") {
+if (g856 === 'array') { const a856 = x856 as unknown[];
+for (let i856 = 0; i856 < a856.length; i856++) {
+{
+const x857 = a856[i856];
+const g857 = typeOf(x857);
+const b857: string[] = []; lf(x857, p + '/' + i856, b857, L0); if (b857.length) e.push(...b857);
+if (g857 === "object") {
+if (g857 === 'object') { const o857 = x857 as Record<string, unknown>;
+if (!("id" in o857)) e.push(p + '/' + i856 + "/id" + ': required');
+if (!("at" in o857)) e.push(p + '/' + i856 + "/at" + ': required');
+if (!("level" in o857)) e.push(p + '/' + i856 + "/level" + ': required');
+if (!("msg" in o857)) e.push(p + '/' + i856 + "/msg" + ': required');
+if ("id" in o857) lf(o857["id"], p + '/' + i856 + "/id", e, L2);
+if ("at" in o857) lf(o857["at"], p + '/' + i856 + "/at", e, L11);
+if ("level" in o857) lf(o857["level"], p + '/' + i856 + "/level", e, L370);
+if ("traceId" in o857) lf(o857["traceId"], p + '/' + i856 + "/traceId", e, L81);
+if ("spanId" in o857) lf(o857["spanId"], p + '/' + i856 + "/spanId", e, L1);
+if ("actor" in o857) lf(o857["actor"], p + '/' + i856 + "/actor", e, L1);
+if ("onBehalf" in o857) lf(o857["onBehalf"], p + '/' + i856 + "/onBehalf", e, L1);
+if ("runId" in o857) lf(o857["runId"], p + '/' + i856 + "/runId", e, L39);
+if ("place" in o857) lf(o857["place"], p + '/' + i856 + "/place", e, L1);
+if ("cap" in o857) lf(o857["cap"], p + '/' + i856 + "/cap", e, L1);
+if ("entity" in o857) lf(o857["entity"], p + '/' + i856 + "/entity", e, L1);
+if ("entityId" in o857) lf(o857["entityId"], p + '/' + i856 + "/entityId", e, L1);
+if ("result" in o857) lf(o857["result"], p + '/' + i856 + "/result", e, L1);
+if ("durMs" in o857) lf(o857["durMs"], p + '/' + i856 + "/durMs", e, L88);
+if ("costMicros" in o857) lf(o857["costMicros"], p + '/' + i856 + "/costMicros", e, L2);
+if ("label" in o857) lf(o857["label"], p + '/' + i856 + "/label", e, L2);
+if ("msg" in o857) lf(o857["msg"], p + '/' + i856 + "/msg", e, L1);
+if ("attrs" in o857) {
+{
+const x858 = o857["attrs"];
+const g858 = typeOf(x858);
+const b858: string[] = []; lf(x858, p + '/' + i856 + "/attrs", b858, L0); if (b858.length) e.push(...b858);
+if (g858 === "object") {
+if (g858 === 'object') { const o858 = x858 as Record<string, unknown>;
 }
 }
 }

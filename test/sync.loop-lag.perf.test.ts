@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // A big first pull does not hold the server's event loop (17 Nov 2026: a firm's first sync, seven large tables, about 100,000 records: scheduler.loop_blocked, 2,000 ms at a time, so every request and the
 // live stream stalled). While several large types pull at once and a bulk writer fills another type, no stretch of synchronous work holds the loop longer than the budget.
 import test from "node:test";

@@ -1,0 +1,1 @@
+- Test: an exited or removed Space browser container is started again by the next open (real Docker), so an agent's browser does not stay down after a host reboot.

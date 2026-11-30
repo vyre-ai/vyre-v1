@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // A join object (who is on which deal) relates two already-synced records through a many-to-many relation: a row that appears relates, a row that changes its ends moves the relation,
 // a row the app no longer returns unrelates only when no other live join row holds the same pair, an end not pulled yet waits and is tried again, and a repeat pass changes nothing.
 import test from "node:test";
@@ -294,4 +295,32 @@ test("a binding with sweepSec is swept on its own schedule, one without every da
     { swept: false },
     "a large table is swept weekly: three days is too soon",
   );
+});
+
+test("a pass of thousands of join rows gives the loop back between slices: no stretch over 50 ms, and the same links as before", async () => {
+  const k = await kit();
+  const ms: string[] = [];
+  for (let i = 0; i < 20; i++) ms.push(await k.pulled("matter", `m${i}`));
+  for (let i = 0; i < 400; i++) await k.pulled("person", `p${i}`);
+  const rows: StoredRecord[] = [];
+  for (let i = 0; i < 20; i++) for (let j = 0; j < 400; j++) rows.push(k.row(`j${i}_${j}`, `m${i}`, `p${j}`));
+  let longest = 0;
+  let last = performance.now();
+  const watch = setInterval(() => {
+    const at = performance.now();
+    longest = Math.max(longest, at - last - 5);
+    last = at;
+  }, 5);
+  let report;
+  try {
+    report = await k.pass(rows, new Set(rows.map((r) => r.id)));
+    await new Promise((r) => setTimeout(r, 15)); // the timer gets its turn, so a stretch that ended with the pass is seen
+  } finally {
+    clearInterval(watch);
+  }
+  assert.deepEqual(report, { made: 8000, removed: 0, waiting: 0 });
+  assert.equal((await k.urns("matter", ms[0]!, "people")).length, 400);
+  assert.deepEqual(await k.pass(rows), { made: 0, removed: 0, waiting: 0 }, "a repeat changes nothing");
+  console.log(`LINKS longest stretch ${Math.round(longest)} ms for ${rows.length} rows`);
+  assert.ok(longest < 50, `the longest stretch the loop was held was ${Math.round(longest)} ms (limit 50)`);
 });

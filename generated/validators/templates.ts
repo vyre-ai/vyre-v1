@@ -20,15 +20,15 @@ d_s_f06b085bb9(a360[i360], p + '/' + i360, e);
 
 function d_s_65ae3d1fbc(v: unknown, p: string, e: string[]): void {
 {
-const x552 = v;
-const g552 = typeOf(x552);
-const b552: string[] = []; lf(x552, p, b552, L0); if (b552.length) e.push(...b552);
-if (g552 === "object") {
-if (g552 === 'object') { const o552 = x552 as Record<string, unknown>;
-if (!("templateId" in o552)) e.push(p + "/templateId" + ': required');
-if (!("kind" in o552)) e.push(p + "/kind" + ': required');
-if ("templateId" in o552) lf(o552["templateId"], p + "/templateId", e, L283);
-if ("kind" in o552) lf(o552["kind"], p + "/kind", e, L1);
+const x554 = v;
+const g554 = typeOf(x554);
+const b554: string[] = []; lf(x554, p, b554, L0); if (b554.length) e.push(...b554);
+if (g554 === "object") {
+if (g554 === 'object') { const o554 = x554 as Record<string, unknown>;
+if (!("templateId" in o554)) e.push(p + "/templateId" + ': required');
+if (!("kind" in o554)) e.push(p + "/kind" + ': required');
+if ("templateId" in o554) lf(o554["templateId"], p + "/templateId", e, L283);
+if ("kind" in o554) lf(o554["kind"], p + "/kind", e, L1);
 }
 }
 }

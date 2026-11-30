@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import {
   dropUnaffectedPerf,
@@ -417,4 +418,52 @@ test("the event-loop guards are never put in a shard: they run alone in their ow
   assert.ok(OWN_JOB.test("test/loop.guard.server.live.test.ts"));
   assert.ok(!OWN_JOB.test("test/loopblock.live.test.ts"));
   assert.ok(!OWN_JOB.test("host/src/daemon/loopblock.test.ts"));
+});
+
+// ---- loop-hold bound tests never land in a shard (rc.45: they failed on loaded shared runners at about 3x their quiet cost; they run in the loop-bound job on the perf host)
+import { assertsLoopBound, isLoopBound, markedFiles } from "./loop-bound.ts";
+import { spawnSync as spawnGit } from "node:child_process";
+
+test("a loop-bound test is not put in any shard, and the shard selection of a changed one is empty of it", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const tracked = spawnGit("git", ["ls-files"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
+    .stdout.split("\n")
+    .filter(Boolean);
+  const marked = markedFiles(root, tracked);
+  assert.ok(marked.length >= 10, `the marked tests: ${marked.length}`);
+  const out = spawnGit("node", ["scripts/ci-select.ts", "HEAD", "--matrix", "--perf-always"], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 1 << 28,
+  });
+  const matrix = (
+    JSON.parse(
+      out.stdout
+        .split("\n")
+        .filter((l) => l.startsWith("{"))
+        .pop()!,
+    ) as { matrix: { include: { files: string }[] } }
+  ).matrix;
+  const inShards = new Set(matrix.include.flatMap((m) => m.files.split(" ")));
+  for (const f of marked) assert.ok(!inShards.has(f), `${f} is in a shard`);
+  // selecting everything (a file changed in each marked test) still leaves them out
+  assert.ok(isLoopBound("// @loop-bound: x\nimport test from 'node:test';"));
+  assert.ok(
+    !isLoopBound("import test from 'node:test';\n".repeat(60) + "// @loop-bound"),
+    "the mark is a line at the top of the file",
+  );
+});
+
+test("every test that asserts a bound on how long the loop is held carries the mark (so it cannot land in a shard by being new)", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const tracked = spawnGit("git", ["ls-files"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
+    .stdout.split("\n")
+    .filter(Boolean);
+  const unmarked = tracked
+    .filter((f) => /\.test\.[cm]?[jt]s$/.test(f) && !OWN_JOB.test(f) && !f.startsWith("scripts/"))
+    .filter((f) => {
+      const src = fs.readFileSync(path.join(root, f), "utf8");
+      return assertsLoopBound(src) && !isLoopBound(src);
+    });
+  assert.deepEqual(unmarked, [], "add `// @loop-bound` as the first line of each");
 });

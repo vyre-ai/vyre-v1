@@ -41,6 +41,8 @@ export interface CmdKData {
   /** search.query on the Space server. */
   server(text: string, types: readonly HitKind[] | null): Promise<readonly Hit[]>;
   recent(): readonly Hit[];
+  /** The places that exist, listed when nothing is recent yet (so a first open is never an empty box). Left out: the field stands alone. */
+  places?(): readonly Hit[];
   actions(text: string): readonly CmdAction[];
   skins(): readonly SkinChoice[];
   currentSkin(): string;
@@ -239,7 +241,7 @@ export class CmdKController {
             { type: "head", key: "h-recent", title: "Recent" },
             ...recent.slice(0, 8).map((hit): RowModel => ({ type: "hit", key: `rec-${hit.kind}:${hit.id}`, hit })),
           ]
-        : [];
+        : this.placeRows();
     } else {
       const merged = mergeHits(this.local, this.server);
       counts = filterCounts(merged);
@@ -293,6 +295,17 @@ export class CmdKController {
    * In the new tab, typed plain words with the selection not moved and nothing that matches them: what Enter would do is start a chat. When something matches (a place, a chat, a record, a file, a person)
    * the best match is selected and Enter opens it in this tab; the chat is for words that find nothing, or the Ask row chosen by the arrows or its chord.
    */
+  /** Nothing recent yet: the places that already exist, so a first Cmd-K shows where to go. */
+  private placeRows(): RowModel[] {
+    const places = this.data.places?.() ?? [];
+    return places.length
+      ? [
+          { type: "head", key: "h-places", title: "Places" },
+          ...places.slice(0, 8).map((hit): RowModel => ({ type: "hit", key: `place-${hit.id}`, hit })),
+        ]
+      : [];
+  }
+
   private chatDefault(rows: readonly RowModel[] = this.s.rows): boolean {
     const p = this.s.parsed;
     return (

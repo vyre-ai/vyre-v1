@@ -4,6 +4,8 @@ import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { enableCompileCache } from "node:module";
+import { cacheDirFor, cacheVersion } from "./compile-cache.ts";
 
 // the lock file the server that started this made in the cache folder is removed when it ends, however it ends
 const lock = process.env["VYRE_COMPILE_CACHE_LOCK"];
@@ -15,11 +17,23 @@ try {
 } catch {
   /* a platform that does not allow it runs at the normal priority */
 }
+// An update runs this alone, in a throwaway container of the new release, before the server is stopped (scripts/install/linux/vyre-server prewarm_cache): no server started it, so it names the cache folder itself,
+// the one main.ts will select for this version, and leaves every other version's folder alone (the server that is still running uses its own).
+const standalone = process.env["VYRE_WARM_STANDALONE"] === "1";
+if (standalone) {
+  try {
+    const dir = cacheDirFor(process.env["VYRE_DATA_DIR"] || path.join(os.homedir(), ".vyre"), cacheVersion());
+    fs.mkdirSync(dir, { recursive: true });
+    enableCompileCache(dir); // a folder that holds a cache already (the desktop app keeps one folder across versions) gains what the new version compiles and loses nothing
+  } catch {
+    process.exit(0); // a cache that cannot be made is no cache: the update goes on without it
+  }
+}
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 /** Is the server that started this still there? A warm-up outlives nothing: it stops at once when its parent is gone (a kill of the server, a crash), before it writes anything more. */
 const parent = process.ppid;
 const parentGone = (): boolean => {
-  if (process.env["VYRE_WARM_NO_EXIT"]) return false; // the test starts it with no parent to follow
+  if (process.env["VYRE_WARM_NO_EXIT"] || standalone) return false; // the test starts it with no parent to follow, and an update runs it with none
   try {
     process.kill(parent, 0);
     return false;

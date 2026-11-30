@@ -8,6 +8,7 @@
 //   purge      a revoke or an epoch bump (ARCH 5.7): `{t:"purge", epoch}` then the socket closes (4003 for one device, 4004 for a person). sync's setLiveHub takes this hub: purge(person, epoch), purgeDevice(person, device, epoch)
 // A second connection from the same device replaces the first (close code 4000): one socket per device.
 import http from "node:http";
+import type net from "node:net";
 import crypto from "node:crypto";
 import type { Duplex } from "node:stream";
 import { errorLine, guardUpgrade } from "./daemon/safe-request.ts";
@@ -377,6 +378,33 @@ export function createLiveHub(o: LiveOptions): LiveHub {
   // and a POST is not retried: a person's save fails at random. Node's own default is 5 s. The idle time is raised above the proxy's, and the header time above that (Node needs it longer).
   server.keepAliveTimeout = KEEP_ALIVE_MS;
   server.headersTimeout = KEEP_ALIVE_MS + 1_000;
+  // A connection that is reset, or that the server cannot read, is the "Failed to fetch" a page shows when its first read goes out (seen once in about twenty runs of a walk on a busy box, cause not known). Say what
+  // happened, with the request that was on the connection and how it had been used, so the next time it is found from the log and not guessed. Never the query: an address can carry a ticket.
+  const opened = new WeakMap<net.Socket, number>();
+  const noteSocket = (what: string, socket: net.Socket, error?: unknown): void => {
+    const e = error as { code?: unknown; message?: unknown } | undefined;
+    // the request that was on the connection when it failed (Node keeps it on the socket while it is answered); the daemon replaces this server's own request handler, so it is read from the socket
+    const req = (socket as { _httpMessage?: { req?: { method?: string; url?: string } } })._httpMessage?.req;
+    o.sink?.logger({ space: "-", place: "http" }).warn(what, {
+      code: typeof e?.code === "string" ? e.code : undefined,
+      reason: typeof e?.message === "string" ? e.message.slice(0, 120) : undefined,
+      remotePort: socket.remotePort,
+      inFlight: req ? `${req.method ?? ""} ${(req.url ?? "").split("?")[0]}` : undefined,
+      bytesRead: socket.bytesRead,
+      bytesWritten: socket.bytesWritten,
+      msOpen: now() - (opened.get(socket) ?? now()),
+    });
+  };
+  server.on("connection", (socket) => {
+    opened.set(socket, now());
+    socket.on("error", (e) => noteSocket("http.socket_error", socket, e));
+  });
+  // Node's own answer to a request it cannot read (a 400 and the connection closed) is kept; it is now also said
+  server.on("clientError", (error, socket) => {
+    noteSocket("http.client_error", socket as net.Socket, error);
+    if (socket.writable) socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+    else socket.destroy();
+  });
 
   let turnChain: Promise<void> = Promise.resolve();
   const send = (c: Conn, frame: Record<string, unknown>): void => {

@@ -84,6 +84,8 @@ type Out = {
         id?: string;
       };
       deletedAt?: number;
+      updatedAt?: number;
+      createdBy?: string;
     }>;
   next?: string;
   total?: number;
@@ -141,6 +143,7 @@ type Out = {
     ],
     "folders": [
       {
+        "createdBy": "example",
         "deletedAt": 1760000000000,
         "fileCount": 1,
         "folderCount": 1,
@@ -159,7 +162,8 @@ type Out = {
         "subject": {
           "id": "agt_a1b2c3",
           "kind": "agent"
-        }
+        },
+        "updatedAt": 1760000000000
       }
     ],
     "next": "example",

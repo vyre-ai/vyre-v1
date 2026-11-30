@@ -1085,6 +1085,7 @@ Signed: 26 Nov 2026, lead.
 
 Signed: 27 Nov 2026, lead.
 
+
 ## 27 Nov 2026: the sign-in hand-off, terminal.ask_signin and computers.browser.ask_signin (lane r44-computer-stable)
 
 - What changed: two new agent calls, `terminal.ask_signin {threadId, terminalId, why}` (the terminal tool group, agent tool `terminal_ask_signin`) and `computers.browser.ask_signin {threadId, why, site?}` (the computer tool group, agent tool `browser_ask_signin`). Each answers `{blockId, messageId}`. Both ask the chat for one question card through `chat.question.ask`, so the agent's turn parks until a person answers, as for any question. `chat.question.ask` gains a second card kind: its `card` now takes `kind` `terminal` or `signin`, `command` becomes optional (still required, by the handler, for `terminal`), and new optional `surface` (`terminal` or `browser`), `terminalId`, `site` and `agentId` carry a sign-in card. A `terminal` card without a command and a `signin` card without a surface are refused with `validation.bad_input`.
@@ -1116,3 +1117,20 @@ Signed: 27 Nov 2026, lead.
 - What changed, behaviour and one optional field: a computer keeps at most five background jobs running at once (starting, running or restarting); `terminal.job.start` for a sixth is refused with `validation.precondition_failed`, reason `too_many_jobs`, and an ended job does not count. A job that ends and is started again more than 20 times in an hour is stopped for good by its supervisor (its spec says stopped, so a reboot does not start it again, and it no longer keeps the computer awake): its row is `failed` with the new optional `loop: true`. The daemon tells the agent's owner once, as a task in their Needs you with its notification, within a minute of seeing it (periodic `terminal.jobs_watch`; table `terminal_job_loops` remembers who was told). `terminal.job.list` and the job row gain optional `loop`; no new code.
 - Declared errors: unchanged (`validation.precondition_failed` was already declared on `terminal.job.start`). Snapshot: docs/frozen/snapshots/terminal.json.
 - Signed: 27 Nov 2026, lead.
+
+## 27 Nov 2026: health.doctor lists every check, with its title and what it found, and names a service that is not set up (lane rc44-integration, Meier), for the lead to sign
+
+- What changed in contracts, additive in shape: the answer of health.doctor, `{ ok, findings }`. Each finding was `{ key, state, next }` and only for a check that was not healthy; it is now `{ key, title, state, detail?, notSetUp?, next }` and the list holds every check, the ones that are fine too. `detail` is what the check reported in words (absent when it said nothing). `notSetUp` is true on a finding whose service is not set up (its check answers healthy with "not set up" in its detail, or its capability is not wired in the Space). `ok` is true when no check is degraded or down. No new capability, no event, no permission, no change to any input.
+- Why: on Meier rc.42 the doctor showed 32 findings with an empty detail, many for services that are not set up, and listed nothing that was fine. A person could not tell a failure from a service that was never turned on.
+- A health check that fails because the host refuses an unwired service (an `internal.not_implemented` whose details carry `reason: "not_set_up"`, set where the host refuses a service the Space does not have) reads as not set up (healthy, notSetUp) and no longer as down with "The check could not run"; it pauses nothing. Any other failure stays down with its message as the detail and still pauses its areas: `internal.unavailable` (a broken event chain, access being re-checked, approvals not available) and a capability with no handler included.
+- Snapshots: docs/frozen/snapshots/health.json.
+
+Signed: 27 Nov 2026, lead.
+
+## 30 Nov 2026: a folder row carries its Modified time and who made it, for the Files list (lane rc45-polish), for the lead to sign
+
+- What changed, additive in shape: the folder row that `files.list`, `files.tree` children, `files.shared_with_me` and the other calls that answer a folder row return gains two optional fields: `updatedAt` (a timestamp: the latest change among the files inside the folder that THIS reader may see, or the folder's own time when the reader sees none; a file the reader cannot see never moves the time, so the row does not tell when a file they cannot see was changed. The folder's own time moves only when the folder itself is renamed, moved, re-labelled or trashed, never when a file in it changes) and `createdBy` (the person or agent that made the folder; left out for the Space's own folders, whose owner is the Space). Nothing is removed or renamed; a client that does not read them is unaffected.
+- Why: the Files list drew the Modified and Made by cells of every folder row empty, so a list of folders looked unfinished (polish sweep 2, 30 Nov). The file rows already carried `updatedAt` and `updatedBy`.
+- Cost: one indexed read per folder row (`MAX(updated_at)` over the folder's live files), beside the child counts the row already reads.
+- Declared errors: unchanged. Snapshot: docs/frozen/snapshots/files.json.
+- Signed: 30 Nov 2026, lead.

@@ -10,6 +10,7 @@
 //   again and comes back as one line; the next start tries again.
 // The page passes nothing but how long to wait: what is installed and from where is decided here.
 use serde::Serialize;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, Url};
@@ -75,7 +76,7 @@ pub struct DesktopUpdate {
 }
 
 #[derive(Default)]
-struct Inner { done: bool, failed: bool, found: Option<Update>, checked_at: Option<u64>, installing: bool, stop_now: bool }
+struct Inner { done: bool, failed: bool, found: Option<Update>, checked_at: Option<u64>, installing: bool, stop_now: bool, later: bool }
 
 /// The app's one record of updates, shared by the startup check, Check now and the install.
 #[derive(Default)]
@@ -119,8 +120,17 @@ impl UpdateState {
         if i.installing { return false; }
         i.installing = true;
         i.stop_now = false;
+        i.later = false;
         true
     }
+    /// "Later": the wait for running replies ends with nothing stopped and nothing installed; the update is found again at the next start. Only while an install is running.
+    fn request_later(&self) -> bool {
+        let Ok(mut i) = self.inner.lock() else { return false };
+        if !i.installing { return false; }
+        i.later = true;
+        true
+    }
+    fn later_requested(&self) -> bool { self.inner.lock().map(|i| i.later).unwrap_or(false) }
     /// "Stop and update now": the wait for running replies ends at its next look.
     fn request_stop_now(&self) -> bool {
         let Ok(mut i) = self.inner.lock() else { return false };
@@ -268,10 +278,15 @@ pub(crate) trait LocalService: Send + Sync {
 /// Wait until no chat turn runs on this computer: first every running daemon hands over what can go on on the server, then the rest is waited for, at most `limit`. `on_wait` hears how many turns
 /// run, which chats they are in and how long the wait has left. The wait ends early when `stop_now` says so ("Stop and update now"), and it ends when `limit` runs out: either way the turns still
 /// running are told to stop, cleanly, and given `grace` to end; the update then goes on (a daemon that cannot end its turns is stopped anyway). Returns how many turns it ended this way.
-pub(crate) fn wait_for_turns(services: &[Box<dyn LocalService>], limit: Duration, poll: Duration, grace: Duration, stop_now: &dyn Fn() -> bool, on_wait: &mut dyn FnMut(u32, &[String], Duration)) -> u32 {
+pub(crate) fn wait_for_turns_or_later(services: &[Box<dyn LocalService>], limit: Duration, poll: Duration, grace: Duration, stop_now: &dyn Fn() -> bool, later: &dyn Fn() -> bool, on_wait: &mut dyn FnMut(u32, &[String], Duration)) -> Option<u32> {
     let begun = Instant::now();
     let mut turns: u32 = services.iter().filter(|s| s.running()).map(|s| s.drain().unwrap_or(0)).sum();
     while turns > 0 {
+        // "Later": nothing is stopped and the update does not go on now; the replies run on and the update is found again at the next start
+        if later() {
+            println!("vyre-desktop: update: {turns} turn(s) still running and the person chose to update at the next start");
+            return None;
+        }
         let out_of_time = begun.elapsed() >= limit;
         if out_of_time || stop_now() {
             println!("vyre-desktop: update: {turns} turn(s) still running {}; ending them cleanly", if out_of_time { format!("after {}s", limit.as_secs()) } else { "and the person chose to update now".to_string() });
@@ -283,7 +298,7 @@ pub(crate) fn wait_for_turns(services: &[Box<dyn LocalService>], limit: Duration
                 if left == 0 || waited.elapsed() >= grace { if left > 0 { println!("vyre-desktop: update: {left} turn(s) did not end in {}s; the daemon is stopped anyway", grace.as_secs()); } break; }
                 std::thread::sleep(poll);
             }
-            return ended;
+            return Some(ended);
         }
         let chats: Vec<String> = services.iter().filter(|s| s.running()).flat_map(|s| s.chats()).collect();
         println!("vyre-desktop: update: waiting for {turns} turn(s) on this computer");
@@ -291,7 +306,13 @@ pub(crate) fn wait_for_turns(services: &[Box<dyn LocalService>], limit: Duration
         std::thread::sleep(poll);
         turns = services.iter().filter(|s| s.running()).map(|s| s.busy().unwrap_or(0)).sum();
     }
-    0
+    Some(0)
+}
+
+/// The wait without a "Later": returns how many turns it ended (what the tests of the wait call).
+#[cfg(test)]
+pub(crate) fn wait_for_turns(services: &[Box<dyn LocalService>], limit: Duration, poll: Duration, grace: Duration, stop_now: &dyn Fn() -> bool, on_wait: &mut dyn FnMut(u32, &[String], Duration)) -> u32 {
+    wait_for_turns_or_later(services, limit, poll, grace, stop_now, &|| false, on_wait).unwrap_or(0)
 }
 
 /// Stop every running daemon and wait for each process to end. Returns the ones it stopped, to start again if the install fails.
@@ -314,6 +335,19 @@ pub(crate) fn resume_all(services: &[Box<dyn LocalService>], stopped: &[usize]) 
 
 /// The steps between a verified download and the install, in order: wait for the turns (at most the cap, or until "Stop and update now"), end any still running, stop the daemons, install, and start
 /// the daemons again if the install failed. It does not give up on a chat that runs: the wait is never open ended.
+/// With a "Later": when the person chooses it while replies run, nothing is stopped or installed and it answers Ok(false); Ok(true) is an install that went through.
+pub(crate) fn quiet_then_install_or_later(services: &[Box<dyn LocalService>], limits: (Duration, Duration, Duration, Duration), stop_now: &dyn Fn() -> bool, later: &dyn Fn() -> bool, on_wait: &mut dyn FnMut(u32, &[String], Duration), on_stop: &mut dyn FnMut(u32), install: &mut dyn FnMut() -> Result<(), String>) -> Result<bool, String> {
+    let (turn_wait, poll, stop_wait, grace) = limits;
+    let Some(ended) = wait_for_turns_or_later(services, turn_wait, poll, grace, stop_now, later, on_wait) else { return Ok(false) };
+    on_stop(ended);
+    let stopped = stop_all(services, stop_wait);
+    match install() {
+        Ok(()) => Ok(true),
+        Err(e) => { resume_all(services, &stopped); Err(e) }
+    }
+}
+
+#[cfg(test)]
 pub(crate) fn quiet_then_install(services: &[Box<dyn LocalService>], limits: (Duration, Duration, Duration, Duration), stop_now: &dyn Fn() -> bool, on_wait: &mut dyn FnMut(u32, &[String], Duration), on_stop: &mut dyn FnMut(u32), install: &mut dyn FnMut() -> Result<(), String>) -> Result<(), String> {
     let (turn_wait, poll, stop_wait, grace) = limits;
     let ended = wait_for_turns(services, turn_wait, poll, grace, stop_now, on_wait);
@@ -386,6 +420,17 @@ pub fn update_stop_now(app: AppHandle) -> bool {
     asked
 }
 
+/// "Later" on the Updating screen: the wait for running replies ends, nothing is stopped and nothing is installed now; the update is found again at the next start. Only while an install is running.
+#[tauri::command]
+pub fn update_later(app: AppHandle) -> bool {
+    let asked = shared(&app).request_later();
+    println!("vyre-desktop: update: the person chose Later ({})", if asked { "while an install runs" } else { "but no install is running" });
+    asked
+}
+
+/// What an install answers when the person chose Later while replies ran: not a failure, and not an install.
+pub const DEFERRED: &str = "The update waits for the next start.";
+
 /// Download the newer Vyre, check its signature, make this computer quiet, install it and restart. Returns only if something failed.
 #[tauri::command]
 pub async fn install_desktop_update(app: AppHandle) -> Result<(), String> {
@@ -396,6 +441,65 @@ pub async fn install_desktop_update(app: AppHandle) -> Result<(), String> {
     st.end_install();
     if let Err(e) = &r { println!("vyre-desktop: update: not installed: {e}"); }
     r
+}
+
+/// The data folders of this app that can hold a Space's compile cache (sidecar.rs `start`: server, personal and vyred under the app's data folder): the ones that exist.
+pub(crate) fn warm_dirs(base: &std::path::Path) -> Vec<std::path::PathBuf> {
+    ["server", "personal", "vyred"].iter().map(|n| base.join(n)).filter(|p| p.is_dir()).collect()
+}
+
+/// Wait for `done` to turn true, at most `limit`, looking every `poll`. True when it did in time.
+pub(crate) fn wait_until(done: &AtomicBool, limit: Duration, poll: Duration) -> bool {
+    let begun = Instant::now();
+    loop {
+        if done.load(Ordering::SeqCst) { return true; }
+        if begun.elapsed() >= limit { return false; }
+        std::thread::sleep(poll);
+    }
+}
+
+/// How long the whole pre-warm may take, over every data folder.
+const PREWARM_LIMIT: Duration = Duration::from_secs(60);
+
+/// After the new bundle is installed and before the app restarts: fill the new version's compile cache (host/src/daemon/warm-cache.ts, run alone by the bundled node) in each data folder, so the first start of
+/// the new version does not parse 4,000 files with the loop held. Time-boxed at PREWARM_LIMIT in all, and it never fails an update: whatever goes wrong, it is logged and the update goes on (the first start is slower, once).
+#[cfg(not(target_os = "windows"))]
+fn prewarm_cache(app: &AppHandle, version: &str) {
+    use tauri_plugin_shell::{process::CommandEvent, ShellExt};
+    let started = Instant::now();
+    let (runtime, base) = match (crate::sidecar::runtime_dir(app), app.path().app_data_dir()) {
+        (Ok(r), Ok(b)) => (r, b),
+        _ => return,
+    };
+    let script = runtime.join("host").join("src").join("daemon").join("warm-cache.ts");
+    if !script.is_file() { println!("vyre-desktop: update: no warm-cache.ts in the new version, start-up cache not prepared"); return; }
+    for data in warm_dirs(&base) {
+        let left = PREWARM_LIMIT.saturating_sub(started.elapsed());
+        if left.is_zero() { println!("vyre-desktop: update: start-up cache: time box reached"); break; }
+        let cmd = match app.shell().sidecar("vyred") { Ok(c) => c, Err(e) => { println!("vyre-desktop: update: start-up cache not prepared: {e}"); return; } };
+        let spawned = cmd
+            .args([script.to_string_lossy().to_string()])
+            .env("VYRE_WARM_STANDALONE", "1")
+            .env("VYRE_CACHE_VERSION", version)
+            .env("VYRE_DATA_DIR", data.to_string_lossy().to_string())
+            .current_dir(runtime.clone())
+            .spawn();
+        let (mut rx, child) = match spawned { Ok(p) => p, Err(e) => { println!("vyre-desktop: update: start-up cache not prepared: {e}"); return; } };
+        let done = Arc::new(AtomicBool::new(false));
+        let flag = done.clone();
+        tauri::async_runtime::spawn(async move {
+            while let Some(event) = rx.recv().await {
+                if matches!(event, CommandEvent::Terminated(_) | CommandEvent::Error(_)) { break; }
+            }
+            flag.store(true, Ordering::SeqCst);
+        });
+        if wait_until(&done, left, Duration::from_millis(200)) {
+            println!("vyre-desktop: update: start-up cache prepared in {} ({} ms in all)", data.display(), started.elapsed().as_millis());
+        } else {
+            let _ = child.kill();
+            println!("vyre-desktop: update: start-up cache for {} cut at the time box", data.display());
+        }
+    }
 }
 
 async fn install(app: &AppHandle, st: &SharedUpdate) -> Result<(), String> {
@@ -432,22 +536,29 @@ async fn install(app: &AppHandle, st: &SharedUpdate) -> Result<(), String> {
     let stopping = app.clone();
     let installing = app.clone();
     let asked = st.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        quiet_then_install(
+    let deferred = st.clone();
+    let went = tauri::async_runtime::spawn_blocking(move || {
+        quiet_then_install_or_later(
             &services, (TURN_WAIT, Duration::from_secs(1), STOP_WAIT, STOP_TURNS_GRACE),
             &|| asked.stop_now_requested(),
+            &|| deferred.later_requested(),
             &mut |turns, chats, left| tell_waiting(&waiting, turns, chats, left, TURN_WAIT),
             &mut |ended| tell(&stopping, "stopping", 0, None, ended),
             &mut || {
                 tell(&installing, "installing", 0, None, 0);
                 println!("vyre-desktop: update: installing {}", update.version);
                 // on Windows this starts the installer and ends the app; the installer opens the new Vyre when it is done
-                update.install(&bytes).map_err(|e| install_failure(&e.to_string()))
+                update.install(&bytes).map_err(|e| install_failure(&e.to_string()))?;
+                // the new version's code is in place and nothing runs: fill its start-up cache now, so the first start after the restart is as quick as any other (on Windows the installer ends the app first)
+                #[cfg(not(target_os = "windows"))]
+                prewarm_cache(&installing, &update.version);
+                Ok(())
             },
         )
     })
     .await
     .map_err(|e| e.to_string())??;
+    if !went { return Err(DEFERRED.to_string()); }
     tell(app, "restarting", 0, None, 0);
     println!("vyre-desktop: update: installed, restarting");
     app.restart()
@@ -458,6 +569,23 @@ mod tests {
     use super::*;
     use minisign_verify::{PublicKey, Signature};
     use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+
+    #[test]
+    fn the_pre_warm_looks_in_the_app_data_folders_that_exist_and_waits_no_longer_than_its_limit() {
+        let base = std::env::temp_dir().join(format!("vyre-prewarm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("server")).unwrap();
+        std::fs::create_dir_all(base.join("vyred")).unwrap();
+        std::fs::write(base.join("personal"), "a file, not a folder").unwrap();
+        assert_eq!(warm_dirs(&base), vec![base.join("server"), base.join("vyred")], "only folders, in the order the sidecar names them");
+        std::fs::remove_dir_all(&base).unwrap();
+        let ended = AtomicBool::new(true);
+        assert!(wait_until(&ended, Duration::from_secs(5), Duration::from_millis(1)), "a process that has ended is not waited for");
+        let never = AtomicBool::new(false);
+        let begun = Instant::now();
+        assert!(!wait_until(&never, Duration::from_millis(60), Duration::from_millis(5)), "one that does not end is given up on");
+        assert!(begun.elapsed() >= Duration::from_millis(60) && begun.elapsed() < Duration::from_secs(2), "at its limit, no sooner and no later");
+    }
 
     #[test]
     fn a_full_disk_gets_one_plain_line_and_other_failures_keep_their_words() {
@@ -723,5 +851,44 @@ mod tests {
         let mut other = data.to_vec();
         other[0] ^= 1;
         assert!(key.verify(&other, &sig, false).is_err(), "and for no other file: a bad signature is refused");
+    }
+
+    #[test]
+    fn later_ends_the_wait_with_nothing_stopped_and_nothing_installed_and_the_replies_run_on() {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let services: Vec<Box<dyn LocalService>> = vec![stuck("device", "Weekly update", true, &log)];
+        let chose = std::sync::atomic::AtomicBool::new(false);
+        let mut waits = 0;
+        let mut installed = 0;
+        let begun = Instant::now();
+        let r = quiet_then_install_or_later(&services, (Duration::from_secs(600), Duration::from_millis(5), Duration::from_millis(10), Duration::from_millis(30)), NEVER, &|| chose.load(Ordering::SeqCst),
+            &mut |_, _, _| { waits += 1; if waits == 3 { chose.store(true, Ordering::SeqCst); } }, &mut |_| log.lock().unwrap().push("stopping".into()), &mut || { installed += 1; Ok(()) });
+        assert_eq!(r, Ok(false), "not installed, and not a failure");
+        assert_eq!(installed, 0);
+        assert_eq!(waits, 3, "it waited until the choice, no longer");
+        assert!(begun.elapsed() < Duration::from_secs(5));
+        assert_eq!(*log.lock().unwrap(), vec!["drain device"], "no reply was told to stop and the daemon was not stopped");
+    }
+
+    #[test]
+    fn without_a_later_the_new_wait_installs_as_before() {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let services = vec![fake("links", true, 0, true, &log)];
+        let mut installed = 0;
+        let r = quiet_then_install_or_later(&services, QUICK, NEVER, NEVER, &mut |_, _, _| {}, &mut |_| {}, &mut || { installed += 1; Ok(()) });
+        assert_eq!(r, Ok(true));
+        assert_eq!(installed, 1);
+    }
+
+    #[test]
+    fn the_later_request_counts_only_while_an_install_runs_and_starts_clear() {
+        let st = UpdateState::default();
+        assert!(!st.request_later(), "nothing is installing: the press is ignored");
+        assert!(st.begin_install());
+        assert!(!st.later_requested());
+        assert!(st.request_later() && st.later_requested());
+        st.end_install();
+        assert!(st.begin_install());
+        assert!(!st.later_requested(), "a new install does not inherit an old choice");
     }
 }

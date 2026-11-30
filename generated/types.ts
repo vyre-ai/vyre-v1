@@ -16376,6 +16376,8 @@ export type FilesFolderCreateOut = {
       id?: string;
     };
     deletedAt?: number;
+    updatedAt?: number;
+    createdBy?: string;
   };
 };
 export type FilesFolderDeleteIn = {
@@ -16408,6 +16410,8 @@ export type FilesFolderGetOut = {
       id?: string;
     };
     deletedAt?: number;
+    updatedAt?: number;
+    createdBy?: string;
   };
 };
 export type FilesFolderMoveIn = {
@@ -16435,6 +16439,8 @@ export type FilesFolderMoveOut = {
       id?: string;
     };
     deletedAt?: number;
+    updatedAt?: number;
+    createdBy?: string;
   };
 };
 export type FilesFolderPurgeIn = {
@@ -16468,6 +16474,8 @@ export type FilesFolderRenameOut = {
       id?: string;
     };
     deletedAt?: number;
+    updatedAt?: number;
+    createdBy?: string;
   };
 };
 export type FilesFolderRestoreIn = {
@@ -16494,6 +16502,8 @@ export type FilesFolderRestoreOut = {
       id?: string;
     };
     deletedAt?: number;
+    updatedAt?: number;
+    createdBy?: string;
   };
 };
 export type FilesFolderSearchIn = {
@@ -16522,6 +16532,8 @@ export type FilesFolderSearchOut = {
         id?: string;
       };
       deletedAt?: number;
+      updatedAt?: number;
+      createdBy?: string;
     }>;
 };
 export type FilesFolderSettingsIn = {
@@ -16554,6 +16566,8 @@ export type FilesFolderSettingsOut = {
       id?: string;
     };
     deletedAt?: number;
+    updatedAt?: number;
+    createdBy?: string;
   };
 };
 export type FilesGetIn = {
@@ -16638,6 +16652,8 @@ export type FilesKnowledgeOut = {
         id?: string;
       };
       deletedAt?: number;
+      updatedAt?: number;
+      createdBy?: string;
     }>;
   views: Array<{
       key: "memory" | "graph";
@@ -16726,6 +16742,8 @@ export type FilesListOut = {
         id?: string;
       };
       deletedAt?: number;
+      updatedAt?: number;
+      createdBy?: string;
     }>;
   next?: string;
   total?: number;
@@ -17240,6 +17258,8 @@ export type FilesSharedWithMeOut = {
         id?: string;
       };
       deletedAt?: number;
+      updatedAt?: number;
+      createdBy?: string;
     }>;
   next?: string;
   total?: number;
@@ -17327,6 +17347,8 @@ export type FilesTrashListOut = {
         id?: string;
       };
       deletedAt?: number;
+      updatedAt?: number;
+      createdBy?: string;
     }>;
   next?: string;
   total?: number;

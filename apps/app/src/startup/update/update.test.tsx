@@ -41,10 +41,15 @@ const found = (o: Partial<UpdateCheck> = {}): UpdateCheck => ({
 function shell(
   answer: UpdateCheck | (() => Promise<UpdateCheck>),
   install: (on: (p: Progress) => void) => Promise<void> = () => new Promise(() => undefined),
-): DesktopUpdates & { installs: number; stops: number } {
+): DesktopUpdates & { installs: number; stops: number; laters: number } {
   const u = {
     installs: 0,
     stops: 0,
+    laters: 0,
+    later: () => {
+      u.laters++;
+      return Promise.resolve();
+    },
     stopNow: () => {
       u.stops++;
       return Promise.resolve();
@@ -356,6 +361,46 @@ test("a wait with no chat name still reads plainly, and a wait that has no count
       find(root, "updating-stop-now"),
       "Stop and update now is there even before the shell says how long is left",
     );
+  } finally {
+    restore();
+  }
+});
+
+test("Later closes the screen with the replies running and nothing stopped; an install that then ends without installing shows no failure", async () => {
+  const restore = installDom();
+  resetUpdateState();
+  let report: (p: Progress) => void = () => undefined;
+  let settle: () => void = () => undefined;
+  const u = shell(found(), (on) => {
+    report = on;
+    return new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+  });
+  try {
+    const root = await mount(
+      createRoot,
+      <StartupUpdate updates={u} store={mem({ [SEEN_KEY]: "1.0.0-rc.16" })}>
+        <Lock />
+      </StartupUpdate>,
+    );
+    assert.equal(find(root, "updating-later"), null, "no Later before the wait");
+    await act(async () => {
+      report({ phase: "waiting", downloaded: 0, total: null, turns: 1, chats: ["Rivera intake"], left: 400, of: 600 });
+    });
+    assert.ok(find(root, "updating-later"), "Later is there while a reply is waited for");
+    await press(find(root, "updating-later"));
+    assert.equal(u.laters, 1, "the shell was told once");
+    assert.equal(u.stops, 0, "nothing was stopped");
+    assert.ok(find(root, "lock-screen"), "the app opens");
+    assert.equal(find(root, "updating-screen"), null);
+    // the shell's install ends without installing: that is not a failure to show
+    await act(async () => {
+      settle();
+    });
+    assert.equal(find(root, "updating-failed"), null);
+    assert.ok(find(root, "lock-screen"));
+    assert.equal(updateWaiting(updateState()), true, "the Settings row still offers the update");
   } finally {
     restore();
   }

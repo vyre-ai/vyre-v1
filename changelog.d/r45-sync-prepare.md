@@ -1,0 +1,1 @@
+- A big record type's changed-since index is made during the start, before the server listens, so no one meets its one-off build; sync pages are 100 records, a binding's links are read in pages, and a record's link is read by its own id.

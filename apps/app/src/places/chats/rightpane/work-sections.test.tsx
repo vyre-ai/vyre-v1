@@ -133,7 +133,7 @@ test("mounted: Terminals, then Browser; the agent has no computer to set up, and
     const t = textOf(root);
     assert.ok(t.indexOf("Terminals") >= 0 && t.indexOf("Terminals") < t.indexOf("Browser"), "Terminals first");
     assert.ok(
-      t.includes("main") && t.includes("build") && t.includes("~/portal") && t.includes("Client portal launch"),
+      t.includes("main") && t.includes("build") && !t.includes("~/portal") && t.includes("Client portal launch"),
     );
     assert.ok(t.includes("Signed in on its computer") && t.includes("app.example.com"));
     assert.ok(
@@ -255,7 +255,11 @@ test("mounted: a sleeping browser shows its quiet page and the time it was last 
     const s = createSample();
     const k = stub(ws(), br({ state: "closed", lastActiveAt: s.data.clock().now - 60_000 }));
     const root = await mount(createRoot, paneOver(s, { workspace: k.workspace, browser: k.browser }, depsOf([])));
-    assert.match(textOf(find(root, "browser-caption")), /^Asleep\. Last seen /);
+    assert.match(
+      textOf(find(root, "browser-caption")),
+      /^Last seen /,
+      "the Browser heading already says Asleep; the caption says when it was last seen, not Asleep twice",
+    );
     assert.equal(find(root, "browser-live"), null, "no live picture while asleep");
     await press(find(root, "browser-picture"));
     await flush();
@@ -265,7 +269,7 @@ test("mounted: a sleeping browser shows its quiet page and the time it was last 
     await press(find(root, "desk-close"));
     const none = stub(ws(), br({ state: "closed" }));
     const r2 = await mount(createRoot, paneOver(s, { workspace: none.workspace, browser: none.browser }, depsOf([])));
-    assert.match(textOf(find(r2, "browser-caption")), /^Asleep\. Opens when .* loads a page\.$/);
+    assert.match(textOf(find(r2, "browser-caption")), /^Opens when .* loads a page\.$/);
   } finally {
     off();
   }
@@ -633,6 +637,10 @@ test("mounted: a capable computer keeps the row, and pressing it opens the sheet
     await press(find(root, "row-session-main"));
     await flush();
     assert.ok(find(root, "terminal-popup"), "the sheet opened");
+    assert.ok(
+      find(root, "terminal-ended") && find(root, "terminal-ended-new"),
+      "a terminal that ended before anything was drawn says so, with New terminal, not a blank area",
+    );
     assert.ok(find(root, "browser-picture"), "the picture stays");
   } finally {
     off();
@@ -704,4 +712,10 @@ test("a person in their own place sees one group, Your terminals, and their fold
   assert.equal(folderWords("/home/agent/x", true), "~/x");
   assert.equal(folderWords("/home/agent/x", false), "/home/agent/x", "the owner's own folder is left as it is");
   assert.deepEqual(groupSessions([], "Nova", { ownPlace: true }), []);
+});
+
+test("a section head's dot says Ready, Running, Asleep and Live: the word is for a screen reader only; other states keep their word", async () => {
+  const { dotSays } = await import("./WorkParts.tsx");
+  for (const w of ["Ready", "Running", "Asleep", "Live", "Idle"]) assert.equal(dotSays(w), true, w);
+  for (const w of ["Starting", "Waiting", "Not running", "Taken over"]) assert.equal(dotSays(w), false, w);
 });

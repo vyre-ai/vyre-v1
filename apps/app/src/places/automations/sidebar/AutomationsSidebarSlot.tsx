@@ -19,19 +19,25 @@ export function ListHead({ onHome }: { onHome?: () => void }): ReactElement {
   const list = useScreenQuery<ListOut>(SIDEBAR, "automations", {});
   const badge = needsBadge(list.status === "ready" ? list.data.automations.filter(needsYou).length : null);
   // the shell's own title already says Automations: this row says only what needs him (round four: the word is not said twice), and returns to the first page
+  // two siblings, never one inside the other: the home part (what needs him, or empty space, always pressable) and the New automation row beside it
   return (
-    <Pressable testID="automations-home" accessibilityRole="button" onPress={onHome} style={n.head}>
-      {badge ? (
-        <>
-          <Text style={n.title}>Needs you</Text>
-          <Text testID="nav-needs-count" style={n.count}>
-            {badge}
-          </Text>
-        </>
-      ) : (
-        <Text style={n.title}>Home</Text>
-      )}
-      <View style={{ flex: 1 }} />
+    <View style={n.head}>
+      <Pressable
+        testID="automations-home"
+        accessibilityRole="button"
+        accessibilityLabel="Automations"
+        onPress={onHome}
+        style={n.home}
+      >
+        {badge ? (
+          <>
+            <Text style={n.title}>Needs you</Text>
+            <Text testID="nav-needs-count" style={n.count}>
+              {badge}
+            </Text>
+          </>
+        ) : null}
+      </Pressable>
       <Pressable
         testID="al-new"
         accessibilityRole="button"
@@ -45,10 +51,12 @@ export function ListHead({ onHome }: { onHome?: () => void }): ReactElement {
             () => undefined,
           )
         }
+        style={n.newRow}
       >
         <Text style={n.plus}>+</Text>
+        <Text style={n.newText}>New automation</Text>
       </Pressable>
-    </Pressable>
+    </View>
   );
 }
 
@@ -87,9 +95,12 @@ export function AutomationsSidebarSlot({
 }
 
 const n = StyleSheet.create({
-  plus: { fontSize: 20, color: "var(--ink-2)" as string, paddingHorizontal: 6 },
+  plus: { fontSize: 18, color: "var(--ink-2)" as string },
+  newRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  newText: { fontSize: 13, color: "var(--ink-2)" as string },
   fill: { flex: 1, minHeight: 0 },
   head: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, height: 36 },
+  home: { flex: 1, minWidth: 0, height: 36, flexDirection: "row", alignItems: "center", gap: 8 },
   title: { fontSize: 13, fontWeight: "600", color: "var(--ink)" as string },
   count: {
     fontSize: 11,

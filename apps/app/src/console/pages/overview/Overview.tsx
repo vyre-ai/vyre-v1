@@ -46,9 +46,36 @@ export function attentionNote(
   if (a.kind === "home_channel") return a.next;
   if (a.kind === "space_deletion_scheduled") return ATTENTION_SENTENCE[a.kind];
   const sentence = `${ATTENTION_SENTENCE[a.kind]}${forHowLong(now, a.since)}`;
-  const line = sentence === a.title ? "" : sentence;
+  // the title already says the sentence: the line says only how long ("For 2 min"), never the same words again
+  const how = forHowLong(now, a.since).trim();
+  const line =
+    a.title === ATTENTION_SENTENCE[a.kind]
+      ? how === ""
+        ? ""
+        : how[0]!.toUpperCase() + how.slice(1)
+      : sentence === a.title
+        ? ""
+        : sentence;
   const out = compact ? [line, a.next].filter(Boolean).join(". ") : line;
   return out === "" ? null : out;
+}
+
+/** A Needs you row's button says the short next step ("Open Server", "Set up"); a next step that is a whole sentence is the row's line, and the button says "Open". */
+/** The line under a Needs you row: how long it has been, then the next step when that is a sentence (the button then says Open). */
+function rowNote(
+  a: { kind: Attention["kind"]; title: string; since: number; next: string },
+  now: number,
+  compact: boolean,
+): string | null {
+  const sentence = attentionAction(a.next).sentence;
+  const base = attentionNote(a, now, compact);
+  if (compact || sentence === null || a.kind === "home_channel") return base;
+  return [base, sentence].filter(Boolean).join(". ");
+}
+
+export const NEXT_LABEL_MAX = 24;
+export function attentionAction(next: string): { label: string; sentence: string | null } {
+  return next.length <= NEXT_LABEL_MAX ? { label: next, sentence: null } : { label: "Open", sentence: next };
 }
 
 export const ATTENTION_SENTENCE: Readonly<Record<Attention["kind"], string>> = {
@@ -368,7 +395,7 @@ export function Overview(): ReactElement {
                   key={`${a.kind}-${a.ref ?? i}`}
                   id={`attn-${a.kind}-${a.ref ?? i}`}
                   title={a.title}
-                  {...(attentionNote(a, now, compact) ? { note: attentionNote(a, now, compact)! } : {})}
+                  {...(rowNote(a, now, compact) ? { note: rowNote(a, now, compact)! } : {})}
                   leading={
                     <Lead>
                       <WarnTile icon="warn" />
@@ -379,7 +406,7 @@ export function Overview(): ReactElement {
                     : {
                         trailing: fix(a, i) ?? (
                           <Button
-                            label={a.next}
+                            label={attentionAction(a.next).label}
                             onPress={() => data.nav.openPage(ATTENTION_PAGE[a.kind])}
                             testID={`attn-go-${i}`}
                           />

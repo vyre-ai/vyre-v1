@@ -1,0 +1,1 @@
+- Files: a folder row in the list shows its Modified time (the latest change inside it, or its own when empty) and who made it, instead of two empty cells; files.list and the other calls that answer a folder row gain the optional fields updatedAt and createdBy (frozen paragraph written, unsigned).

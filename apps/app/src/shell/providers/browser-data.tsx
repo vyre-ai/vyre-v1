@@ -3,6 +3,7 @@
 // server's sentence ("Waiting for room on the Space browser" when it is full).
 import type { ReactElement } from "react";
 import { BrowserLive } from "../../places/chats/rightpane/BrowserLive.tsx";
+import { startReason } from "../../places/chats/rightpane/work-model.ts";
 import type { BrowserData, BrowserView } from "../../places/chats/rightpane/work-model.ts";
 
 export interface BrowserRowLike {
@@ -72,11 +73,13 @@ export function browserView(
 }
 
 /** The line for a Space with no browser to run: what the server said, with the way out. */
-export function unavailableLine(e: unknown): string {
+export function unavailableLine(e: unknown, self = false): string {
   const said = e instanceof Error ? e.message : "";
-  return /not running on this host/i.test(said)
-    ? "This Space has nowhere to run a browser yet. Add a compute server in Console > Computers."
-    : said || "The browser could not be reached. It will try again.";
+  if (/not running on this host/i.test(said)) {
+    const why = startReason(said, self);
+    return `${why.title}. ${why.note}`;
+  }
+  return said || "The browser could not be reached. It will try again.";
 }
 
 const sentence = (e: unknown): string =>
@@ -88,6 +91,9 @@ export function browserData(d: {
   me: string;
   nameOf(id: string): string;
   spaceUrl?: string | undefined;
+  /** A Personal Space: the browser runs on the person's own computer. */
+  self?: boolean;
+  setup?: BrowserData["setup"];
   note?(text: string): void;
   every?(f: () => void, ms: number): () => void;
 }): BrowserData {
@@ -107,6 +113,8 @@ export function browserData(d: {
     for (const r of refreshers) r();
   };
   return {
+    ...(d.self === true ? { self: true } : {}),
+    ...(d.setup ? { setup: d.setup } : {}),
     watch(agentId, on) {
       let live = true;
       let shown = false;
@@ -139,7 +147,14 @@ export function browserData(d: {
           }
         })().catch((e: unknown) => {
           // a Space that cannot run a browser answers every read with a refusal: say so in one plain line instead of drawing a placeholder that never fills. A later good answer replaces it.
-          if (live && !shown) on({ state: "error", canTakeOver: false, sites: [], line: unavailableLine(e) });
+          if (live && !shown)
+            on({
+              state: "error",
+              canTakeOver: false,
+              sites: [],
+              line: unavailableLine(e, d.self === true),
+              ...(e instanceof Error && e.message ? { said: e.message } : {}),
+            });
         });
       };
       refreshers.add(pull);

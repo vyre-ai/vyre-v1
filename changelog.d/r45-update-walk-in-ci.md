@@ -1,0 +1,1 @@
+- CI: the update screen walk (Later, Stop and update now) is named in the shots workflow so a job runs it.

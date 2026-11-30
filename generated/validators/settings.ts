@@ -93,14 +93,14 @@ if ("row" in o274) d_s_027fb3219c(o274["row"], p + "/row", e);
 
 function d_s_80c3e7c555(v: unknown, p: string, e: string[]): void {
 {
-const x721 = v;
-const g721 = typeOf(x721);
-const b721: string[] = []; lf(x721, p, b721, L0); if (b721.length) e.push(...b721);
-if (g721 === "object") {
-if (g721 === 'object') { const o721 = x721 as Record<string, unknown>;
-if (!("row" in o721)) e.push(p + "/row" + ': required');
-if (!("previous" in o721)) e.push(p + "/previous" + ': required');
-if ("row" in o721) d_s_027fb3219c(o721["row"], p + "/row", e);
+const x722 = v;
+const g722 = typeOf(x722);
+const b722: string[] = []; lf(x722, p, b722, L0); if (b722.length) e.push(...b722);
+if (g722 === "object") {
+if (g722 === 'object') { const o722 = x722 as Record<string, unknown>;
+if (!("row" in o722)) e.push(p + "/row" + ': required');
+if (!("previous" in o722)) e.push(p + "/previous" + ': required');
+if ("row" in o722) d_s_027fb3219c(o722["row"], p + "/row", e);
 }
 }
 }
@@ -108,15 +108,15 @@ if ("row" in o721) d_s_027fb3219c(o721["row"], p + "/row", e);
 
 function d_s_8b8037ac4a(v: unknown, p: string, e: string[]): void {
 {
-const x771 = v;
-const g771 = typeOf(x771);
-const b771: string[] = []; lf(x771, p, b771, L0); if (b771.length) e.push(...b771);
-if (g771 === "object") {
-if (g771 === 'object') { const o771 = x771 as Record<string, unknown>;
-if (!("person" in o771)) e.push(p + "/person" + ': required');
-if (!("channel" in o771)) e.push(p + "/channel" + ': required');
-if ("person" in o771) lf(o771["person"], p + "/person", e, L22);
-if ("channel" in o771) lf(o771["channel"], p + "/channel", e, L347);
+const x773 = v;
+const g773 = typeOf(x773);
+const b773: string[] = []; lf(x773, p, b773, L0); if (b773.length) e.push(...b773);
+if (g773 === "object") {
+if (g773 === 'object') { const o773 = x773 as Record<string, unknown>;
+if (!("person" in o773)) e.push(p + "/person" + ': required');
+if (!("channel" in o773)) e.push(p + "/channel" + ': required');
+if ("person" in o773) lf(o773["person"], p + "/person", e, L22);
+if ("channel" in o773) lf(o773["channel"], p + "/channel", e, L347);
 }
 }
 }
@@ -124,17 +124,17 @@ if ("channel" in o771) lf(o771["channel"], p + "/channel", e, L347);
 
 function d_s_cb565fe529(v: unknown, p: string, e: string[]): void {
 {
-const x1049 = v;
-const g1049 = typeOf(x1049);
-const b1049: string[] = []; lf(x1049, p, b1049, L0); if (b1049.length) e.push(...b1049);
-if (g1049 === "object") {
-if (g1049 === 'object') { const o1049 = x1049 as Record<string, unknown>;
-if (!("verified" in o1049)) e.push(p + "/verified" + ': required');
-if (!("canVerify" in o1049)) e.push(p + "/canVerify" + ': required');
-if (!("pending" in o1049)) e.push(p + "/pending" + ': required');
-if ("verified" in o1049) lf(o1049["verified"], p + "/verified", e, L3);
-if ("canVerify" in o1049) lf(o1049["canVerify"], p + "/canVerify", e, L3);
-if ("pending" in o1049) lf(o1049["pending"], p + "/pending", e, L3);
+const x1051 = v;
+const g1051 = typeOf(x1051);
+const b1051: string[] = []; lf(x1051, p, b1051, L0); if (b1051.length) e.push(...b1051);
+if (g1051 === "object") {
+if (g1051 === 'object') { const o1051 = x1051 as Record<string, unknown>;
+if (!("verified" in o1051)) e.push(p + "/verified" + ': required');
+if (!("canVerify" in o1051)) e.push(p + "/canVerify" + ': required');
+if (!("pending" in o1051)) e.push(p + "/pending" + ': required');
+if ("verified" in o1051) lf(o1051["verified"], p + "/verified", e, L3);
+if ("canVerify" in o1051) lf(o1051["canVerify"], p + "/canVerify", e, L3);
+if ("pending" in o1051) lf(o1051["pending"], p + "/pending", e, L3);
 }
 }
 }

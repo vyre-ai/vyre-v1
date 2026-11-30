@@ -116,12 +116,23 @@ export function createTips(g: TipEnv): { show(el: TipEl, text: string): void; hi
       put(n, text);
     }, TIP_DELAY_MS);
   };
+  // Where the pointer last pressed. A press can swap the thing under it (Send becomes Stop), and the browser then says "mouseover" for the new thing though the pointer never moved:
+  // that is not a hover, so it shows no tip until the pointer really moves.
+  let pressedAt: { x: number; y: number } | null = null;
   g.addEventListener(
     "mouseover",
-    ((ev: { target?: TipEl }) => {
+    ((ev: { target?: TipEl; clientX?: number; clientY?: number }) => {
+      if (pressedAt && ev.clientX === pressedAt.x && ev.clientY === pressedAt.y) return;
       const n = ev.target?.closest?.("[title],[data-tt]") ?? null;
       if (n) arm(n);
       else hide();
+    }) as never,
+    true,
+  );
+  g.addEventListener(
+    "mousemove",
+    ((ev: { clientX?: number; clientY?: number }) => {
+      if (pressedAt && (ev.clientX !== pressedAt.x || ev.clientY !== pressedAt.y)) pressedAt = null;
     }) as never,
     true,
   );
@@ -136,7 +147,15 @@ export function createTips(g: TipEnv): { show(el: TipEl, text: string): void; hi
   );
   g.addEventListener("focusout", hide as never, true);
   g.addEventListener("keydown", ((ev: { key?: string }) => ev.key === "Escape" && hide()) as never, true);
-  g.addEventListener("mousedown", hide as never, true);
+  g.addEventListener(
+    "mousedown",
+    ((ev: { clientX?: number; clientY?: number }) => {
+      pressedAt =
+        typeof ev.clientX === "number" && typeof ev.clientY === "number" ? { x: ev.clientX, y: ev.clientY } : null;
+      hide();
+    }) as never,
+    true,
+  );
   g.addEventListener("scroll", hide as never, true);
   return {
     show(n, text) {

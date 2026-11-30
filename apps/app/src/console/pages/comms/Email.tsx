@@ -122,6 +122,11 @@ function MoreButton({ entries, label }: { entries: MenuEntry[]; label: string })
   );
 }
 
+/** With no domain yet the next step is the Domain row's own line ("Add the domain your email comes from", with its Add domain button): the page does not say it twice. */
+export function nextIsTheDomainRow(setup: { domains: readonly unknown[]; next: string }): boolean {
+  return setup.domains.length === 0 && /^add the domain/i.test(setup.next);
+}
+
 export function EmailPage(): ReactElement {
   const data = useConsoleData();
   const query = useRead<Setup>("mail.setup.status", {});
@@ -143,7 +148,7 @@ export function EmailPage(): ReactElement {
   ];
   return (
     <View testID="console-email">
-      {setup.ready ? null : (
+      {setup.ready || nextIsTheDomainRow(setup) ? null : (
         <Section title="Next">
           <Group>
             {/* ui-rows-lint: not a list (one card with an icon and a sentence that wraps in full: an error must be read) */}

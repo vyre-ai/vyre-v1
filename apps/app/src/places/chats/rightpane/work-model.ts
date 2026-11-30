@@ -117,6 +117,8 @@ export interface BrowserView {
   caption?: string;
   /** Waiting: the room line. Error: the reason. */
   line?: string;
+  /** Error: the Space's own sentence the line was made from ("The Space browser is not running on this host."). */
+  said?: string;
   /** When it last worked, for "Last seen 2:32 PM" while it sleeps. */
   lastActiveAt?: number;
   /** Takeover: who has the controls, by name; `mine` when it is the person looking. */
@@ -144,6 +146,13 @@ export interface DeskStep {
   frameFileId?: string;
 }
 export interface BrowserData {
+  /** The browser runs on a computer of the person's own (a Personal Space): the words then name this computer, not the Space's server. */
+  self?: boolean;
+  /**
+   * Where a computer that can run the browser is added, for THIS person: Settings > This device on a Personal Space, the Console's Computers page for a team Space's admin. Null: they may not add one, and
+   * the state says to ask an admin instead of sending them to a page they cannot open. Absent: the same as null.
+   */
+  setup?(): Promise<{ label: string; open(): void } | null>;
   watch(agentId: string, on: (v: BrowserView) => void): () => void;
   /** Open its profile (it also opens by itself when the agent browses). */
   open(agentId: string): Promise<void>;
@@ -310,6 +319,44 @@ export function browserHead(v: BrowserView): { word: string; dot: Dot } {
     case "closed":
       return { word: "Asleep", dot: "zz" };
   }
+}
+
+/** A start that has taken this long is not "almost ready": the bar says it did not start, with a way on (the owner's 30 Nov complaint: "Almost ready" for hours). */
+export const START_GIVE_UP_MS = 20_000;
+
+/**
+ * Why a start failed, in plain words with the way on, from the Space's own sentence ("The Space browser is not running on this host.", "The Space browser could not look at its container. It will be
+ * tried again on the next call."). `self` is a computer of the person's own (a Personal Space): the words then say which computer the browser would run on.
+ */
+export function startReason(said: string, self = false): { title: string; note: string; stops: boolean } {
+  const s = said.trim();
+  if (/not running on this host|nowhere to run|no browser to run/i.test(s))
+    return self
+      ? {
+          title: "This computer can't run a browser",
+          note: "Docker isn't running here. Start Docker, or add a server in Settings > This device.",
+          stops: false,
+        }
+      : {
+          title: "This Space has nowhere to run a browser yet",
+          note: "A computer that can run one has to be added.",
+          stops: false,
+        };
+  if (/container|engine|docker|socket|network/i.test(s) && /could not|did not|unreachable|refused/i.test(s))
+    return {
+      title: "The browser stopped",
+      note: self
+        ? "Docker may not be running on this computer. Start it, then try again."
+        : "The server's Docker did not start it. Try again; if it keeps failing, ask an admin to look at the server.",
+      stops: true,
+    };
+  if (/image/i.test(s))
+    return {
+      title: "The browser is not installed",
+      note: "Its image is missing on the server. Update the server.",
+      stops: false,
+    };
+  return { title: "The browser could not start", note: s.slice(0, 140) || "Try again.", stops: false };
 }
 
 /** The stage words of a start, by how long it has taken against its budget. */

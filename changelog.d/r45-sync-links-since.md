@@ -1,0 +1,1 @@
+- A connector sync no longer holds the server while it relates records or looks for what changed: its pairs are written in slices with the server given back, and the 'changed since' read uses an index of the change time (a read of a 9,500-row type of 60 KB took 2 seconds on a cold disk, 16 ms with the index).

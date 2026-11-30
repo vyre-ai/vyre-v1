@@ -1,0 +1,1 @@
+- A walk in the real app proves what #879 asked for: every onboarding step is a row in the rail that opens its step, Back goes step by step without marking anything, and "Bring your sessions" imports the ticked sessions on a fresh Personal Space (a snapshot-only session is left out of the list instead of stopping the import).

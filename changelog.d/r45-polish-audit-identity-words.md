@@ -1,0 +1,1 @@
+- Audit log and Console Home: sign-in acts read as plain sentences ("signed out", "started a password reset") instead of "sign-in settings sign is out" and "reset the complete in sign-in settings".

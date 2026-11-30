@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // A large Space (a firm's 280,000 records, Nov 2026) froze the server for 10 to 50 s at a time: background passes did their work in one synchronous stretch. Each pass now works in slices of at most
 // 20 ms and lets the event loop run between them. Here a backlog of events whose work costs a few ms each is run through the pass, and the longest stretch the loop was held is measured.
 import test from "node:test";

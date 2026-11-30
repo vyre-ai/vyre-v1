@@ -1,5 +1,6 @@
+import { insidePass } from "./pass-context.ts";
 import { sitesAsHost } from "../seams/sites-as-host.ts";
-import { truncateWal } from "../../../lib/wal.ts";
+import { truncateWal, truncateWalAsync } from "../../../lib/wal.ts";
 import { bootBegin, bootMark } from "./boot-timing.ts";
 import { startCheckpointer } from "./checkpointer.ts";
 import { UNIT_MS, loopTurn, loopYield } from "../../../lib/loop-budget.ts";
@@ -1747,6 +1748,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   let announceSweep: Promise<void> = Promise.resolve();
   /** The one-time scrub of search entries that carry text of removed fields (modules/search/handlers/scrub.ts): started once the daemon serves, a slice at a time, and done for good when its row says so. */
   let startSearchScrub: () => void = () => {};
+  /** Makes the changed-since index of the big record types, set where the Space store is made, run before the server listens. */
+  let prepareSinceIndexes: () => Promise<void> = async () => {};
   let searchScrub: Promise<void> = Promise.resolve();
   let startupWork: () => Promise<void> = async () => {};
   const access = createAccess();
@@ -4722,6 +4725,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       });
       connectorTables = { all: (sql: string, ...a: unknown[]) => spaceStore.open().tx.all(sql, ...a) };
       closers.push(() => spaceStore.close());
+      // the index a sync's changed-since read uses is made for the big types before the server listens (prepareSinceIndexes, run with the start-up passes): no person meets the one-off build, which read 9,500 rows of 60 KB cold
+      prepareSinceIndexes = async (): Promise<void> => {
+        try {
+          await spaceStore.open().store.prepareSinceIndexes?.();
+        } catch {
+          /* a Space with no store yet: the index is built on first use */
+        }
+      };
       // the field rule of `records.get`, for the readers that show what a record's events carried (the event log)
       const eventRecordAccess = createRecordAccess({
         store: () => spaceStore.open().store,
@@ -5064,31 +5075,33 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         tries = 8,
       ): void => {
         const timer = setTimeout(() => {
-          try {
-            d.all("PRAGMA wal_checkpoint(PASSIVE)");
-            const r = d.all("PRAGMA wal_checkpoint(TRUNCATE)")[0] as { busy?: number } | undefined;
-            if (!r?.busy) return;
-            if (tries > 1) return settleJournal(d, tries - 1);
-            // the journal could not be folded after every try: the host says so in its log and counts it for the doctor (host_journal_owed in the modules database)
-            sink.log({
-              space: spaceId,
-              level: 40,
-              msg: "journal.not_folded",
-              place: "boot",
-              attrs: { file: "modules.db-wal", tries: 8 },
-            });
-            d.run?.(
-              `CREATE TABLE IF NOT EXISTS host_journal_owed (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, file TEXT NOT NULL, tries INTEGER NOT NULL)`,
-            );
-            d.run?.(
-              "INSERT INTO host_journal_owed (at, file, tries) VALUES (?, ?, ?)",
-              Date.now(),
-              "modules.db-wal",
-              8,
-            );
-          } catch {
-            /* the database is closed: the next start folds it */
-          }
+          void (async () => {
+            try {
+              d.all("PRAGMA wal_checkpoint(PASSIVE)");
+              // the checkpoint worker looks at this file every 50 ms and holds the checkpoint lock for a moment: a truncate that meets it answers busy and truncates nothing, so it is asked again (a second or two in all) before the try is counted as failed
+              if (await truncateWalAsync(d)) return;
+              if (tries > 1) return settleJournal(d, tries - 1);
+              // the journal could not be folded after every try: the host says so in its log and counts it for the doctor (host_journal_owed in the modules database)
+              sink.log({
+                space: spaceId,
+                level: 40,
+                msg: "journal.not_folded",
+                place: "boot",
+                attrs: { file: "modules.db-wal", tries: 8 },
+              });
+              d.run?.(
+                `CREATE TABLE IF NOT EXISTS host_journal_owed (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, file TEXT NOT NULL, tries INTEGER NOT NULL)`,
+              );
+              d.run?.(
+                "INSERT INTO host_journal_owed (at, file, tries) VALUES (?, ?, ?)",
+                Date.now(),
+                "modules.db-wal",
+                8,
+              );
+            } catch {
+              /* the database is closed: the next start folds it */
+            }
+          })();
         }, 2_000);
         timer.unref?.();
       };
@@ -5098,8 +5111,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         exec(sql: string): unknown;
         all(sql: string, ...a: unknown[]): unknown[];
       }): Promise<void> => {
-        // asked again while the checkpoint worker holds the lock (a raw TRUNCATE answers busy and truncates nothing, and the removed value stays in the -wal file; lib/wal.ts)
-        truncateWal(d);
+        await truncateWalAsync(d);
         const mode = Number((d.all("PRAGMA auto_vacuum")[0] as { auto_vacuum?: number } | undefined)?.auto_vacuum ?? 0);
         if (mode !== 2) return;
         for (let guard = 0; guard < 10_000; guard++) {
@@ -5110,8 +5122,23 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           if (free === 0) break;
           await new Promise<void>((resolve) => setImmediate(resolve));
         }
-        truncateWal(d);
+        await truncateWalAsync(d);
       };
+      // the hook and projection consumers have finished the passes that were in flight and the events up to now (at most a minute: a long backlog goes on in the background). Called from inside a pass (a seal that a
+      // consumer runs) there is nothing to wait for: the pass it would wait on is its own
+      const consumersCaughtUp = (): Promise<void> =>
+        insidePass()
+          ? Promise.resolve()
+          : Promise.race([
+              Promise.all([hookRunner.pump(), projectionRunner.pump()]).then(
+                () => undefined,
+                () => undefined,
+              ),
+              new Promise<void>((resolve) => {
+                const t = setTimeout(resolve, 60_000);
+                t.unref?.();
+              }),
+            ]);
       // `vacuum`: a seal vacuums the modules database whole (its tests hold every byte to be gone); a purge of a possibly big type never does (it would hold the loop), and relies on secure_delete and the planned compact
       const scrubSealedFields = async (
         type: string,
@@ -5156,6 +5183,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         // the log's own worker does these two; they are asked for in parts of 400 events so each part is short
         for (let i = 0; i < seqs.length; i += 400) await spaceLog.compactSeqs(seqs.slice(i, i + 400));
         for (const field of fields) await spaceLog.forgetField(type, field);
+        // the search index is written by consumers that read a record and write its entry a moment later, with turns of the loop between: a pass that began before the purge scrubbed the record can write its entry (and free
+        // pages) after the entries are deleted here, and a busy machine makes that late. The passes in flight are waited for first (bounded: a long backlog goes on in the background), so what the cleanup below
+        // removes is what is there and nothing is written after it from before the purge
+        if (db) await consumersCaughtUp();
         if (db && ids.size) {
           const mine = db;
           try {
@@ -5186,6 +5217,35 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             /* a Space without the search index has nothing to clear */
           }
         }
+        // the documents of the type are read again now, here, a slice at a time with the loop given back, and not left to the consumers (which a busy machine runs a minute late): whatever the index still holds (and this is so whether or not an event of the log still carried the field: a busy machine can have the event not yet written)
+        // of the purged field is replaced by what the records hold now before the purge answers
+        if (db) {
+          try {
+            let pos = "";
+            for (let guard = 0; guard < 1_000_000; guard++) {
+              const r = (await hookRunner.call("search.refresh_type", { type, pos })) as { next: string | null };
+              if (r.next === null) break;
+              pos = r.next;
+              await new Promise<void>((resolve) => setImmediate(resolve));
+            }
+          } catch {
+            /* a Space without the search index has nothing to read again */
+          }
+          // the full text index keeps the terms of a replaced document in its segment pages until they are merged, and freed pages are handed back where the file allows it: when no event named a record (the block
+          // above did this for the records it named), the same few slices are done here, the loop given back between them
+          if (!ids.size) {
+            try {
+              db.exec("PRAGMA secure_delete = ON");
+              for (let step = 0; step < 40; step++) {
+                db.exec("INSERT INTO search_fts(search_fts, rank) VALUES('merge', 32)");
+                await new Promise<void>((resolve) => setImmediate(resolve));
+              }
+              await reclaimFreePages(db);
+            } catch {
+              /* a Space without the search index has nothing to merge */
+            }
+          }
+        }
         // the records are read again by search: the touch is an ordinary record.updated, with no values in it
         for (const id of ids) {
           await spaceLog.appendResult({
@@ -5201,7 +5261,17 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           });
         }
         // the search index is folded into the journal again once the touches are in, and again a moment later when the writer is idle: the erased text is not left in the journal file
-        if (db && ids.size) settleJournal(db);
+        // the touches are folded in by the consumers now, not at some later pass: the entries they write replace the old ones, and the journal is then folded into the file (a retry while another connection holds it), so the
+        // erased text is in no page of the file when the purge answers. The timer below is the second look a moment later, as before.
+        if (db) {
+          await consumersCaughtUp();
+          try {
+            await truncateWalAsync(db);
+          } catch {
+            /* the database is closed: the next start folds it */
+          }
+          settleJournal(db);
+        }
       };
       // a team agent's shared computer (workspace, browser profile, old desktop) holds only Vault items shared for it (host/src/seams/team-vault.ts). Every decision is the kernel's own
       // resolution at this moment (start and end, expiry, ceiling, hidden fields, filter), for the field the handle names; whatever cannot be read is a refusal.
@@ -8339,6 +8409,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       new Promise<void>((r) => setTimeout(r, 5000).unref?.()),
     ]).catch(() => undefined);
     bootMark("wiring and start-up passes");
+    await prepareSinceIndexes();
+    bootMark("since indexes");
     await loopYield(UNIT_MS);
     await new Promise<void>((resolve, reject) => {
       const onError = (err: Error): void => reject(err);
