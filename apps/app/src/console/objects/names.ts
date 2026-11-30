@@ -93,7 +93,11 @@ export function useObjectNames(refs: {
           // a folder in the list has its name, or, when the list holds no real name for it (its title is its id), no label here, so the page says "Folder", never the id; one not in it cannot be opened
           return folders.flatMap((f): [string, string][] => {
             const title = seen.get(f.id);
-            return title === undefined ? [[`r:folder:${f.id}`, CANNOT_OPEN]] : title === "" ? [] : [[`r:folder:${f.id}`, title]];
+            return title === undefined
+              ? [[`r:folder:${f.id}`, CANNOT_OPEN]]
+              : title === ""
+                ? []
+                : [[`r:folder:${f.id}`, title]];
           });
         })()
       : Promise.resolve([] as [string, string][]);
@@ -163,7 +167,12 @@ export async function folderNames(
       if (typeof r["id"] !== "string") continue;
       const title = typeof r["title"] === "string" ? r["title"] : "";
       // a title that is only the folder's own id (the list has no name for it) is no name
-      out.set(r["id"], title === "" || title === r["id"] || /^(usr|agt|act|svc|grp|rol|fld|fil|prj)_[a-z0-9]+$/.test(title) ? "" : title);
+      out.set(
+        r["id"],
+        title === "" || title === r["id"] || /^(usr|agt|act|svc|grp|rol|fld|fil|prj)_[a-z0-9]+$/.test(title)
+          ? ""
+          : title,
+      );
     }
     cursor = typeof got["next"] === "string" ? got["next"] : undefined;
     if (!cursor) break;

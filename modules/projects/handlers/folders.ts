@@ -182,7 +182,11 @@ async function isHere(ctx: ProjectsCtx, id: string): Promise<boolean> {
     return true;
   } catch (e) {
     const code = codeOf(e);
-    return !(code === "validation.not_found" || code === "validation.bad_input" || code === "validation.precondition_failed");
+    return !(
+      code === "validation.not_found" ||
+      code === "validation.bad_input" ||
+      code === "validation.precondition_failed"
+    );
   }
 }
 

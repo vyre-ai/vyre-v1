@@ -56164,6 +56164,7 @@ export type MailReceivedPayload = {
   subject: string;
   contactId?: string;
   auto?: boolean;
+  threadId?: string;
 };
 export type MailDraftDiscardedPayload = {
   draftId: string;

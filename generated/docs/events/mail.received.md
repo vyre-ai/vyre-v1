@@ -24,5 +24,6 @@ type Payload = {
   subject: string;
   contactId?: string;
   auto?: boolean;
+  threadId?: string;
 };
 ```
