@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // Computed fields (formula), kept by the records.computed consumer on the host's hook pump: a value follows its record's changes, a field added to a type that already has records is filled for all of them in slices
 // that never hold the loop for 100 ms, and the progress is a row ("updating") while it runs. The values are read from records_computed directly here; the read side has its own tests. Real server-role daemon.
 import { after, before, test } from "node:test";

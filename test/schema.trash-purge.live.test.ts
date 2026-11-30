@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // A dropped field is restorable for 30 days; when that window ends its values leave every copy. The data folder's database files (the Space log, the records store, the modules database, with their journals) are
 // searched for the value as raw bytes: found before the purge, 0 hits after. A field still inside its window is untouched, and a field that came back is not cleaned.
 import { after, before, test } from "node:test";

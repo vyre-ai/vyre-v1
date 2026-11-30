@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // The one-time scrub of search entries that carry text of removed fields, on a real server-role daemon with a Meier-sized type (9,500 records). The state a Space was left in by the build before is made by hand: the field is
 // dropped, then every document gets the dropped text put back in the index (the way old entries sat there), and the job's row is removed as it is on the first start of the new build. Then the job runs: the old text is
 // not found at any point while it runs (the index table is read every 40 ms, and search is asked the whole time), every record is still found by another field afterwards, the longest stretch the loop was held is

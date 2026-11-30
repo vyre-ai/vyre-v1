@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // Boot stall guard: a Space that is started again (its tables and files exist, with a few agents in it) never holds the event loop for more than 100 ms of CPU between the start of the daemon and three seconds
 // after it serves, whatever job or hook runs then. A first start on an empty data directory writes the tables of every module and is not held to this (nor is the one-time load of the code, which
 // happens before anything serves). A restart that blocked 180 ms in loadRegistry (parsed three times) is what this caught first (Nov 2026).

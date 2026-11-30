@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // A sealed field of a synced type: the value is taken out of the app's row the moment it is read and goes to the Vault through records.update only. It is in none of the sync's own tables
 // (base, conflicts, outbox, log), an app update replaces it, an empty value clears it, and a record the app has not changed since the last seal is not sealed again.
 // Host never imports a module (layer rule), so the sources engine is taken through the loader, the way the daemon takes it.
