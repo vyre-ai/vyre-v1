@@ -1,0 +1,1 @@
+- Records list (and the phone's Records list): a row's line shows the first values it has (a contact's email) and no longer the type name ("Contact") under every row.

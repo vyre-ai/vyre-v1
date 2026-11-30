@@ -161,7 +161,8 @@ export function ListView({
   const tf = def.fields.find((f) => f.key === def.titleField);
   const badge = badgeFieldOf(def);
   const who = def.fields.find((f) => f.type === "person");
-  const note = cardFields(def, st.v.hidden, badge?.key ?? null, 3);
+  // up to six candidates: a row shows the first three that have a value (a contact with only an email shows the email), and the type name is not said under every row
+  const note = cardFields(def, st.v.hidden, badge?.key ?? null, 6);
 
   return (
     <View style={l.main} testID="records-list" accessibilityLabel={`${def.plural} list`}>
@@ -195,7 +196,11 @@ export function ListView({
               <Row
                 r={r}
                 title={(tf ? cellText(tf, r.fields[tf.key], names) : "") || "Untitled"}
-                note={noteOf(each(note, (f) => valueText(f, r, names))) || def.title}
+                note={noteOf(
+                  each(note, (f) => valueText(f, r, names))
+                    .filter((p) => p !== "")
+                    .slice(0, 3),
+                )}
                 selected={selected === r.id}
                 person={who ? r.fields[who.key] : undefined}
                 badge={badge}

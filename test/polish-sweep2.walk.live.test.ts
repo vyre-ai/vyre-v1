@@ -79,6 +79,11 @@ test("a used team Space: Records views, Files, Vault, Console, Inbox and the pho
       }
       await item.first().click();
       await me.page.waitForTimeout(1200);
+      if (kind === "List")
+        assert.ok(
+          (await me.page.locator("body").innerText()).includes("dana@example.test"),
+          "a list row shows the values it has (the email), not the type name",
+        );
       await shoot(me.page, OUT, `records-${kind.toLowerCase()}`);
     }
     await go("/files", "files");
@@ -122,6 +127,9 @@ test("a used team Space: Records views, Files, Vault, Console, Inbox and the pho
       ["settings", "/settings"],
     ] as const)
       await go(route, `phone-${name}`);
+    await open(me, s, "/records");
+    await me.page.waitForTimeout(1200);
+    assert.ok((await me.page.locator("body").innerText()).includes("example.test"), "the phone Records list shows the email under a contact");
     await guard.check("end of the walk");
     assert.deepEqual(me.errors, [], "no page errors");
   } finally {
