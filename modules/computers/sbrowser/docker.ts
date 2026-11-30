@@ -236,12 +236,15 @@ export interface DockerSpaceBrowserOptions {
   channel?: boolean | ChannelOptions;
 }
 
+/** The host's memory in whole MB, rounded DOWN: the runner bounds the container by the same whole-MB floor (sbrowserBounds), and a rounded-up megabyte on a host with a fraction of one above .5 was refused (box D, 30 Nov). */
+export const hostMemoryMb = (bytes: number): number => Math.floor(bytes / 1048576);
+
 /** `net`: the service's own network was made, and (without the runner) the address of the host on it, which `host.docker.internal` names so the Vault channel is reached on that network. */
 export function browserContainerConfig(o: DockerSpaceBrowserOptions, net?: { gateway?: string }): ContainerConfig {
   const name = o.name ?? "vyre-sbrowser";
   // with an admin's bound: up to that many browsers, each half its cap of the service's memory (a browser bursts to its cap when the host has room, capacity.ts LIMITS.browser) on top of a base for browserd.
   // Without one: the host's memory budget (less what the OS and Vyre keep, capacity.ts HEADROOM_MB), and half the host's cores up to 4; browserd fits browsers into it.
-  const host = o.host ?? { memoryMb: Math.round(totalmem() / 1048576), cpus: cpus().length };
+  const host = o.host ?? { memoryMb: hostMemoryMb(totalmem()), cpus: cpus().length };
   const many = o.maxRunning;
   const limits =
     many !== undefined
