@@ -410,3 +410,60 @@ test("a share given while the scan of the not-held rows is half done: the rows i
   }
   assert.equal(got.size, N, `every row the share opens reaches the device (${got.size} of ${N})`);
 });
+
+test("a device that holds every row of a big Space: a change of the access state that hides nothing is checked in short statements, none of them a walk of the whole table (a firm's server spent 188 s of 300 s in one)", async () => {
+  const ROWS_HELD = 20_000;
+  const access = buildAccess({ boFilter: null, boHidden: [] }); // Bo sees every row
+  const s = openSync({ access: () => access, clock: () => NOW });
+  await s.store.define({ add_types: [CONTACT_TYPE] });
+  for (let i = 0; i < ROWS_HELD; i++)
+    await s.store.create("contact", mintRecordId(), {
+      name: `N${i}`,
+      email: "n@example.com",
+      phone: "+1",
+      region: "eu",
+      stage: "lead",
+      owner: ADA,
+    });
+  const ctx: PullCtx = { trace: { traceId: TRACE }, principal: BO, deviceId: "dev1", deviceClass: "desktop" };
+  const pull = (cursor: number): Promise<PullRes> => s.handlers["sync.pull"](ctx, { cursor, epoch: 0 });
+  let cur = 0;
+  for (let guard = 0; guard < 5_000; guard++) {
+    const r = await pull(cur);
+    cur = r.next;
+    if (!r.more) break;
+  }
+  // the time of the longest single statement from here on
+  const db = s.deps.db;
+  let longest = 0,
+    longestSql = "";
+  const all = db.all.bind(db);
+  (db as { all: unknown }).all = (sql: string, ...a: unknown[]) => {
+    const t = performance.now();
+    const out = (all as (q: string, ...x: unknown[]) => unknown)(sql, ...a);
+    const ms = performance.now() - t;
+    if (ms > longest) {
+      longest = ms;
+      longestSql = sql.replace(/\s+/g, " ").slice(0, 120);
+    }
+    return out;
+  };
+  // the access state moves (an unrelated grant), nothing a person may read changes: the rescan walks the rows and finds nothing to say
+  access.putGrant({
+    id: "gr_cy_extra",
+    subject_kind: "actor",
+    subject_id: CY,
+    resource_type: "record",
+    resource_id: null,
+    level: "view",
+  });
+  let calls = 0;
+  for (let guard = 0; guard < 5_000; guard++) {
+    const r = await pull(cur);
+    cur = r.next;
+    calls++;
+    if (!r.more && calls > 1) break;
+  }
+  process.stderr.write(`[held rescan] ${calls} pulls, longest statement ${longest.toFixed(1)} ms: ${longestSql}\n`);
+  assert.ok(longest <= 15, `one statement took ${longest.toFixed(0)} ms (at most 15): ${longestSql}`);
+});

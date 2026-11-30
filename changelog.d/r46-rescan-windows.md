@@ -1,0 +1,1 @@
+- A connected browser or app no longer makes the server walk every sync row on each change of who may read what: the check of the rows a device does not hold goes through the table in windows of 300 rows, so a Space of hundreds of thousands of rows that a person holds almost entirely is no longer one statement of one to five seconds (it was two thirds of a firm's server's CPU).
