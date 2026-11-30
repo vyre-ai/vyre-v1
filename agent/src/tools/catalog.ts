@@ -4,7 +4,7 @@ import { probeIn } from "../../../lib/probe.ts";
 import { fillsThread, forAskerField } from "./fill.ts";
 import { placeField } from "./place.ts";
 import { HIDDEN_FROM_MODEL } from "./versions.ts";
-import { shareFragments } from "./share-fragments.ts";
+import { shareFragmentsSteps, sliceClock } from "./share-fragments.ts";
 import { MCP_TOOLS } from "../../../packages/contracts/src/mcp-coverage.ts";
 import { shareRepeats } from "./share.ts";
 import type { AgentToolRow, Catalog, Effects, LocalKind, McpToolRow, RegistryCapRow, ToolDef } from "./types.ts";
@@ -187,9 +187,10 @@ function* buildCatalogSteps(
   );
   const defs: ToolDef[] = [];
   const seen = new Set<string>();
-  let built = 0;
+  // a turn of the loop whenever 4 ms of work is done, not every 25 tools (what a tool costs depends on its schema)
+  const due = sliceClock();
   for (const t of tools) {
-    if (++built % 25 === 0) yield;
+    if (due()) yield;
     if (t.cap === null) throw new Error(`tool ${t.name} has no capability: every tool is backed by one`);
     if (seen.has(t.name)) throw new Error(`duplicate tool name ${t.name}`);
     seen.add(t.name);
@@ -223,7 +224,7 @@ function* buildCatalogSteps(
   yield;
   const shared = shareRepeats(defs);
   yield;
-  const all = shareFragments(shared);
+  const all = yield* shareFragmentsSteps(shared, due);
   const byName = new Map(all.map((d) => [d.name, d] as const));
   return { all, byName: (n) => byName.get(n) };
 }

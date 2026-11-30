@@ -22,12 +22,39 @@ function visit(n: unknown, f: (node: Record<string, unknown>, path: string) => v
   for (const [k, x] of Object.entries(o)) visit(x, f, `${path}/${k}`);
 }
 
+/** True once `ms` of work has been done since it was last asked: a step that works through many tools gives the loop a turn then. */
+export function sliceClock(ms = 4): () => boolean {
+  let since = performance.now();
+  return () => {
+    const at = performance.now();
+    if (at - since < ms) return false;
+    since = at;
+    return true;
+  };
+}
+
 /** Replace every later copy of a large repeated fragment with a pointer to the first tool that shows it. */
 export function shareFragments<T extends Pick<ToolDef, "name" | "inputSchema">>(defs: readonly T[]): T[] {
+  const steps = shareFragmentsSteps(defs, () => false);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+/**
+ * The same, as steps: it yields whenever `due()` says the stretch is long enough, between two tools, so a caller that can wait gives the loop a turn (the catalog's slices: one tool's share of the work is
+ * the longest stretch, not the whole of it, which was 40 to 70 ms at the end of building the catalog).
+ */
+export function* shareFragmentsSteps<T extends Pick<ToolDef, "name" | "inputSchema">>(
+  defs: readonly T[],
+  due: () => boolean,
+): Generator<void, T[], void> {
   const sorted = [...defs].sort((a, b) => (a.name < b.name ? -1 : 1));
   // which tools carry each large fragment
   const holders = new Map<string, Set<string>>();
   for (const d of sorted) {
+    if (due()) yield;
     if (SKIP.test(d.name)) continue;
     visit(d.inputSchema, (node) => {
       if (node["properties"] === undefined && node["items"] === undefined) return;
@@ -60,7 +87,10 @@ export function shareFragments<T extends Pick<ToolDef, "name" | "inputSchema">>(
     if (first !== undefined && first !== owner) return bare(o);
     return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, rewrite(x, owner)]));
   };
-  return defs.map((d) =>
-    SKIP.test(d.name) ? d : { ...d, inputSchema: rewrite(d.inputSchema, d.name) as T["inputSchema"] },
-  );
+  const out: T[] = [];
+  for (const d of defs) {
+    if (due()) yield;
+    out.push(SKIP.test(d.name) ? d : { ...d, inputSchema: rewrite(d.inputSchema, d.name) as T["inputSchema"] });
+  }
+  return out;
 }
