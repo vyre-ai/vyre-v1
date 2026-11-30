@@ -102,6 +102,11 @@ test("You has My work, Starred and Settings", () => {
   ).replaceAll("<!-- -->", "");
   for (const t of ["Imran Ibarra", "Northwind", "My work", "4 open", "Starred", "3 starred", "Automations", "Settings"])
     assert.ok(has(out, t), t);
+  // My work (a check) and Automations (a bolt) have an icon each: two rows never share one
+  assert.ok(
+    has(out, "M3 8.500l3 3 7-7") && has(out, "M9 2L4 9h3.500L7 14l5-7H8.500z"),
+    "a check for My work, a bolt for Automations",
+  );
   // round four: Automations are under You on the phone; the Console is not
   assert.ok(!has(out, "Console"));
 });
