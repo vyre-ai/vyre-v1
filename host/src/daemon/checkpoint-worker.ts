@@ -6,7 +6,7 @@ import { parentPort, workerData } from "node:worker_threads";
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
-const init = workerData as { path: string; minBytes: number; everyMs: number };
+const init = workerData as { path: string; minBytes: number; everyMs: number; closed?: Int32Array };
 const port = parentPort!;
 const db = new DatabaseSync(init.path);
 db.exec("PRAGMA busy_timeout = 2000");
@@ -43,6 +43,10 @@ port.on("message", (m: unknown) => {
     db.close();
   } catch {
     /* already closed */
+  }
+  if (init.closed) {
+    Atomics.store(init.closed, 0, 1);
+    Atomics.notify(init.closed, 0);
   }
   port.postMessage("stopped");
   port.close();
