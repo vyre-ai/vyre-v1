@@ -137,7 +137,9 @@ const folderRow = t.obj({
         "The latest change inside the folder (a file in it, or the folder itself when it is empty): the Modified column of the Files list",
     }),
   ),
-  createdBy: t.opt(t.str({ description: "Who made the folder (a person or an agent); left out for the Space's own folders" })),
+  createdBy: t.opt(
+    t.str({ description: "Who made the folder (a person or an agent); left out for the Space's own folders" }),
+  ),
 });
 
 const content = t.obj(
