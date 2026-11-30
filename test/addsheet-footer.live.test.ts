@@ -89,6 +89,15 @@ test("the footer names the real folder and record of a chat, a project's folder 
     const plain = (
       await api("chat.start", { kind: "chat", agentIds: [agentId], title: "Just talking", idempotencyKey: "ft-chat-2" })
     ).thread.threadId as string;
+    // the record's title comes from the search index (search.resolve), which the Space writes a moment after the record is made: wait for it before asking, as a person opening the sheet a moment later
+    // would find it. Asked too early the sheet says "records" without the name (never a wrong name), which is what made this test fail on a busy runner.
+    const named = Date.now() + 20_000;
+    for (;;) {
+      const hit = await api("search.resolve", { kind: "record", itemId: linkedRecordId }).catch(() => null);
+      if (typeof hit?.hit?.title === "string" && hit.hit.title.trim() !== "") break;
+      assert.ok(Date.now() < named, "the record's title reached the search index within 20 s");
+      await new Promise((r) => setTimeout(r, 200));
+    }
     const about = await footer({ threadId: aboutRecord });
     const none = await footer({ threadId: plain });
     console.log("CHAT ABOUT A RECORD:", about);
