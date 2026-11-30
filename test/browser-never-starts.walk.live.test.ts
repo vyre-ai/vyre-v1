@@ -58,27 +58,15 @@ test(
           .replace(/\s+/g, " ")
           .slice(0, 400)}`,
       );
-      // the picture opens the browser when there is one; with none, the section itself must say why (and what to do)
-      if ((await page.getByTestId("browser-picture").count()) === 0) {
-        const section = (await page.getByTestId("work-list").innerText()).replace(/\s+/g, " ");
-        if (!LOOK)
-          assert.match(
-            section,
-            /Docker|can.?t run a browser|nowhere to run/i,
-            `the Browser section says why: ${section}`,
-          );
-        return;
-      }
-      await page.getByTestId("browser-picture").click();
-      await page.getByTestId("desk").waitFor({ timeout: 10_000 });
-      const seen = await watchBar(k, "A");
+      // with no browser to run the section itself is the centred state, the same look as the desk's, with one button to add a computer
+      await page.getByTestId("browser-not-started").waitFor({ timeout: 20_000 });
+      const section = (await page.getByTestId("browser-not-started").innerText()).replace(/\s+/g, " ");
+      console.log(`NEVER-STARTS A section: ${section}`);
+      await shoot(page, DIR, "A-centred");
       if (!LOOK) {
-        const late = seen.slice(2).join(" | ");
-        assert.ok(
-          !/Almost ready|Making the computer|Opening the browser/.test(late),
-          `still starting after 25 s: ${late}`,
-        );
-        assert.match(late, /Docker|can.?t run a browser|nowhere to run/i, `says why: ${late}`);
+        assert.match(section, /nowhere to run a browser yet/i, section);
+        assert.equal(await page.getByTestId("browser-setup").count(), 1, "one button: add a computer");
+        assert.equal(await page.getByTestId("browser-retry").count(), 0);
       }
     } finally {
       await k.close();

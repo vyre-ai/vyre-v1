@@ -93,6 +93,7 @@ export function browserData(d: {
   spaceUrl?: string | undefined;
   /** A Personal Space: the browser runs on the person's own computer. */
   self?: boolean;
+  setup?: BrowserData["setup"];
   note?(text: string): void;
   every?(f: () => void, ms: number): () => void;
 }): BrowserData {
@@ -113,6 +114,7 @@ export function browserData(d: {
   };
   return {
     ...(d.self === true ? { self: true } : {}),
+    ...(d.setup ? { setup: d.setup } : {}),
     watch(agentId, on) {
       let live = true;
       let shown = false;
@@ -146,7 +148,13 @@ export function browserData(d: {
         })().catch((e: unknown) => {
           // a Space that cannot run a browser answers every read with a refusal: say so in one plain line instead of drawing a placeholder that never fills. A later good answer replaces it.
           if (live && !shown)
-            on({ state: "error", canTakeOver: false, sites: [], line: unavailableLine(e, d.self === true) });
+            on({
+              state: "error",
+              canTakeOver: false,
+              sites: [],
+              line: unavailableLine(e, d.self === true),
+              ...(e instanceof Error && e.message ? { said: e.message } : {}),
+            });
         });
       };
       refreshers.add(pull);

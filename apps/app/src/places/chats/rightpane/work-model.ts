@@ -117,6 +117,8 @@ export interface BrowserView {
   caption?: string;
   /** Waiting: the room line. Error: the reason. */
   line?: string;
+  /** Error: the Space's own sentence the line was made from ("The Space browser is not running on this host."). */
+  said?: string;
   /** When it last worked, for "Last seen 2:32 PM" while it sleeps. */
   lastActiveAt?: number;
   /** Takeover: who has the controls, by name; `mine` when it is the person looking. */
@@ -146,6 +148,11 @@ export interface DeskStep {
 export interface BrowserData {
   /** The browser runs on a computer of the person's own (a Personal Space): the words then name this computer, not the Space's server. */
   self?: boolean;
+  /**
+   * Where a computer that can run the browser is added, for THIS person: Settings > This device on a Personal Space, the Console's Computers page for a team Space's admin. Null: they may not add one, and
+   * the state says to ask an admin instead of sending them to a page they cannot open. Absent: the same as null.
+   */
+  setup?(): Promise<{ label: string; open(): void } | null>;
   watch(agentId: string, on: (v: BrowserView) => void): () => void;
   /** Open its profile (it also opens by itself when the agent browses). */
   open(agentId: string): Promise<void>;
@@ -332,7 +339,7 @@ export function startReason(said: string, self = false): { title: string; note: 
         }
       : {
           title: "This Space has nowhere to run a browser yet",
-          note: "Add a compute server in Console > Computers.",
+          note: "A computer that can run one has to be added.",
           stops: false,
         };
   if (/container|engine|docker|socket|network/i.test(s) && /could not|did not|unreachable|refused/i.test(s))

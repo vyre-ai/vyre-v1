@@ -1,3 +1,4 @@
+import { createRoundCoalescer } from "./round-coalesce.ts";
 import { setLinkOrigin } from "../../share/rows.ts";
 import { judge, needsJudging, noAccessLine } from "../reach/target.ts";
 import { MAKES_A_THREAD, noteMade, threadOfStart } from "./just-made.ts";
@@ -387,15 +388,18 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   });
   const stopPerms = livePerms ? hooks.onInvalidate(rereadPerms) : (): void => undefined;
   // While the window is hidden a change re-reads the screen at most every HIDDEN_REFRESH_MS; showing it again re-reads at once whatever is waiting.
-  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  // a tick asks for ONE round of re-reads, started once the round in flight is over and its short wait has passed, however many ticks came meanwhile (round-coalesce.ts)
   const reread = (urgent = false): void => {
-    if (refreshTimer !== null) clearTimeout(refreshTimer);
-    refreshTimer = null;
     if (!closed) hooks.invalidate(urgent ? { now: true } : undefined);
   };
+  const rounds = createRoundCoalescer({
+    run: () => reread(),
+    busy: () => hooks.busy(),
+    onIdle: (f) => hooks.onIdle(f),
+    wait: () => (hidden() ? HIDDEN_REFRESH_MS : 120),
+  });
   const refresh = (): void => {
-    if (closed || refreshTimer !== null) return;
-    refreshTimer = setTimeout(reread, hidden() ? HIDDEN_REFRESH_MS : 120);
+    if (!closed) rounds.tick();
   };
   const page = (
     globalThis as {
@@ -413,7 +417,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
       o.kept?.flush();
       return;
     }
-    if (refreshTimer !== null) reread(true);
+    rounds.flush(() => reread(true));
     touchShown();
   };
   page?.addEventListener?.("visibilitychange", shown);
@@ -976,7 +980,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
       console.info(`vyre session closed: ${why}`);
       clearInterval(poll);
       for (const t of warmTimers) clearTimeout(t);
-      if (refreshTimer !== null) clearTimeout(refreshTimer);
+      rounds.stop();
       page?.removeEventListener?.("visibilitychange", shown);
       page?.removeEventListener?.("pointerdown", touch);
       page?.removeEventListener?.("keydown", touch);

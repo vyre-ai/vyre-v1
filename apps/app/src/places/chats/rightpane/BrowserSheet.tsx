@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-na
 import { Overlay } from "../../../../../../ui/src/Overlay/index.tsx";
 import { useEscapeLayer } from "../../../../../../ui/src/Overlay/escape.ts";
 import { Icon, TextButton } from "./parts.tsx";
-import { BrowserNotStarted, startOver } from "./BrowserNotStarted.tsx";
+import { BrowserNotStarted, startOver, useSetup } from "./BrowserNotStarted.tsx";
 import { START_GIVE_UP_MS, browserHead, startReason, startStage } from "./work-model.ts";
 import type { BrowserData, BrowserView } from "./work-model.ts";
 import { Dot, SHEET_INSET, SheetScrim, sheetFrame } from "./WorkParts.tsx";
@@ -140,11 +140,13 @@ export function BrowserSheet({
           <View testID="browser-live" style={[st.frame, { width, height: width / RATIO }, mine && st.frameMine]}>
             {live ? (
               data.renderLive?.(agentId, { state: view.state, control: mine })
-            ) : starting && startOver(bar) ? (
+            ) : (starting || view.state === "error") && startOver(bar) ? (
               <BrowserNotStarted
                 title={bar.title}
                 note={bar.note}
                 busy={busy}
+                needsSetup={bar.action === "setup"}
+                setup={setupFor}
                 onRetry={() => {
                   setFailure(null);
                   t0.current = Date.now();
@@ -169,7 +171,7 @@ interface Bar {
   title: string;
   note?: string;
   tone: "quiet" | "wait" | "bad";
-  action: "take" | "give" | "restart" | "resume" | "retry" | null;
+  action: "take" | "give" | "restart" | "resume" | "retry" | "setup" | null;
 }
 export function barOf(
   v: BrowserView,
@@ -204,6 +206,10 @@ export function barOf(
   }
   if (v.state === "waiting")
     return { title: "Waiting for room", ...(v.line ? { note: v.line } : {}), tone: "wait", action: null };
+  if (v.state === "error" && v.said && /not running on this host|nowhere to run|no browser to run/i.test(v.said)) {
+    const why = startReason(v.said, self);
+    return { title: why.title, note: why.note, tone: "bad", action: "setup" };
+  }
   if (v.state === "error") return { title: "The browser stopped", tone: "bad", action: "restart" };
   if (v.state === "takeover")
     return mine

@@ -21,7 +21,7 @@ import { AGENT_PAGE_SCREEN } from "./ThreadsTab.tsx";
 import { RightPaneDataProvider, useScreenQuery } from "./data.tsx";
 import type { CapMap } from "../../../../../../generated/types.ts";
 import { barOf } from "./BrowserSheet.tsx";
-import { BrowserNotStarted, startOver } from "./BrowserNotStarted.tsx";
+import { BrowserNotStarted, startOver, useSetup } from "./BrowserNotStarted.tsx";
 import { browserHead } from "./work-model.ts";
 import type { DeskStep, WorkspaceView } from "./work-model.ts";
 import type { PaneDeps } from "./actions.ts";
@@ -399,6 +399,7 @@ export function Desk({
   const e = edgesOf(mode, win);
   const head = browserHead(view);
   const bar = barOf(view, name, mine, Date.now() - t0.current, failure, data.self === true, !wakeGaveUp);
+  const setupFor = useSetup(data, bar.action === "setup");
   const online = useWindowOnline();
   const live = view.state === "open" || (view.state === "takeover" && mine);
   return (
@@ -467,11 +468,13 @@ export function Desk({
                 >
                   {live ? (
                     data.renderLive?.(agentId, { state: view.state, control: mine })
-                  ) : starting && startOver(bar) ? (
+                  ) : (starting || view.state === "error") && startOver(bar) ? (
                     <BrowserNotStarted
                       title={bar.title}
                       note={bar.note}
                       busy={busy}
+                      needsSetup={bar.action === "setup"}
+                      setup={setupFor}
                       onRetry={() => {
                         setWakeGaveUp(false);
                         setFailure(null);

@@ -76,6 +76,10 @@ export interface RemoteHooks extends ScreenHooks {
   warmLike(kind: string, id: string): void;
   /** How many queries are being watched right now. */
   watching(): number;
+  /** Is any read in flight (a watched query being asked for)? */
+  busy(): boolean;
+  /** Call `f` once, the next time no read is in flight (at once when none is); returns how to take it back. */
+  onIdle(f: () => void): () => void;
   close(): void;
 }
 
@@ -122,6 +126,16 @@ export function createRemoteScreenHooks(opts: RemoteHooksOptions): RemoteHooks {
   const followers = new Set<() => void>();
   let closed = false;
   const now = opts.now ?? Date.now;
+  // reads in flight, and who waits for none to be
+  let flying = 0;
+  const idlers = new Set<() => void>();
+  const settled = (): void => {
+    if (flying > 0) return;
+    for (const f of [...idlers]) {
+      idlers.delete(f);
+      f();
+    }
+  };
 
   const notify = (e: Entry): void => {
     for (const l of [...e.listeners]) l();
@@ -134,14 +148,17 @@ export function createRemoteScreenHooks(opts: RemoteHooksOptions): RemoteHooks {
       return;
     }
     e.inflight = true;
+    flying++;
     e.lastAt = now();
     e.stale = false;
     const done = (): void => {
       e.inflight = false;
+      flying--;
       if (e.dirty && !closed) {
         e.dirty = false;
         fetchEntry(e);
       }
+      settled();
     };
     opts.read(e.cap, e.input).then(
       (data) => {
@@ -457,6 +474,15 @@ export function createRemoteScreenHooks(opts: RemoteHooksOptions): RemoteHooks {
         }
         warm(entryFor(t.cap, input));
       }
+    },
+    busy: () => flying > 0,
+    onIdle(f) {
+      if (flying === 0) {
+        f();
+        return () => undefined;
+      }
+      idlers.add(f);
+      return () => void idlers.delete(f);
     },
     watching() {
       let n = 0;

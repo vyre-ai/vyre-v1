@@ -29,7 +29,7 @@ test("a refused start says the real reason at once: no Docker, a container that 
   assert.match(none.note, /Docker isn't running/);
   const team = startReason("The Space browser is not running on this host.", false);
   assert.match(team.title, /nowhere to run a browser yet/);
-  assert.match(team.note, /Console > Computers/);
+  assert.ok(!/Console/.test(team.note), "never names a page the person may not open");
   const exited = startReason(
     "The Space browser could not make its container. It will be tried again on the next call.",
     true,
@@ -57,7 +57,7 @@ test("a browser that stopped and is being started again by itself says so; once 
 test("the Browser section's own line names the computer: this one on a Personal Space, the Space's server on a team Space", () => {
   const e = new Error("The Space browser is not running on this host.");
   assert.match(unavailableLine(e, true), /^This computer can't run a browser\. Docker isn't running here/);
-  assert.match(unavailableLine(e, false), /^This Space has nowhere to run a browser\./);
+  assert.match(unavailableLine(e, false), /^This Space has nowhere to run a browser yet\./);
   assert.equal(unavailableLine(new Error("Waiting for room.")), "Waiting for room.");
 });
 
@@ -83,5 +83,62 @@ test("a start that is over is one centred state with one Try again; while it is 
     startOver(barOf(closed, "Dex", false, 2_000)),
     false,
     "still starting: the skeleton and the stage words",
+  );
+});
+
+test("no browser can run: the way on is a computer to add where this person may open the page, and 'Ask an admin' where they may not", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { BrowserNotStarted, ASK_ADMIN } = await import("./BrowserNotStarted.tsx");
+  const err: BrowserView = {
+    state: "error",
+    canTakeOver: false,
+    sites: [],
+    said: "The Space browser is not running on this host.",
+  };
+  const bar = barOf(err, "Dex", false, 0, null, false);
+  assert.equal(bar.action, "setup");
+  assert.match(bar.title, /nowhere to run a browser yet/);
+  const admin = renderToStaticMarkup(
+    <BrowserNotStarted
+      title={bar.title}
+      note={bar.note}
+      busy={false}
+      needsSetup
+      setup={{ label: "Add a computer", open: () => undefined }}
+      onRetry={() => undefined}
+    />,
+  );
+  assert.ok(
+    admin.includes('data-testid="browser-setup"') &&
+      admin.includes("Add a computer") &&
+      !admin.includes("browser-retry"),
+  );
+  const member = renderToStaticMarkup(
+    <BrowserNotStarted
+      title={bar.title}
+      note={bar.note}
+      busy={false}
+      needsSetup
+      setup={null}
+      onRetry={() => undefined}
+    />,
+  );
+  assert.ok(
+    member.includes(ASK_ADMIN) && !member.includes("browser-setup") && !member.includes("browser-retry"),
+    "no button, and the words say who to ask",
+  );
+  const loading = renderToStaticMarkup(
+    <BrowserNotStarted
+      title={bar.title}
+      note={bar.note}
+      busy={false}
+      needsSetup
+      setup={undefined}
+      onRetry={() => undefined}
+    />,
+  );
+  assert.ok(
+    !loading.includes("browser-setup") && !loading.includes(ASK_ADMIN),
+    "no button and no claim while it is still being asked",
   );
 });
