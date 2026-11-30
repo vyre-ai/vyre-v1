@@ -206,16 +206,31 @@ export async function scrubStep(ctx: SearchCtx, sliceMs: number = SLICE_MS): Pro
     const [afterEntity, afterId] = pos.includes("\u0000") ? pos.split("\u0000") : ["", ""];
     const docs = rowsOf(
       ctx.db,
-      "SELECT entity, id, title, body FROM search_docs WHERE record_type = ? AND res_type = 'record' AND (entity > ? OR (entity = ? AND id > ?)) ORDER BY entity, id LIMIT ?",
+      "SELECT entity, id, title, body FROM search_docs WHERE record_type = ? AND res_type = 'record' AND (entity, id) > (?, ?) ORDER BY entity, id LIMIT ?",
       type,
-      afterEntity,
       afterEntity,
       afterId,
       PAGE,
     );
     let last = pos;
     let stalled = false;
+    // the page is given up on when the slice's time is gone (the documents not reached are read again from the position by the next slice): one document is the longest unit, never a whole page
+    let cut = false;
+    // the page's rewrites and its position are one transaction: a commit of its own for each document was six commits for a page of five, 15 to 25 ms each on a loaded machine
+    const redos: Array<() => void> = [];
+    const inOne = (rest: () => void): void => {
+      const go = (): void => {
+        for (const r of redos) r();
+        rest();
+      };
+      if (ctx.db.batch) ctx.db.batch(go);
+      else go();
+    };
     for (const d of docs) {
+      if (sliceMs > 0 && last !== pos && performance.now() - t0 > sliceMs) {
+        cut = true;
+        break;
+      }
       const entity = str(d["entity"]),
         id = str(d["id"]);
       const here = `${entity}\u0000${id}`;
@@ -255,20 +270,18 @@ export async function scrubStep(ctx: SearchCtx, sliceMs: number = SLICE_MS): Pro
         fresh.doc.title !== str(d["title"]);
       if (stale) {
         const doc = fresh !== null && "doc" in fresh ? fresh.doc : null;
-        const redo = (): void => {
-          // what cannot be read again is taken out (the next change of the record puts it back), never left holding text that may be old
+        // what cannot be read again is taken out (the next change of the record puts it back), never left holding text that may be old
+        redos.push(() => {
           if (doc) putDoc(ctx.db, ctx.space, { ...doc, entity }, ctx.now());
           else removeDoc(ctx.db, ctx.space, entity, id);
-        };
-        if (ctx.db.batch) ctx.db.batch(redo);
-        else redo();
+        });
         s.before++;
       }
       s.scanned++;
     }
     if (stalled) {
       // the position moves only over the documents that were read; the failed one is the first of the next page
-      const hold = (): void => {
+      inOne(() => {
         if (last !== "")
           ctx.db.run(
             "INSERT INTO search_meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v",
@@ -276,31 +289,25 @@ export async function scrubStep(ctx: SearchCtx, sliceMs: number = SLICE_MS): Pro
             last,
           );
         write(ctx, s);
-      };
-      if (ctx.db.batch) ctx.db.batch(hold);
-      else hold();
+      });
       return { ...s, done: false, waiting: true };
     }
-    if (docs.length < PAGE) {
+    if (docs.length < PAGE && !cut) {
       // the type is read to its end: its documents are shown again
-      const finish = (): void => {
+      inOne(() => {
         ctx.db.run("DELETE FROM search_meta WHERE k IN (?, ?)", `scrubhide:${type}`, posKey);
         s.types.shift();
         write(ctx, s);
-      };
-      if (ctx.db.batch) ctx.db.batch(finish);
-      else finish();
+      });
     } else {
-      const keep = (): void => {
+      inOne(() => {
         ctx.db.run(
           "INSERT INTO search_meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v",
           posKey,
           last,
         );
         write(ctx, s);
-      };
-      if (ctx.db.batch) ctx.db.batch(keep);
-      else keep();
+      });
     }
   } while (s.state === "running" && performance.now() - t0 < sliceMs);
   return { ...s, done: s.state === "done" };

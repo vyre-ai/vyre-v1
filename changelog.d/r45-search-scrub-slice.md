@@ -1,0 +1,1 @@
+- The one-time scrub of removed fields' search text commits a page of documents in one transaction, stops after the document that uses up its 5 ms slice, and finds its place by the index, so it runs in half the time and never holds the server for long.
