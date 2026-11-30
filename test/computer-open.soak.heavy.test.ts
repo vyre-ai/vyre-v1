@@ -14,7 +14,7 @@ import path from "node:path";
 import { boot, standIn } from "./memory-live-kit.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT } from "../host/src/daemon/daemon.ts";
-import { daemonRunner, spaceId } from "./support/runner-docker.ts";
+import { daemonRunner, spaceId } from "../sandbox/src/runner-docker.ts";
 import { browserNameFor } from "../modules/computers/sbrowser/names.ts";
 
 const ON = process.env["VYRE_HEAVY_DOCKER"] === "1";

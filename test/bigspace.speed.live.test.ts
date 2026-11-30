@@ -138,6 +138,14 @@ test("a big Space: first usable, the table, a record, search and Report a proble
 
     // 4. one record: from the press on its open button to the record's page
     const opens: number[] = [];
+    // how many API calls one press fires (the Space answers all of them; the browser queues them on its six connections): counted from the press until the page has been quiet for a moment
+    let counting: string[] | null = null;
+    page.on("request", (r) => {
+      const m = /\/v1\/([^?]+)/.exec(r.url());
+      if (m && counting) counting.push(m[1]!.replaceAll("/", "."));
+    });
+    const callsPerOpen: number[] = [];
+    const callsByCap: Record<string, number>[] = [];
     for (let i = 0; i < 3; i++) {
       const rowName = page.getByText(firstName, { exact: true }).locator("visible=true").first();
       await rowName.waitFor({ timeout: 30_000 });
@@ -171,6 +179,7 @@ test("a big Space: first usable, the table, a record, search and Report a proble
         });
         watch.observe(document.body, { childList: true, subtree: true });
       });
+      counting = [];
       await openBtn.click({ force: true });
       await page.waitForFunction(() => (window as unknown as { __shown?: number }).__shown !== undefined, null, {
         timeout: 30_000,
@@ -184,10 +193,21 @@ test("a big Space: first usable, the table, a record, search and Report a proble
       await page.getByTestId("record-page").or(page.getByTestId("pane-details")).first().waitFor();
       if (process.env["VYRE_TEST_CAPTURE_DIR"] && i === 0)
         await page.screenshot({ path: path.join(process.env["VYRE_TEST_CAPTURE_DIR"], "bigspace-record.png") });
+      await page.waitForTimeout(1500);
+      const made = counting ?? [];
+      counting = null;
+      callsPerOpen.push(made.length);
+      const by: Record<string, number> = {};
+      for (const c of made) by[c] = (by[c] ?? 0) + 1;
+      callsByCap.push(by);
       await page.goto(web.origin + "/records", { waitUntil: "commit" });
       await page.getByTestId("row-nav:type:matter").click();
     }
     seen["recordMs"] = med(opens);
+    seen["callsPerOpen"] = callsPerOpen.join(", ");
+    console.log(
+      `BIGSPACE-CALLS ${JSON.stringify(Object.fromEntries(Object.entries(callsByCap[0] ?? {}).sort((a, b) => b[1] - a[1])))}`,
+    );
     assert.ok(
       Number(seen["recordMs"]) <= BUDGET.recordMs,
       `opening a record ${opens.join(", ")} ms over ${BUDGET.recordMs}`,

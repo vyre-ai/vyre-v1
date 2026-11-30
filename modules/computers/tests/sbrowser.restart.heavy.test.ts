@@ -6,7 +6,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { createDockerApi, unixSocketHttp } from "../../../sandbox/src/docker.ts";
 import { createDockerSpaceBrowser } from "../sbrowser/docker.ts";
-import { dockerThroughRunner, spaceId } from "../../../test/support/runner-docker.ts";
+import { dockerThroughRunner, spaceId } from "../../../sandbox/src/runner-docker.ts";
 
 const ON = process.env["VYRE_HEAVY_DOCKER"] === "1";
 const skip: string | false = ON ? false : "needs VYRE_HEAVY_DOCKER=1 (the 20 s shard never starts the Space browser)";

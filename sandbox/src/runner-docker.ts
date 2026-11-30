@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createSitesRunner } from "../../host/src/sites-runner/server.ts";
-import { createDockerApi, unixSocketHttp, type DockerHttp } from "../../sandbox/src/docker.ts";
+import { createDockerApi, unixSocketHttp, type DockerHttp } from "./docker.ts";
 
 /** A real-shaped Space id: `spc_` and 24 hex, as the Space makes them. */
 export const spaceId = (): string =>
