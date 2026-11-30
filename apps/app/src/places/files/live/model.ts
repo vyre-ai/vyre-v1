@@ -152,3 +152,29 @@ export function summaryLine(rows: readonly LiveRow[]): string {
   const head = `${rows.length} ${rows.length === 1 ? "folder" : "folders"}`;
   return bad > 0 ? `${head} · ${bad} ${bad === 1 ? "needs" : "need"} attention` : `${head} · all well`;
 }
+
+/**
+ * Who each mounted folder is shared with, read through access.shares_of. A folder the person may not read the shares of (an admin looking at a mount of someone else's) answers permission.no_grant, and
+ * that never changes by asking again: the folder is remembered in `refused` and not asked about again for as long as the page lives (rc.45, Meier: 54 refusals in 17 minutes, one per mount per read).
+ * `null` for a folder whose shares are unknown, as before.
+ */
+export async function readShares(
+  call: (cap: string, input: unknown) => Promise<unknown>,
+  list: readonly Pick<MountRow, "folderId">[],
+  refused: Set<string>,
+): Promise<Array<readonly Share[] | null>> {
+  return Promise.all(
+    list.map(async (m) => {
+      if (refused.has(m.folderId)) return null;
+      try {
+        return (
+          (await call("access.shares_of", { resource: { type: "folder", id: m.folderId } })) as { shares: Share[] }
+        ).shares;
+      } catch (e) {
+        const code = (e as { code?: unknown } | null)?.code;
+        if (typeof code === "string" && code.startsWith("permission.")) refused.add(m.folderId);
+        return null;
+      }
+    }),
+  );
+}

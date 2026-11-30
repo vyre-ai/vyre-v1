@@ -1,10 +1,10 @@
 // Files > Live folders in the shell (rc.8): reads the Space's mounts and who can see each, keeps them fresh, and carries the buttons (Reconnect, Sync now, Pause, Resume, Open) to the capabilities.
 // Reconnect signs in again right there (connect in place) and then syncs; GitHub's installation is mended in Settings.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { LiveFolders } from "../../places/files/live/LiveFolders.tsx";
-import { liveRow, needsReconnect } from "../../places/files/live/model.ts";
-import type { LiveAction, LiveRow, MountRow, Share } from "../../places/files/live/model.ts";
+import { liveRow, needsReconnect, readShares } from "../../places/files/live/model.ts";
+import type { LiveAction, LiveRow, MountRow } from "../../places/files/live/model.ts";
 import { useOpenConnect } from "../connect/index.ts";
 import type { ShellRuntime } from "./runtime.tsx";
 
@@ -17,6 +17,8 @@ export function LiveFoldersHost({ rt, onConnect }: { rt: ShellRuntime; onConnect
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [said, setSaid] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  // mounted folders whose shares this person may not read: asked once, never again
+  const refused = useRef(new Set<string>());
 
   useEffect(() => {
     let live = true;
@@ -24,18 +26,7 @@ export function LiveFoldersHost({ rt, onConnect }: { rt: ShellRuntime; onConnect
       void (async () => {
         try {
           const list = ((await rt.call("mounts.list", {})) as { mounts: MountRow[] }).mounts;
-          const shares = await Promise.all(
-            list.map((m) =>
-              (
-                rt.call("access.shares_of", { resource: { type: "folder", id: m.folderId } }) as Promise<{
-                  shares: Share[];
-                }>
-              ).then(
-                (o) => o.shares,
-                () => null,
-              ),
-            ),
-          );
+          const shares = await readShares(rt.call, list, refused.current);
           if (!live) return;
           const now = rt.clock().now;
           setMounts(list);

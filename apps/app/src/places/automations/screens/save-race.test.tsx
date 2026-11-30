@@ -126,3 +126,25 @@ test("a trigger can be added by hand: an empty Automation shows one row, Choose 
   await flush();
   assert.notEqual(textOf(root), before, "pressing it opens the list of what can start this: never a silent press");
 });
+
+test("an edit the Space refuses for access says so in words once, and autosave stops asking", async () => {
+  let attempts = 0;
+  const { root } = await open("aut_lead", { initialSelected: "draft" }, (d) => ({
+    ...d,
+    call: async (cap: string, input: unknown) => {
+      if (cap === "automations.draft.save") {
+        attempts++;
+        throw Object.assign(new Error("This needs edit on the automation."), { code: "permission.no_grant" });
+      }
+      return (d as { call(cap: string, input: unknown): Promise<unknown> }).call(cap, input);
+    },
+  }));
+  await press(find(root, "delete-step"));
+  await new Promise((r) => setTimeout(r, 1300));
+  await flush();
+  assert.equal(attempts, 1);
+  assert.match(textOf(find(root, "builder-note")), /You can open this Automation but not change it/);
+  assert.equal(find(root, "save-conflict"), null, "a refusal for access is not a version conflict");
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(attempts, 1, "nothing is asked again at the next pause");
+});

@@ -128,6 +128,8 @@ export function isConnectionReset(e: unknown): boolean {
   return false;
 }
 
+/** How long an agent the Space said was not there is not asked about again. */
+export const GONE_AGENT_MS = 15_000;
 /** The agent-id shape the Space's contract takes (generated/mcp-tools.json: ^agt_[a-z0-9]+$). */
 const AGENT_ID = /^agt_[a-z0-9]+$/;
 /** The capabilities that take an agent's id and answer a bad one with a validation error the person never needed to cause. */
@@ -170,7 +172,7 @@ export function createCapCaller(o: CapCallerOptions): CapCall {
           });
         });
 
-  const call: CapCall = async (cap, input = {}, opts = {}) => {
+  const callRaw: CapCall = async (cap, input = {}, opts = {}) => {
     if (malformedAgentId(cap, input))
       throw new CapError({
         code: "validation.not_found",
@@ -209,6 +211,29 @@ export function createCapCaller(o: CapCallerOptions): CapCall {
       return p;
     }
     return send(cap, input, opts, token);
+  };
+  // An agent the Space has said does not exist is not asked about again for a few seconds (a stale tab or link asked three times a screen, 33 times in three minutes on MLA). A new agent clears it, so one
+  // that is made a moment after a read of its id is never hidden behind the old answer.
+  const goneAgents = new Map<string, { until: number; error: CapError }>();
+  const call: CapCall = async (cap, input = {}, opts = {}) => {
+    const id =
+      (cap === "agents.get" || cap === "agents.summary") &&
+      typeof (input as { agentId?: unknown } | null)?.agentId === "string"
+        ? (input as { agentId: string }).agentId
+        : undefined;
+    if (id !== undefined) {
+      const gone = goneAgents.get(id);
+      if (gone !== undefined && gone.until > Date.now()) throw gone.error;
+    }
+    try {
+      const out = await callRaw(cap, input, opts);
+      if (cap === "agents.create") goneAgents.clear();
+      return out;
+    } catch (e) {
+      if (id !== undefined && e instanceof CapError && e.code === "validation.not_found")
+        goneAgents.set(id, { until: Date.now() + GONE_AGENT_MS, error: e });
+      throw e;
+    }
   };
   return call;
 
