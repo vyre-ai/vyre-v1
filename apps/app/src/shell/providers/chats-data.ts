@@ -383,6 +383,12 @@ export function workData(rt: ShellRuntime): Pick<ChatRightPaneData, "workspace" 
       newKey: () => `ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
       openTerminal: (terminalId) => rt.open({ screen: "chats.terminal-tab", args: { terminalId } }),
     }),
-    browser: browserData({ call: rt.call, me: rt.me.id, nameOf: nameLookup(rt), spaceUrl: rt.baseUrl }),
+    browser: browserData({
+      call: rt.call,
+      me: rt.me.id,
+      nameOf: nameLookup(rt),
+      spaceUrl: rt.baseUrl,
+      ...(rt.space.kind === "personal" ? { self: true } : {}),
+    }),
   };
 }

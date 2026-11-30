@@ -19,7 +19,15 @@ import { realTmuxHost, stopRealTmux } from "./real-tmux.ts";
 /** `noTerminal`: nothing is opened for the person (the pane must open the agent's terminal by itself). `realBrowser`: an image name; the Space browser is then the real one in Docker (the profile of the agent is started with a page open) instead of the stand-in. */
 export async function world(
   t: test.TestContext,
-  o: { realBrowser?: string; noTerminal?: boolean; tmux?: boolean; realWorkspace?: boolean; model?: boolean } = {},
+  o: {
+    realBrowser?: string;
+    noTerminal?: boolean;
+    tmux?: boolean;
+    realWorkspace?: boolean;
+    model?: boolean;
+    /** A Personal Space (the Mac app): the browser would run on the person's own computer. Default: a team Space. */
+    kind?: "team" | "personal";
+  } = {},
 ) {
   const env = await browserOrSkip();
   if (typeof env === "string") {
@@ -30,7 +38,7 @@ export async function world(
   const savedImage = process.env["VYRE_WORKSPACE_IMAGE"];
   if (o.realWorkspace === true) process.env["VYRE_WORKSPACE_IMAGE"] = process.env["VYRE_WORKSPACE_TEST_IMAGE"];
   const s = await bootScreens(
-    { kind: "team", ...(o.model === true ? { engineOpenSession: modelWithCommand } : {}) },
+    { kind: o.kind ?? "team", ...(o.model === true ? { engineOpenSession: modelWithCommand } : {}) },
     env,
   );
   const w = s.world;
@@ -123,7 +131,7 @@ export async function world(
       })
     : null;
   bindSpaceBrowser(real ?? browserd.sb);
-  const agentId = await agentFor(w, "team");
+  const agentId = await agentFor(w, o.kind ?? "team");
   if (real) {
     await real.tool({ profileId: agentId, tool: "chrome_open", args: { url: "about:blank" }, timeoutMs: 60_000 });
     // a page that changes all the time, so the live view has a new frame every few milliseconds
