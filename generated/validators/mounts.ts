@@ -35,60 +35,60 @@ if ("mount" in o290) d_s_7a9692316c(o290["mount"], p + "/mount", e);
 
 function d_s_7a9692316c(v: unknown, p: string, e: string[]): void {
 {
-const x660 = v;
-const g660 = typeOf(x660);
-const b660: string[] = []; lf(x660, p, b660, L0); if (b660.length) e.push(...b660);
-if (g660 === "object") {
-if (g660 === 'object') { const o660 = x660 as Record<string, unknown>;
-if (!("mountId" in o660)) e.push(p + "/mountId" + ': required');
-if (!("folderId" in o660)) e.push(p + "/folderId" + ': required');
-if (!("kind" in o660)) e.push(p + "/kind" + ': required');
-if (!("provider" in o660)) e.push(p + "/provider" + ': required');
-if (!("name" in o660)) e.push(p + "/name" + ': required');
-if (!("state" in o660)) e.push(p + "/state" + ': required');
-if (!("mode" in o660)) e.push(p + "/mode" + ': required');
-if (!("reviewChanges" in o660)) e.push(p + "/reviewChanges" + ': required');
-if (!("pendingChanges" in o660)) e.push(p + "/pendingChanges" + ': required');
-if (!("conflicts" in o660)) e.push(p + "/conflicts" + ': required');
-if (!("readOnly" in o660)) e.push(p + "/readOnly" + ': required');
-if ("mountId" in o660) lf(o660["mountId"], p + "/mountId", e, L107);
-if ("folderId" in o660) lf(o660["folderId"], p + "/folderId", e, L51);
-if ("kind" in o660) lf(o660["kind"], p + "/kind", e, L314);
-if ("provider" in o660) lf(o660["provider"], p + "/provider", e, L1);
-if ("ref" in o660) lf(o660["ref"], p + "/ref", e, L1);
-if ("name" in o660) lf(o660["name"], p + "/name", e, L1);
-if ("state" in o660) lf(o660["state"], p + "/state", e, L315);
-if ("mode" in o660) lf(o660["mode"], p + "/mode", e, L316);
-if ("reviewChanges" in o660) lf(o660["reviewChanges"], p + "/reviewChanges", e, L3);
-if ("lagSeconds" in o660) lf(o660["lagSeconds"], p + "/lagSeconds", e, L11);
-if ("lastSyncAt" in o660) lf(o660["lastSyncAt"], p + "/lastSyncAt", e, L11);
-if ("pendingChanges" in o660) lf(o660["pendingChanges"], p + "/pendingChanges", e, L11);
-if ("conflicts" in o660) lf(o660["conflicts"], p + "/conflicts", e, L11);
-if ("readOnly" in o660) lf(o660["readOnly"], p + "/readOnly", e, L3);
-if ("twoWayOffer" in o660) lf(o660["twoWayOffer"], p + "/twoWayOffer", e, L3);
-if ("scanned" in o660) lf(o660["scanned"], p + "/scanned", e, L11);
-if ("fromDevice" in o660) lf(o660["fromDevice"], p + "/fromDevice", e, L1);
-if ("error" in o660) lf(o660["error"], p + "/error", e, L1);
-if ("skippedCount" in o660) lf(o660["skippedCount"], p + "/skippedCount", e, L10);
-if ("skipped" in o660) {
-{
-const x661 = o660["skipped"];
-const g661 = typeOf(x661);
-const b661: string[] = []; lf(x661, p + "/skipped", b661, L4); if (b661.length) e.push(...b661);
-if (g661 === "array") {
-if (g661 === 'array') { const a661 = x661 as unknown[];
-if (a661.length > 200) e.push(p + "/skipped" + ': too many items');
-for (let i661 = 0; i661 < a661.length; i661++) {
-{
-const x662 = a661[i661];
+const x662 = v;
 const g662 = typeOf(x662);
-const b662: string[] = []; lf(x662, p + "/skipped" + '/' + i661, b662, L0); if (b662.length) e.push(...b662);
+const b662: string[] = []; lf(x662, p, b662, L0); if (b662.length) e.push(...b662);
 if (g662 === "object") {
 if (g662 === 'object') { const o662 = x662 as Record<string, unknown>;
-if (!("name" in o662)) e.push(p + "/skipped" + '/' + i661 + "/name" + ': required');
-if (!("reason" in o662)) e.push(p + "/skipped" + '/' + i661 + "/reason" + ': required');
-if ("name" in o662) lf(o662["name"], p + "/skipped" + '/' + i661 + "/name", e, L1);
-if ("reason" in o662) lf(o662["reason"], p + "/skipped" + '/' + i661 + "/reason", e, L1);
+if (!("mountId" in o662)) e.push(p + "/mountId" + ': required');
+if (!("folderId" in o662)) e.push(p + "/folderId" + ': required');
+if (!("kind" in o662)) e.push(p + "/kind" + ': required');
+if (!("provider" in o662)) e.push(p + "/provider" + ': required');
+if (!("name" in o662)) e.push(p + "/name" + ': required');
+if (!("state" in o662)) e.push(p + "/state" + ': required');
+if (!("mode" in o662)) e.push(p + "/mode" + ': required');
+if (!("reviewChanges" in o662)) e.push(p + "/reviewChanges" + ': required');
+if (!("pendingChanges" in o662)) e.push(p + "/pendingChanges" + ': required');
+if (!("conflicts" in o662)) e.push(p + "/conflicts" + ': required');
+if (!("readOnly" in o662)) e.push(p + "/readOnly" + ': required');
+if ("mountId" in o662) lf(o662["mountId"], p + "/mountId", e, L107);
+if ("folderId" in o662) lf(o662["folderId"], p + "/folderId", e, L51);
+if ("kind" in o662) lf(o662["kind"], p + "/kind", e, L314);
+if ("provider" in o662) lf(o662["provider"], p + "/provider", e, L1);
+if ("ref" in o662) lf(o662["ref"], p + "/ref", e, L1);
+if ("name" in o662) lf(o662["name"], p + "/name", e, L1);
+if ("state" in o662) lf(o662["state"], p + "/state", e, L315);
+if ("mode" in o662) lf(o662["mode"], p + "/mode", e, L316);
+if ("reviewChanges" in o662) lf(o662["reviewChanges"], p + "/reviewChanges", e, L3);
+if ("lagSeconds" in o662) lf(o662["lagSeconds"], p + "/lagSeconds", e, L11);
+if ("lastSyncAt" in o662) lf(o662["lastSyncAt"], p + "/lastSyncAt", e, L11);
+if ("pendingChanges" in o662) lf(o662["pendingChanges"], p + "/pendingChanges", e, L11);
+if ("conflicts" in o662) lf(o662["conflicts"], p + "/conflicts", e, L11);
+if ("readOnly" in o662) lf(o662["readOnly"], p + "/readOnly", e, L3);
+if ("twoWayOffer" in o662) lf(o662["twoWayOffer"], p + "/twoWayOffer", e, L3);
+if ("scanned" in o662) lf(o662["scanned"], p + "/scanned", e, L11);
+if ("fromDevice" in o662) lf(o662["fromDevice"], p + "/fromDevice", e, L1);
+if ("error" in o662) lf(o662["error"], p + "/error", e, L1);
+if ("skippedCount" in o662) lf(o662["skippedCount"], p + "/skippedCount", e, L10);
+if ("skipped" in o662) {
+{
+const x663 = o662["skipped"];
+const g663 = typeOf(x663);
+const b663: string[] = []; lf(x663, p + "/skipped", b663, L4); if (b663.length) e.push(...b663);
+if (g663 === "array") {
+if (g663 === 'array') { const a663 = x663 as unknown[];
+if (a663.length > 200) e.push(p + "/skipped" + ': too many items');
+for (let i663 = 0; i663 < a663.length; i663++) {
+{
+const x664 = a663[i663];
+const g664 = typeOf(x664);
+const b664: string[] = []; lf(x664, p + "/skipped" + '/' + i663, b664, L0); if (b664.length) e.push(...b664);
+if (g664 === "object") {
+if (g664 === 'object') { const o664 = x664 as Record<string, unknown>;
+if (!("name" in o664)) e.push(p + "/skipped" + '/' + i663 + "/name" + ': required');
+if (!("reason" in o664)) e.push(p + "/skipped" + '/' + i663 + "/reason" + ': required');
+if ("name" in o664) lf(o664["name"], p + "/skipped" + '/' + i663 + "/name", e, L1);
+if ("reason" in o664) lf(o664["reason"], p + "/skipped" + '/' + i663 + "/reason", e, L1);
 }
 }
 }
@@ -97,8 +97,8 @@ if ("reason" in o662) lf(o662["reason"], p + "/skipped" + '/' + i661 + "/reason"
 }
 }
 }
-if ("live" in o660) lf(o660["live"], p + "/live", e, L3);
-if ("liveVia" in o660) lf(o660["liveVia"], p + "/liveVia", e, L317);
+if ("live" in o662) lf(o662["live"], p + "/live", e, L3);
+if ("liveVia" in o662) lf(o662["liveVia"], p + "/liveVia", e, L317);
 }
 }
 }

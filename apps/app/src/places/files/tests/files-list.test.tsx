@@ -844,3 +844,35 @@ test("a list that is not a folder (Recent, the top of Files) never asks for agen
     "an open folder still reads its states, by its own id",
   );
 });
+
+test("a folder line carries the folder's Modified time and who made it, as a file line does", async () => {
+  const { folderLine } = await import("../tree/model.ts");
+  const line = folderLine({
+    folderId: "fld_1",
+    name: "Contracts",
+    path: "Personal/Contracts",
+    fileCount: 2,
+    folderCount: 0,
+    scope: "personal",
+    label: 0,
+    git: false,
+    reviewChanges: false,
+    updatedAt: 1_700_000_000_000,
+    createdBy: "usr_imran",
+  } as never);
+  assert.equal(line.updatedAt, 1_700_000_000_000);
+  assert.equal(line.updatedBy, "usr_imran");
+  const bare = folderLine({
+    folderId: "fld_2",
+    name: "Agents",
+    path: "Agents",
+    fileCount: 0,
+    folderCount: 0,
+    scope: "space",
+    label: 0,
+    git: false,
+    reviewChanges: false,
+  } as never);
+  assert.equal(bare.updatedAt, 0, "a folder with no time (an older answer) draws empty cells, as before");
+  assert.equal(bare.updatedBy, null);
+});

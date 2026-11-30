@@ -8,11 +8,12 @@ import { enableCompileCache } from "node:module";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { cacheDirFor, cacheRoot, cacheVersion } from "./compile-cache.ts";
 
 // the real-server guard (test/loop.guard.server.live.test.ts) asks for a loop monitor from the very start of the process; the product never sets this
 if (process.env["VYRE_LOOP_MONITOR"]) (await import("./loop-monitor.ts")).startLoopMonitor();
 
-const version = process.env["VYRE_VERSION"] ?? "0.0.0-dev";
+const version = cacheVersion();
 const flag = (name: string): string | undefined => {
   const at = process.argv.indexOf(`--${name}`);
   return at >= 0 ? process.argv[at + 1] : undefined;
@@ -23,8 +24,8 @@ try {
   const roles = (flag("role") ?? process.env["VYRE_ROLE"] ?? "").split(",");
   if (process.env["VYRE_COMPILE_CACHE"] !== "off" && !roles.includes("compute")) {
     const home = flag("data-dir") ?? (process.env["VYRE_DATA_DIR"] || path.join(os.homedir(), ".vyre"));
-    const root = path.join(path.resolve(home), "compile-cache");
-    const dir = path.join(root, version.replace(/[^A-Za-z0-9._-]/g, "_"));
+    const root = cacheRoot(home);
+    const dir = cacheDirFor(home, version);
     if (fs.existsSync(root))
       for (const name of fs.readdirSync(root))
         if (path.join(root, name) !== dir) fs.rmSync(path.join(root, name), { recursive: true, force: true });

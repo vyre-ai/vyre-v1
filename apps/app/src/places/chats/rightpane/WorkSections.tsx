@@ -25,7 +25,6 @@ import {
   olderDesktopMenu,
   sessionTitle,
   sessionWords,
-  folderWords,
   sharedWait,
   terminalsHead,
   whoseSide,
@@ -315,16 +314,16 @@ export function WorkSections({ deps, window }: { deps: PaneDeps; window?: Virtua
             key: `session-${sx.terminalId ?? sx.name}`,
             type: "row",
             title: sessionTitle(sx),
-            ...(folderWords(sx.cwd, v.ownPlace === true)
-              ? { suffix: folderWords(sx.cwd, v.ownPlace === true) as string }
-              : {}),
             ...(sx.lastCommand ? { note: `$ ${sx.lastCommand}` } : {}),
             leading: (
               <View style={st.dotLead}>
                 <Dot tone={w.dot} />
               </View>
             ),
-            trailing: <Text style={st.state}>{w.word}</Text>,
+            // the dot says Running, Idle or Asleep; a word stays only for what a dot cannot say (Ended, who has the keyboard)
+            ...(["Idle", "Running", "Asleep"].includes(w.word)
+              ? {}
+              : { trailing: <Text style={st.state}>{w.word}</Text> }),
             testID: `session-${sx.name}`,
             ...(sx.terminalId !== undefined
               ? {
@@ -484,8 +483,8 @@ export function WorkSections({ deps, window }: { deps: PaneDeps; window?: Virtua
       const caption =
         v.state === "closed"
           ? v.lastActiveAt !== undefined
-            ? `Asleep. Last seen ${when(v.lastActiveAt, clock.now)}`
-            : `Asleep. Opens when ${name} loads a page.`
+            ? `Last seen ${when(v.lastActiveAt, clock.now)}`
+            : `Opens when ${name} loads a page.`
           : v.state === "takeover"
             ? v.mine === true
               ? "You have the browser"

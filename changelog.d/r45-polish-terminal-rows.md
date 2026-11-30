@@ -1,0 +1,1 @@
+- A terminal's folder is said in the opened terminal's header, not on its row in the Computer tab; a terminal that ended before anything was drawn says "This terminal ended" with a New terminal button instead of a blank area.

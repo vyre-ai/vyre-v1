@@ -25,6 +25,10 @@ test("pressing the empty state's New client shows the new-record row and takes t
     await flush();
     const root = r.container as unknown as Parameters<typeof find>[0];
     assert.ok(find(root, "state-empty"), "an empty type shows the empty state");
+    // nothing to find, filter, sort, group or colour yet: the toolbar shows only what is usable (Fields and New stay)
+    for (const id of ["records-find-btn", "records-filter", "records-sort", "records-group", "records-colour"])
+      assert.equal(find(root, id), null, `${id} is not offered on an empty table`);
+    assert.ok(find(root, "records-fields") && find(root, "records-new"), "Fields and New stay");
     assert.equal(find(root, "records-adding"), null, "no new-record row yet");
     await press(find(root, "state-action"));
     await flush();

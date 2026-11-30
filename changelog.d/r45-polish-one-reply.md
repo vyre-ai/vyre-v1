@@ -1,0 +1,1 @@
+- Mail conversation: when the reply composer is open on a thread, the thread no longer draws its own Reply and Reply all buttons (the composer's control does it); they return when the composer is not on that thread.

@@ -194,3 +194,30 @@ test("Privacy and security: the GitHub line opens the GitHub page", async () => 
     restore();
   }
 });
+
+test("Profile: the empty optional boxes say what goes in them, as Handle and Title do", async () => {
+  const restore = installDom();
+  try {
+    const { SettingControl } = await import("./rows.tsx");
+    const { SavedProvider } = await import("./saved.tsx");
+    const { createRoot } = await import("test-renderer");
+    const s = createSampleSettings(northwind);
+    const row = (key: string) =>
+      ({ key, value: "", default: "", source: "person", floorable: false }) as unknown as Parameters<
+        typeof SettingControl
+      >[0]["row"];
+    const root = await mount(
+      createRoot,
+      <SavedProvider>
+        <SettingsDataProvider value={s.data}>
+          <SettingControl row={row("profile.pronouns")} />
+          <SettingControl row={row("profile.public_phone")} />
+        </SettingsDataProvider>
+      </SavedProvider>,
+    );
+    assert.equal(find(root, "ctl-profile.pronouns")?.props["placeholder"], "Add pronouns");
+    assert.equal(find(root, "ctl-profile.public_phone")?.props["placeholder"], "Add a number");
+  } finally {
+    restore();
+  }
+});

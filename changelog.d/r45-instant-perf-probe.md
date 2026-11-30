@@ -1,0 +1,1 @@
+- test/instant.perf: the page probe works under the CI runner (tsx wraps named functions in __name, which the page lacked, so the probe stopped at its first line and window.__probe.first.rows was never set); 3 runs of about 30 s so the file fits its 120 s cap. Budgets unchanged.

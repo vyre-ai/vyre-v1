@@ -10,6 +10,7 @@ const need = [
   "host/src/daemon/main.ts",
   "host/src/daemon/run.ts",
   "host/src/daemon/warm-cache.ts",
+  "host/src/daemon/compile-cache.ts",
   "host/src/daemon/slice-import.ts",
   "sandbox/src/seatbelt.ts",
   "sandbox/src/index.ts",

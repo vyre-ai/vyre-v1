@@ -952,3 +952,73 @@ test("files.create_many is all or none: a refused call leaves no file, version o
   );
   assert.deepEqual(count(), before, "nothing was written without a transaction");
 });
+
+test("a person's Personal folder is made when their account exists, once, and never for an agent or another kind (#871)", async () => {
+  const { consumers } = await import("../impl.ts");
+  const run = consumers["files.personal_on_join"].run;
+  const { ctx } = open();
+  const personalRows = (): Row[] =>
+    (ctx.db as ReturnType<typeof memoryDb>)
+      .rows("files_folder")
+      .filter((r) => String(r.root_key ?? "").startsWith("personal:"));
+  assert.deepEqual(await run(ctx as never, { payload: { principalId: "usr_new_member", kind: "person" } }), [
+    "usr_new_member personal folder",
+  ]);
+  assert.equal(personalRows().filter((r) => r.root_key === "personal:usr_new_member").length, 1, "the folder exists");
+  assert.equal(personalRows().find((r) => r.root_key === "personal:usr_new_member")?.owner, "usr_new_member");
+  await run(ctx as never, { payload: { principalId: "usr_new_member", kind: "person" } });
+  assert.equal(
+    personalRows().filter((r) => r.root_key === "personal:usr_new_member").length,
+    1,
+    "a repeat makes no second one",
+  );
+  const before = personalRows().length;
+  assert.deepEqual(await run(ctx as never, { payload: { principalId: "agt_dex", kind: "agent" } }), []);
+  assert.deepEqual(await run(ctx as never, { payload: { principalId: "svc_x", kind: "service" } }), []);
+  assert.equal(personalRows().length, before, "no folder for an agent or a service");
+});
+
+test("a folder row says when it last changed and who made it: the latest file in it, or its own time when empty", async () => {
+  const { ctx } = open();
+  const tree = await handlers["files.tree"](ctx, {});
+  const personalId = idOf(tree.roots.find((root) => root.key === "personal")?.folderId, "personal");
+  const made = await handlers["files.folder.create"](ctx, { parentId: personalId, name: "Intake" });
+  assert.equal(typeof made.folder.updatedAt, "number", "an empty folder carries its own time");
+  assert.ok(made.folder.updatedAt! > 0);
+  assert.equal(made.folder.createdBy, ctx.principal.id, "made by the person who made it");
+  const empty = (await handlers["files.list"](ctx, { folder: personalId })).folders.find((f) => f.name === "Intake");
+  assert.equal(empty?.updatedAt, made.folder.updatedAt);
+  await handlers["files.create"](ctx, { folderId: made.folder.folderId, name: "a.md", content: { text: "v1" } });
+  const filled = (await handlers["files.list"](ctx, { folder: personalId })).folders.find((f) => f.name === "Intake");
+  assert.ok(filled!.updatedAt! >= made.folder.updatedAt!, "a file in it moves the time on, never back");
+});
+
+test("a folder row's updatedAt follows the files THIS reader may see: a member who cannot see file X gets the folder's time, the owner gets X's", async () => {
+  const { ctx } = open();
+  const tree = await handlers["files.tree"](ctx, {});
+  const personalId = idOf(tree.roots.find((root) => root.key === "personal")?.folderId, "personal");
+  const shared = await handlers["files.folder.create"](ctx, { parentId: personalId, name: "Shared plans" });
+  const folderTime = shared.folder.updatedAt!;
+  const x = await handlers["files.create"](ctx, {
+    folderId: shared.folder.folderId,
+    name: "x.md",
+    content: { text: "private change" },
+  });
+  const xTime = x.file.updatedAt;
+  assert.ok(xTime > folderTime, "file X was changed after the folder was made");
+  const rowOf = async (reader: Ctx): Promise<number | undefined> =>
+    (await handlers["files.list"](reader, { folder: personalId })).folders.find((f) => f.name === "Shared plans")
+      ?.updatedAt;
+  // the owner sees X: the folder says when X changed
+  assert.equal(await rowOf(ctx), xTime);
+  // a member who may see the folder but not X: the folder's own time, never X's
+  const member: Ctx = {
+    ...ctx,
+    principal: { kind: "person", id: "per_member" },
+    authorize: (_action, resource) =>
+      resource.id === x.file.fileId
+        ? { effect: "deny", reason: "test", decisionId: "dec_deny" }
+        : { effect: "allow", reason: "test", decisionId: "dec_allow" },
+  };
+  assert.equal(await rowOf(member), folderTime, "X's change time is not told to a reader who cannot see X");
+});

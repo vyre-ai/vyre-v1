@@ -1,0 +1,1 @@
+- A share, unshare or change of a share no longer copies every resource of the Space to keep a comparison copy; it brings the kept copy up to date for the resources that changed, so sharing on a Space of tens of thousands of records no longer holds the server for tens of milliseconds.

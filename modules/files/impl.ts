@@ -5,8 +5,26 @@ export { handlers } from "./handlers/index.ts";
 export { inline } from "./projections.ts";
 import { consumers as projectionConsumers } from "./projections.ts";
 import { agentGate, redactConsumers } from "./handlers/redact.ts";
+import { ensurePersonalOf } from "./handlers/tree.ts";
 /** The module's consumers: Redaction for AI's (a Review task for a request to read with no chat, closed on Done). */
-export const consumers = { ...projectionConsumers, ...redactConsumers };
+export const consumers = {
+  ...projectionConsumers,
+  ...redactConsumers,
+  /** A person's account exists (claim or join): their Personal folder is made now (#871: an invited member had none, and the profile photo had nowhere to be kept). Safe to repeat. */
+  "files.personal_on_join": {
+    on: ["principal.created"],
+    run: (
+      ctx: Parameters<typeof ensurePersonalOf>[0],
+      event: { payload: { principalId?: string; kind?: string } },
+    ): Promise<string[]> => {
+      const id = event.payload.principalId;
+      if (event.payload.kind !== "person" || typeof id !== "string" || !id.startsWith("usr_"))
+        return Promise.resolve([]);
+      ensurePersonalOf(ctx, id);
+      return Promise.resolve([`${id} personal folder`]);
+    },
+  },
+};
 export { putUploadedBytes, MAX_INLINE, MAX_UPLOAD, TRASH_MS } from "./handlers/tree.ts";
 export { configureSheets, configureFilesHost } from "./handlers/index.ts";
 export type { SheetsDrivers } from "./handlers/index.ts";

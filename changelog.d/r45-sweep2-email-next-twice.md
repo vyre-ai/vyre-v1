@@ -1,0 +1,1 @@
+- Console, Messaging, Email setup: with no domain yet the page no longer says "Add the domain your email comes from" twice (a Next card and the Domain row); the Domain row and its Add domain button stay.

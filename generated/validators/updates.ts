@@ -5,15 +5,15 @@ import type { Check } from './core.ts';
 
 function d_s_c0084dac30(v: unknown, p: string, e: string[]): void {
 {
-const x980 = v;
-const g980 = typeOf(x980);
-const b980: string[] = []; lf(x980, p, b980, L0); if (b980.length) e.push(...b980);
-if (g980 === "object") {
-if (g980 === 'object') { const o980 = x980 as Record<string, unknown>;
-if (!("from" in o980)) e.push(p + "/from" + ': required');
-if (!("to" in o980)) e.push(p + "/to" + ': required');
-if ("from" in o980) lf(o980["from"], p + "/from", e, L420);
-if ("to" in o980) lf(o980["to"], p + "/to", e, L420);
+const x983 = v;
+const g983 = typeOf(x983);
+const b983: string[] = []; lf(x983, p, b983, L0); if (b983.length) e.push(...b983);
+if (g983 === "object") {
+if (g983 === 'object') { const o983 = x983 as Record<string, unknown>;
+if (!("from" in o983)) e.push(p + "/from" + ': required');
+if (!("to" in o983)) e.push(p + "/to" + ': required');
+if ("from" in o983) lf(o983["from"], p + "/from", e, L420);
+if ("to" in o983) lf(o983["to"], p + "/to", e, L420);
 }
 }
 }

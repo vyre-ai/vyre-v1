@@ -402,7 +402,7 @@ function YourSpaces(): ReactElement {
               onCancel={() => setSure(null)}
             />
           ) : (
-            <>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
               {sp.current ? (
                 <Value text="Open now" />
               ) : (
@@ -417,7 +417,7 @@ function YourSpaces(): ReactElement {
                   <SmallButton label="Leave" testID={`leave-${sp.id}`} onPress={() => setSure(sp.id)} />
                 )
               ) : null}
-            </>
+            </View>
           )
         }
       />,

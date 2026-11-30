@@ -193,6 +193,8 @@ export const shareKept = {
   settleSkips: 0,
   stampShared: 0,
   logCompared: 0,
+  baseReused: 0,
+  baseCopied: 0,
 };
 
 /** What the store holds besides resources and grants, as text that does not depend on the order things were put in (a store built by events and one loaded from the tables hold the same things in different orders). */
@@ -271,6 +273,35 @@ const baseOf = (store: AccessStore): Base => {
     ...(resVersion !== undefined ? { resMap: store.resources, resVersion } : {}),
   };
 };
+
+/**
+ * The copy of the resources a call publishes, made from the copy it started from instead of from the whole map: when `store` holds the very sealed map that copy was taken from (a grant writer's view shares
+ * the sync's map) only the keys the map changed since (its log) are brought up to date, and when none did the copy is the same. Null where that cannot be said (another map, a plain map, a log that no
+ * longer reaches back): the caller copies the whole map. The grants, the rest and the people are always worked out again from the store. The copy's owner is this call (the writer took it from the kept copy
+ * and nobody else holds it), so it is changed in place.
+ */
+function bringUp(was: Base, store: AccessStore): Base | null {
+  if (was.resMap !== store.resources || was.resVersion === undefined) return null;
+  const now = mapVersion(store.resources);
+  if (now === undefined) return null;
+  const log = now === was.resVersion ? [] : mapChangesSince(store.resources, was.resVersion);
+  if (!log) return null;
+  // everything that can throw is worked out before the copy is touched, so a failure leaves the copy as it was
+  const out: Base = {
+    resources: was.resources,
+    grants: new Map(store.grants),
+    rest: restOf(store),
+    people: peopleOf(store),
+    resMap: store.resources,
+    resVersion: now,
+  };
+  for (const id of new Set(log)) {
+    const r = store.resources.get(id);
+    if (r) was.resources.set(id, r);
+    else was.resources.delete(id);
+  }
+  return out;
+}
 
 /** The objects whose rows must be worked out again since `base`, or null when the change is not one it can scope (then everything is). */
 export function changedRoots(base: Base, store: AccessStore): { roots: string[]; who: string[] } | null {
@@ -1158,7 +1189,16 @@ function publish(ctx: AccessCtx, store: AccessStore, ss: ShareStore, resources?:
       rest: restOf(store),
       people: peopleOf(store),
     };
-  } else base = baseOf(store);
+  } else {
+    const up = from ? bringUp(from.base, store) : null;
+    if (up) {
+      base = up;
+      shareKept.baseReused++;
+    } else {
+      base = baseOf(store);
+      shareKept.baseCopied++;
+    }
+  }
   KEPT.set(raw, { store, epoch: store.epoch, ss, base, rows: st.rows, folders: st.folders, stamp: stampNow(ctx.db) });
 }
 
@@ -2877,4 +2917,16 @@ export async function folderNarrow(ctx: ShareCtx, input: { folderId: string }) {
     { hostNarrow: true },
   );
   return { audience: r.audience };
+}
+
+/** For tests: does the kept copy of the resources hold exactly the resources of the store it was published for (null when nothing is kept)? */
+export function keptBaseCheck(ctx: AccessCtx): { same: boolean; size: number } | null {
+  const raw = rawDbOf(ctx.db);
+  const kept = raw ? KEPT.get(raw) : undefined;
+  if (!kept) return null;
+  const a = kept.base.resources;
+  const b = kept.store.resources;
+  let same = a.size === b.size;
+  if (same) for (const [id, r] of b) if (a.get(id) !== r) same = false;
+  return { same, size: a.size };
 }

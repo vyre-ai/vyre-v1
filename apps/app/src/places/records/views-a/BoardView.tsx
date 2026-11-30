@@ -746,6 +746,18 @@ export function BoardView({ ctx }: { ctx: ViewCtx }): ReactElement {
               : `${ctx.def.plural} have no status or choice field to make lanes from.`
           }
           icon="records"
+          {...(choices[0]
+            ? {
+                // one press is the next step: the first field the board can run on (the Lanes button picks another)
+                action: {
+                  label: `Group by ${choices[0].title}`,
+                  onPress: () => {
+                    setPicked(choices[0]!.key);
+                    setStages([]);
+                  },
+                },
+              }
+            : {})}
         />
       </View>
     );

@@ -438,8 +438,16 @@ test("the address typed becomes the sign-in hint; Outlook without an app keeps t
   await press(find(root, "connect-signin"));
   await flush();
   assert.deepEqual(calls.find((c) => c.cap === "google.user.start")?.input, { loginHint: "me@gmail.test" });
+  assert.ok(
+    find(root, "connect-google-chosen") && !find(root, "connect-microsoft-chosen"),
+    "the chosen provider has the dot",
+  );
   await press(find(root, "connect-microsoft"));
   await flush();
+  assert.ok(
+    find(root, "connect-microsoft-chosen") && !find(root, "connect-google-chosen"),
+    "the dot moved with the choice",
+  );
   assert.ok(find(root, "connect-matched"), "Outlook has no app here: the Workspace match is back");
   assert.equal(find(root, "connect-signin"), null);
 });

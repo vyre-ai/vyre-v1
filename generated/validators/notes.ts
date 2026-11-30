@@ -21,15 +21,15 @@ if ("owner" in o103) lf(o103["owner"], p + "/owner", e, L22);
 
 function d_s_bc82ea4792(v: unknown, p: string, e: string[]): void {
 {
-const x974 = v;
-const g974 = typeOf(x974);
-const b974: string[] = []; lf(x974, p, b974, L0); if (b974.length) e.push(...b974);
-if (g974 === "object") {
-if (g974 === 'object') { const o974 = x974 as Record<string, unknown>;
-if (!("data" in o974)) e.push(p + "/data" + ': required');
-if (!("contentType" in o974)) e.push(p + "/contentType" + ': required');
-if ("data" in o974) lf(o974["data"], p + "/data", e, L416);
-if ("contentType" in o974) lf(o974["contentType"], p + "/contentType", e, L417);
+const x977 = v;
+const g977 = typeOf(x977);
+const b977: string[] = []; lf(x977, p, b977, L0); if (b977.length) e.push(...b977);
+if (g977 === "object") {
+if (g977 === 'object') { const o977 = x977 as Record<string, unknown>;
+if (!("data" in o977)) e.push(p + "/data" + ': required');
+if (!("contentType" in o977)) e.push(p + "/contentType" + ': required');
+if ("data" in o977) lf(o977["data"], p + "/data", e, L416);
+if ("contentType" in o977) lf(o977["contentType"], p + "/contentType", e, L417);
 }
 }
 }
@@ -37,13 +37,13 @@ if ("contentType" in o974) lf(o974["contentType"], p + "/contentType", e, L417);
 
 function d_s_ee7e2574b9(v: unknown, p: string, e: string[]): void {
 {
-const x1243 = v;
-const g1243 = typeOf(x1243);
-const b1243: string[] = []; lf(x1243, p, b1243, L0); if (b1243.length) e.push(...b1243);
-if (g1243 === "object") {
-if (g1243 === 'object') { const o1243 = x1243 as Record<string, unknown>;
-if (!("note" in o1243)) e.push(p + "/note" + ': required');
-if ("note" in o1243) d_s_fb6c8d9ae0(o1243["note"], p + "/note", e);
+const x1244 = v;
+const g1244 = typeOf(x1244);
+const b1244: string[] = []; lf(x1244, p, b1244, L0); if (b1244.length) e.push(...b1244);
+if (g1244 === "object") {
+if (g1244 === 'object') { const o1244 = x1244 as Record<string, unknown>;
+if (!("note" in o1244)) e.push(p + "/note" + ': required');
+if ("note" in o1244) d_s_fb6c8d9ae0(o1244["note"], p + "/note", e);
 }
 }
 }

@@ -1,0 +1,1 @@
+- Profile: the empty Pronouns and Phone boxes say what goes in them ("Add pronouns", "Add a number"), as Handle and Title already did.

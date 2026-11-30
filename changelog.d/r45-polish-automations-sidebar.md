@@ -1,0 +1,1 @@
+- Automations sidebar: the stray "Home" word and the second "Automations" heading in the empty list are gone; the shell's title says it once.

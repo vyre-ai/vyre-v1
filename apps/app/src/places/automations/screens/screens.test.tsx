@@ -221,3 +221,14 @@ test("a slot between two steps adds a step there, and can be reached by keyboard
   await press(slot);
   assert.deepEqual(calls, ["insert:a"]);
 });
+
+test("in the shell's sidebar an empty list says its one line, with no second Automations heading", async () => {
+  const { ListView } = await import("./ListView.tsx");
+  const root = await mount(
+    createRoot,
+    <ListView rows={[]} query="" onOpen={() => undefined} onHome={() => undefined} />,
+  );
+  const t = textOf(root);
+  assert.ok(t.includes("No automations yet."));
+  assert.ok(!t.includes("Automations"), "the shell's title already says it");
+});

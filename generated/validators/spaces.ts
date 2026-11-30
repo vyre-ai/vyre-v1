@@ -34,63 +34,63 @@ if ("at" in o389) lf(o389["at"], p + '/' + i388 + "/at", e, L11);
 
 function d_s_8a6d094f48(v: unknown, p: string, e: string[]): void {
 {
-const x767 = v;
-const g767 = typeOf(x767);
-const b767: string[] = []; lf(x767, p, b767, L0); if (b767.length) e.push(...b767);
-if (g767 === "object") {
-if (g767 === 'object') { const o767 = x767 as Record<string, unknown>;
-if (!("space" in o767)) e.push(p + "/space" + ': required');
-if ("space" in o767) {
-{
-const x768 = o767["space"];
-const g768 = typeOf(x768);
-const b768: string[] = []; lf(x768, p + "/space", b768, L0); if (b768.length) e.push(...b768);
-if (g768 === "object") {
-if (g768 === 'object') { const o768 = x768 as Record<string, unknown>;
-if (!("id" in o768)) e.push(p + "/space" + "/id" + ': required');
-if (!("name" in o768)) e.push(p + "/space" + "/name" + ': required');
-if (!("kind" in o768)) e.push(p + "/space" + "/kind" + ': required');
-if (!("owner" in o768)) e.push(p + "/space" + "/owner" + ': required');
-if (!("fingerprint" in o768)) e.push(p + "/space" + "/fingerprint" + ': required');
-if (!("address" in o768)) e.push(p + "/space" + "/address" + ': required');
-if (!("defaults" in o768)) e.push(p + "/space" + "/defaults" + ': required');
-if (!("createdAt" in o768)) e.push(p + "/space" + "/createdAt" + ': required');
-if ("id" in o768) lf(o768["id"], p + "/space" + "/id", e, L344);
-if ("name" in o768) lf(o768["name"], p + "/space" + "/name", e, L1);
-if ("legalName" in o768) lf(o768["legalName"], p + "/space" + "/legalName", e, L1);
-if ("logoFileId" in o768) lf(o768["logoFileId"], p + "/space" + "/logoFileId", e, L40);
-if ("kind" in o768) lf(o768["kind"], p + "/space" + "/kind", e, L345);
-if ("owner" in o768) lf(o768["owner"], p + "/space" + "/owner", e, L22);
-if ("fingerprint" in o768) lf(o768["fingerprint"], p + "/space" + "/fingerprint", e, L1);
-if ("address" in o768) {
-{
-const x769 = o768["address"];
+const x769 = v;
 const g769 = typeOf(x769);
-const b769: string[] = []; lf(x769, p + "/space" + "/address", b769, L0); if (b769.length) e.push(...b769);
+const b769: string[] = []; lf(x769, p, b769, L0); if (b769.length) e.push(...b769);
 if (g769 === "object") {
 if (g769 === 'object') { const o769 = x769 as Record<string, unknown>;
-if (!("mode" in o769)) e.push(p + "/space" + "/address" + "/mode" + ': required');
-if ("mode" in o769) lf(o769["mode"], p + "/space" + "/address" + "/mode", e, L346);
-if ("host" in o769) lf(o769["host"], p + "/space" + "/address" + "/host", e, L1);
-}
-}
-}
-}
-if ("hostedOn" in o768) lf(o768["hostedOn"], p + "/space" + "/hostedOn", e, L1);
-if ("defaults" in o768) {
+if (!("space" in o769)) e.push(p + "/space" + ': required');
+if ("space" in o769) {
 {
-const x770 = o768["defaults"];
+const x770 = o769["space"];
 const g770 = typeOf(x770);
-const b770: string[] = []; lf(x770, p + "/space" + "/defaults", b770, L0); if (b770.length) e.push(...b770);
+const b770: string[] = []; lf(x770, p + "/space", b770, L0); if (b770.length) e.push(...b770);
 if (g770 === "object") {
 if (g770 === 'object') { const o770 = x770 as Record<string, unknown>;
+if (!("id" in o770)) e.push(p + "/space" + "/id" + ': required');
+if (!("name" in o770)) e.push(p + "/space" + "/name" + ': required');
+if (!("kind" in o770)) e.push(p + "/space" + "/kind" + ': required');
+if (!("owner" in o770)) e.push(p + "/space" + "/owner" + ': required');
+if (!("fingerprint" in o770)) e.push(p + "/space" + "/fingerprint" + ': required');
+if (!("address" in o770)) e.push(p + "/space" + "/address" + ': required');
+if (!("defaults" in o770)) e.push(p + "/space" + "/defaults" + ': required');
+if (!("createdAt" in o770)) e.push(p + "/space" + "/createdAt" + ': required');
+if ("id" in o770) lf(o770["id"], p + "/space" + "/id", e, L344);
+if ("name" in o770) lf(o770["name"], p + "/space" + "/name", e, L1);
+if ("legalName" in o770) lf(o770["legalName"], p + "/space" + "/legalName", e, L1);
+if ("logoFileId" in o770) lf(o770["logoFileId"], p + "/space" + "/logoFileId", e, L40);
+if ("kind" in o770) lf(o770["kind"], p + "/space" + "/kind", e, L345);
+if ("owner" in o770) lf(o770["owner"], p + "/space" + "/owner", e, L22);
+if ("fingerprint" in o770) lf(o770["fingerprint"], p + "/space" + "/fingerprint", e, L1);
+if ("address" in o770) {
+{
+const x771 = o770["address"];
+const g771 = typeOf(x771);
+const b771: string[] = []; lf(x771, p + "/space" + "/address", b771, L0); if (b771.length) e.push(...b771);
+if (g771 === "object") {
+if (g771 === 'object') { const o771 = x771 as Record<string, unknown>;
+if (!("mode" in o771)) e.push(p + "/space" + "/address" + "/mode" + ': required');
+if ("mode" in o771) lf(o771["mode"], p + "/space" + "/address" + "/mode", e, L346);
+if ("host" in o771) lf(o771["host"], p + "/space" + "/address" + "/host", e, L1);
 }
 }
 }
 }
-if ("createdAt" in o768) lf(o768["createdAt"], p + "/space" + "/createdAt", e, L11);
-if ("timezone" in o768) lf(o768["timezone"], p + "/space" + "/timezone", e, L1);
-if ("deletionAt" in o768) lf(o768["deletionAt"], p + "/space" + "/deletionAt", e, L11);
+if ("hostedOn" in o770) lf(o770["hostedOn"], p + "/space" + "/hostedOn", e, L1);
+if ("defaults" in o770) {
+{
+const x772 = o770["defaults"];
+const g772 = typeOf(x772);
+const b772: string[] = []; lf(x772, p + "/space" + "/defaults", b772, L0); if (b772.length) e.push(...b772);
+if (g772 === "object") {
+if (g772 === 'object') { const o772 = x772 as Record<string, unknown>;
+}
+}
+}
+}
+if ("createdAt" in o770) lf(o770["createdAt"], p + "/space" + "/createdAt", e, L11);
+if ("timezone" in o770) lf(o770["timezone"], p + "/space" + "/timezone", e, L1);
+if ("deletionAt" in o770) lf(o770["deletionAt"], p + "/space" + "/deletionAt", e, L11);
 }
 }
 }
@@ -102,12 +102,12 @@ if ("deletionAt" in o768) lf(o768["deletionAt"], p + "/space" + "/deletionAt", e
 
 function d_s_d1a8b362dd(v: unknown, p: string, e: string[]): void {
 {
-const x1069 = v;
-const g1069 = typeOf(x1069);
-const b1069: string[] = []; lf(x1069, p, b1069, L0); if (b1069.length) e.push(...b1069);
-if (g1069 === "object") {
-if (g1069 === 'object') { const o1069 = x1069 as Record<string, unknown>;
-if ("type" in o1069) d_s_96787fc2f6(o1069["type"], p + "/type", e);
+const x1071 = v;
+const g1071 = typeOf(x1071);
+const b1071: string[] = []; lf(x1071, p, b1071, L0); if (b1071.length) e.push(...b1071);
+if (g1071 === "object") {
+if (g1071 === 'object') { const o1071 = x1071 as Record<string, unknown>;
+if ("type" in o1071) d_s_96787fc2f6(o1071["type"], p + "/type", e);
 }
 }
 }

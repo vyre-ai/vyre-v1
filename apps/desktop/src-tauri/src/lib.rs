@@ -322,6 +322,7 @@ pub fn run() {
             updater::check_desktop_update,
             updater::install_desktop_update,
             updater::update_stop_now,
+            updater::update_later,
             native::notify,
             native::discover_codex_sessions,
             native::discover_session_sources,

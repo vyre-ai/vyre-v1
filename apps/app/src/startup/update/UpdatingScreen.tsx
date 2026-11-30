@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { Platform, Text, View } from "react-native";
-import { Button, ErrorLine, JoinFrame, Mark, useJoin } from "../../join/kit.tsx";
+import { Button, ErrorLine, JoinFrame, Mark, TextButton, useJoin } from "../../join/kit.tsx";
 import { FONT } from "../../join/palette.ts";
 import { clock, fraction, progressLine } from "./model.ts";
 import type { Progress } from "./model.ts";
@@ -18,6 +18,8 @@ export interface UpdatingProps {
   onOpenAnyway(): void;
   /** "Stop and update now": end the replies still running here, cleanly, and install. Shown while the wait is on. */
   onStopNow?(): void;
+  /** "Later": close this screen and update at the next start; the replies run on. Shown while the wait is on. */
+  onLater?(): void;
 }
 
 export function UpdatingScreen(props: UpdatingProps): ReactElement {
@@ -67,7 +69,7 @@ function Bar({ value }: { value: number | null }): ReactElement {
   );
 }
 
-function UpdatingBody({ version, progress, failure, onOpenAnyway, onStopNow }: UpdatingProps): ReactElement {
+function UpdatingBody({ version, progress, failure, onOpenAnyway, onStopNow, onLater }: UpdatingProps): ReactElement {
   const [pressed, setPressed] = useState(false);
   const { p, phone } = useJoin();
   const text = { fontFamily: FONT, color: p.ink };
@@ -145,6 +147,11 @@ function UpdatingBody({ version, progress, failure, onOpenAnyway, onStopNow }: U
                   onStopNow();
                 }}
               />
+            </View>
+          ) : null}
+          {progress?.phase === "waiting" && onLater ? (
+            <View style={{ marginTop: 8 }}>
+              <TextButton label="Later" testID="updating-later" onPress={onLater} />
             </View>
           ) : null}
           <Text

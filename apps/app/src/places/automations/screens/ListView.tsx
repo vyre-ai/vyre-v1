@@ -105,8 +105,7 @@ export function ListView({
         </View>
       ) : null}
       {v.rows.filter((r) => r.scope !== "Journey").map(row)}
-      {/* the empty line sits under the list's own heading, never beside the page's Needs you block */}
-      {v.empty && query !== undefined ? <Text style={s.title}>Automations</Text> : null}
+      {/* the shell's title already says Automations: the empty line stands alone under it */}
       {v.empty ? <Text style={s.quiet}>{v.empty}</Text> : null}
     </View>
   );

@@ -1,0 +1,1 @@
+- Automations sidebar: the lone bold "+" is now a labelled row, "+ New automation", beside the Needs you count when there is one.

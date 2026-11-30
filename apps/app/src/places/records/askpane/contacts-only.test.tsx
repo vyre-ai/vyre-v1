@@ -38,6 +38,7 @@ test("the sidebar of a full Space has no invitation; Ask Vyre is a Manage row on
   const full = side({ canEdit: true, ask: true });
   assert.ok(!has(full, 'data-testid="records-invite"'), "a Space with several types is not bare");
   assert.ok(has(full, "Ask Vyre"));
+  assert.ok(has(full, 'data-testid="row-nav:manage:ask"'), "the Manage row is where the test looks for it");
   assert.ok(!has(side({ canEdit: true, ask: false }), "Ask Vyre"), "no assistant, no button");
 });
 
@@ -46,6 +47,7 @@ test("Records with only Contacts shows Contacts, then New record type with a one
   assert.ok(has(out, 'data-testid="records-invite"'));
   assert.ok(has(out, "New record type") && has(out, "Track clients, deals or anything else, and link it to Contacts."));
   assert.ok(has(out, "Ask Vyre to set it up"));
+  assert.ok(!has(out, 'data-testid="row-nav:manage:ask"'), "one way to ask while the invitation is up, not two");
   assert.ok(out.indexOf('data-testid="records-invite"') > out.indexOf('data-testid="count-'), "Contacts come first");
   const readOnly = side({ canEdit: false, ask: true, contactsOnly: true });
   assert.ok(

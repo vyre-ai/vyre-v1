@@ -33,7 +33,17 @@ test("a Needs you row never says its title twice; an older one says for how long
       null,
       "just started: no second line",
     );
-    assert.equal(attentionNote({ kind, title, since: NOW - 3 * 3_600_000, next: "Set up" }, NOW), `${title} for 3 h`);
+    assert.equal(
+      attentionNote({ kind, title, since: NOW - 3 * 3_600_000, next: "Set up" }, NOW),
+      "For 3 h",
+      "the title says the sentence; the line says only how long, not the words again (rc.45 polish 17)",
+    );
+    const other = "A different title";
+    assert.equal(
+      attentionNote({ kind, title: other, since: NOW - 3 * 3_600_000, next: "Set up" }, NOW),
+      `${title} for 3 h`,
+      "a title that does not say it keeps the full line",
+    );
   }
 });
 
@@ -46,10 +56,21 @@ test("the Needs you strip on a page says a card's title once: no second line whe
     next: "Set up",
   };
   assert.equal(hereNote(none, NOW), null, "a new card has one line");
-  assert.equal(hereNote({ ...none, since: NOW - 3 * 3_600_000 }, NOW), "Your team has no AI account for 3 h");
+  assert.equal(
+    hereNote({ ...none, since: NOW - 3 * 3_600_000 }, NOW),
+    "For 3 h",
+    "the card's title says the problem: its line says only how long",
+  );
   assert.match(
     hereNote({ kind: "failing_check", title: "Disk space is low", since: NOW - 60_000, next: "Open Server" }, NOW) ??
       "",
     /^A health check is failing/,
   );
+});
+
+test("a Needs you button says a short next step; a whole sentence goes under the title and the button says Open", async () => {
+  const { attentionAction } = await import("../pages/overview/Overview.tsx");
+  assert.deepEqual(attentionAction("Open Server"), { label: "Open Server", sentence: null });
+  const long = "Set a Space AI key, or share a key with the Space, so every member's chats get replies.";
+  assert.deepEqual(attentionAction(long), { label: "Open", sentence: long });
 });

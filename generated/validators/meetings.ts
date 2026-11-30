@@ -48,13 +48,13 @@ if ("eventId" in o361) lf(o361["eventId"], p + "/eventId", e, L179);
 
 function d_s_90d8313cf5(v: unknown, p: string, e: string[]): void {
 {
-const x804 = v;
-const g804 = typeOf(x804);
-const b804: string[] = []; lf(x804, p, b804, L4); if (b804.length) e.push(...b804);
-if (g804 === "array") {
-if (g804 === 'array') { const a804 = x804 as unknown[];
-for (let i804 = 0; i804 < a804.length; i804++) {
-d_s_f953700f1c(a804[i804], p + '/' + i804, e);
+const x806 = v;
+const g806 = typeOf(x806);
+const b806: string[] = []; lf(x806, p, b806, L4); if (b806.length) e.push(...b806);
+if (g806 === "array") {
+if (g806 === 'array') { const a806 = x806 as unknown[];
+for (let i806 = 0; i806 < a806.length; i806++) {
+d_s_f953700f1c(a806[i806], p + '/' + i806, e);
 }
 }
 }
@@ -63,46 +63,46 @@ d_s_f953700f1c(a804[i804], p + '/' + i804, e);
 
 function d_s_c29a5a4deb(v: unknown, p: string, e: string[]): void {
 {
-const x1002 = v;
-const g1002 = typeOf(x1002);
-const b1002: string[] = []; lf(x1002, p, b1002, L0); if (b1002.length) e.push(...b1002);
-if (g1002 === "object") {
-if (g1002 === 'object') { const o1002 = x1002 as Record<string, unknown>;
-if (!("id" in o1002)) e.push(p + "/id" + ': required');
-if (!("title" in o1002)) e.push(p + "/title" + ': required');
-if (!("startsAt" in o1002)) e.push(p + "/startsAt" + ': required');
-if (!("provider" in o1002)) e.push(p + "/provider" + ': required');
-if (!("status" in o1002)) e.push(p + "/status" + ': required');
-if (!("attendeeIds" in o1002)) e.push(p + "/attendeeIds" + ': required');
-if (!("recordingState" in o1002)) e.push(p + "/recordingState" + ': required');
-if (!("hasTranscript" in o1002)) e.push(p + "/hasTranscript" + ': required');
-if (!("hasSummary" in o1002)) e.push(p + "/hasSummary" + ': required');
-if ("id" in o1002) lf(o1002["id"], p + "/id", e, L34);
-if ("title" in o1002) lf(o1002["title"], p + "/title", e, L1);
-if ("startsAt" in o1002) lf(o1002["startsAt"], p + "/startsAt", e, L11);
-if ("endsAt" in o1002) lf(o1002["endsAt"], p + "/endsAt", e, L11);
-if ("provider" in o1002) lf(o1002["provider"], p + "/provider", e, L413);
-if ("joinUrl" in o1002) lf(o1002["joinUrl"], p + "/joinUrl", e, L1);
-if ("status" in o1002) lf(o1002["status"], p + "/status", e, L427);
-if ("organizer" in o1002) lf(o1002["organizer"], p + "/organizer", e, L22);
-if ("attendeeIds" in o1002) {
+const x1005 = v;
+const g1005 = typeOf(x1005);
+const b1005: string[] = []; lf(x1005, p, b1005, L0); if (b1005.length) e.push(...b1005);
+if (g1005 === "object") {
+if (g1005 === 'object') { const o1005 = x1005 as Record<string, unknown>;
+if (!("id" in o1005)) e.push(p + "/id" + ': required');
+if (!("title" in o1005)) e.push(p + "/title" + ': required');
+if (!("startsAt" in o1005)) e.push(p + "/startsAt" + ': required');
+if (!("provider" in o1005)) e.push(p + "/provider" + ': required');
+if (!("status" in o1005)) e.push(p + "/status" + ': required');
+if (!("attendeeIds" in o1005)) e.push(p + "/attendeeIds" + ': required');
+if (!("recordingState" in o1005)) e.push(p + "/recordingState" + ': required');
+if (!("hasTranscript" in o1005)) e.push(p + "/hasTranscript" + ': required');
+if (!("hasSummary" in o1005)) e.push(p + "/hasSummary" + ': required');
+if ("id" in o1005) lf(o1005["id"], p + "/id", e, L34);
+if ("title" in o1005) lf(o1005["title"], p + "/title", e, L1);
+if ("startsAt" in o1005) lf(o1005["startsAt"], p + "/startsAt", e, L11);
+if ("endsAt" in o1005) lf(o1005["endsAt"], p + "/endsAt", e, L11);
+if ("provider" in o1005) lf(o1005["provider"], p + "/provider", e, L413);
+if ("joinUrl" in o1005) lf(o1005["joinUrl"], p + "/joinUrl", e, L1);
+if ("status" in o1005) lf(o1005["status"], p + "/status", e, L427);
+if ("organizer" in o1005) lf(o1005["organizer"], p + "/organizer", e, L22);
+if ("attendeeIds" in o1005) {
 {
-const x1003 = o1002["attendeeIds"];
-const g1003 = typeOf(x1003);
-const b1003: string[] = []; lf(x1003, p + "/attendeeIds", b1003, L4); if (b1003.length) e.push(...b1003);
-if (g1003 === "array") {
-if (g1003 === 'array') { const a1003 = x1003 as unknown[];
-for (let i1003 = 0; i1003 < a1003.length; i1003++) {
-lf(a1003[i1003], p + "/attendeeIds" + '/' + i1003, e, L34);
+const x1006 = o1005["attendeeIds"];
+const g1006 = typeOf(x1006);
+const b1006: string[] = []; lf(x1006, p + "/attendeeIds", b1006, L4); if (b1006.length) e.push(...b1006);
+if (g1006 === "array") {
+if (g1006 === 'array') { const a1006 = x1006 as unknown[];
+for (let i1006 = 0; i1006 < a1006.length; i1006++) {
+lf(a1006[i1006], p + "/attendeeIds" + '/' + i1006, e, L34);
 }
 }
 }
 }
 }
-if ("calendarEventId" in o1002) lf(o1002["calendarEventId"], p + "/calendarEventId", e, L179);
-if ("recordingState" in o1002) lf(o1002["recordingState"], p + "/recordingState", e, L428);
-if ("hasTranscript" in o1002) lf(o1002["hasTranscript"], p + "/hasTranscript", e, L3);
-if ("hasSummary" in o1002) lf(o1002["hasSummary"], p + "/hasSummary", e, L3);
+if ("calendarEventId" in o1005) lf(o1005["calendarEventId"], p + "/calendarEventId", e, L179);
+if ("recordingState" in o1005) lf(o1005["recordingState"], p + "/recordingState", e, L428);
+if ("hasTranscript" in o1005) lf(o1005["hasTranscript"], p + "/hasTranscript", e, L3);
+if ("hasSummary" in o1005) lf(o1005["hasSummary"], p + "/hasSummary", e, L3);
 }
 }
 }

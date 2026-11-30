@@ -131,6 +131,13 @@ const folderRow = t.obj({
   reviewChanges: t.bool(),
   subject: t.opt(folderSubject),
   deletedAt: t.opt(t.ts({ description: "When it went to Trash, on a folder in Trash" })),
+  updatedAt: t.opt(
+    t.ts({
+      description:
+        "The latest change inside the folder (a file in it, or the folder itself when it is empty): the Modified column of the Files list",
+    }),
+  ),
+  createdBy: t.opt(t.str({ description: "Who made the folder (a person or an agent); left out for the Space's own folders" })),
 });
 
 const content = t.obj(

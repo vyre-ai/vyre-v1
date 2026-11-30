@@ -1,0 +1,1 @@
+- Console, Space: the empty Legal name and Domain boxes say what goes in them ("Add your legal name", "Add a domain"), as the Name box already did.

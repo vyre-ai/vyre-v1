@@ -1,0 +1,1 @@
+- Space not answering: the empty gap above the buttons is closed, and Clear old data has a bin icon and one line saying what it removes (this browser's saved copy; the sign-in stays).

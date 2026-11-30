@@ -71,7 +71,7 @@ const PLACE_OF: Record<HitKind, PlaceId> = {
   automation: "automations",
   app: "apps",
   setting: "settings",
-  memory: "home",
+  memory: "chats",
   note: "chats",
 };
 
@@ -458,6 +458,8 @@ export function createGateSearch(d: GateSearchDeps): CmdKData {
       return mine(linkedTo(rt, out.hits, taskChats));
     },
     recent: () => mine(d.recent()),
+    // with nothing recent, the places that exist (the rail's own: Inbox, Files, Records, Automations, Apps, Vault), never a suggestion engine
+    places: () => mine(shellHits(state).filter((h) => h.id === INBOX_HIT || h.id.startsWith(PLACE_HIT))),
     actions: (text) =>
       [
         ...askActions(currentScreen()),
@@ -506,7 +508,7 @@ export function createGateSearch(d: GateSearchDeps): CmdKData {
         nav.flash(state.offline ? "Working offline" : "Back online");
       } else if (a.key === "session.sign-out") d.signOut?.();
       else if (a.key === "terminal.open") nav.go("chats", `screen=chats.terminal-list&at=${Date.now()}`);
-      else if (a.key === "task.new") nav.go("home");
+      else if (a.key === "task.new") nav.go("chats");
       else if (a.key === "project.new") rt.open({ screen: "records.projects", args: { create: true } });
       else if (a.key === "channel.new") {
         nav.go("chats");

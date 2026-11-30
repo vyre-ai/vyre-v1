@@ -1,0 +1,1 @@
+- The server start loads every file of its code as its own piece with a turn of the loop between them, so no one piece holds the server for more than a few milliseconds at start-up.

@@ -139,39 +139,42 @@ function AiAccounts({
   };
   return (
     <View testID="console-ai-accounts">
-      <Group>
-        <Row
-          id="ai-own"
-          title="People can use their own AI sign-ins"
-          note={
-            on
-              ? `${own.length} ${own.length === 1 ? "person does" : "people do"} today`
-              : "Everyone uses the Space's AI accounts"
-          }
-          trailing={
-            <Switch
-              on={on}
-              label="People can use their own AI sign-ins"
-              testID="ai-own-switch"
-              disabled={action.busy}
-              onChange={flip}
-            />
-          }
-        />
-        {confirm ? (
-          <InlineConfirm
-            testID="ai-own-confirm"
-            danger={false}
-            question={`${own.length} ${own.length === 1 ? "person" : "people"} will switch to the Space's AI accounts: ${names.join(", ")}. Their agents keep running.`}
-            confirmLabel="Switch"
-            confirmTestID="ai-own-switch-confirm"
-            cancelTestID="ai-own-cancel"
-            disabled={action.busy}
-            onConfirm={() => save("company")}
-            onCancel={() => setConfirm(false)}
+      {/* a card that is not in a Section has the Section's bottom space, or the next heading (and its Add account button) touches it */}
+      <View style={{ marginBottom: 22 }} testID="ai-own-card">
+        <Group>
+          <Row
+            id="ai-own"
+            title="People can use their own AI sign-ins"
+            note={
+              on
+                ? `${own.length} ${own.length === 1 ? "person does" : "people do"} today`
+                : "Everyone uses the Space's AI accounts"
+            }
+            trailing={
+              <Switch
+                on={on}
+                label="People can use their own AI sign-ins"
+                testID="ai-own-switch"
+                disabled={action.busy}
+                onChange={flip}
+              />
+            }
           />
-        ) : null}
-      </Group>
+          {confirm ? (
+            <InlineConfirm
+              testID="ai-own-confirm"
+              danger={false}
+              question={`${own.length} ${own.length === 1 ? "person" : "people"} will switch to the Space's AI accounts: ${names.join(", ")}. Their agents keep running.`}
+              confirmLabel="Switch"
+              confirmTestID="ai-own-switch-confirm"
+              cancelTestID="ai-own-cancel"
+              disabled={action.busy}
+              onConfirm={() => save("company")}
+              onCancel={() => setConfirm(false)}
+            />
+          ) : null}
+        </Group>
+      </View>
       {space.some((a) => !accountState(a).working) ? (
         <Section title="Needs you" count={space.filter((a) => !accountState(a).working).length}>
           <Group>

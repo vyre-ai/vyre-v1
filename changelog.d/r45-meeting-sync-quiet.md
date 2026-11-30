@@ -1,0 +1,1 @@
+- A test now pins that a calendar sync which brings nothing new writes no meeting update at all, so the 2-minute meeting rewrite loop (issue 906) cannot return.
