@@ -22,46 +22,81 @@ export function createRoundCoalescer(o: {
   onIdle(f: () => void): () => void;
   /** The wait before a round, in ms (long while the window is hidden). */
   wait(): number;
+  /**
+   * The page's own reads (what a press on a thing asked for) come first: while any is in flight a round is held until they finish, but never longer than `holdMs` (a list is never held stale longer
+   * than that). Absent: nothing is held for the page.
+   */
+  page?: { busy(): boolean; onIdle(f: () => void): () => void; holdMs: number };
   set?: (f: () => void, ms: number) => unknown;
   clear?: (h: unknown) => void;
 }): RoundCoalescer {
   const set = o.set ?? ((f, ms) => setTimeout(f, ms));
   const clear = o.clear ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
   let timer: unknown = null;
-  let offIdle: (() => void) | null = null;
+  /** What takes back whatever the round waits on now (the page's reads, the round in flight, or the short wait). */
+  let drop: (() => void) | null = null;
   let stopped = false;
   const arm = (): void => {
-    if (stopped || timer !== null) return;
-    timer = set(() => {
+    if (stopped) return;
+    const t = set(() => {
       timer = null;
+      drop = null;
       if (!stopped) o.run();
     }, o.wait());
+    timer = t;
+    drop = () => {
+      clear(t);
+      timer = null;
+    };
+  };
+  const afterPage = (): void => {
+    if (stopped) return;
+    if (o.busy()) {
+      const off = o.onIdle(() => {
+        drop = null;
+        arm();
+      });
+      drop = off;
+    } else arm();
   };
   const cancel = (): void => {
-    if (timer !== null) clear(timer);
+    drop?.();
+    drop = null;
     timer = null;
-    offIdle?.();
-    offIdle = null;
   };
   return {
     tick() {
-      if (stopped || timer !== null || offIdle !== null) return;
-      if (o.busy()) {
-        offIdle = o.onIdle(() => {
-          offIdle = null;
-          arm();
-        });
+      if (stopped || drop !== null) return;
+      if (o.page?.busy()) {
+        let over = false;
+        let cap: unknown = null;
+        let off: (() => void) | null = null;
+        const resume = (): void => {
+          if (over) return;
+          over = true;
+          off?.();
+          if (cap !== null) clear(cap);
+          drop = null;
+          afterPage();
+        };
+        off = o.page.onIdle(resume);
+        cap = set(resume, o.page.holdMs);
+        drop = () => {
+          over = true;
+          off?.();
+          clear(cap);
+        };
         return;
       }
-      arm();
+      afterPage();
     },
     flush(f) {
       if (stopped) return;
-      const waiting = timer !== null || offIdle !== null;
+      const waiting = drop !== null;
       cancel();
       if (waiting) (f ?? o.run)();
     },
-    pending: () => timer !== null || offIdle !== null,
+    pending: () => drop !== null,
     stop() {
       stopped = true;
       cancel();
