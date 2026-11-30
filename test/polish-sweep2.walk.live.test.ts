@@ -101,6 +101,12 @@ test("a used team Space: Records views, Files, Vault, Console, Inbox and the pho
     for (const page of ["People", "Agents", "AI", "Data", "Messaging", "Apps", "Computers", "Security", "Space"]) {
       await me.page.getByTestId("place-sidebar").getByText(page, { exact: true }).first().click();
       await me.page.waitForTimeout(1200);
+      if (page === "Space")
+        assert.equal(
+          await me.page.getByTestId("infra-space-legal").getAttribute("placeholder"),
+          "Add your legal name",
+          "an empty box says what goes in it",
+        );
       if (page === "AI") {
         // the card above the Space's AI accounts has the space every Section has: the Add account button does not touch it
         const card = await me.page.getByTestId("ai-own-card").boundingBox();
