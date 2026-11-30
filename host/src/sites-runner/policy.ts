@@ -385,7 +385,7 @@ export function judge(
     return [...r.query.keys()].length === 0
       ? { ok: true, kind: "network-subnets" }
       : no("the list of networks is read whole, as subnets only");
-  const net = /^\/networks\/([a-z0-9-]{1,40})(?:\/(connect|disconnect))?$/.exec(p);
+  const net = /^\/networks\/([A-Za-z0-9_-]{1,100})(?:\/(connect|disconnect))?$/.exec(p);
   // the ingress leaves a site's old network (made before 12 Nov from Docker's pools) so it can be made again in the site range, only while none of the site's containers is on it
   if (net && net[2] === "disconnect")
     return m === "POST" && NET_NAME.test(net[1] as string)
