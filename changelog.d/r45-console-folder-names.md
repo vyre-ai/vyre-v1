@@ -1,0 +1,1 @@
+- A Console list that names a folder no longer asks the server for each folder by its id, which refused another person's Personal folder to an admin: the names come from the list of folders the viewer may see, and a folder not in it reads as an item they cannot open.

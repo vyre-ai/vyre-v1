@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Grants, expiryConditions } from "../pages/Grants.tsx";
 import { Checker } from "../pages/Checker.tsx";
-import { CANNOT_OPEN, knownName, resourceNameRequest } from "../objects/names.ts";
+import { CANNOT_OPEN, folderNames, knownName, resourceNameRequest } from "../objects/names.ts";
 import { ConsoleDataProvider } from "../shell/data.tsx";
 import { createSampleConsole } from "../shell/sample.ts";
 const NOW = 1790000000000;
@@ -61,10 +61,10 @@ test("Checker selects named principals/resources, levels and generated permissio
 test("resource names resolve only through typed authorized resource capabilities", () => {
   for (const type of ["file", "project", "channel", "task"])
     assert.equal(resourceNameRequest({ type, id: "x_1" }), null, `${type}: no read an admin may be refused`);
-  assert.deepEqual(
+  assert.equal(
     resourceNameRequest({ type: "folder", id: "fld_1" }),
-    { cap: "files.folder.get", input: { folderId: "fld_1" }, field: "folder", label: "name" },
-    "a folder's name is read (owner walk, 12 Nov: three grants read '· Someone'); a refused read says an item you cannot open",
+    null,
+    "a folder is not read by its id (another person's Personal folder is refused to an admin, a call bound to fail): its name comes from the list of folders the viewer may see",
   );
   assert.deepEqual(resourceNameRequest({ type: "record_type", id: "rty_1" }), {
     cap: "schema.types.get",
@@ -80,4 +80,21 @@ test("a shared thing never reads as Someone: Someone is not a name, and a refuse
   assert.equal(knownName("fld_1", "fld_1"), null);
   assert.equal(knownName("Launch files", "fld_1"), "Launch files");
   assert.equal(CANNOT_OPEN, "an item you cannot open");
+});
+
+test("folder names come from the list of folders the viewer may see: a folder in it has its name, one that is not is an item they cannot open, and no read of a folder by its id is made", async () => {
+  const calls: string[] = [];
+  const names = await folderNames(async (cap, input) => {
+    calls.push(`${cap} ${JSON.stringify(input)}`);
+    return {
+      rows: [
+        { id: "fld_a", title: "Matters" },
+        { id: "fld_b", title: "" },
+      ],
+      total: 2,
+    };
+  });
+  assert.deepEqual([...names], [["fld_a", "Matters"]]);
+  assert.equal(names.get("fld_personal_of_someone") ?? CANNOT_OPEN, CANNOT_OPEN);
+  assert.deepEqual(calls, ['access.lists {"type":"folder","limit":200}'], "one list, never files.folder.get");
 });
