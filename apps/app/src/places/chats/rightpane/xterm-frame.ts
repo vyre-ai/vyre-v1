@@ -68,3 +68,6 @@ export function contrast(a: string, b: string): number {
   const [x, y] = [lum(a), lum(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
+
+/** The box the screen sits in: left-aligned, so the text starts at the pane's padding however wide the sheet is (it was centred, and started a quarter of the way in on a wide sheet). */
+export const SCREEN_WRAP = { display: "flex", justifyContent: "flex-start" } as const;

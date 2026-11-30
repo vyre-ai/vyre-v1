@@ -26,7 +26,7 @@ import { browserHead, isDenied } from "./work-model.ts";
 import type { DeskStep, WorkspaceView } from "./work-model.ts";
 import type { PaneDeps } from "./actions.ts";
 import type { BrowserView } from "./work-model.ts";
-import { Dot } from "./WorkParts.tsx";
+import { Dot, SCRIM_BLUR } from "./WorkParts.tsx";
 import { backoffMs } from "./surface.ts";
 import { keyAction, keysMayAct, needsShift } from "./desk-model.ts";
 import type { ActiveKind } from "./desk-model.ts";
@@ -913,6 +913,7 @@ const st = StyleSheet.create({
     bottom: 0,
     zIndex: 99997,
     backgroundColor: "rgba(10,9,16,0.55)",
+    ...(SCRIM_BLUR as object),
     transitionProperty: "opacity",
     transitionDuration: "300ms",
   } as never,
