@@ -1,0 +1,1 @@
+- Console Home, Needs you: a row whose next step is a whole sentence shows it as the line under the title and the button says Open, instead of a bordered box holding the sentence.

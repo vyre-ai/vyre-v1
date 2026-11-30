@@ -67,3 +67,10 @@ test("the Needs you strip on a page says a card's title once: no second line whe
     /^A health check is failing/,
   );
 });
+
+test("a Needs you button says a short next step; a whole sentence goes under the title and the button says Open", async () => {
+  const { attentionAction } = await import("../pages/overview/Overview.tsx");
+  assert.deepEqual(attentionAction("Open Server"), { label: "Open Server", sentence: null });
+  const long = "Set a Space AI key, or share a key with the Space, so every member's chats get replies.";
+  assert.deepEqual(attentionAction(long), { label: "Open", sentence: long });
+});
