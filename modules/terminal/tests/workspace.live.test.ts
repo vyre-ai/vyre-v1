@@ -12,8 +12,8 @@ import { bindHost, bindPlace, bindTeam, bindValues, bindWorkspaces } from "../pr
 import type { TermCtx } from "../projections.ts";
 import { buildWorkspaceManager, SHARED_NETWORK, workspaceName } from "../workspace.ts";
 import { sha256Hex } from "../../../kernel/src/log/hash.ts";
-import { unixSocketHttp } from "../../../sandbox/src/docker.ts";
 import { fakeValues, harness, reset } from "../fixtures/harness.ts";
+import { runnerHttp } from "../../../test/support/runner-docker.ts";
 
 const ON = process.env["VYRE_HEAVY_DOCKER"] === "1";
 const skip: string | false = ON ? false : "needs VYRE_HEAVY_DOCKER=1 (the workspace is a real container)";
@@ -55,7 +55,8 @@ test(
       assert.equal(built.code, 0, built.out.slice(-600));
     }
     const manager = buildWorkspaceManager({
-      http: unixSocketHttp(),
+      http: runnerHttp(),
+      runner: true,
       image: IMAGE,
       idleMs: 600_000,
       projectsOf: () => [PROJECT],
@@ -260,7 +261,12 @@ test(
 
     // the project's folder is shared: a second agent on the project sees what this one wrote
     const other = `agtlive${Math.random().toString(36).slice(2, 8)}`;
-    const second = buildWorkspaceManager({ http: unixSocketHttp(), image: IMAGE, projectsOf: () => [PROJECT] });
+    const second = buildWorkspaceManager({
+      http: runnerHttp(),
+      runner: true,
+      image: IMAGE,
+      projectsOf: () => [PROJECT],
+    });
     t.after(async () => {
       second.close();
       await docker(["rm", "-f", workspaceName(other)], 60_000);
@@ -290,7 +296,8 @@ test(
       assert.equal(built.code, 0, built.out.slice(-600));
     }
     const manager = buildWorkspaceManager({
-      http: unixSocketHttp(),
+      http: runnerHttp(),
+      runner: true,
       image: IMAGE,
       idleMs: 600_000,
       projectsOf: () => [],

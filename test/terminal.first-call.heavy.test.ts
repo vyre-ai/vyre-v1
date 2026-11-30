@@ -10,12 +10,12 @@ import { createLocalHost, handlers } from "../modules/terminal/impl.ts";
 import { bindHost, bindPlace, bindTeam, bindWorkspaces } from "../modules/terminal/projections.ts";
 import type { TermCtx } from "../modules/terminal/projections.ts";
 import { buildWorkspaceManager, workspaceName } from "../modules/terminal/workspace.ts";
-import { unixSocketHttp } from "../sandbox/src/docker.ts";
 import { harness, reset } from "../modules/terminal/fixtures/harness.ts";
 import { createToolSession } from "../agent/src/tools/index.ts";
 import { loadGenerated } from "../agent/src/tools/harness.ts";
 import { validateInput } from "../generated/validators.ts";
 import { HostError, makeError } from "../host/src/routes/errors.ts";
+import { runnerHttp } from "./support/runner-docker.ts";
 
 const ON = process.env["VYRE_HEAVY_DOCKER"] === "1";
 const skip: string | false = ON ? false : "needs VYRE_HEAVY_DOCKER=1 (the workspace is a real container)";
@@ -49,7 +49,8 @@ test(
       assert.equal(built.code, 0, built.out.slice(-600));
     }
     const manager = buildWorkspaceManager({
-      http: unixSocketHttp(),
+      http: runnerHttp(),
+      runner: true,
       image: IMAGE,
       idleMs: 600_000,
       projectsOf: () => [],

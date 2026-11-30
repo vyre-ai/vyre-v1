@@ -17,13 +17,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDockerApi, unixSocketHttp } from "../../../sandbox/src/docker.ts";
 import { createDockerSpaceBrowser } from "../sbrowser/docker.ts";
+import { browserViaRunner } from "../../../test/support/runner-docker.ts";
 import { bindSpaceBrowser } from "../sbrowser/port.ts";
 
 const ON = process.env["VYRE_HEAVY_DOCKER"] === "1";
 const skip: string | false = ON ? false : "needs VYRE_HEAVY_DOCKER=1 (real Docker and Chromium)";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const IMAGE = process.env["VYRE_SPACE_BROWSER_IMAGE"] ?? "vyre/space-browser:scale";
-const NAME = `vyre-sbrowser-st${process.pid}${Math.random().toString(36).slice(2, 6)}`;
+// the browser the way a Team server runs it: Docker through the sites runner, behind a real-shaped Space id (rc.44 shipped a name the runner refused and no heavy test went through it)
+const RUN = ON ? await browserViaRunner(IMAGE) : null;
+const NAME = RUN?.name ?? "vyre-sbrowser-off";
 const http = unixSocketHttp();
 const api = createDockerApi(http);
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -123,11 +126,9 @@ for (const n of [20, 30]) {
       { skip, timeout: 1_200_000 },
       async () => {
         const sb = createDockerSpaceBrowser({
-          api,
-          http,
+          ...RUN!.options,
           name: NAME,
           image: IMAGE,
-          user: { uid: 10001, gid: 10001 },
           startTimeoutMs: 120_000,
           idleMinutes: 60,
           log: () => undefined,
@@ -173,3 +174,7 @@ for (const n of [20, 30]) {
     );
   }
 }
+
+after(async () => {
+  await RUN?.close();
+});

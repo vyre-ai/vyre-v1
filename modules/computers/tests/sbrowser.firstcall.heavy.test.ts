@@ -15,6 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDockerApi, unixSocketHttp } from "../../../sandbox/src/docker.ts";
 import { createDockerSpaceBrowser } from "../sbrowser/docker.ts";
+import { browserViaRunner } from "../../../test/support/runner-docker.ts";
 import { bindSpaceBrowser } from "../sbrowser/port.ts";
 import { resetAgentInfo } from "../sbrowser/agentinfo.ts";
 import { encodePng } from "../../../lib/png.ts";
@@ -30,8 +31,10 @@ const skip: string | false = ON
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const PREBUILT = process.env["VYRE_SPACE_BROWSER_IMAGE"];
 const IMAGE = PREBUILT ?? "vyre/space-browser:heavy-firstcall";
+// the browser the way a Team server runs it: Docker through the sites runner, behind a real-shaped Space id (rc.44 shipped a name the runner refused and no heavy test went through it)
+const RUN = ON ? await browserViaRunner(IMAGE) : null;
 const suffix = `${process.pid}${Math.random().toString(36).slice(2, 6)}`;
-const NAME = `vyre-sbrowser-fc${suffix}`;
+const NAME = RUN?.name ?? "vyre-sbrowser-off";
 const http = unixSocketHttp();
 const api = createDockerApi(http);
 
@@ -164,11 +167,9 @@ for (const [pause, upgrade] of [
     async () => {
       const name = `${NAME}p${pause / 1000}${upgrade ? "u" : ""}`;
       const sb = createDockerSpaceBrowser({
-        api,
-        http,
+        ...RUN!.options,
         name,
         image: IMAGE,
-        user: { uid: 10001, gid: 10001 },
         startTimeoutMs: 90_000,
       });
       bindSpaceBrowser(sb);
@@ -176,10 +177,9 @@ for (const [pause, upgrade] of [
         // a server that has just been updated: a container made before this daemon started is of an earlier release, and the first call that finds it replaces it
         if (upgrade)
           await createDockerSpaceBrowser({
-            api,
+            ...RUN!.options,
             name,
             image: IMAGE,
-            user: { uid: 10001, gid: 10001 },
             startTimeoutMs: 90_000,
           }).sessions("agt_dex");
         const pane = sb.sessions("agt_dex").catch((e: unknown) => e);
@@ -216,11 +216,9 @@ test(
   { skip, timeout: 300_000 },
   async () => {
     const sb = createDockerSpaceBrowser({
-      api,
-      http,
+      ...RUN!.options,
       name: NAME,
       image: IMAGE,
-      user: { uid: 10001, gid: 10001 },
       startTimeoutMs: 90_000,
     });
     bindSpaceBrowser(sb);
@@ -269,11 +267,13 @@ test(
 /** The bound Space browser (the first test made it). */
 function bindSpaceBrowserOf() {
   return createDockerSpaceBrowser({
-    api,
-    http,
+    ...RUN!.options,
     name: NAME,
     image: IMAGE,
-    user: { uid: 10001, gid: 10001 },
     startTimeoutMs: 90_000,
   });
 }
+
+after(async () => {
+  await RUN?.close();
+});
