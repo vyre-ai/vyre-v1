@@ -227,7 +227,7 @@ test("a Space that cannot run a browser shows one plain line with nothing to pre
   assert.deepEqual(seen, [
     {
       state: "error",
-      line: "This Space has nowhere to run a browser yet. Add a compute server in Console > Computers.",
+      line: "This Space has nowhere to run a browser yet. A computer that can run one has to be added.",
       canTakeOver: false,
     },
   ]);
