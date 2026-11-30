@@ -1,0 +1,1 @@
+- A purge or a seal that takes a value out of modules.db asks for the WAL truncate again while the checkpoint worker holds the lock, so the value no longer stays in the -wal file (the privacy test "a purge of one field leaves no value of another field in the rebased rows" failed once in CI).
