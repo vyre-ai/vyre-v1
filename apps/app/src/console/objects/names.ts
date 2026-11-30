@@ -101,9 +101,7 @@ export function useObjectNames(refs: {
         try {
           const out = object(await data.call(request.cap, request.input));
           const title = object(out[request.field])[request.label];
-          return typeof title === "string" && title && !ID_LIKE.test(title)
-            ? ([id, title] as const)
-            : null;
+          return typeof title === "string" && title && !ID_LIKE.test(title) ? ([id, title] as const) : null;
         } catch {
           return id.startsWith("r:") ? ([id, CANNOT_OPEN] as const) : null;
         }
@@ -159,7 +157,12 @@ export async function folderNames(
     for (const row of Array.isArray(got["rows"]) ? got["rows"] : []) {
       const r = object(row);
       // a title that is only an id (an unnamed folder's list row) is not a name: the page would print the raw id
-      if (typeof r["id"] === "string" && typeof r["title"] === "string" && r["title"] !== "" && !ID_LIKE.test(r["title"]))
+      if (
+        typeof r["id"] === "string" &&
+        typeof r["title"] === "string" &&
+        r["title"] !== "" &&
+        !ID_LIKE.test(r["title"])
+      )
         out.set(r["id"], r["title"]);
     }
     cursor = typeof got["next"] === "string" ? got["next"] : undefined;
