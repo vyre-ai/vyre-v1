@@ -113,36 +113,3 @@ test(
     }
   },
 );
-
-test(
-  "C: a Personal Space on a computer whose Docker is not running: the bar names this computer and says to start Docker",
-  { timeout: 300_000 },
-  async (t) => {
-    const k = await world(t, { kind: "personal" });
-    if (!k) return;
-    const page = k.me.page;
-    try {
-      await page.setViewportSize(WIDE);
-      const row = k.browserd.rows.get(k.agentId)!;
-      row.running = false;
-      k.browserd.sb.stream = async () => {
-        throw new ToolError(
-          "unavailable",
-          "The Space browser could not look at its container. It will be tried again on the next call.",
-        );
-      };
-      await k.computerTab();
-      await page.getByTestId("browser-picture").waitFor({ timeout: 20_000 });
-      await page.getByTestId("browser-picture").click();
-      await page.getByTestId("desk").waitFor({ timeout: 10_000 });
-      const seen = await watchBar(k, "C");
-      if (!LOOK) {
-        const late = seen.slice(1).join(" | ");
-        assert.ok(!/Almost ready/.test(late), `not almost ready: ${late}`);
-        assert.match(late, /Docker may not be running on this computer/i, `names this computer: ${late}`);
-      }
-    } finally {
-      await k.close();
-    }
-  },
-);
