@@ -1,0 +1,1 @@
+- A folder asked to follow the record it already follows is left as it is: nothing is written and the access state does not move. The host sweep asked this of record folders every 10 minutes, and each ask moved every person's access stamp, so every device of a firm rescanned its rows again every 10 minutes.
