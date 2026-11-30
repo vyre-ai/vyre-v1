@@ -44,6 +44,7 @@ export function BrowserNotStarted({
   onRetry,
   needsSetup,
   setup,
+  denied,
 }: {
   title: string;
   note?: string | undefined;
@@ -51,6 +52,8 @@ export function BrowserNotStarted({
   onRetry(): void;
   /** The one button when the way on is a place to go (add a computer) rather than another try. */
   setup?: { label: string; open(): void } | null | undefined;
+  /** The person may not open this computer: the words say so and who to ask; no button, since another try cannot change it. */
+  denied?: boolean | undefined;
   /** The way on is a computer to add, not another try: the button is the setup one, or none (and the words say to ask an admin) when this person may not add one. */
   needsSetup?: boolean;
 }): ReactElement {
@@ -68,7 +71,7 @@ export function BrowserNotStarted({
         {title}
       </Text>
       {note ? <Text style={st.note}>{needsSetup && setup === null ? `${note} ${ASK_ADMIN}` : note}</Text> : null}
-      {again ? null : needsSetup ? (
+      {again || denied ? null : needsSetup ? (
         setup ? (
           <TextButton label={setup.label} primary disabled={busy} onPress={setup.open} testID="browser-setup" />
         ) : null

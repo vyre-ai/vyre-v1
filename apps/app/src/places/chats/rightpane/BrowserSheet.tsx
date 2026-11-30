@@ -8,7 +8,7 @@ import { Overlay } from "../../../../../../ui/src/Overlay/index.tsx";
 import { useEscapeLayer } from "../../../../../../ui/src/Overlay/escape.ts";
 import { Icon, TextButton } from "./parts.tsx";
 import { BrowserNotStarted, startOver, useSetup } from "./BrowserNotStarted.tsx";
-import { START_GIVE_UP_MS, browserHead, startReason, startStage } from "./work-model.ts";
+import { START_GIVE_UP_MS, browserHead, isDenied, startReason, startStage } from "./work-model.ts";
 import type { BrowserData, BrowserView } from "./work-model.ts";
 import { Dot, SHEET_INSET, SheetScrim, sheetFrame } from "./WorkParts.tsx";
 
@@ -40,11 +40,14 @@ export function BrowserSheet({
     data.open(agentId).catch((e: unknown) => {
       const said = e instanceof Error && e.message ? e.message : "The browser did not start.";
       setFailure(said);
-      onNote(said);
+      setDenied(isDenied(e));
+      if (!isDenied(e)) onNote(said);
     });
   }, [view.state, agentId, data, onNote]);
   // what the last start was refused with: the bar says it in plain words and offers Try again, instead of "Almost ready" for ever
   const [failure, setFailure] = useState<string | null>(null);
+  // the Space refused this person for access: the state says so and offers no Try again
+  const [denied, setDenied] = useState(false);
   const starting = view.state === "closed" || view.state === "starting";
   const t0 = useRef(Date.now());
   const [, tick] = useState(0);
@@ -65,8 +68,11 @@ export function BrowserSheet({
     void f()
       .catch((e: unknown) => {
         const said = e instanceof Error && e.message ? e.message : "That did not work. Try again.";
-        if (view.state === "closed" || view.state === "starting") setFailure(said);
-        onNote(said);
+        if (view.state === "closed" || view.state === "starting") {
+          setFailure(said);
+          setDenied(isDenied(e));
+        }
+        if (!isDenied(e)) onNote(said);
       })
       .finally(() => setBusy(false));
   };
@@ -74,7 +80,7 @@ export function BrowserSheet({
   const wide = win.width >= 900;
   const maxH = Math.max(160, win.height - (wide ? 190 : 150));
   const width = Math.min(win.width - (wide ? 2 * SHEET_INSET + 32 : 32), maxH * RATIO);
-  const bar = barOf(view, name, mine, Date.now() - t0.current, failure);
+  const bar = barOf(view, name, mine, Date.now() - t0.current, failure, false, false, denied);
   // while someone else has taken the browser over, nobody but them gets a picture of it (the server refuses it too)
   const live = view.state === "open" || (view.state === "takeover" && mine);
   return (
@@ -95,7 +101,7 @@ export function BrowserSheet({
           <View style={{ flex: 1 }} />
           <TextButton label="Close" onPress={close} testID="browser-popup-close" />
         </View>
-        {starting && startOver(bar) ? null : (
+        {starting && (startOver(bar) || bar.action === "denied") ? null : (
           <View
             testID="browser-popup-bar"
             style={[st.bar, bar.tone === "wait" && st.barWait, bar.tone === "bad" && st.barBad, mine && st.barMine]}
@@ -140,10 +146,11 @@ export function BrowserSheet({
           <View testID="browser-live" style={[st.frame, { width, height: width / RATIO }, mine && st.frameMine]}>
             {live ? (
               data.renderLive?.(agentId, { state: view.state, control: mine })
-            ) : (starting || view.state === "error") && startOver(bar) ? (
+            ) : (starting || view.state === "error") && (startOver(bar) || bar.action === "denied") ? (
               <BrowserNotStarted
                 title={bar.title}
                 note={bar.note}
+                denied={bar.action === "denied"}
                 busy={busy}
                 needsSetup={bar.action === "setup"}
                 setup={setupFor}
@@ -171,7 +178,7 @@ interface Bar {
   title: string;
   note?: string;
   tone: "quiet" | "wait" | "bad";
-  action: "take" | "give" | "restart" | "resume" | "retry" | "setup" | null;
+  action: "take" | "give" | "restart" | "resume" | "retry" | "setup" | "denied" | null;
 }
 export function barOf(
   v: BrowserView,
@@ -184,7 +191,16 @@ export function barOf(
   self = false,
   /** More tries are coming by themselves. */
   retrying = false,
+  /** The Space refused this person access to the agent's computer. */
+  denied = false,
 ): Bar {
+  if (denied && (v.state === "closed" || v.state === "starting"))
+    return {
+      title: `You can't open ${name}'s computer`,
+      note: "Only people it is shared with can. Ask whoever manages it to share it with you.",
+      tone: "bad",
+      action: "denied",
+    };
   if (v.state === "closed" || v.state === "starting") {
     if (failure !== null) {
       const why = startReason(failure, self);
