@@ -1090,6 +1090,14 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
         ticket = String(m.ticket ?? "");
         backoff = BACKOFF_MIN;
         state("healthy");
+        // say which key devices pin for this box, signed with the route key (the relay serves it in the name's info.json; a device with no link checks it and pins it)
+        try {
+          const boxKey = b64u(k.boxPub);
+          const sig = ed25519Sign(k.routeSeed, utf8(`vyre-box-key-v1\n${route}\n${boxKey}`));
+          if (ws === control) ws.send(JSON.stringify({ t: "boxkey", box: boxKey, pub: b64u(k.routePub), sig }));
+        } catch (err) {
+          log(`relay: could not attest the box key: ${(err as Error).message}`);
+        }
         if (pinger) clearInterval(pinger);
         pinger = setInterval(() => {
           if (++missed > 2) {

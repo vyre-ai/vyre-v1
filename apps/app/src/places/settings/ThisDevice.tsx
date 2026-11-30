@@ -9,6 +9,7 @@ import { useIsPersonal, useSettingsData } from "./data.tsx";
 import { PeersSection } from "./Peers.tsx";
 import { PhoneAccessSection } from "./PhoneAccess.tsx";
 import { WindowsSandboxRow } from "./WindowsSandbox.tsx";
+import { SpaceFingerprintRow } from "./SpaceFingerprint.tsx";
 import { SessionImport } from "./SessionImport.tsx";
 import { Section } from "./ui.tsx";
 
@@ -43,6 +44,7 @@ export function ThisDevicePage(): ReactElement {
         {...(startAdd ? { startAdd } : {})}
       />
       <WindowsSandboxRow />
+      <SpaceFingerprintRow />
       <PhoneAccessSection />
       <SessionImport />
     </>
