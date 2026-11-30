@@ -24,6 +24,15 @@ test("empty Records, Vault, Apps, a first Cmd-K and Settings look finished", asy
     for (const id of ["records-filter", "records-sort", "records-group", "records-colour"])
       assert.equal(await me.page.getByTestId(id).count(), 0, `${id} is not offered on an empty table`);
     await shoot(me.page, OUT, "records-empty");
+    // Automations: no stray Home word, no second heading over the empty line
+    await open(me, s, "/automations");
+    await me.page.getByText("No automations yet.").first().waitFor({ timeout: 20_000 });
+    assert.equal(await me.page.getByText("Home", { exact: true }).count(), 0, "no stray Home word");
+    await shoot(me.page, OUT, "automations-empty");
+    // Privacy and security: the Your Spaces row is spaced
+    await open(me, s, "/settings#page=signin");
+    await me.page.getByTestId("page-signin").waitFor({ timeout: 20_000 });
+    await shoot(me.page, OUT, "settings-privacy");
     // the Vault: a lock, not a folder
     await open(me, s, "/vault");
     await me.page.locator('[data-icon="lock"]').first().waitFor({ timeout: 20_000 });
