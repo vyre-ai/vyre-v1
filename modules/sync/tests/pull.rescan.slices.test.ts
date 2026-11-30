@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mintRecordId } from "../../../lib/ids.ts";
 import type { PullRes } from "../../../sync/src/protocol.ts";
 import { openSync } from "../impl.ts";
+import { ScopeCache } from "../../../sync/src/server/pull/scope.ts";
 import { createPurgeHandlers, purgeDepsOf } from "../handlers/purge.ts";
 import type { PullCtx } from "../handlers/index.ts";
 import { BO, ADA, CY, CONTACT_TYPE, NOW, buildAccess } from "../fixtures/world.ts";
@@ -466,4 +467,54 @@ test("a device that holds every row of a big Space: a change of the access state
   }
   process.stderr.write(`[held rescan] ${calls} pulls, longest statement ${longest.toFixed(1)} ms: ${longestSql}\n`);
   assert.ok(longest <= 15, `one statement took ${longest.toFixed(0)} ms (at most 15): ${longestSql}`);
+});
+
+test("a start of the server does not rescan the rows of every device: the stored stamp is the one the last process left", async () => {
+  const access = buildAccess({ boFilter: null, boHidden: [] });
+  const s = openSync({ access: () => access, clock: () => NOW });
+  await s.store.define({ add_types: [CONTACT_TYPE] });
+  for (let i = 0; i < 300; i++)
+    await s.store.create("contact", mintRecordId(), { name: `N${i}`, email: "n@example.com", phone: "+1", region: "eu", stage: "lead", owner: ADA });
+  const ctx: PullCtx = { trace: { traceId: TRACE }, principal: BO, deviceId: "dev1", deviceClass: "desktop" };
+  const pull = (cursor: number): Promise<PullRes> => s.handlers["sync.pull"](ctx, { cursor, epoch: 0 });
+  let cur = 0;
+  for (let guard = 0; guard < 500; guard++) {
+    const r = await pull(cur);
+    cur = r.next;
+    if (!r.more) break;
+  }
+  // access moves three times in this process: the stored stamp follows
+  for (const n of ["a", "b", "c"])
+    access.putGrant({ id: `gr_cy_${n}`, subject_kind: "actor", subject_id: CY, resource_type: "record", resource_id: null, level: "view" });
+  for (let guard = 0; guard < 500; guard++) {
+    const r = await pull(cur);
+    cur = r.next;
+    if (!r.more) break;
+  }
+  const walks = (): number => (db as unknown as { walked: number }).walked;
+  // a start: a new process has new counters (a cache of its own and a snapshot that starts again from its own epoch), the same access
+  const db = s.deps.db;
+  (db as unknown as { walked: number }).walked = 0;
+  const all = db.all.bind(db);
+  (db as { all: unknown }).all = (sql: string, ...a: unknown[]) => {
+    if (sql.includes("LEFT JOIN sync_seen_rows") || sql.includes("FROM sync_seen_rows s JOIN sync_rows")) (db as unknown as { walked: number }).walked++;
+    return (all as (q: string, ...x: unknown[]) => unknown)(sql, ...a);
+  };
+  const again = buildAccess({ boFilter: null, boHidden: [] });
+  (s.deps as { access?: unknown }).access = () => again;
+  (s.deps as { cache: unknown }).cache = new ScopeCache(() => again);
+  for (let guard = 0; guard < 500; guard++) {
+    const r = await pull(cur);
+    cur = r.next;
+    if (!r.more) break;
+  }
+  assert.equal(walks(), 0, "a start with the same access walked the rows of the device again");
+  // and a change after the start is still looked at
+  again.putGrant({ id: "gr_cy_d", subject_kind: "actor", subject_id: CY, resource_type: "record", resource_id: null, level: "view" });
+  for (let guard = 0; guard < 500; guard++) {
+    const r = await pull(cur);
+    cur = r.next;
+    if (!r.more) break;
+  }
+  assert.ok(walks() > 0, "a change of access after the start was not looked at");
 });

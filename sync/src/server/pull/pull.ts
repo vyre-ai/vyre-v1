@@ -56,6 +56,29 @@ function ensureDeviceEpoch(db: Tx): void {
 const STAMP_DDL =
   "CREATE TABLE IF NOT EXISTS sync_scope_stamp (person TEXT NOT NULL, device TEXT NOT NULL, stamp TEXT NOT NULL, PRIMARY KEY (person, device)) WITHOUT ROWID";
 const stampReady = new WeakSet<object>();
+/**
+ * ScopeCache.stamp names the access state with counters of this process (the snapshot's number and its epoch), so a start gave every device a stamp unlike the one it was checked under and every
+ * device rescanned every row from nothing (on a firm's 275,000 rows, 36 s of work across the first minutes of every update). The stored stamp is a generation number kept per person instead: it moves
+ * when the process's own stamp moves, and a start takes the number the last process left as its baseline. Access only changes in a running process, so a stop and start changes nothing a device holds.
+ */
+const GEN_DDL = "CREATE TABLE IF NOT EXISTS sync_scope_gen (person TEXT PRIMARY KEY, gen INTEGER NOT NULL) WITHOUT ROWID";
+const gens = new WeakMap<object, Map<string, { local: string; gen: number }>>();
+function generation(d: PullDeps, db: Tx, person: string, local: string): number {
+  let per = gens.get(d.cache);
+  if (!per) gens.set(d.cache, (per = new Map()));
+  const had = per.get(person);
+  if (had && had.local === local) return had.gen;
+  const stored = db.get<{ gen: number }>("SELECT gen FROM sync_scope_gen WHERE person = ?", person)?.gen;
+  const gen = had ? had.gen + 1 : (stored ?? 0);
+  per.set(person, { local, gen });
+  if (stored !== gen)
+    db.run(
+      "INSERT INTO sync_scope_gen (person, gen) VALUES (?, ?) ON CONFLICT(person) DO UPDATE SET gen = excluded.gen",
+      person,
+      gen,
+    );
+  return gen;
+}
 /** Where an access rescan of one device stands: the stamp it is for and the last row (entity, id) it has looked at. A rescan of a big Space is done in slices across pulls. */
 const SCAN_DDL =
   "CREATE TABLE IF NOT EXISTS sync_scope_scan (person TEXT NOT NULL, device TEXT NOT NULL, stamp TEXT NOT NULL, ent TEXT NOT NULL, rid TEXT NOT NULL, back_ent TEXT, back_rid TEXT, began TEXT, PRIMARY KEY (person, device)) WITHOUT ROWID";
@@ -84,6 +107,7 @@ function ensureStamp(db: Tx): void {
   if (stampReady.has(db)) return;
   db.exec(STAMP_DDL);
   db.exec(SCAN_DDL);
+  db.exec(GEN_DDL);
   // a table made by an earlier build of this change has no place to come back to: add it
   for (const c of ["back_ent", "back_rid", "began"]) {
     try {
@@ -227,7 +251,7 @@ function rescanChanged(
   const db = d.db;
   ensureStamp(db);
   // the access state plus the person's chat starts: a start that moves is a change of what they may read, though no grant changed
-  const stamp = `${d.cache.stamp(who.person, d.now())}|${new MemberFloor(db).stamp(who.person)}`;
+  const stamp = `g${generation(d, db, who.person, d.cache.stamp(who.person, d.now()))}|${new MemberFloor(db).stamp(who.person)}`;
   const had = db.get<{ stamp: string }>(
     "SELECT stamp FROM sync_scope_stamp WHERE person = ? AND device = ?",
     who.person,
