@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { windowFor } from "../../../../agent/src/transcript/windows.ts";
 import { actorOf, raise } from "../../projections.ts";
-import { completerOf, ensureRuntime } from "../../runtime.ts";
+import { completerOf, ensureRuntime } from "../../runtime-api.ts";
 import {
   CLI_PROBE_PARALLEL,
   CLI_PROBE_TIMEOUT_MS,
@@ -29,7 +29,7 @@ import { modelLimits } from "../usage.ts";
 import { cliSandboxGap } from "../../sandbox-default.ts";
 import { CLI_NAME, findProgram } from "../../cli-programs.ts";
 import type { NodeCliProbe } from "../../cli-programs.ts";
-import { engineHost } from "../../runtime.ts";
+import { engineHost } from "../../runtime-api.ts";
 import type { Label, Policy } from "./config.ts";
 
 interface ProviderRow {
