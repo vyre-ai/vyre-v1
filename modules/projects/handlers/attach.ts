@@ -469,13 +469,18 @@ export async function itemOf(
       const from = str(p["from"]);
       const domain = from?.includes("@") ? from.slice(from.lastIndexOf("@") + 1).toLowerCase() : undefined;
       if (!domain || !str(p["messageId"])) return null;
-      const msg = await tolerant<{ message?: { threadId?: string } }>(
-        ctx,
-        "mail.message.get",
-        { messageId: p["messageId"] },
-        {},
-      );
-      return { kind: "mail_thread", ref: msg.message?.threadId ?? String(p["messageId"]), fromDomain: domain };
+      // the event carries the thread; an event from before it did is read as the mail's own record, which the host service may be refused
+      const thread =
+        str(p["threadId"]) ??
+        (
+          await tolerant<{ message?: { threadId?: string } }>(
+            ctx,
+            "mail.message.get",
+            { messageId: p["messageId"] },
+            {},
+          )
+        ).message?.threadId;
+      return { kind: "mail_thread", ref: thread ?? String(p["messageId"]), fromDomain: domain };
     }
     default:
       return null;

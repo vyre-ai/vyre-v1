@@ -76,6 +76,11 @@ test("the same provider id is one record, linked once, announced once", async ()
   assert.equal(h.rows(`SELECT "providerId" FROM mail_seen`).length, 1);
   assert.equal(h.calls("inbox.link_message").length, 1);
   assert.equal(h.named("mail.received").length, 1);
+  assert.equal(
+    h.named("mail.received")[0]?.payload.threadId,
+    (h.rows(`SELECT "threadId" FROM mail_message`)[0] as { threadId: string }).threadId,
+    "the event carries the message's thread (#938)",
+  );
   assert.deepEqual(contractErrors("mail.ingest", "out", first), []);
   assert.deepEqual(contractErrors("mail.ingest", "out", second), []);
 });

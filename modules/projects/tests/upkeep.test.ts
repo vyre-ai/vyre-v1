@@ -518,6 +518,21 @@ test("rules: a repository, a record filter and an email domain link matching new
     mail.map((a) => [a.kind, a.ref, a.source]),
     [["mail_thread", "18c2a1", "rule"]],
   );
+  // the thread rides in the event (#938): the rule needs no read of the mail, which the host service is refused
+  let reads = 0;
+  h.world.handlers["mail.message.get"] = () => {
+    reads++;
+    throw new Error("permission.not_found");
+  };
+  const carried = await take({
+    name: "mail.received",
+    payload: { messageId: "eml_3", mailboxId: "mbx_1", from: "bob@mail.client.com", subject: "Hi", threadId: "18c2b7" },
+  });
+  assert.deepEqual(
+    carried.map((a) => [a.kind, a.ref]),
+    [["mail_thread", "18c2b7"]],
+  );
+  assert.equal(reads, 0, "no read of the mail when the event carries the thread");
   assert.equal(
     (
       await take({
@@ -528,7 +543,7 @@ test("rules: a repository, a record filter and an email domain link matching new
     0,
   );
   const links = (await run(h, "projects.links.list", { projectId: p.projectId })).links;
-  assert.equal(links.length, 4);
+  assert.equal(links.length, 5);
   assert.equal(
     links.every((l: { ruleId?: string }) => typeof l.ruleId === "string"),
     true,
