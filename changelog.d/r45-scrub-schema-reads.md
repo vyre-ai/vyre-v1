@@ -1,0 +1,1 @@
+- (replaces the ten-second limit) A record type's schema is read again for a record only when its row holds a key the schema was not already found to lack, so a rename or restore of a field is indexed at once and a dropped key is asked about once.

@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // A folder of 10,000 items put in Trash, brought back, and deleted for good, in a Space of 40,000 resources, holds the server's loop for under 100 ms each time (the longest block is the access.sync call that folds the event:
 // it is one synchronous call). A bulk purge of 1,000 folders in one batch is held to the same bound. Before: every event walked the whole store for the folder's descendants and, on a restore, for the marked rows.
 // CI size is the same as the perf size: the seed is registered through access.sync, not through the API.

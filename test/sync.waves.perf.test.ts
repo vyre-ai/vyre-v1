@@ -1,3 +1,4 @@
+// @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
 // A firm's synced types start their passes together (18 Nov 2026, the live firm: a 1.3 s stall every ten minutes). Five types of one connection, about 3,000 records: the first pulls start at once, then
 // every type is due at once. The loop is never held longer than the budget. A speed number counts only on the v1-perf runners (ruling 46); the counts (refusals, Vault reads) are asserted in every run
 // by test/sync.waves.test.ts.

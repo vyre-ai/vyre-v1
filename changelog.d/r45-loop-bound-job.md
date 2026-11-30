@@ -1,0 +1,1 @@
+- The tests that assert how long the server's loop may be held now run in one check job on the pinned performance host with their own cores, and no longer in the shared shards where a loaded runner made them fail at three times their quiet cost; no bound was loosened.
