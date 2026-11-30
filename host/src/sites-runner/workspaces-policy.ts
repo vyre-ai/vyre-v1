@@ -16,7 +16,7 @@ export const WS_NET = /^vyre-wsnet-[a-f0-9]{16}$/;
  */
 export const WS_SHARED_NET = "vyre-workspaces";
 const WS_SHARED_OPTIONS = { "com.docker.network.bridge.enable_icc": "false" };
-export const WS_VOLUME = /^vyre-ws-[A-Za-z0-9_-]{1,64}-(home|files)$/;
+export const WS_VOLUME = /^vyre-ws-[A-Za-z0-9_-]{1,64}-(home|files|people)$/;
 export const WS_PROJECT_VOLUME = /^vyre-wsproj-[A-Za-z0-9_-]{1,64}$/;
 export const wsAgentOf = (name: string): string => name.replace(/^vyre-ws-/, "");
 export const wsNetOf = (agentId: string, sha16: string): boolean =>
