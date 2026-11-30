@@ -32,6 +32,9 @@ import {
   setGrantAdopter,
   setResourceAdopter,
   setWriterView,
+  setSyncTail,
+  mapVersion,
+  mapChangesSince,
   setLoadStamp,
   kernelGrant,
   setReadView,
@@ -651,11 +654,20 @@ interface Synced {
   rows: Map<string, ResourceRec>;
   stamp: number;
   plain: AccessSnapshot | null;
+  /** How many times something other than a resource row changed in this kept store (a role, a person, a grant, a policy: the sync's rebuilds and a grant handler's change taken in). A writer's warm store is brought up to date from this one only while it has not moved. */
+  nonRes: number;
+  /** The grant changes handlers handed over (share, unshare, change a share), in order, numbered: a writer's warm store applies the ones after the number it noted. The last 256 are kept. */
+  grantSeq: number;
+  grantLog: { seq: number; del: string[]; put: GrantRec[] }[];
 }
 const SYNCED = new WeakMap<object, Synced>();
 /** The snapshot the host decides with that goes with each kept store (it is changed in place beside the store). */
 const KEPT_BY_STORE = new WeakMap<AccessStore, AccessSnapshot>();
 /** How access.sync answered (tests read it): from the tables, by building the snapshot again from a kept store, or by changing the kept snapshot in place. */
+/** Why a warm writer store could not be brought up to date from the kept store (tests and the guard read it). */
+export const tailRefused = { store: 0, nonRes: 0, stamp: 0, log: 0 };
+/** What moved nonRes (the guard prints it): the sync's rebuilds (`events`: the event types that did it, counted) and a grant handler's change taken in. */
+export const nonResBy: Record<string, number> = {};
 export const syncCounts = { hydrated: 0, rebuilt: 0, inPlace: 0, sliced: 0, cold: 0, moved: 0, empty: 0 };
 
 /** The tables migration 0006 gives a counter trigger. The sync counts its own writes against the counter, so a write to any other table would count a change no trigger saw. */
@@ -730,7 +742,7 @@ async function primeKept(ctx: AccessCtx, key: object): Promise<void> {
       const { snap, rows } = build(sealed, ctx.space);
       sealed.invalidate();
       syncCounts.sliced++;
-      SYNCED.set(key, { store: sealed, snap, rows, stamp: before, plain: null });
+      SYNCED.set(key, { store: sealed, snap, rows, stamp: before, plain: null, nonRes: 0, grantSeq: 0, grantLog: [] });
     });
     return;
   }
@@ -773,6 +785,7 @@ function syncKept(ctx: AccessCtx, key: object, events: readonly LogEvent[]): Acc
       );
     if (!kept) syncCounts.hydrated++;
     const { touched, marks, rebuild } = apply(db, ctx.now(), store, events, 1);
+    if (kept && rebuild) for (const e of new Set(events.map((x) => x.type))) nonResBy[e] = (nonResBy[e] ?? 0) + 1;
     let out: { snap: AccessSnapshot; rows: Map<string, ResourceRec> };
     let plain = kept?.plain ?? null;
     if (!kept || rebuild) {
@@ -801,7 +814,16 @@ function syncKept(ctx: AccessCtx, key: object, events: readonly LogEvent[]): Acc
     const after = stampOf(ctx.db);
     // a seed whose write failed holds what the tables do not (review finding 3): answered once, never kept
     if (complete && before !== null && after !== null && after === before + writes)
-      SYNCED.set(key, { store, snap: out.snap, rows: out.rows, stamp: after, plain });
+      SYNCED.set(key, {
+        store,
+        snap: out.snap,
+        rows: out.rows,
+        stamp: after,
+        plain,
+        nonRes: (kept?.nonRes ?? 0) + (!kept || rebuild ? 1 : 0),
+        grantSeq: kept?.grantSeq ?? 0,
+        grantLog: kept?.grantLog ?? [],
+      });
     KEPT_BY_STORE.set(store, out.snap);
     return out.snap;
   });
@@ -859,6 +881,9 @@ setGrantAdopter((ctx, change) => {
     }
   });
   kept.stamp = change.after;
+  // the change is numbered and kept, for a writer's warm store that never saw it (it applies the changes after the number it noted)
+  kept.grantLog.push({ seq: ++kept.grantSeq, del: [...change.del], put: change.put.map((g) => structuredClone(g)) });
+  if (kept.grantLog.length > 256) kept.grantLog.splice(0, kept.grantLog.length - 256);
 });
 
 /**
@@ -914,6 +939,37 @@ function writerViewOf(ctx: AccessCtx): AccessStore | null {
 setWriterView(writerViewOf);
 
 setReadView(readViewOf);
+setSyncTail({
+  tail(ctx) {
+    const key = rawDbOf(ctx.db);
+    const kept = key ? SYNCED.get(key) : undefined;
+    const version = kept ? mapVersion(kept.store.resources) : undefined;
+    return kept && version !== undefined
+      ? { store: kept.store, nonRes: kept.nonRes, version, stamp: kept.stamp, grantSeq: kept.grantSeq }
+      : null;
+  },
+  /**
+   * The resources that changed in the kept store since `from`, as the kept store holds them now (null: the resource was removed), or null when that cannot be said: the kept store is another one, anything
+   * but a resource row changed in it since (nonRes), the tables were written by anyone but this sync and the handlers that hand their change over (the counter is not where the kept store left it), or the
+   * log of the resource map no longer reaches back.
+   */
+  since(ctx, from) {
+    const key = rawDbOf(ctx.db);
+    const kept = key ? SYNCED.get(key) : undefined;
+    if (!kept || kept.store !== from.store) return (tailRefused.store++, null);
+    if (kept.nonRes !== from.nonRes) return (tailRefused.nonRes++, null);
+    if (stampOf(ctx.db) !== kept.stamp) return (tailRefused.stamp++, null);
+    const ids = mapChangesSince(kept.store.resources, from.version);
+    if (!ids) return (tailRefused.log++, null);
+    // the grant changes after the one noted must all be there, in order
+    const grants = kept.grantLog.filter((g) => g.seq > from.grantSeq);
+    if (grants.length !== kept.grantSeq - from.grantSeq) return (tailRefused.log++, null);
+    return {
+      resources: [...new Set(ids)].map((id) => [id, kept.store.resources.get(id) ?? null] as const),
+      grants: grants.map((g) => ({ del: g.del, put: g.put })),
+    };
+  },
+});
 setDecisionView((store) => KEPT_BY_STORE.get(store) ?? null);
 
 /** The kept store of access.sync, while the tables still hold exactly what it holds; null otherwise. Only for reads that change nothing. */
