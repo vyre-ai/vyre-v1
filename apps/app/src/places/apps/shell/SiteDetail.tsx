@@ -127,6 +127,20 @@ export function SiteDetail({ id, back }: { id: string; back(): void }): ReactEle
     domainRows.push(
       <DomainRow key={row.domain} siteId={id} domain={row.domain} online={online} canDomains={canDomains} />,
     );
+  // a service of this server opens at an address of its own by Vyre's sign-in: the code is asked for now, for this person, and never kept
+  const openService = async (): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      const out = (await mutate(d, "sites.artifact_open", { artifactId: id }, actionKey())) as { url?: string } | null;
+      if (out?.url) d.nav.openUrl?.(out.url);
+      else setError("The server gave no address for it.");
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   const publish = (): void => {
     if (x) void run(x.access === "public" ? "sites.promote" : "sites.publish", { siteId: id });
   };
@@ -146,20 +160,37 @@ export function SiteDetail({ id, back }: { id: string; back(): void }): ReactEle
         <>
           <Card title="Address">
             <Text selectable style={s.text} testID="site-url">
-              {x.url ?? "It gets an address when it is published."}
+              {x.service
+                ? x.live
+                  ? "It opens at its own address, signed in by Vyre."
+                  : "It gets an address when it is published."
+                : (x.url ?? "It gets an address when it is published.")}
             </Text>
             <Text style={s.text} testID="site-line">
               {siteLine(x, status.data)}
             </Text>
-            {host.data?.relay ? (
+            {host.data?.relay && !x.service ? (
               <Text style={s.text}>
                 On a vyre.run address a site runs in a sandbox with no cookies. A site that needs them belongs on a
                 custom domain.
               </Text>
             ) : null}
             <View style={s.actions}>
-              {x.url ? <Button title="Copy address" onPress={() => copy(x.url as string)} /> : null}
-              {x.url ? <Button title="Open" onPress={() => d.nav.openUrl?.(x.url as string)} /> : null}
+              {x.service ? (
+                x.live ? (
+                  <Button
+                    title="Open"
+                    testID="site-open-service"
+                    disabled={busy || !online}
+                    onPress={() => void openService()}
+                  />
+                ) : null
+              ) : (
+                <>
+                  {x.url ? <Button title="Copy address" onPress={() => copy(x.url as string)} /> : null}
+                  {x.url ? <Button title="Open" onPress={() => d.nav.openUrl?.(x.url as string)} /> : null}
+                </>
+              )}
               {x.live ? (
                 <Button
                   title="Stop"
@@ -182,9 +213,11 @@ export function SiteDetail({ id, back }: { id: string; back(): void }): ReactEle
             <Text style={s.text} testID="site-where">
               {x.folderId
                 ? "A folder in Files"
-                : x.port !== undefined
-                  ? `${x.computerId ? "An agent computer" : "This computer"}, port ${x.port}`
-                  : "Nowhere yet. Ask an agent to run it."}
+                : x.service
+                  ? `A service on this server, ${x.service}`
+                  : x.port !== undefined
+                    ? `${x.computerId ? "An agent computer" : "This computer"}, port ${x.port}`
+                    : "Nowhere yet. Ask an agent to run it."}
             </Text>
           </Card>
           <Card title="Access">

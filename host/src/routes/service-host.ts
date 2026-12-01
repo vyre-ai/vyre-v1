@@ -68,6 +68,14 @@ export interface ServiceHostDeps {
   marker(): string;
 }
 
+/** Where on the service a person was going: a path on that service, never another address. */
+export function nextPathOf(value: string | null): string {
+  const v = value ?? "";
+  return v.startsWith("/") && !v.startsWith("//") && !v.includes("\\") && !/[\r\n]/.test(v) && v.length <= 2000
+    ? v
+    : "/";
+}
+
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Set-Cookie lines of the service: host-only (no Domain), Secure where the host is https, and never the name Vyre's own session uses. */
@@ -105,6 +113,13 @@ export function createServiceHostRoute(d: ServiceHostDeps): {
 } {
   const ancestors = (): string => `frame-ancestors ${d.appOrigins().join(" ")}`;
   const framed = (req: http.IncomingMessage): boolean => req.headers["sec-fetch-dest"] === "iframe";
+  /** A person looking at a page: a top-level navigation (never a frame, a script, an image or a fetch). */
+  const navigating = (req: http.IncomingMessage, method: string): boolean =>
+    (method === "GET" || method === "HEAD") &&
+    !framed(req) &&
+    (req.headers["sec-fetch-mode"] === "navigate" ||
+      req.headers["sec-fetch-dest"] === "document" ||
+      (req.headers["sec-fetch-mode"] === undefined && String(req.headers.accept ?? "").includes("text/html")));
   const say = (
     req: http.IncomingMessage,
     res: http.ServerResponse,
@@ -181,7 +196,7 @@ export function createServiceHostRoute(d: ServiceHostDeps): {
                 ? "SameSite=None; Secure; Partitioned"
                 : "SameSite=Lax";
             res.writeHead(302, {
-              location: "/",
+              location: nextPathOf(url.searchParams.get("next")),
               "set-cookie": `${SERVICE_COOKIE}=${got.token}; Path=/; HttpOnly; ${attrs}; Max-Age=${got.maxAgeSeconds}`,
               "cache-control": "no-store",
               "referrer-policy": "no-referrer",
@@ -195,6 +210,23 @@ export function createServiceHostRoute(d: ServiceHostDeps): {
       const session = cookieOf(req.headers.cookie, SERVICE_COOKIE);
       void (async () => {
         const got = siteId && session ? await d.session(siteId, session) : null;
+        // A visit with no session here (a bookmark, a typed address, a link) is not a dead end: a person looking at a page goes to this Space's own address, which signs them in if need be and sends
+        // them back with a code (/open/site/<slug>, apps/app/src/open-service). What is fetched by the page itself, or framed, is still refused: it has no person looking at it. A stranger gets the
+        // Space's sign-in there and nothing from the service.
+        // a Space on this computer has no public address: its own is the loopback one it was opened at
+        const port = /:(\d+)$/.exec(asked)?.[1];
+        const back = d.appOrigin() ?? (local && port ? `http://127.0.0.1:${port}` : null);
+        if (!got && back && navigating(req, method)) {
+          const here = `${url.pathname}${url.search}`;
+          res.writeHead(302, {
+            location: `${back}/open/site/${slug}${here === "/" ? "" : `?next=${encodeURIComponent(here)}`}`,
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "content-length": "0",
+          });
+          res.end();
+          return;
+        }
         if (!got || !got.live || got.blocked || got.target.service === undefined) {
           say(
             req,

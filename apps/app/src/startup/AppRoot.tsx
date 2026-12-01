@@ -2,6 +2,7 @@
 // Space's real data, and the address follows the shell through window.history (UrlSync). On the web index.web.tsx mounts this directly; the static export renders it through
 // expo-router (app/_layout.tsx), which only makes a page per route for deep links and the daemon.
 import { holdOpen, parseOpenPath } from "../shell/reach/open-link.ts";
+import { serviceSlugOfPath } from "../open-service/logic.ts";
 import { Component, Suspense, useEffect, useState } from "react";
 import { lazyPart } from "../../../../ui/src/Lazy/index.tsx";
 import type { ReactElement, ReactNode } from "react";
@@ -25,6 +26,9 @@ const OAuthRoute = lazyPart(() => import("../oauth/OAuthRoute.tsx").then((m) => 
 const AllowRoute = lazyPart(() => import("../oauth/AllowRoute.tsx").then((m) => ({ default: m.AllowRoute })));
 const ConnectChromeRoute = lazyPart(() =>
   import("../chrome-connect/ConnectChromeRoute.tsx").then((m) => ({ default: m.ConnectChromeRoute })),
+);
+const OpenServiceRoute = lazyPart(() =>
+  import("../open-service/OpenServiceRoute.tsx").then((m) => ({ default: m.OpenServiceRoute })),
 );
 const ClaimRoute = lazyPart(() => import("../claim/ClaimRoute.tsx").then((m) => ({ default: m.ClaimRoute })));
 
@@ -82,7 +86,8 @@ function AppRoute(): ReactElement {
     const p = currentPath();
     setPath(p);
     warmSignedIn(p);
-    const item = parseOpenPath(p);
+    // /open/site/<short name> is a service site's own address asking to be opened (open-service), not an item for the shell to hold
+    const item = serviceSlugOfPath(p) === null ? parseOpenPath(p) : null;
     if (item) holdOpen(item);
   }, []);
   const token = path === null ? null : claimToken(path);
@@ -102,6 +107,14 @@ function AppRoute(): ReactElement {
     return (
       <Suspense fallback={<Opening />}>
         <AllowRoute />
+      </Suspense>
+    );
+  // /open/site/<short name>: a service site (meier-docs.vyre.run) sent a visit with no session of its own: the normal sign-in, then the code that opens it
+  const serviceSlug = path === null ? null : serviceSlugOfPath(path);
+  if (serviceSlug !== null)
+    return (
+      <Suspense fallback={<Opening />}>
+        <OpenServiceRoute slug={serviceSlug} />
       </Suspense>
     );
   // /chrome/connect: Vyre for Chrome sent the person here to connect straight to this Space; the normal sign-in, then the one press
