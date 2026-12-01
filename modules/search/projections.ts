@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { fail } from "../../host/src/routes/errors.ts";
 import { mintUuid } from "../../lib/ids.ts";
+import { turns } from "../../lib/yield-loop.ts";
 import type { ErrorCode, EventName } from "../../packages/contracts/src/types.ts";
 
 /** What the module needs of ctx.db (the host's ScopedDb has this shape). */
@@ -543,16 +544,14 @@ export function vectorsOf(db: Db, space: string): VectorIndex {
 
 /** Store the vector of a document (unit length) and put it in the scan. */
 export function writeVector(db: Db, space: string, n: number, v: Float32Array): void {
-  const index = vectorsOf(db, space);
+  const live = liveCache(db, space);
   db.run(
     "INSERT INTO search_vectors (n, dim, vec) VALUES (?, ?, ?) ON CONFLICT (n) DO UPDATE SET dim = excluded.dim, vec = excluded.vec",
     n,
     DIM,
     encodeVector(v),
   );
-  index.set(n, v);
-  const c = caches.get(space);
-  if (c) c.gen = bump(db);
+  keepInStep(db, space, live, [[n, v]]);
 }
 
 /**
@@ -561,7 +560,7 @@ export function writeVector(db: Db, space: string, n: number, v: Float32Array): 
  */
 export function writeVectors(db: Db, space: string, items: ReadonlyArray<{ n: number; v: Float32Array }>): void {
   if (items.length === 0) return;
-  const index = vectorsOf(db, space);
+  const live = liveCache(db, space);
   const write = (): void => {
     for (const { n, v } of items) {
       db.run(
@@ -575,19 +574,90 @@ export function writeVectors(db: Db, space: string, items: ReadonlyArray<{ n: nu
   };
   if (db.batch) db.batch(write);
   else write();
-  for (const { n, v } of items) index.set(n, v);
-  const c = caches.get(space);
-  if (c) c.gen = bump(db);
+  keepInStep(
+    db,
+    space,
+    live,
+    items.map(({ n, v }) => [n, v] as const),
+  );
 }
 
 export function dropVector(db: Db, space: string, n: number): void {
   const had = rowsOf(db, "SELECT n FROM search_vectors WHERE n = ?", n).length > 0;
   if (!had) return;
-  const index = vectorsOf(db, space);
+  const live = liveCache(db, space);
   db.run("DELETE FROM search_vectors WHERE n = ?", n);
-  index.remove(n);
+  keepInStep(db, space, live, [[n, null]]);
+}
+
+// The write paths never load the index: a firm of 275,000 documents held its thread for 16 s on the first document the index consumer put in after every start, because removing the old vector of that
+// one document loaded all 275,000 vectors (423 MB) from the table in one stretch. A write changes the table; the in-memory copy is changed too only when it is loaded and current. When it is not, the next
+// reader loads it from the table (loadVectors, a page at a time), and the changes made while that load runs are applied to it before it is used.
+const loading = new Map<string, Map<number, Float32Array | null>>();
+const loads = new Map<string, Promise<VectorIndex>>();
+/** The in-memory copy of this Space's vectors when it is loaded and no one has changed the table behind it, else undefined. */
+function liveCache(db: Db, space: string): { index: VectorIndex; gen: string | null } | undefined {
   const c = caches.get(space);
-  if (c) c.gen = bump(db);
+  return c !== undefined && c.gen === genOf(db) ? c : undefined;
+}
+/** Tell what a write did to the copy in memory: change it when it is live, remember it for a load that is under way, otherwise nothing (the next load reads the table). */
+function keepInStep(
+  db: Db,
+  space: string,
+  live: { index: VectorIndex; gen: string | null } | undefined,
+  changes: ReadonlyArray<readonly [number, Float32Array | null]>,
+): void {
+  if (live) {
+    for (const [n, v] of changes) {
+      if (v) live.index.set(n, v);
+      else live.index.remove(n);
+    }
+    live.gen = bump(db);
+    return;
+  }
+  const pending = loading.get(space);
+  if (pending) for (const [n, v] of changes) pending.set(n, v);
+}
+
+/**
+ * The vector index of this Space, loaded from search_vectors a page at a time with the event loop given back between pages (15 ms of work, then a turn). One load serves every caller that asks
+ * while it runs; changes written during it are applied to it at the end, so it is never behind what the table holds.
+ */
+export async function loadVectors(db: Db, space: string): Promise<VectorIndex> {
+  ensure(db);
+  const c = caches.get(space);
+  if (c && c.gen === genOf(db)) return c.index;
+  const running = loads.get(space);
+  if (running) return running;
+  const load = (async (): Promise<VectorIndex> => {
+    const pending = new Map<number, Float32Array | null>();
+    loading.set(space, pending);
+    try {
+      const gen = genOf(db);
+      // room for every row up front (the highest n, at most a million): growing by doubling copied hundreds of megabytes in one stretch at the end of a big load; untouched memory costs nothing
+      const top = num(rowsOf(db, "SELECT MAX(n) AS m FROM search_vectors")[0]?.["m"]);
+      const index = new VectorIndex(Math.min(1_000_000, Math.max(1024, top + 1024)));
+      const turn = turns(15);
+      for (let after = 0; ; ) {
+        const rows = rowsOf(db, "SELECT n, vec FROM search_vectors WHERE n > ? ORDER BY n LIMIT 500", after);
+        if (rows.length === 0) break;
+        for (const r of rows) index.set(num(r["n"]), decodeVector(r["vec"] as Uint8Array));
+        after = num(rows[rows.length - 1]!["n"]);
+        await turn();
+      }
+      for (const [n, v] of pending) {
+        if (v) index.set(n, v);
+        else index.remove(n);
+      }
+      caches.set(space, { index, gen });
+      return index;
+    } finally {
+      loading.delete(space);
+      loads.delete(space);
+    }
+  })();
+  loads.set(space, load);
+  return load;
 }
 
 /** A test or a reset forgets the in-memory copies. */
