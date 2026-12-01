@@ -51,6 +51,7 @@ type Out = {
       computerId?: string;
       port?: number;
       folderId?: string;
+      service?: string;
       access?: "public" | "password" | "space" | "private";
       live?: boolean;
       blocked?: boolean;
@@ -189,6 +190,7 @@ type Out = {
         "port": 1,
         "productionUrl": "example",
         "repoFolderId": "fld_a1b2c3",
+        "service": "example",
         "sharedAudience": [
           "link"
         ],

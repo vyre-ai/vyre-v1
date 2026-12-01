@@ -39454,6 +39454,7 @@ export type SitesCreateIn = {
   computerId?: string;
   port?: number;
   folderId?: string;
+  service?: string;
   idempotencyKey: string;
 };
 export type SitesCreateOut = {
@@ -39471,6 +39472,7 @@ export type SitesCreateOut = {
     computerId?: string;
     port?: number;
     folderId?: string;
+    service?: string;
     access?: "public" | "password" | "space" | "private";
     live?: boolean;
     blocked?: boolean;
@@ -39735,6 +39737,7 @@ export type SitesGetOut = {
     computerId?: string;
     port?: number;
     folderId?: string;
+    service?: string;
     access?: "public" | "password" | "space" | "private";
     live?: boolean;
     blocked?: boolean;
@@ -40001,6 +40004,7 @@ export type SitesListOut = {
       computerId?: string;
       port?: number;
       folderId?: string;
+      service?: string;
       access?: "public" | "password" | "space" | "private";
       live?: boolean;
       blocked?: boolean;
@@ -40289,6 +40293,7 @@ export type SitesPromoteOut = {
     computerId?: string;
     port?: number;
     folderId?: string;
+    service?: string;
     access?: "public" | "password" | "space" | "private";
     live?: boolean;
     blocked?: boolean;
@@ -40364,6 +40369,7 @@ export type SitesPublishOut = {
     computerId?: string;
     port?: number;
     folderId?: string;
+    service?: string;
     access?: "public" | "password" | "space" | "private";
     live?: boolean;
     blocked?: boolean;
@@ -40633,6 +40639,7 @@ export type SitesStopOut = {
     computerId?: string;
     port?: number;
     folderId?: string;
+    service?: string;
     access?: "public" | "password" | "space" | "private";
     live?: boolean;
     blocked?: boolean;
@@ -40742,6 +40749,7 @@ export type SitesUpdateIn = {
   computerId?: string;
   port?: number;
   folderId?: string;
+  service?: string;
   expectedUpdatedAt?: number;
 };
 export type SitesUpdateOut = {
@@ -40759,6 +40767,7 @@ export type SitesUpdateOut = {
     computerId?: string;
     port?: number;
     folderId?: string;
+    service?: string;
     access?: "public" | "password" | "space" | "private";
     live?: boolean;
     blocked?: boolean;

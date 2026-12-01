@@ -67,6 +67,8 @@ import {
   createSiteSigninPage,
 } from "../routes/site-host.ts";
 import { createArtifactHostRoute, HOST_CHECK_PATH } from "../routes/artifact-host.ts";
+import { createServiceHostRoute } from "../routes/service-host.ts";
+import { parseService } from "../../../lib/service-host.ts";
 import type { SiteHostDeps } from "../routes/site-host.ts";
 import { CaddyAdmin, CaddyError, CaddyRouter, ingressHostOf, startAccessSink } from "../caddy/index.ts";
 import type { AccessSink } from "../caddy/index.ts";
@@ -629,6 +631,8 @@ export interface DaemonOptions {
   liveCloseOnEnd?: boolean;
   /** The host artifacts are served from, apart from the app's origin (host/src/routes/artifact-host.ts). Default: VYRE_ARTIFACT_HOST, else none. */
   artifactHost?: string;
+  /** The services on this server (host and port) a site may point at. Default: the operator's list, VYRE_LOCAL_SERVICES (host:port, comma separated); without it none is approved. */
+  localServices?: { allows(host: string, port: number): boolean };
   /** Tests: decide whether a node's link counts as private (default: TLS, or a peer on this machine). */
   computeStreamSecure?: (req: import("node:http").IncomingMessage) => boolean;
   /**
@@ -1169,6 +1173,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     origin: () => publicOrigin()?.origin ?? null,
   });
   const siteSigninPage = createSiteSigninPage();
+  // the services on this server a site may point at: asked again at every request (host/src/seams/sites-host.ts)
+  const operatorServices = (process.env["VYRE_LOCAL_SERVICES"] ?? "")
+    .split(",")
+    .map((x) => parseService(x))
+    .filter((x): x is { host: string; port: number } => x !== null);
+  const localServices = o.localServices ?? {
+    allows: (host: string, port: number): boolean => operatorServices.some((x) => x.host === host && x.port === port),
+  };
   const artifactHostRoute = createArtifactHostRoute({
     host: artifactHostOf,
     marker: artifactMarker,
@@ -1186,6 +1198,29 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         sitesServing.fetch ? sitesServing.fetch(t, r, sink) : Promise.resolve(sink.fail("Not available.")),
       file: (f, rel) => sitesServing.file?.(f, rel) ?? Promise.resolve(null),
     },
+  });
+  const serviceHostRoute = createServiceHostRoute({
+    artifactHost: artifactHostOf,
+    marker: artifactMarker,
+    appOrigin: () => publicOrigin()?.origin ?? null,
+    appOrigins: () =>
+      [publicOrigin()?.origin ?? "", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"].filter(
+        (x) => x !== "",
+      ),
+    siteIdOf: (tok) => {
+      try {
+        const rows = db?.all("SELECT id FROM sites_site WHERE id LIKE ? AND deleted_at IS NULL", `sit_${tok}%`) as
+          | { id: string }[]
+          | undefined;
+        return rows?.length === 1 ? (rows[0]!.id as string) : null;
+      } catch {
+        return null;
+      }
+    },
+    exchange: (code) => sitesServing.artifactExchange?.(code) ?? Promise.resolve(null),
+    session: (id, token) => sitesServing.artifactSession?.(id, token) ?? Promise.resolve(null),
+    fetch: (t, r, sink) =>
+      sitesServing.fetch ? sitesServing.fetch(t, r, sink) : Promise.resolve(sink.fail("Not available.")),
   });
   // a value the Vault filled for a deploy (sites, kind container_env): held for one deploy, never logged, gone after ten minutes whether taken or not
   const siteSecrets = new Map<string, { value: string; at: number }>();
@@ -6109,6 +6144,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             await (sitesExports?.["opsTick"] as ((c: { db: unknown }) => Promise<void>) | undefined)?.({ db: db! });
           };
           const made = createSitesHost({
+            localServices,
             containerAddress: (c) =>
               (sitesExports?.["containerAddress"] as ((c: string) => Promise<string | null>) | undefined)?.(c) ??
               Promise.resolve(null),
@@ -8391,6 +8427,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           return;
         }
         if (artifactHostRoute.handle(req, res)) return;
+        if (serviceHostRoute.handle(req, res)) return;
         if (siteHostRoute.handle(req, res)) return;
         if (peerService?.handle(req, res)) return;
         if (
