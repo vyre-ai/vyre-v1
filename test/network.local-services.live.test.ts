@@ -2,6 +2,7 @@
 // removal is in the audit log. The guard itself (what an approved endpoint lets through) is lib/tests/local-services.test.ts.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
 import { boot, scriptedModel, seededDir, stop } from "./support/eco-live.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
@@ -19,10 +20,23 @@ const as =
   };
 
 test("only an admin allows a service on this server; a member is refused, bad addresses are refused in words, and each change is audited", async () => {
+  const ownerToken = { v: "" };
   const d = await boot(
     seededDir(),
     scriptedModel(async function* () {}),
+    {
+      vault: undefined,
+      // the bearer is the person's id (the owner's own token is Olivia), as in the other Team tests
+      session: (headers: Record<string, string | undefined>) => {
+        const t = String(headers["authorization"] ?? "").replace(/^Bearer /, "");
+        const id = t === ownerToken.v ? "usr_olivia" : t;
+        return ["usr_olivia", "usr_mia"].includes(id)
+          ? { space: CORE_SPACE, principal: { kind: "person" as const, id }, device: "local-services" }
+          : null;
+      },
+    },
   );
+  ownerToken.v = d.token;
   const call = as(d);
   try {
     // a member cannot read, add or remove

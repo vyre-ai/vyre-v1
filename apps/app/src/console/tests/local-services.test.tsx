@@ -2,8 +2,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRoot } from "test-renderer";
+import { setArmDelay } from "../../../../../ui/src/InlineConfirm/index.tsx";
 import { LocalServices, serviceNote } from "../pages/LocalServices.tsx";
 import { mountPage } from "./page-kit.tsx";
+
+setArmDelay(0);
 
 const STUDIO = {
   serviceId: "lsv_a1",
