@@ -43,15 +43,7 @@ export function failureEvidence(): Evidence {
         fs.writeFileSync(path.join(outDir, "failure-pages.txt"), `${lines.join("\n")}\n`);
         const log: string[] = [];
         try {
-          const db = new DatabaseSync(path.join(spaceDir, "logs.db"), { readOnly: true });
-          db.exec("PRAGMA busy_timeout = 3000");
-          const rows = db
-            .prepare(
-              "SELECT at, level, actor, cap, result, substr(msg, 1, 160) AS msg, substr(attrs, 1, 300) AS attrs FROM logs ORDER BY at DESC LIMIT 50",
-            )
-            .all() as Array<Record<string, unknown>>;
-          db.close();
-          for (const r of rows.reverse()) log.push(JSON.stringify(r));
+          log.push(...readLog(spaceDir));
         } catch (e) {
           log.push(`the daemon log could not be read: ${(e as Error).message}`);
         }
