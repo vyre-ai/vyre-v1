@@ -362,8 +362,9 @@ function rescanChanged(
         rid,
       );
     } else {
-      const win = db.all<{ entity: string; id: string }>(
-        "SELECT entity, id FROM sync_rows WHERE (entity, id) > (?, ?) ORDER BY entity, id LIMIT ?",
+      // the window's keys, the device's marks over the same range of the key (one range read, in key order), and the rows of the window it does not hold: merged here, so no row of the window costs a lookup
+      const win = db.all<{ entity: string; id: string; deleted: number }>(
+        "SELECT entity, id, deleted FROM sync_rows WHERE (entity, id) > (?, ?) ORDER BY entity, id LIMIT ?",
         ent,
         rid,
         SCAN_WINDOW,
@@ -371,21 +372,27 @@ function rescanChanged(
       if (win.length) {
         windowEnd = win[win.length - 1]!;
         windowFull = win.length === SCAN_WINDOW;
-      }
-      rows = windowEnd
-        ? db.all<RowRec>(
-            `SELECT ${COLS} FROM sync_rows r LEFT JOIN sync_seen_rows s ON s.person = ? AND s.device = ? AND s.entity = r.entity AND s.id = r.id
-              WHERE (r.entity, r.id) > (?, ?) AND (r.entity, r.id) <= (?, ?) AND r.deleted = 0 AND (s.id IS NULL OR ${EVIS} = 0)
-              ORDER BY r.entity, r.id LIMIT 100`,
-            who.person,
-            who.device,
-            ent,
-            rid,
-            windowEnd.entity,
-            windowEnd.id,
-            cursor,
-          )
-        : [];
+        const marks = new Map<string, number>();
+        for (const m of db.all<{ entity: string; id: string; v: number }>(
+          `SELECT entity, id, ${EVIS.replace(/s\./g, "")} AS v FROM sync_seen_rows
+            WHERE person = ? AND device = ? AND (entity, id) > (?, ?) AND (entity, id) <= (?, ?)`,
+          cursor,
+          who.person,
+          who.device,
+          ent,
+          rid,
+          windowEnd.entity,
+          windowEnd.id,
+        ))
+          marks.set(`${m.entity}\0${m.id}`, m.v);
+        rows = [];
+        for (const w of win) {
+          if (w.deleted !== 0 || (marks.get(`${w.entity}\0${w.id}`) ?? 0) !== 0) continue;
+          const r = db.get<RowRec>(`SELECT ${COLS.replace(/r\./g, "")} FROM sync_rows WHERE entity = ? AND id = ?`, w.entity, w.id);
+          if (r) rows.push(r);
+          if (rows.length >= 100) break;
+        }
+      } else rows = [];
     }
     let full = false;
     for (const row of rows) {
