@@ -35,7 +35,11 @@ test("on a Mac with Colima, trim_colima runs fstrim in the named profile; on Lin
     fs.rmSync(path.join(dir, "colima.log"));
     const def = sh(SERVER, `trim_colima`, { ...env, ...MAC_ENV });
     assert.equal(def.status, 0, def.stderr);
-    assert.match(read(path.join(dir, "colima.log")), /^colima ssh -p default -- sudo fstrim -av$/m, "the default profile");
+    assert.match(
+      read(path.join(dir, "colima.log")),
+      /^colima ssh -p default -- sudo fstrim -av$/m,
+      "the default profile",
+    );
     fs.rmSync(path.join(dir, "colima.log"));
     const linux = sh(SERVER, `trim_colima`, { ...env, VYRE_TEST_OS: "Linux" });
     assert.equal(linux.status, 0, linux.stderr);
