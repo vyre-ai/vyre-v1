@@ -59500,6 +59500,10 @@
             "description": "A service on this server as host:port (for example host.docker.internal:4460), approved by an admin, opened for the Space's members by Vyre's own sign-in. The site is for the Space or private, never public",
             "type": "string"
           },
+          "serviceSlug": {
+            "description": "The short name a service site opens at: <the Space's name>-<slug>.vyre.run (2 to 20 lowercase letters, digits and single hyphens, unique in the Space). Made from the site's name when left out",
+            "type": "string"
+          },
           "slug": {
             "type": "string"
           },
@@ -60816,6 +60820,10 @@
           },
           "service": {
             "description": "A service on this server as host:port (for example host.docker.internal:4460), approved by an admin, opened for the Space's members by Vyre's own sign-in. The site is for the Space or private, never public",
+            "type": "string"
+          },
+          "serviceSlug": {
+            "description": "The short name a service site opens at: <the Space's name>-<slug>.vyre.run (2 to 20 lowercase letters, digits and single hyphens, unique in the Space). Made from the site's name when left out",
             "type": "string"
           },
           "settings": {

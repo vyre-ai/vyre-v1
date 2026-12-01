@@ -47,6 +47,7 @@ type In = {
   computerId?: string;
   port?: number;
   folderId?: string;
+  serviceSlug?: string;
   service?: string;
   expectedUpdatedAt?: number;
 };
@@ -71,6 +72,7 @@ type Out = {
     port?: number;
     folderId?: string;
     service?: string;
+    serviceSlug?: string;
     access?: "public" | "password" | "space" | "private";
     live?: boolean;
     blocked?: boolean;
@@ -159,6 +161,7 @@ type Out = {
     "name": "example",
     "port": 1,
     "service": "example",
+    "serviceSlug": "example",
     "settings": {},
     "siteId": "sit_a1b2c3",
     "source": {
@@ -228,6 +231,7 @@ type Out = {
       "productionUrl": "example",
       "repoFolderId": "fld_a1b2c3",
       "service": "example",
+      "serviceSlug": "example",
       "sharedAudience": [
         "link"
       ],

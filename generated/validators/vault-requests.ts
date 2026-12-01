@@ -5,13 +5,13 @@ import type { Check } from './core.ts';
 
 function d_s_5e2b07d4fe(v: unknown, p: string, e: string[]): void {
 {
-const x508 = v;
-const g508 = typeOf(x508);
-const b508: string[] = []; lf(x508, p, b508, L0); if (b508.length) e.push(...b508);
-if (g508 === "object") {
-if (g508 === 'object') { const o508 = x508 as Record<string, unknown>;
-if (!("card" in o508)) e.push(p + "/card" + ': required');
-if ("card" in o508) d_s_b68c3ca38e(o508["card"], p + "/card", e);
+const x513 = v;
+const g513 = typeOf(x513);
+const b513: string[] = []; lf(x513, p, b513, L0); if (b513.length) e.push(...b513);
+if (g513 === "object") {
+if (g513 === 'object') { const o513 = x513 as Record<string, unknown>;
+if (!("card" in o513)) e.push(p + "/card" + ': required');
+if ("card" in o513) d_s_b68c3ca38e(o513["card"], p + "/card", e);
 }
 }
 }

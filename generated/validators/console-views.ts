@@ -5,25 +5,25 @@ import type { Check } from './core.ts';
 
 function d_s_4c3990d0f8(v: unknown, p: string, e: string[]): void {
 {
-const x413 = v;
-const g413 = typeOf(x413);
-const b413: string[] = []; lf(x413, p, b413, L4); if (b413.length) e.push(...b413);
-if (g413 === "array") {
-if (g413 === 'array') { const a413 = x413 as unknown[];
-for (let i413 = 0; i413 < a413.length; i413++) {
+const x418 = v;
+const g418 = typeOf(x418);
+const b418: string[] = []; lf(x418, p, b418, L4); if (b418.length) e.push(...b418);
+if (g418 === "array") {
+if (g418 === 'array') { const a418 = x418 as unknown[];
+for (let i418 = 0; i418 < a418.length; i418++) {
 {
-const x414 = a413[i413];
-const g414 = typeOf(x414);
-const b414: string[] = []; lf(x414, p + '/' + i413, b414, L0); if (b414.length) e.push(...b414);
-if (g414 === "object") {
-if (g414 === 'object') { const o414 = x414 as Record<string, unknown>;
-if (!("at" in o414)) e.push(p + '/' + i413 + "/at" + ': required');
-if (!("actor" in o414)) e.push(p + '/' + i413 + "/actor" + ': required');
-if (!("action" in o414)) e.push(p + '/' + i413 + "/action" + ': required');
-if ("at" in o414) lf(o414["at"], p + '/' + i413 + "/at", e, L11);
-if ("actor" in o414) lf(o414["actor"], p + '/' + i413 + "/actor", e, L1);
-if ("action" in o414) lf(o414["action"], p + '/' + i413 + "/action", e, L1);
-if ("resource" in o414) lf(o414["resource"], p + '/' + i413 + "/resource", e, L1);
+const x419 = a418[i418];
+const g419 = typeOf(x419);
+const b419: string[] = []; lf(x419, p + '/' + i418, b419, L0); if (b419.length) e.push(...b419);
+if (g419 === "object") {
+if (g419 === 'object') { const o419 = x419 as Record<string, unknown>;
+if (!("at" in o419)) e.push(p + '/' + i418 + "/at" + ': required');
+if (!("actor" in o419)) e.push(p + '/' + i418 + "/actor" + ': required');
+if (!("action" in o419)) e.push(p + '/' + i418 + "/action" + ': required');
+if ("at" in o419) lf(o419["at"], p + '/' + i418 + "/at", e, L11);
+if ("actor" in o419) lf(o419["actor"], p + '/' + i418 + "/actor", e, L1);
+if ("action" in o419) lf(o419["action"], p + '/' + i418 + "/action", e, L1);
+if ("resource" in o419) lf(o419["resource"], p + '/' + i418 + "/resource", e, L1);
 }
 }
 }
@@ -35,27 +35,27 @@ if ("resource" in o414) lf(o414["resource"], p + '/' + i413 + "/resource", e, L1
 
 function d_s_d61161dbe1(v: unknown, p: string, e: string[]): void {
 {
-const x1102 = v;
-const g1102 = typeOf(x1102);
-const b1102: string[] = []; lf(x1102, p, b1102, L4); if (b1102.length) e.push(...b1102);
-if (g1102 === "array") {
-if (g1102 === 'array') { const a1102 = x1102 as unknown[];
-for (let i1102 = 0; i1102 < a1102.length; i1102++) {
+const x1101 = v;
+const g1101 = typeOf(x1101);
+const b1101: string[] = []; lf(x1101, p, b1101, L4); if (b1101.length) e.push(...b1101);
+if (g1101 === "array") {
+if (g1101 === 'array') { const a1101 = x1101 as unknown[];
+for (let i1101 = 0; i1101 < a1101.length; i1101++) {
 {
-const x1103 = a1102[i1102];
-const g1103 = typeOf(x1103);
-const b1103: string[] = []; lf(x1103, p + '/' + i1102, b1103, L0); if (b1103.length) e.push(...b1103);
-if (g1103 === "object") {
-if (g1103 === 'object') { const o1103 = x1103 as Record<string, unknown>;
-if (!("kind" in o1103)) e.push(p + '/' + i1102 + "/kind" + ': required');
-if (!("title" in o1103)) e.push(p + '/' + i1102 + "/title" + ': required');
-if (!("since" in o1103)) e.push(p + '/' + i1102 + "/since" + ': required');
-if (!("next" in o1103)) e.push(p + '/' + i1102 + "/next" + ': required');
-if ("kind" in o1103) lf(o1103["kind"], p + '/' + i1102 + "/kind", e, L464);
-if ("title" in o1103) lf(o1103["title"], p + '/' + i1102 + "/title", e, L1);
-if ("ref" in o1103) lf(o1103["ref"], p + '/' + i1102 + "/ref", e, L1);
-if ("since" in o1103) lf(o1103["since"], p + '/' + i1102 + "/since", e, L11);
-if ("next" in o1103) lf(o1103["next"], p + '/' + i1102 + "/next", e, L1);
+const x1102 = a1101[i1101];
+const g1102 = typeOf(x1102);
+const b1102: string[] = []; lf(x1102, p + '/' + i1101, b1102, L0); if (b1102.length) e.push(...b1102);
+if (g1102 === "object") {
+if (g1102 === 'object') { const o1102 = x1102 as Record<string, unknown>;
+if (!("kind" in o1102)) e.push(p + '/' + i1101 + "/kind" + ': required');
+if (!("title" in o1102)) e.push(p + '/' + i1101 + "/title" + ': required');
+if (!("since" in o1102)) e.push(p + '/' + i1101 + "/since" + ': required');
+if (!("next" in o1102)) e.push(p + '/' + i1101 + "/next" + ': required');
+if ("kind" in o1102) lf(o1102["kind"], p + '/' + i1101 + "/kind", e, L464);
+if ("title" in o1102) lf(o1102["title"], p + '/' + i1101 + "/title", e, L1);
+if ("ref" in o1102) lf(o1102["ref"], p + '/' + i1101 + "/ref", e, L1);
+if ("since" in o1102) lf(o1102["since"], p + '/' + i1101 + "/since", e, L11);
+if ("next" in o1102) lf(o1102["next"], p + '/' + i1101 + "/next", e, L1);
 }
 }
 }

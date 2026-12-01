@@ -1,27 +1,45 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseService, serviceHostFor, serviceTokOfHost, serviceTokOf } from "./service-host.ts";
+import { isServiceSlug, parseService, serviceHostFor, serviceSlugOfHost, slugOfName } from "./service-host.ts";
 
-const ID = "sit_0a1b2c3d4e5f60718293a4b5c6d7e8f9";
-
-test("a service host is one label beside the artifact host, and the site's label comes back out of it", () => {
-  assert.equal(serviceTokOf(ID), "0a1b2c3d4e5f");
-  assert.equal(serviceHostFor("meier-law-firm-a.vyre.run", ID), "0a1b2c3d4e5f-meier-law-firm-s.vyre.run");
-  assert.equal(serviceTokOfHost("meier-law-firm-a.vyre.run", "0a1b2c3d4e5f-meier-law-firm-s.vyre.run"), "0a1b2c3d4e5f");
-  assert.equal(serviceHostFor("a.localhost:8420", ID), "0a1b2c3d4e5f.s.localhost:8420");
-  assert.equal(serviceTokOfHost("a.localhost:8420", "0a1b2c3d4e5f.s.localhost:8420"), "0a1b2c3d4e5f");
-  assert.equal(serviceHostFor("a.example.com", ID), "0a1b2c3d4e5f.s.example.com");
-  assert.equal(serviceHostFor(null, ID), null);
+test("a service host is <name>-<slug> beside the artifact host, and the slug comes back out of it", () => {
+  assert.equal(serviceHostFor("meier-law-firm-a.vyre.run", "docs"), "meier-law-firm-docs.vyre.run");
+  assert.equal(serviceSlugOfHost("meier-law-firm-a.vyre.run", "meier-law-firm-docs.vyre.run"), "docs");
+  assert.equal(serviceSlugOfHost("meier-a.vyre.run", "meier-doc-studio.vyre.run"), "doc-studio");
+  assert.equal(serviceHostFor("a.localhost:8420", "docs"), "docs.s.localhost:8420");
+  assert.equal(serviceSlugOfHost("a.localhost:8420", "docs.s.localhost:8420"), "docs");
+  assert.equal(serviceHostFor("a.example.com", "docs"), "docs.s.example.com");
+  assert.equal(serviceSlugOfHost("a.example.com", "docs.s.example.com"), "docs");
+  assert.equal(serviceHostFor(null, "docs"), null);
+  assert.equal(serviceHostFor("meier-a.vyre.run", "Docs"), null, "a slug is lower case");
 });
 
-test("another Space's name, the artifact host itself and a short or odd label are not this Space's service host", () => {
+test("another Space's name, the Space's own name, the artifact host and a bad slug are not this Space's service host", () => {
   const ah = "meier-a.vyre.run";
-  assert.equal(serviceTokOfHost(ah, "0a1b2c3d4e5f-other-s.vyre.run"), null);
-  assert.equal(serviceTokOfHost(ah, "meier-a.vyre.run"), null);
-  assert.equal(serviceTokOfHost(ah, "0a1b2c3d4e-meier-s.vyre.run"), null);
-  assert.equal(serviceTokOfHost(ah, "0A1B2C3D4E5F-meier-s.vyre.run"), "0a1b2c3d4e5f");
-  assert.equal(serviceTokOfHost(ah, "x.0a1b2c3d4e5f-meier-s.vyre.run"), null);
-  assert.equal(serviceTokOfHost(ah, "0a1b2c3d4e5f-meier-s.vyre.run.evil.com"), null);
+  assert.equal(serviceSlugOfHost(ah, "other-docs.vyre.run"), null);
+  assert.equal(serviceSlugOfHost(ah, "meier.vyre.run"), null);
+  assert.equal(
+    serviceSlugOfHost(ah, "meier-a.vyre.run"),
+    null,
+    "-a is the artifact host, a one-letter slug is no slug",
+  );
+  assert.equal(serviceSlugOfHost(ah, "meier-x.vyre.run"), null);
+  assert.equal(serviceSlugOfHost(ah, "meier-docs.vyre.run.evil.com"), null);
+  assert.equal(serviceSlugOfHost(ah, "x.meier-docs.vyre.run"), null);
+  assert.equal(serviceSlugOfHost(ah, "meier--docs.vyre.run"), null);
+  assert.equal(serviceSlugOfHost(ah, "meier-docs-.vyre.run"), null);
+  assert.equal(serviceSlugOfHost(ah, `meier-${"x".repeat(21)}.vyre.run`), null);
+  assert.equal(serviceSlugOfHost(ah, "MEIER-DOCS.vyre.run"), "docs");
+});
+
+test("a slug is 2 to 20 letters, digits and single hyphens; one is made from a name", () => {
+  for (const ok of ["docs", "d2", "doc-studio", "a-b-c", "x".repeat(20)]) assert.equal(isServiceSlug(ok), true, ok);
+  for (const bad of ["", "d", "x".repeat(21), "Docs", "-docs", "docs-", "do--cs", "do cs", "do_cs", "dócs"])
+    assert.equal(isServiceSlug(bad), false, bad);
+  assert.equal(slugOfName("Document Studio"), "document-studio");
+  assert.equal(slugOfName("The Very Long Name Of A Document Studio"), "the-very-long-name-o");
+  assert.equal(slugOfName("!!"), "");
+  assert.equal(slugOfName("A"), "");
 });
 
 test("a service is a host and a port, nothing else", () => {

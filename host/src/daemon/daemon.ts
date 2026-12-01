@@ -632,6 +632,11 @@ export interface DaemonOptions {
   artifactHost?: string;
   /** The services on this server (host and port) a site may point at. Default: the list an admin approved (lib/local-services.ts); without any, none is approved. */
   localServices?: { allows(host: string, port: number, path?: string): boolean };
+  /** Tests: the relay's registry of the short names of service sites (default: the relay the Space holds a phone name at). */
+  serviceSlugs?: {
+    claim(slug: string): Promise<"claimed" | "taken" | "invalid" | "unavailable">;
+    release(slug: string): Promise<void>;
+  };
   /** Tests: decide whether a node's link counts as private (default: TLS, or a peer on this machine). */
   computeStreamSecure?: (req: import("node:http").IncomingMessage) => boolean;
   /**
@@ -1203,9 +1208,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       [publicOrigin()?.origin ?? "", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"].filter(
         (x) => x !== "",
       ),
-    siteIdOf: (tok) => {
+    siteIdOf: (slug) => {
       try {
-        const rows = db?.all("SELECT id FROM sites_site WHERE id LIKE ? AND deleted_at IS NULL", `sit_${tok}%`) as
+        const rows = db?.all("SELECT id FROM sites_site WHERE service_slug = ? AND deleted_at IS NULL", slug) as
           | { id: string }[]
           | undefined;
         return rows?.length === 1 ? (rows[0]!.id as string) : null;
@@ -6141,6 +6146,28 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           };
           const made = createSitesHost({
             localServices,
+            // the short names of service sites live with the relay where the Space holds a phone name (<name>-<slug>.vyre.run); anywhere else every slug is the Space's own
+            serviceSlugs: o.serviceSlugs ?? {
+              claim: async (slug) => {
+                let held = false;
+                try {
+                  held =
+                    (db?.all("SELECT state FROM network_phone WHERE id = 1")[0] as { state?: string } | undefined)
+                      ?.state === "claimed";
+                } catch {
+                  /* the table comes with the network module */
+                }
+                if (!held) return "claimed";
+                if (!relayBox) return "unavailable";
+                const r = await relayBox.host.service(slug);
+                return r.status === "claimed" || r.status === "taken" || r.status === "invalid"
+                  ? r.status
+                  : "unavailable";
+              },
+              release: async (slug) => {
+                await relayBox?.host.serviceRelease(slug).catch(() => undefined);
+              },
+            },
             containerAddress: (c) =>
               (sitesExports?.["containerAddress"] as ((c: string) => Promise<string | null>) | undefined)?.(c) ??
               Promise.resolve(null),

@@ -10,7 +10,7 @@
 // @reads ../migrations/0003_routes.sql
 
 import { isViewing, noteViewing } from "./viewing.ts";
-import { parseService } from "../../../lib/service-host.ts";
+import { isServiceSlug, parseService, slugOfName } from "../../../lib/service-host.ts";
 import { vyreErrorOf } from "../../../packages/contracts/src/errors.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import { touchActivity } from "../projections.ts";
@@ -85,7 +85,11 @@ export interface SitesHost {
   /** The host artifacts are served from, apart from the app's own origin (a.<address> or <name>-a.vyre.run), or null where none is set up or the server has not found it answering: an artifact then cannot open, and says so (there is no keyed address on the app's origin any more). Asked at each open, so a host that starts answering is found without a restart. */
   artifactHost?(): string | null | Promise<string | null>;
   /** The host a service site is opened on (its own origin, apart from the app and from the artifact host), or null where none is set up. */
-  serviceHost?(siteId: string): string | null | Promise<string | null>;
+  serviceHost?(slug: string): string | null | Promise<string | null>;
+  /** Register the short name `<the Space's name>-<slug>` for this Space where it has a phone name ("taken" when that label is a claimed name or another Space's); without it every slug is the Space's own. */
+  serviceSlugClaim?(slug: string): Promise<"claimed" | "taken" | "invalid" | "unavailable">;
+  /** Give a short name back. */
+  serviceSlugRelease?(slug: string): Promise<void>;
   /** Is this host and port on the list an admin approved for services on this server? Without it nothing is approved. */
   serviceAllowed?(host: string, port: number): boolean;
   /** does this target answer now? (any HTTP answer on the path counts) */
@@ -180,6 +184,7 @@ function siteOut(ctx: Ctx, r: Row): Record<string, unknown> {
     ...(isNull(r.port) ? {} : { port: num(r.port) }),
     ...(isNull(r.target_folder) ? {} : { folderId: str(r.target_folder) }),
     ...(isNull(r.service) ? {} : { service: str(r.service) }),
+    ...(isNull(r.service_slug) ? {} : { serviceSlug: str(r.service_slug) }),
     access: str(r.access) as Access,
     live: flag(r.live),
     blocked: flag(r.blocked),
@@ -328,6 +333,55 @@ function cleanService(ctx: Ctx, raw: string): string {
   return `${s.host}:${s.port}`;
 }
 
+/**
+ * The short name of a service site: the one asked for, else the site's own name made into one. It is unique among the Space's sites, and registered for the Space where it has a phone name, which says no
+ * (in plain words) when `<name>-<slug>` is already the name of a Space.
+ */
+async function claimSlug(ctx: Ctx, wanted: string | undefined, name: string, own: string | null): Promise<string> {
+  const slug = wanted === undefined ? slugOfName(name) : wanted.trim().toLowerCase();
+  if (!isServiceSlug(slug))
+    fail(
+      ctx,
+      "validation.bad_input",
+      "A short name is 2 to 20 lowercase letters, digits and single hyphens, like docs or doc-studio. Give one for this service.",
+      { field: "serviceSlug" },
+    );
+  const taken = one(ctx, "SELECT id FROM sites_site WHERE service_slug = ? AND deleted_at IS NULL", slug);
+  if (taken && taken.id !== own)
+    fail(ctx, "validation.duplicate", `Another site of this Space already uses the short name ${slug}. Pick another.`, {
+      field: "serviceSlug",
+    });
+  if (own !== null && one(ctx, "SELECT service_slug FROM sites_site WHERE id = ?", own)?.service_slug === slug)
+    return slug;
+  const said = await host?.serviceSlugClaim?.(slug);
+  const address = (await host?.serviceHost?.(slug)) ?? slug;
+  if (said === "taken")
+    fail(
+      ctx,
+      "validation.duplicate",
+      `${address} is already the name of a Space, so this service cannot open there. Pick another short name.`,
+      { field: "serviceSlug" },
+    );
+  if (said === "invalid")
+    fail(ctx, "validation.bad_input", `${address} cannot be used as a name. Pick another short name.`, {
+      field: "serviceSlug",
+    });
+  if (said === "unavailable")
+    fail(
+      ctx,
+      "validation.precondition_failed",
+      "The short name could not be registered just now (this server is not connected to the relay). Try again in a moment.",
+      { field: "serviceSlug" },
+    );
+  return slug;
+}
+
+/** The name the site will have after this update: the one asked for, else the one it has (for a short name made from it). */
+function cleanedNameOf(ctx: Ctx, o: Record<string, unknown>, site: Row): string {
+  const n = optStr(ctx, o, "name");
+  return n === undefined ? str(site.name) : cleanName(ctx, n);
+}
+
 function needsTarget(ctx: Ctx, r: Row): void {
   if (!isNull(r.source) && isNull(r.container_id))
     fail(ctx, "validation.precondition_failed", "Deploy it first: nothing is running yet.");
@@ -361,6 +415,11 @@ async function sitesCreate(ctx: Ctx, input: unknown): Promise<{ site: unknown }>
       field: "service",
     });
   const service = rawService === undefined ? null : cleanService(ctx, rawService);
+  const rawSlug0 = optStr(ctx, o, "serviceSlug");
+  if (rawSlug0 !== undefined && service === null)
+    fail(ctx, "validation.bad_input", "A short name belongs to a service site: give the service too.", {
+      field: "serviceSlug",
+    });
   // a site Vyre deploys is for the Space until someone says otherwise: an internal dashboard is the common case, and public is an outward act
   const access = accessOf(
     ctx,
@@ -372,6 +431,7 @@ async function sitesCreate(ctx: Ctx, input: unknown): Promise<{ site: unknown }>
     fail(ctx, "validation.bad_input", "A service of this server is for the Space or private, never public.", {
       field: "access",
     });
+  const serviceSlug = service === null ? null : await claimSlug(ctx, rawSlug0, name, null);
   const computerId = optStr(ctx, o, "computerId");
   const port = cleanPort(ctx, optInt(ctx, o, "port"));
   await mustComputer(ctx, computerId);
@@ -413,7 +473,8 @@ async function sitesCreate(ctx: Ctx, input: unknown): Promise<{ site: unknown }>
       source.repo ? 1 : 0,
       id,
     );
-  if (service !== null) ctx.db.run("UPDATE sites_site SET service = ? WHERE id = ?", service, id);
+  if (service !== null)
+    ctx.db.run("UPDATE sites_site SET service = ?, service_slug = ? WHERE id = ?", service, serviceSlug, id);
   touchActivity(ctx.db, id, "site.created", now);
   ctx.emit("site.created", `site/${id}`, { siteId: id, name, ...(access === "private" ? { private: true } : {}) });
   return { site: siteOut(ctx, mustSite(ctx, id)) };
@@ -553,6 +614,18 @@ async function sitesUpdate(ctx: Ctx, input: unknown): Promise<{ site: unknown }>
       field: "service",
     });
   const service = rawService === undefined ? undefined : cleanService(ctx, rawService);
+  const rawSlug = optStr(ctx, o, "serviceSlug");
+  if (rawSlug !== undefined && service === undefined && isNull(site.service))
+    fail(ctx, "validation.bad_input", "A short name belongs to a service site: give the service too.", {
+      field: "serviceSlug",
+    });
+  const oldSlug = isNull(site.service_slug) ? null : str(site.service_slug);
+  const keepsService = service !== undefined || (!otherTarget && !isNull(site.service));
+  const newSlug = !keepsService
+    ? null
+    : service !== undefined || rawSlug !== undefined
+      ? await claimSlug(ctx, rawSlug ?? oldSlug ?? undefined, cleanedNameOf(ctx, o, site), str(site.id))
+      : oldSlug;
   const serviceAfter = service ?? (otherTarget ? null : isNull(site.service) ? null : str(site.service));
   if (serviceAfter !== null && access !== "space" && access !== "private")
     fail(ctx, "validation.bad_input", "A service of this server is for the Space or private, never public.", {
@@ -582,12 +655,16 @@ async function sitesUpdate(ctx: Ctx, input: unknown): Promise<{ site: unknown }>
   );
   if (service !== undefined)
     ctx.db.run(
-      "UPDATE sites_site SET service = ?, computer_id = NULL, port = NULL, target_folder = NULL WHERE id = ?",
+      "UPDATE sites_site SET service = ?, service_slug = ?, computer_id = NULL, port = NULL, target_folder = NULL WHERE id = ?",
       service,
+      newSlug,
       site.id,
     );
   else if (otherTarget && !isNull(site.service))
-    ctx.db.run("UPDATE sites_site SET service = NULL WHERE id = ?", site.id);
+    ctx.db.run("UPDATE sites_site SET service = NULL, service_slug = NULL WHERE id = ?", site.id);
+  else if (newSlug !== oldSlug) ctx.db.run("UPDATE sites_site SET service_slug = ? WHERE id = ?", newSlug, site.id);
+  // the short name given up is given back to the relay (a site that changed its slug, lost its service, or was moved to another target)
+  if (oldSlug !== null && oldSlug !== newSlug) await host?.serviceSlugRelease?.(oldSlug).catch(() => undefined);
   // who may reach a site is a decision the kernel makes too (F48, 14 Nov 2026): the change is an event, so the site's registration follows it
   if (access !== site.access) ctx.emit("site.access_changed", `site/${site.id}`, { siteId: str(site.id), access });
   return { site: siteOut(ctx, mustSite(ctx, str(site.id))) };
@@ -605,6 +682,7 @@ async function sitesDelete(ctx: Ctx, input: unknown): Promise<{ deleted: boolean
   }
   await routeDomains(ctx, site, false);
   await host?.hostRoute?.(str(site.id), false).catch(() => undefined);
+  if (!isNull(site.service_slug)) await host?.serviceSlugRelease?.(str(site.service_slug)).catch(() => undefined);
   await stopDeployed(ctx, site, true);
   ctx.db.run("DELETE FROM sites_domain WHERE site_id = ?", site.id);
   ctx.db.run("DELETE FROM sites_ticket WHERE site_id = ?", site.id);
@@ -1050,7 +1128,11 @@ async function artifactOpen(
   ).join("");
   // the address is a one-time code for the artifact host (a minute, one use, traded for a cookie there); there is no address with a token in it
   const isService = !isNull(site.service);
-  const ah = isService ? ((await host?.serviceHost?.(id)) ?? null) : ((await host?.artifactHost?.()) ?? null);
+  const ah = isService
+    ? isNull(site.service_slug)
+      ? null
+      : ((await host?.serviceHost?.(str(site.service_slug))) ?? null)
+    : ((await host?.artifactHost?.()) ?? null);
   if (!ah)
     fail(
       ctx,
