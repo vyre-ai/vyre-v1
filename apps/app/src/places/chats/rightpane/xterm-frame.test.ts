@@ -9,6 +9,7 @@ import {
   rowsThatFit,
   rowsToDraw,
   sgrOnly,
+  snapBottomPad,
 } from "./xterm-frame.ts";
 
 test("sgrOnly keeps colours and drops every other escape and control character", () => {
@@ -68,4 +69,27 @@ test("every colour of the light palette keeps 4.5 to 1 against the light skin's 
   for (const surface of ["#ecebf2", "#e4e3ec", "#ffffff"])
     for (const c of [...BASIC_LIGHT, ...BRIGHT_LIGHT])
       assert.ok(contrast(c, surface) >= 4.5, `${c} on ${surface}: ${contrast(c, surface).toFixed(2)}`);
+});
+
+test("a capture taller than the pane scrolled to its end starts on a whole row, and the prompt stays whole", () => {
+  const row = 17.55;
+  for (const [viewport, lines] of [
+    [400, 60],
+    [523, 41],
+    [881, 120],
+    [137.3, 30],
+  ] as const) {
+    const base = 12;
+    const pad = snapBottomPad(viewport, base, row);
+    assert.ok(pad >= base && pad < base + row, `the spare part of a row only: ${pad}`);
+    // content = top padding + the rows + the bottom padding; scrolled to its end the top edge is where?
+    const content = base + lines * row + pad;
+    const max = content - viewport;
+    const intoRow = (((max - base) % row) + row) % row;
+    assert.ok(intoRow < 0.02 || row - intoRow < 0.02, `the top row is whole at ${viewport}px (cut by ${intoRow})`);
+    // the last row's bottom edge is above the bottom padding, so the prompt is whole
+    assert.ok(base + lines * row <= max + viewport - pad + 0.001);
+  }
+  assert.equal(snapBottomPad(10, 12, 17.55), 12, "a pane shorter than its padding is left alone");
+  assert.equal(snapBottomPad(400, 12, 0), 12, "no row height known: unchanged");
 });

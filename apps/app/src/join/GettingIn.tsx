@@ -222,7 +222,7 @@ export function NotAnswering({
   );
 }
 
-/** A Space on Vyre's relay, opened in the browser by the desktop app. It stays in Your Spaces; Open again opens it there once more. */
+/** A Space on Vyre's relay, opened in the browser by the desktop app (which shows the Space's own sign-in: username and password). It stays in Your Spaces; Open again opens it there once more. */
 export function InBrowser({
   space,
   onAgain,
@@ -241,7 +241,10 @@ export function InBrowser({
         }
       >
         <Step id="in-browser">
-          <Title title={`${space} is open in your browser`} sub="It stays in Your Spaces" />
+          <Title
+            title={`${space} is open in your browser`}
+            sub="Sign in there with your username and password. It stays in Your Spaces."
+          />
           <View style={{ flexGrow: 1, minHeight: 24 }} />
         </Step>
       </Panel>

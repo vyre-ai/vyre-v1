@@ -1,6 +1,7 @@
 // Pictures of the Computer tab as built, from the real app (b-pc, 14 Nov 2026): the pane, the browser full screen (watching, in control, starting), the terminal full screen, an asleep browser, at 1440 wide and
 // at phone width, light and dark. They are looked at beside the prototype's pictures (team/v1/prototypes/shots-pc-13nov). Needs the production web export (VYRE_APP_DIST) and Chromium.
 import test from "node:test";
+import assert from "node:assert/strict";
 import { shoot, SIZES } from "./support/mail-browser.ts";
 import { world } from "./support/computer-tab-world.ts";
 
@@ -78,6 +79,30 @@ test("pictures of every state built", { timeout: 420_000 }, async (t) => {
     await page.keyboard.press("Enter");
     await page.waitForTimeout(1200);
     await shoot(page, DIR, "d2-terminal-you-hold");
+    // the screen scrolled to its end starts on a whole row, and its last row is whole (1 Dec 2026: the first line was cut through at the top edge)
+    await page.keyboard.type("seq 1 200");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(1500);
+    const rows = await page.getByTestId("terminal-screen").evaluate((e) => {
+      const row = e.querySelector(".xterm-rows > div") as HTMLElement | null;
+      const h = row ? row.getBoundingClientRect().height : parseFloat(getComputedStyle(e).lineHeight);
+      const cs = getComputedStyle(e);
+      const max = e.scrollHeight - e.clientHeight;
+      return {
+        h,
+        over: max > 1,
+        intoRow: (((e.scrollTop - parseFloat(cs.paddingTop)) % h) + h) % h,
+        top: e.scrollTop,
+        max,
+      };
+    });
+    console.log(`TERMINAL SNAP ${JSON.stringify(rows)}`);
+    if (rows.over)
+      assert.ok(
+        rows.intoRow < 1.5 || rows.h - rows.intoRow < 1.5,
+        `the first visible row is whole when scrolled to the end: ${JSON.stringify(rows)}`,
+      );
+    await shoot(page, DIR, "d2b-terminal-long-output");
     // a terminal that ended: exit the shell; the bar says so with one action
     await page.keyboard.type("exit");
     await page.keyboard.press("Enter");
