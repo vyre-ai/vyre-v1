@@ -49,6 +49,7 @@ type Out = {
     port?: number;
     folderId?: string;
     service?: string;
+    serviceSlug?: string;
     access?: "public" | "password" | "space" | "private";
     live?: boolean;
     blocked?: boolean;
@@ -186,6 +187,7 @@ type Out = {
       "productionUrl": "example",
       "repoFolderId": "fld_a1b2c3",
       "service": "example",
+      "serviceSlug": "example",
       "sharedAudience": [
         "link"
       ],

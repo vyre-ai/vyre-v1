@@ -39454,6 +39454,7 @@ export type SitesCreateIn = {
   computerId?: string;
   port?: number;
   folderId?: string;
+  serviceSlug?: string;
   service?: string;
   idempotencyKey: string;
 };
@@ -39473,6 +39474,7 @@ export type SitesCreateOut = {
     port?: number;
     folderId?: string;
     service?: string;
+    serviceSlug?: string;
     access?: "public" | "password" | "space" | "private";
     live?: boolean;
     blocked?: boolean;
@@ -39738,6 +39740,7 @@ export type SitesGetOut = {
     port?: number;
     folderId?: string;
     service?: string;
+    serviceSlug?: string;
     access?: "public" | "password" | "space" | "private";
     live?: boolean;
     blocked?: boolean;
@@ -40005,6 +40008,7 @@ export type SitesListOut = {
       port?: number;
       folderId?: string;
       service?: string;
+      serviceSlug?: string;
       access?: "public" | "password" | "space" | "private";
       live?: boolean;
       blocked?: boolean;
@@ -40294,6 +40298,7 @@ export type SitesPromoteOut = {
     port?: number;
     folderId?: string;
     service?: string;
+    serviceSlug?: string;
     access?: "public" | "password" | "space" | "private";
     live?: boolean;
     blocked?: boolean;
@@ -40370,6 +40375,7 @@ export type SitesPublishOut = {
     port?: number;
     folderId?: string;
     service?: string;
+    serviceSlug?: string;
     access?: "public" | "password" | "space" | "private";
     live?: boolean;
     blocked?: boolean;
@@ -40640,6 +40646,7 @@ export type SitesStopOut = {
     port?: number;
     folderId?: string;
     service?: string;
+    serviceSlug?: string;
     access?: "public" | "password" | "space" | "private";
     live?: boolean;
     blocked?: boolean;
@@ -40749,6 +40756,7 @@ export type SitesUpdateIn = {
   computerId?: string;
   port?: number;
   folderId?: string;
+  serviceSlug?: string;
   service?: string;
   expectedUpdatedAt?: number;
 };
@@ -40768,6 +40776,7 @@ export type SitesUpdateOut = {
     port?: number;
     folderId?: string;
     service?: string;
+    serviceSlug?: string;
     access?: "public" | "password" | "space" | "private";
     live?: boolean;
     blocked?: boolean;

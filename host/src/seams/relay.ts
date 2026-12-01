@@ -995,6 +995,7 @@ export interface HostReply {
   status: string;
   name?: string;
   label?: string;
+  slug?: string;
 }
 export interface RelayBox {
   /** the route id, once the keys are loaded */
@@ -1002,6 +1003,10 @@ export interface RelayBox {
   /** The phone address (<name>.vyre.run) this box holds at the relay, over the authenticated control link. Each call waits for the link and for the relay's answer; a link that does not come up answers "unavailable". */
   host: {
     claim(name: string, label: string): Promise<HostReply>;
+    /** Register `<name>-<slug>` as a short name of this Space for a service site: "claimed", "taken" (that label is a claimed name or another Space's), "invalid", "none" (no name held) or "unavailable". */
+    service(slug: string): Promise<HostReply>;
+    /** Give the short name back. */
+    serviceRelease(slug: string): Promise<HostReply>;
     release(): Promise<HostReply>;
     status(): Promise<HostReply>;
     /** The other computers of the same Personal Space that serve this name (lane l-multidevice): the relay sends a phone to whichever is awake. Only the computer that holds the name may say. */
@@ -1192,6 +1197,7 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
             status: String(r.status),
             ...(typeof r.name === "string" ? { name: r.name } : {}),
             ...(typeof r.label === "string" ? { label: r.label } : {}),
+            ...(typeof r.slug === "string" ? { slug: r.slug } : {}),
           });
       } else if (m.t === "p.req" || m.t === "p.body") onPublic(ws, m as unknown as Record<string, unknown>);
       else if (m.t === "open") openData(String(m.c));
@@ -1332,7 +1338,10 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
   ready.catch((e: unknown) => log(`relay: could not start: ${(e as Error).message}`));
 
   /** One phone-address message on the control link, and the relay's one answer. The link may still be coming up (the first dial, a reconnect), so it waits a while for it. */
-  function askHost(op: "claim" | "release" | "status" | "members", extra: Record<string, unknown>): Promise<HostReply> {
+  function askHost(
+    op: "claim" | "release" | "status" | "members" | "service" | "service_release",
+    extra: Record<string, unknown>,
+  ): Promise<HostReply> {
     const unavailable: HostReply = { op, status: "unavailable" };
     return new Promise((resolve) => {
       let settled = false;
@@ -1370,6 +1379,8 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
     ready,
     host: {
       claim: (name, label) => askHost("claim", { name, label }),
+      service: (slug) => askHost("service", { slug }),
+      serviceRelease: (slug) => askHost("service_release", { slug }),
       release: () => askHost("release", {}),
       status: () => askHost("status", {}),
       members: (list, selfKind) =>

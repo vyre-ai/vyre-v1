@@ -179,24 +179,24 @@ if ("conference" in o978) d_s_2a7671f465(o978["conference"], p + "/conference", 
 
 function d_s_c9a9a35799(v: unknown, p: string, e: string[]): void {
 {
-const x1046 = v;
-const g1046 = typeOf(x1046);
-const b1046: string[] = []; lf(x1046, p, b1046, L4); if (b1046.length) e.push(...b1046);
-if (g1046 === "array") {
-if (g1046 === 'array') { const a1046 = x1046 as unknown[];
-for (let i1046 = 0; i1046 < a1046.length; i1046++) {
+const x1045 = v;
+const g1045 = typeOf(x1045);
+const b1045: string[] = []; lf(x1045, p, b1045, L4); if (b1045.length) e.push(...b1045);
+if (g1045 === "array") {
+if (g1045 === 'array') { const a1045 = x1045 as unknown[];
+for (let i1045 = 0; i1045 < a1045.length; i1045++) {
 {
-const x1047 = a1046[i1046];
-const g1047 = typeOf(x1047);
-const b1047: string[] = []; lf(x1047, p + '/' + i1046, b1047, L0); if (b1047.length) e.push(...b1047);
-if (g1047 === "object") {
-if (g1047 === 'object') { const o1047 = x1047 as Record<string, unknown>;
-if (!("email" in o1047)) e.push(p + '/' + i1046 + "/email" + ': required');
-if ("email" in o1047) lf(o1047["email"], p + '/' + i1046 + "/email", e, L6);
-if ("name" in o1047) lf(o1047["name"], p + '/' + i1046 + "/name", e, L1);
-if ("contactId" in o1047) lf(o1047["contactId"], p + '/' + i1046 + "/contactId", e, L34);
-if ("optional" in o1047) lf(o1047["optional"], p + '/' + i1046 + "/optional", e, L3);
-if ("response" in o1047) lf(o1047["response"], p + '/' + i1046 + "/response", e, L449);
+const x1046 = a1045[i1045];
+const g1046 = typeOf(x1046);
+const b1046: string[] = []; lf(x1046, p + '/' + i1045, b1046, L0); if (b1046.length) e.push(...b1046);
+if (g1046 === "object") {
+if (g1046 === 'object') { const o1046 = x1046 as Record<string, unknown>;
+if (!("email" in o1046)) e.push(p + '/' + i1045 + "/email" + ': required');
+if ("email" in o1046) lf(o1046["email"], p + '/' + i1045 + "/email", e, L6);
+if ("name" in o1046) lf(o1046["name"], p + '/' + i1045 + "/name", e, L1);
+if ("contactId" in o1046) lf(o1046["contactId"], p + '/' + i1045 + "/contactId", e, L34);
+if ("optional" in o1046) lf(o1046["optional"], p + '/' + i1045 + "/optional", e, L3);
+if ("response" in o1046) lf(o1046["response"], p + '/' + i1045 + "/response", e, L449);
 }
 }
 }
@@ -208,13 +208,13 @@ if ("response" in o1047) lf(o1047["response"], p + '/' + i1046 + "/response", e,
 
 function d_s_e2f1495d20(v: unknown, p: string, e: string[]): void {
 {
-const x1186 = v;
-const g1186 = typeOf(x1186);
-const b1186: string[] = []; lf(x1186, p, b1186, L0); if (b1186.length) e.push(...b1186);
-if (g1186 === "object") {
-if (g1186 === 'object') { const o1186 = x1186 as Record<string, unknown>;
-if (!("event" in o1186)) e.push(p + "/event" + ': required');
-if ("event" in o1186) d_s_bb859d4f33(o1186["event"], p + "/event", e);
+const x1185 = v;
+const g1185 = typeOf(x1185);
+const b1185: string[] = []; lf(x1185, p, b1185, L0); if (b1185.length) e.push(...b1185);
+if (g1185 === "object") {
+if (g1185 === 'object') { const o1185 = x1185 as Record<string, unknown>;
+if (!("event" in o1185)) e.push(p + "/event" + ': required');
+if ("event" in o1185) d_s_bb859d4f33(o1185["event"], p + "/event", e);
 }
 }
 }

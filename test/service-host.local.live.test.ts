@@ -105,9 +105,16 @@ test(
     const up = await studio();
     const approved = new Set<string>([`127.0.0.1:${up.port}`]);
     const dir = seededDir();
+    // the relay's registry of short names, as the relay answers it: <name>-meetings is already the name of another Space
+    const registry = new Set<string>();
+    const released: string[] = [];
     const d = await boot(dir, standIn, undefined, {
       vault: undefined,
       localServices: { allows: (h: string, p: number) => approved.has(`${h}:${p}`) },
+      serviceSlugs: {
+        claim: async (slug: string) => (slug === "meetings" ? "taken" : (registry.add(slug), "claimed")),
+        release: async (slug: string) => void (registry.delete(slug), released.push(slug)),
+      },
     } as unknown as NonNullable<Parameters<typeof boot>[3]>);
     try {
       const port = new URL(d.url).port;
@@ -129,14 +136,50 @@ test(
       const made = await ok(d, d.token, "sites.create", {
         name: "Document Studio",
         service: `127.0.0.1:${up.port}`,
+        serviceSlug: "docs",
         idempotencyKey: "sv-1",
       });
       const id = made.site.siteId as string;
       assert.equal(made.site.service, `127.0.0.1:${up.port}`);
       assert.equal(made.site.access, "space", "for the Space until someone says otherwise");
+      assert.equal(made.site.serviceSlug, "docs");
+      // the short name is unique in the Space, 2 to 20 lowercase letters, digits and single hyphens, and made from the name when left out
+      for (const [bad, why] of [
+        ["docs", "taken"],
+        ["D", "short"],
+        ["Docs", "case"],
+        ["do--cs", "double hyphen"],
+        ["x".repeat(21), "long"],
+      ] as const) {
+        const r = await api(d, d.token, "sites.create", {
+          name: "Second",
+          service: `127.0.0.1:${up.port}`,
+          serviceSlug: bad,
+          idempotencyKey: `sv-bad-${why}`,
+        });
+        assert.ok(r.status >= 400 && r.status < 500, `${why}: ${JSON.stringify(r.data)}`);
+      }
+      // a short name that is already a Space's name is refused in plain words, and nothing is registered for it
+      const meetings = await api(d, d.token, "sites.create", {
+        name: "Meetings",
+        service: `127.0.0.1:${up.port}`,
+        serviceSlug: "meetings",
+        idempotencyKey: "sv-meetings",
+      });
+      assert.ok(meetings.status >= 400 && meetings.status < 500, JSON.stringify(meetings.data));
+      assert.match(JSON.stringify(meetings.data), /already the name of a Space/);
+      assert.ok(!registry.has("meetings"));
+      assert.deepEqual([...registry], ["docs"], "the registered short names are the sites that exist");
+      const second = await ok(d, d.token, "sites.create", {
+        name: "Second Studio",
+        service: `127.0.0.1:${up.port}`,
+        idempotencyKey: "sv-2",
+      });
+      assert.equal(second.site.serviceSlug, "second-studio", "made from the name");
+      await ok(d, d.token, "sites.delete", { siteId: second.site.siteId, idempotencyKey: "sv-2-del" });
+      assert.deepEqual(released, ["second-studio"], "a deleted site gives its short name back");
       await ok(d, d.token, "sites.publish", { siteId: id, idempotencyKey: "sv-pub" });
-      const tok = id.replace(/^sit_/, "").slice(0, 12);
-      const HOST = `${tok}.s.localhost:${port}`;
+      const HOST = `docs.s.localhost:${port}`;
 
       // the host answers its own check, and a name that is not this site's gets nothing of the service
       assert.match((await ask(d, "/.well-known/vyre-artifact-host", HOST)).body.toString(), /^vyre-artifact-host /);
@@ -218,10 +261,7 @@ test(
         "the service never saw Vyre's session",
       );
       // the app's origin and another site's host take nothing of this one
-      assert.notEqual(
-        (await ask(d, "/", `${"f".repeat(12)}.s.localhost:${port}`, { headers: { cookie: session } })).status,
-        200,
-      );
+      assert.notEqual((await ask(d, "/", `other.s.localhost:${port}`, { headers: { cookie: session } })).status, 200);
       assert.notEqual(
         (await ask(d, "/", new URL(d.url).host, { headers: { cookie: session } })).body.toString(),
         "<h1>Document Studio</h1>",

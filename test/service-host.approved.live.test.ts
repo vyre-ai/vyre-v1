@@ -39,10 +39,15 @@ test(
         (added.data as { service?: { serviceId?: string } }).service ?? (added.data as { serviceId?: string })
       ).serviceId as string;
       assert.ok(serviceId, JSON.stringify(added.data));
-      const made = await ok(d, d.token, "sites.create", { name: "Studio", service, idempotencyKey: "ap-1" });
+      const made = await ok(d, d.token, "sites.create", {
+        name: "Studio",
+        service,
+        serviceSlug: "docs",
+        idempotencyKey: "ap-1",
+      });
       const id = made.site.siteId as string;
       await ok(d, d.token, "sites.publish", { siteId: id, idempotencyKey: "ap-pub" });
-      const HOST = `${id.replace(/^sit_/, "").slice(0, 12)}.s.localhost:${port}`;
+      const HOST = `docs.s.localhost:${port}`;
       const opened = await ok(d, rubab.token, "sites.artifact_open", { artifactId: id, idempotencyKey: "ap-open" });
       const ask = (
         path: string,

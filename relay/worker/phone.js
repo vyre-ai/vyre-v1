@@ -118,10 +118,12 @@ export const ARTIFACT_HOST = /^\/(?:x\/[0-9a-f]{48}\/?|sit_[a-z0-9]{1,64}(?:\/|$
 /** A name that ends in `-a` would collide with another name's artifact host, so none is claimed. */
 export const ARTIFACT_SUFFIX = "-a";
 /**
- * A service host, `<tok>-<name>-s.vyre.run` (lib/service-host.ts): a Site that points at an approved service on the box, opened by Vyre's own sign-in. It is an app with its own cookies and root-absolute paths, so
- * it has an origin of its own and every path of it goes to the box, which asks for the session on each request. It is one label, so the zone's wildcard certificate covers it. No name of that shape is claimed.
+ * A service host, `<name>-<slug>.vyre.run`: a Site that points at an approved service on the box, opened by Vyre's own sign-in (lib/service-host.ts). It is an app with its own cookies and root-absolute
+ * paths, so it has an origin of its own and every path of it goes to the box, which asks for the session on each request. It is one label, so the zone's wildcard certificate covers it. The Space registers
+ * its slugs over its control socket (host.service): that makes `<name>-<slug>` a label of its own in the names (nobody else can claim it, and a slug is refused where that label is a claimed name), and the
+ * gateway resolves a label to an exact claimed name first, and otherwise to the Space that registered it.
  */
-export const SERVICE_LABEL = /^[a-z0-9]{12}-(.+)-s$/;
+export const SERVICE_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** What a service host may carry, apart from the public path: a request body and an answer are held whole by the relay, so they are bounded; it has a budget of its own so an app's many assets do not spend the public path's. */
 export const SERVICE = Object.freeze({
   maxBody: 32 << 20,
@@ -243,13 +245,6 @@ export function gatewayOf(url, env) {
       ? { name: base, artifact: true }
       : { pass: true };
   }
-  const svc = SERVICE_LABEL.exec(label);
-  if (svc) {
-    const base = /** @type {string} */ (svc[1]);
-    return PHONE.nameRe.test(base) && !INFRA.has(base) && !fenceOf(env).has(base)
-      ? { name: base, service: true }
-      : { pass: true };
-  }
   return PHONE.nameRe.test(label) && !INFRA.has(label) && !fenceOf(env).has(label) ? { name: label } : { pass: true };
 }
 
@@ -271,7 +266,10 @@ export class HostSlot {
   async fetch(request) {
     const url = new URL(request.url);
     const cur = (await this.ctx.storage.get("h")) || null;
+    // a label a Space registered for one of its service sites (host.service): not a name anyone can claim, and the gateway sends it to that Space
+    const svc = (await this.ctx.storage.get("svc")) || null;
     if (request.method === "GET" && url.pathname === "/info") {
+      if (!cur && svc && !svc.released) return json(200, { service: { of: svc.of, route: svc.route } });
       return json(
         200,
         cur
@@ -292,7 +290,21 @@ export class HostSlot {
       return json(400, { error: "bad request" });
     }
     const route = String((body && body.route) || "");
+    if (request.method === "PUT" && url.pathname === "/svc-claim") {
+      const of = String((body && body.of) || "");
+      if (cur && !cur.released) return json(200, { status: "taken" });
+      if (svc && !svc.released && svc.of !== of) return json(200, { status: "taken" });
+      await this.ctx.storage.put("svc", { of, route, at: svc ? svc.at : Date.now() });
+      return json(200, { status: "claimed" });
+    }
+    if (request.method === "POST" && url.pathname === "/svc-release") {
+      if (!svc || svc.route !== route || svc.of !== String((body && body.of) || ""))
+        return json(200, { status: "none" });
+      await this.ctx.storage.put("svc", { ...svc, released: Date.now() });
+      return json(200, { status: "released" });
+    }
     if (request.method === "PUT" && url.pathname === "/claim") {
+      if (svc && !svc.released) return json(200, { status: "taken" });
       if (cur && cur.route !== route) return json(200, { status: "taken" });
       await this.ctx.storage.put("h", {
         route,
@@ -425,9 +437,48 @@ export async function hostControl(relay, ws, m) {
     await relay.ctx.storage.delete("host");
     return reply(op, out.status, { name: mine.name });
   }
+  if (op === "service" || op === "service_release") {
+    // a service site's short name: `<the Space's name>-<slug>` is registered for this Space, by the route that holds the name
+    if (!mine) return reply(op, "none");
+    const slug = String(m.slug || "").toLowerCase();
+    if (slug.length < 2 || slug.length > 20 || !SERVICE_SLUG.test(slug))
+      return reply(op, "invalid", { name: mine.name, slug });
+    const label = `${mine.name}-${slug}`;
+    const own = /** @type {any} */ (await (await slotOf(env, mine.name).fetch("https://host/info")).json());
+    if (own.route !== route || own.released) return reply(op, "none", { name: mine.name, slug });
+    const slot = slotOf(env, label);
+    if (op === "service_release") {
+      const out = /** @type {any} */ (
+        await (
+          await slot.fetch("https://host/svc-release", {
+            method: "POST",
+            body: JSON.stringify({ route, of: mine.name }),
+          })
+        ).json()
+      );
+      return reply(op, out.status, { name: mine.name, slug });
+    }
+    if (!PHONE.nameRe.test(label) || INFRA.has(label) || label.endsWith(ARTIFACT_SUFFIX) || fenceOf(env).has(label))
+      return reply(op, "invalid", { name: mine.name, slug });
+    const info = /** @type {any} */ (await (await slot.fetch("https://host/info")).json());
+    if (info.route || (info.service && info.service.of !== mine.name))
+      return reply(op, "taken", { name: mine.name, slug });
+    if (!info.service) {
+      const s = await nameStatus(env, label);
+      if (s !== "ok") return reply(op, s === "taken" ? "taken" : s, { name: mine.name, slug });
+      const d = await dnsTaken(env, label);
+      if (d !== "ok") return reply(op, d, { name: mine.name, slug });
+    }
+    const out = /** @type {any} */ (
+      await (
+        await slot.fetch("https://host/svc-claim", { method: "PUT", body: JSON.stringify({ route, of: mine.name }) })
+      ).json()
+    );
+    return reply(op, out.status, { name: mine.name, slug });
+  }
   if (op !== "claim") return;
   const name = String(m.name || "").toLowerCase();
-  if (!PHONE.nameRe.test(name) || INFRA.has(name) || name.endsWith(ARTIFACT_SUFFIX) || SERVICE_LABEL.test(name))
+  if (!PHONE.nameRe.test(name) || INFRA.has(name) || name.endsWith(ARTIFACT_SUFFIX))
     return reply(op, "invalid", { name });
   if (fenceOf(env).has(name)) return reply(op, "reserved", { name });
   if (mine && mine.name !== name) return reply(op, "has_name", { name: mine.name });
@@ -857,19 +908,31 @@ export async function passthrough(request, env) {
  *  - any other GET: the shell page, or "<nickname> is asleep" (503) when the box is offline. After the first visit the service worker answers navigations itself.
  * @param {Request} request @param {any} env @param {string} name
  */
-export async function onHost(request, env, name, artifact = false, service = false) {
+export async function onHost(request, env, name, artifact = false) {
+  let service = false;
   const url = new URL(request.url);
   // Not ours unless a route holds this name: anything else under the wildcard (a download bucket, a site, a tunnel) goes to its own origin untouched, and an error anywhere here does the same.
   let info = /** @type {any} */ ({});
   try {
     if (env.HOSTS && !unclaimed(url.hostname)) {
       info = await (await slotOf(env, name).fetch("https://host/info")).json();
-      if (!info.route || info.released) unclaimed(url.hostname, true);
+      // an exact claimed name wins; otherwise the label may be a service site's short name a Space registered, and the Space is the one that answers for it
+      if (!info.route && !artifact && info.service && typeof info.service.of === "string") {
+        const owner = await (await slotOf(env, info.service.of).fetch("https://host/info")).json();
+        if (owner.route && !owner.released) {
+          info = owner;
+          name = String(
+            /** @type {any} */ (await (await slotOf(env, name).fetch("https://host/info")).json()).service.of,
+          );
+          service = true;
+        }
+      }
+      if (!service && (!info.route || info.released)) unclaimed(url.hostname, true);
     }
   } catch {
     return passthrough(request, env);
   }
-  if (!info.route || info.released) {
+  if (!service && (!info.route || info.released)) {
     // "is this name a Space on the relay?" has an answer for a name nobody holds too, readable from any page: the app's address box tells a wrong name ("No Space at ...") from a Space
     // that is not answering. It says only that the name is free here, which the names directory says to anyone already.
     if (

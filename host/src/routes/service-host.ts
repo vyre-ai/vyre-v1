@@ -1,4 +1,4 @@
-// The service host (a Site that points at a service on this server, opened by Vyre's own sign-in): <tok>-<name>-s.vyre.run for a Space reached through the relay, <tok>.s.localhost:<port> on this computer
+// The service host (a Site that points at a service on this server, opened by Vyre's own sign-in): <name>-<slug>.vyre.run for a Space reached through the relay (meier-docs.vyre.run), <slug>.s.localhost:<port> on this computer
 // (lib/service-host.ts). A service is a whole app with its own login, cookies and root-absolute paths, so it gets an origin of its own and is served at the ROOT of it: nothing is rewritten.
 //   /x/<code>   the one-time code the app minted for the signed-in person (sites.artifact_open): traded for `__vyre_s`, an HttpOnly Secure SameSite=Lax cookie of this host only, and the browser goes on to /.
 //   anything    the service itself, for a browser holding that session. Access is asked again on every request (a member of the Space, the site live and not taken down, the service still approved), so a
@@ -10,7 +10,7 @@ import { HOST_CHECK_PATH } from "./artifact-host.ts";
 import type { ServedSite } from "./public-path.ts";
 import type { PortRequest, PortSink } from "../seams/port-fetch.ts";
 import { safeUrl } from "../safe-url.ts";
-import { parseService, serviceTokOfHost } from "../../../lib/service-host.ts";
+import { parseService, serviceSlugOfHost } from "../../../lib/service-host.ts";
 
 export const SERVICE_COOKIE = "__vyre_s";
 const CODE = /^\/x\/([0-9a-f]{48})\/?$/;
@@ -57,8 +57,8 @@ export interface ServiceHostDeps {
   /** The app's own origins, which may frame a service: this Space's address and the desktop app's. */
   appOrigins(): string[];
   appOrigin(): string | null;
-  /** The site a label of the host names (the first 12 characters of its id), or null. */
-  siteIdOf(tok: string): string | null;
+  /** The site whose short name (slug) the host carries, or null. */
+  siteIdOf(slug: string): string | null;
   exchange(code: string): Promise<{ siteId: string; token: string; maxAgeSeconds: number } | null>;
   /** The site and its service, for this session, only while the person may still reach it (the same question the artifact host asks). */
   session(siteId: string, token: string): Promise<(ServedSite & { target: { service?: string } }) | null>;
@@ -133,8 +133,8 @@ export function createServiceHostRoute(d: ServiceHostDeps): {
         .replace(/\.$/, "");
       // a local host is matched with its port; every other host by name, as Caddy and the relay hand it over
       const local = ah !== null && /^a\.localhost(:\d+)?$/.test(ah);
-      const tok = serviceTokOfHost(ah, local ? asked : asked.replace(/:\d+$/, ""));
-      if (tok === null) return false;
+      const slug = serviceSlugOfHost(ah, local ? asked : asked.replace(/:\d+$/, ""));
+      if (slug === null) return false;
       const secure = !/(^|\.)localhost(:\d+)?$/.test(asked);
       const url = safeUrl(req.url, `https://${asked}`);
       const method = (req.method ?? "GET").toUpperCase();
@@ -149,7 +149,7 @@ export function createServiceHostRoute(d: ServiceHostDeps): {
         res.end(method === "HEAD" ? undefined : body);
         return true;
       }
-      const siteId = d.siteIdOf(tok);
+      const siteId = d.siteIdOf(slug);
       const code = CODE.exec(url.pathname);
       if (code) {
         if (method !== "GET") {

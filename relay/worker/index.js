@@ -264,7 +264,7 @@ export default {
     const gateway = gatewayOf(url, env);
     if (gateway)
       return "name" in gateway
-        ? onHost(request, env, gateway.name, gateway.artifact === true, gateway.service === true)
+        ? onHost(request, env, gateway.name, gateway.artifact === true)
         : passthrough(request, env);
     if (url.pathname === "/health")
       return new Response(JSON.stringify({ ok: true, version: String(env.RELAY_VERSION || "dev") }), {
@@ -1273,7 +1273,7 @@ export class RouteRelay {
       } catch {
         return;
       }
-      if (c && typeof c.t === "string" && /^host\.(claim|release|status|members)$/.test(c.t)) {
+      if (c && typeof c.t === "string" && /^host\.(claim|release|status|members|service|service_release)$/.test(c.t)) {
         if (this.ticketRegAllowed()) await hostControl(this, ws, c);
         return;
       }

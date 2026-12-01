@@ -115,6 +115,9 @@ const siteRow = t.obj({
   port: t.opt(t.int()),
   folderId: t.opt(folderIn),
   service: t.opt(t.str({ description: "A service on this server, host:port, approved by an admin" })),
+  serviceSlug: t.opt(
+    t.str({ description: "The short name of a service site: it opens at <the Space's name>-<slug>.vyre.run" }),
+  ),
   access: t.opt(access),
   live: t.opt(t.bool()),
   blocked: t.opt(t.bool()),
@@ -212,6 +215,12 @@ const target = {
   computerId: t.opt(id.computer),
   port: t.opt(t.int({ minimum: 1, maximum: 65535 })),
   folderId: t.opt(folderIn),
+  serviceSlug: t.opt(
+    t.str({
+      description:
+        "The short name a service site opens at: <the Space's name>-<slug>.vyre.run (2 to 20 lowercase letters, digits and single hyphens, unique in the Space). Made from the site's name when left out",
+    }),
+  ),
   service: t.opt(
     t.str({
       description:

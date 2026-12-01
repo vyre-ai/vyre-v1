@@ -21,6 +21,14 @@ export interface SitesHostDeps {
   artifactHost?(): string | null | Promise<string | null>;
   /** The services on this server an admin approved (host and port). Without it none is, and a service site answers that it is not approved. */
   localServices?: { allows(host: string, port: number, path?: string): boolean };
+  /**
+   * The short names (slugs) of service sites, kept with the relay where the Space has a phone name: `claim` registers `<name>-<slug>` for this Space ("claimed" or "taken" when that label is a claimed name or
+   * another Space's), `release` gives it back. Without it (a Space on this computer or at its own address) every slug is the Space's own.
+   */
+  serviceSlugs?: {
+    claim(slug: string): Promise<"claimed" | "taken" | "invalid" | "unavailable">;
+    release(slug: string): Promise<void>;
+  };
   /** the node a computer lives on, or null for this machine */
   nodeOf(computerId: string): string | null;
   /** the container address of a computer on this machine */
@@ -229,8 +237,11 @@ export function createSitesHost(d: SitesHostDeps) {
     host: {
       origin: d.origin,
       ...(d.artifactHost ? { artifactHost: d.artifactHost } : {}),
-      serviceHost: async (siteId: string): Promise<string | null> =>
-        serviceHostFor(d.artifactHost ? ((await d.artifactHost()) ?? null) : null, siteId),
+      serviceHost: async (slug: string): Promise<string | null> =>
+        serviceHostFor(d.artifactHost ? ((await d.artifactHost()) ?? null) : null, slug),
+      serviceSlugClaim: async (slug: string): Promise<"claimed" | "taken" | "invalid" | "unavailable"> =>
+        d.serviceSlugs ? d.serviceSlugs.claim(slug) : "claimed",
+      serviceSlugRelease: async (slug: string): Promise<void> => d.serviceSlugs?.release(slug),
       serviceAllowed: (host: string, port: number): boolean => d.localServices?.allows(host, port) === true,
       ...(d.artifacts ? { artifacts: d.artifacts } : {}),
       ...(d.deploy ? { ...d.deploy, contained: d.contained } : {}),
