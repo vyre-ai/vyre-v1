@@ -36,7 +36,7 @@ async function seedMany(
   for (let a = 0; a < n; a += 1000) {
     const items: { id: string; data: Record<string, unknown> }[] = [];
     for (let i = a; i < Math.min(n, a + 1000); i++) items.push({ id: mintRecordId(), data: make(i) });
-    for (const r of await s.store.createMany(type, items)) if (!r.ok) throw r.error;
+    for (const r of await s.store.createMany!(type, items)) if (!r.ok) throw r.error;
   }
 }
 

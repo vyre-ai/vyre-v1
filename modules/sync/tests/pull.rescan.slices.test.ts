@@ -36,7 +36,7 @@ async function seedMany(
   for (let a = 0; a < n; a += 1000) {
     const items: { id: string; data: Record<string, unknown> }[] = [];
     for (let i = a; i < Math.min(n, a + 1000); i++) items.push({ id: mintRecordId(), data: make(i) });
-    for (const r of await s.store.createMany(type, items)) if (!r.ok) throw r.error;
+    for (const r of await s.store.createMany!(type, items)) if (!r.ok) throw r.error;
   }
 }
 
@@ -341,7 +341,7 @@ test("a share given while the scan of the not-held rows is half done: the rows i
         data: { name: `Other ${a + k}`, email: "o@example.com", phone: "+1", region: "us", stage: "lead", owner: ADA },
       };
     });
-    for (const r of await s.store.createMany("contact", items)) if (!r.ok) throw r.error;
+    for (const r of await s.store.createMany!("contact", items)) if (!r.ok) throw r.error;
   }
   const ctx: PullCtx = { trace: { traceId: TRACE }, principal: BO, deviceId: "dev1", deviceClass: "desktop" };
   const got = new Set<string>();
