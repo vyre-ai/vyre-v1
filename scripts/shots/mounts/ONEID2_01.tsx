@@ -1,5 +1,7 @@
 // Mount for one Vyre account everywhere (lane l-oneid2, rc.17). ?view=
 //   join-form       the invite's account step on a device with no account: "I already have a Vyre account" below the form
+//   join-taken      the invite's account step with a username the Space already has: said in words, with This is me, sign in
+//   join-signin     ... and the sign-in step that leads to, with the name filled in
 //   claim-form      the owner claim form with the same link
 //   have-home       I already have a Vyre account: the address of a Space you are in
 //   have-password   ... signing in there with the username and password
@@ -64,6 +66,38 @@ export default function Mount(): ReactNode {
           deviceName: "Dana's Mac",
         }}
         initial={{ stage: "steps", step: 1, first: "Dana", last: "Wills" }}
+        onHaveAccount={noop}
+      />
+    );
+  // rc.46 (#933): a taken username says so in words and offers This is me, sign in; the sign-in step it leads to, with the name filled in
+  if (view === "join-taken" || view === "join-signin")
+    return (
+      <JoinFlow
+        invite={{
+          space: "Meier Law Firm",
+          host: "meier.vyre.run",
+          by: "Joshua Meier",
+          role: "Admin",
+          sso: [],
+          github: false,
+          adminKey: false,
+          deviceName: "Irfad's Mac",
+        }}
+        isTaken={(u: string) => u === "irfad"}
+        initial={
+          view === "join-taken"
+            ? {
+                stage: "steps",
+                step: 1,
+                first: "Irfad",
+                last: "Imtiaz",
+                user: "irfad",
+                pw: "harbor-lamp-ninety",
+                pw2: "harbor-lamp-ninety",
+              }
+            : { stage: "signin", siUser: "irfad" }
+        }
+        hold
         onHaveAccount={noop}
       />
     );
