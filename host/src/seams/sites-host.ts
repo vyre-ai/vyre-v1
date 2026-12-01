@@ -20,7 +20,7 @@ export interface SitesHostDeps {
   /** The host artifacts are served from, apart from the app's origin, or null where none is set up or it does not answer. */
   artifactHost?(): string | null | Promise<string | null>;
   /** The services on this server an admin approved (host and port). Without it none is, and a service site answers that it is not approved. */
-  localServices?: { allows(host: string, port: number): boolean };
+  localServices?: { allows(host: string, port: number, path?: string): boolean };
   /** the node a computer lives on, or null for this machine */
   nodeOf(computerId: string): string | null;
   /** the container address of a computer on this machine */
@@ -180,7 +180,7 @@ export function createSitesHost(d: SitesHostDeps) {
     if (t.service !== undefined) {
       // a service on this server: only an approved host and port is ever dialled, asked again at every request, so taking the approval away takes the site down at once
       const s = parseService(t.service);
-      if (!s || d.localServices?.allows(s.host, s.port) !== true) {
+      if (!s || d.localServices?.allows(s.host, s.port, request.path.split("?")[0] || "/") !== true) {
         sink.fail("This service is not approved on this server.");
         return;
       }

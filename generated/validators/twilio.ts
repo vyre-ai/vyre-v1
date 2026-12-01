@@ -5,34 +5,34 @@ import type { Check } from './core.ts';
 
 function d_s_5430c2af6e(v: unknown, p: string, e: string[]): void {
 {
-const x453 = v;
-const g453 = typeOf(x453);
-const b453: string[] = []; lf(x453, p, b453, L0); if (b453.length) e.push(...b453);
-if (g453 === "object") {
-if (g453 === 'object') { const o453 = x453 as Record<string, unknown>;
-if (!("sid" in o453)) e.push(p + "/sid" + ': required');
-if (!("e164" in o453)) e.push(p + "/e164" + ': required');
-if (!("capabilities" in o453)) e.push(p + "/capabilities" + ': required');
-if ("sid" in o453) lf(o453["sid"], p + "/sid", e, L1);
-if ("e164" in o453) lf(o453["e164"], p + "/e164", e, L230);
-if ("friendlyName" in o453) lf(o453["friendlyName"], p + "/friendlyName", e, L1);
-if ("capabilities" in o453) {
+const x452 = v;
+const g452 = typeOf(x452);
+const b452: string[] = []; lf(x452, p, b452, L0); if (b452.length) e.push(...b452);
+if (g452 === "object") {
+if (g452 === 'object') { const o452 = x452 as Record<string, unknown>;
+if (!("sid" in o452)) e.push(p + "/sid" + ': required');
+if (!("e164" in o452)) e.push(p + "/e164" + ': required');
+if (!("capabilities" in o452)) e.push(p + "/capabilities" + ': required');
+if ("sid" in o452) lf(o452["sid"], p + "/sid", e, L1);
+if ("e164" in o452) lf(o452["e164"], p + "/e164", e, L230);
+if ("friendlyName" in o452) lf(o452["friendlyName"], p + "/friendlyName", e, L1);
+if ("capabilities" in o452) {
 {
-const x454 = o453["capabilities"];
-const g454 = typeOf(x454);
-const b454: string[] = []; lf(x454, p + "/capabilities", b454, L4); if (b454.length) e.push(...b454);
-if (g454 === "array") {
-if (g454 === 'array') { const a454 = x454 as unknown[];
-for (let i454 = 0; i454 < a454.length; i454++) {
-lf(a454[i454], p + "/capabilities" + '/' + i454, e, L1);
+const x453 = o452["capabilities"];
+const g453 = typeOf(x453);
+const b453: string[] = []; lf(x453, p + "/capabilities", b453, L4); if (b453.length) e.push(...b453);
+if (g453 === "array") {
+if (g453 === 'array') { const a453 = x453 as unknown[];
+for (let i453 = 0; i453 < a453.length; i453++) {
+lf(a453[i453], p + "/capabilities" + '/' + i453, e, L1);
 }
 }
 }
 }
 }
-if ("voiceUrl" in o453) lf(o453["voiceUrl"], p + "/voiceUrl", e, L1);
-if ("smsUrl" in o453) lf(o453["smsUrl"], p + "/smsUrl", e, L1);
-if ("statusUrl" in o453) lf(o453["statusUrl"], p + "/statusUrl", e, L1);
+if ("voiceUrl" in o452) lf(o452["voiceUrl"], p + "/voiceUrl", e, L1);
+if ("smsUrl" in o452) lf(o452["smsUrl"], p + "/smsUrl", e, L1);
+if ("statusUrl" in o452) lf(o452["statusUrl"], p + "/statusUrl", e, L1);
 }
 }
 }

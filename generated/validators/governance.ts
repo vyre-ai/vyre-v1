@@ -5,13 +5,13 @@ import type { Check } from './core.ts';
 
 function d_s_5db203819b(v: unknown, p: string, e: string[]): void {
 {
-const x505 = v;
-const g505 = typeOf(x505);
-const b505: string[] = []; lf(x505, p, b505, L0); if (b505.length) e.push(...b505);
-if (g505 === "object") {
-if (g505 === 'object') { const o505 = x505 as Record<string, unknown>;
-if (!("row" in o505)) e.push(p + "/row" + ': required');
-if ("row" in o505) d_s_faee104388(o505["row"], p + "/row", e);
+const x504 = v;
+const g504 = typeOf(x504);
+const b504: string[] = []; lf(x504, p, b504, L0); if (b504.length) e.push(...b504);
+if (g504 === "object") {
+if (g504 === 'object') { const o504 = x504 as Record<string, unknown>;
+if (!("row" in o504)) e.push(p + "/row" + ': required');
+if ("row" in o504) d_s_faee104388(o504["row"], p + "/row", e);
 }
 }
 }
@@ -19,15 +19,15 @@ if ("row" in o505) d_s_faee104388(o505["row"], p + "/row", e);
 
 function d_s_8000f960cb(v: unknown, p: string, e: string[]): void {
 {
-const x702 = v;
-const g702 = typeOf(x702);
-const b702: string[] = []; lf(x702, p, b702, L0); if (b702.length) e.push(...b702);
-if (g702 === "object") {
-if (g702 === 'object') { const o702 = x702 as Record<string, unknown>;
-if (!("kind" in o702)) e.push(p + "/kind" + ': required');
-if (!("id" in o702)) e.push(p + "/id" + ': required');
-if ("kind" in o702) lf(o702["kind"], p + "/kind", e, L327);
-if ("id" in o702) lf(o702["id"], p + "/id", e, L1);
+const x701 = v;
+const g701 = typeOf(x701);
+const b701: string[] = []; lf(x701, p, b701, L0); if (b701.length) e.push(...b701);
+if (g701 === "object") {
+if (g701 === 'object') { const o701 = x701 as Record<string, unknown>;
+if (!("kind" in o701)) e.push(p + "/kind" + ': required');
+if (!("id" in o701)) e.push(p + "/id" + ': required');
+if ("kind" in o701) lf(o701["kind"], p + "/kind", e, L327);
+if ("id" in o701) lf(o701["id"], p + "/id", e, L1);
 }
 }
 }

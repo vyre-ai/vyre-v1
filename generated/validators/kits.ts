@@ -21,33 +21,33 @@ if ("version" in o106) lf(o106["version"], p + "/version", e, L1);
 
 function d_s_21a2f633a7(v: unknown, p: string, e: string[]): void {
 {
-const x185 = v;
-const g185 = typeOf(x185);
-const b185: string[] = []; lf(x185, p, b185, L0); if (b185.length) e.push(...b185);
-if (g185 === "object") {
-if (g185 === 'object') { const o185 = x185 as Record<string, unknown>;
-if (!("kitId" in o185)) e.push(p + "/kitId" + ': required');
-if (!("key" in o185)) e.push(p + "/key" + ': required');
-if (!("title" in o185)) e.push(p + "/title" + ': required');
-if (!("version" in o185)) e.push(p + "/version" + ': required');
-if (!("channel" in o185)) e.push(p + "/channel" + ': required');
-if (!("installed" in o185)) e.push(p + "/installed" + ': required');
-if (!("contents" in o185)) e.push(p + "/contents" + ': required');
-if ("kitId" in o185) lf(o185["kitId"], p + "/kitId", e, L71);
-if ("key" in o185) lf(o185["key"], p + "/key", e, L1);
-if ("title" in o185) lf(o185["title"], p + "/title", e, L1);
-if ("version" in o185) lf(o185["version"], p + "/version", e, L1);
-if ("channel" in o185) lf(o185["channel"], p + "/channel", e, L113);
-if ("installed" in o185) lf(o185["installed"], p + "/installed", e, L3);
-if ("contents" in o185) {
+const x184 = v;
+const g184 = typeOf(x184);
+const b184: string[] = []; lf(x184, p, b184, L0); if (b184.length) e.push(...b184);
+if (g184 === "object") {
+if (g184 === 'object') { const o184 = x184 as Record<string, unknown>;
+if (!("kitId" in o184)) e.push(p + "/kitId" + ': required');
+if (!("key" in o184)) e.push(p + "/key" + ': required');
+if (!("title" in o184)) e.push(p + "/title" + ': required');
+if (!("version" in o184)) e.push(p + "/version" + ': required');
+if (!("channel" in o184)) e.push(p + "/channel" + ': required');
+if (!("installed" in o184)) e.push(p + "/installed" + ': required');
+if (!("contents" in o184)) e.push(p + "/contents" + ': required');
+if ("kitId" in o184) lf(o184["kitId"], p + "/kitId", e, L71);
+if ("key" in o184) lf(o184["key"], p + "/key", e, L1);
+if ("title" in o184) lf(o184["title"], p + "/title", e, L1);
+if ("version" in o184) lf(o184["version"], p + "/version", e, L1);
+if ("channel" in o184) lf(o184["channel"], p + "/channel", e, L113);
+if ("installed" in o184) lf(o184["installed"], p + "/installed", e, L3);
+if ("contents" in o184) {
 {
-const x186 = o185["contents"];
-const g186 = typeOf(x186);
-const b186: string[] = []; lf(x186, p + "/contents", b186, L4); if (b186.length) e.push(...b186);
-if (g186 === "array") {
-if (g186 === 'array') { const a186 = x186 as unknown[];
-for (let i186 = 0; i186 < a186.length; i186++) {
-lf(a186[i186], p + "/contents" + '/' + i186, e, L114);
+const x185 = o184["contents"];
+const g185 = typeOf(x185);
+const b185: string[] = []; lf(x185, p + "/contents", b185, L4); if (b185.length) e.push(...b185);
+if (g185 === "array") {
+if (g185 === 'array') { const a185 = x185 as unknown[];
+for (let i185 = 0; i185 < a185.length; i185++) {
+lf(a185[i185], p + "/contents" + '/' + i185, e, L114);
 }
 }
 }

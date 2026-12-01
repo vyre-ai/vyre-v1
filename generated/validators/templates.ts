@@ -5,13 +5,13 @@ import type { Check } from './core.ts';
 
 function d_s_4208c52814(v: unknown, p: string, e: string[]): void {
 {
-const x361 = v;
-const g361 = typeOf(x361);
-const b361: string[] = []; lf(x361, p, b361, L4); if (b361.length) e.push(...b361);
-if (g361 === "array") {
-if (g361 === 'array') { const a361 = x361 as unknown[];
-for (let i361 = 0; i361 < a361.length; i361++) {
-d_s_f06b085bb9(a361[i361], p + '/' + i361, e);
+const x360 = v;
+const g360 = typeOf(x360);
+const b360: string[] = []; lf(x360, p, b360, L4); if (b360.length) e.push(...b360);
+if (g360 === "array") {
+if (g360 === 'array') { const a360 = x360 as unknown[];
+for (let i360 = 0; i360 < a360.length; i360++) {
+d_s_f06b085bb9(a360[i360], p + '/' + i360, e);
 }
 }
 }
@@ -20,15 +20,15 @@ d_s_f06b085bb9(a361[i361], p + '/' + i361, e);
 
 function d_s_65ae3d1fbc(v: unknown, p: string, e: string[]): void {
 {
-const x555 = v;
-const g555 = typeOf(x555);
-const b555: string[] = []; lf(x555, p, b555, L0); if (b555.length) e.push(...b555);
-if (g555 === "object") {
-if (g555 === 'object') { const o555 = x555 as Record<string, unknown>;
-if (!("templateId" in o555)) e.push(p + "/templateId" + ': required');
-if (!("kind" in o555)) e.push(p + "/kind" + ': required');
-if ("templateId" in o555) lf(o555["templateId"], p + "/templateId", e, L284);
-if ("kind" in o555) lf(o555["kind"], p + "/kind", e, L1);
+const x554 = v;
+const g554 = typeOf(x554);
+const b554: string[] = []; lf(x554, p, b554, L0); if (b554.length) e.push(...b554);
+if (g554 === "object") {
+if (g554 === 'object') { const o554 = x554 as Record<string, unknown>;
+if (!("templateId" in o554)) e.push(p + "/templateId" + ': required');
+if (!("kind" in o554)) e.push(p + "/kind" + ': required');
+if ("templateId" in o554) lf(o554["templateId"], p + "/templateId", e, L284);
+if ("kind" in o554) lf(o554["kind"], p + "/kind", e, L1);
 }
 }
 }

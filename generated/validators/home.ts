@@ -5,14 +5,14 @@ import type { Check } from './core.ts';
 
 function d_s_19ba8545d8(v: unknown, p: string, e: string[]): void {
 {
-const x127 = v;
-const g127 = typeOf(x127);
-const b127: string[] = []; lf(x127, p, b127, L4); if (b127.length) e.push(...b127);
-if (g127 === "array") {
-if (g127 === 'array') { const a127 = x127 as unknown[];
-if (a127.length > 7) e.push(p + ': too many items');
-for (let i127 = 0; i127 < a127.length; i127++) {
-d_s_fa58c6be4e(a127[i127], p + '/' + i127, e);
+const x126 = v;
+const g126 = typeOf(x126);
+const b126: string[] = []; lf(x126, p, b126, L4); if (b126.length) e.push(...b126);
+if (g126 === "array") {
+if (g126 === 'array') { const a126 = x126 as unknown[];
+if (a126.length > 7) e.push(p + ': too many items');
+for (let i126 = 0; i126 < a126.length; i126++) {
+d_s_fa58c6be4e(a126[i126], p + '/' + i126, e);
 }
 }
 }

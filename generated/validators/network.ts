@@ -33,19 +33,19 @@ if ("addedAt" in o98) lf(o98["addedAt"], p + "/addedAt", e, L11);
 
 function d_s_c89e548762(v: unknown, p: string, e: string[]): void {
 {
-const x1033 = v;
-const g1033 = typeOf(x1033);
-const b1033: string[] = []; lf(x1033, p, b1033, L0); if (b1033.length) e.push(...b1033);
-if (g1033 === "object") {
-if (g1033 === 'object') { const o1033 = x1033 as Record<string, unknown>;
-if (!("os" in o1033)) e.push(p + "/os" + ': required');
-if (!("arch" in o1033)) e.push(p + "/arch" + ': required');
-if (!("docker" in o1033)) e.push(p + "/docker" + ': required');
-if (!("version" in o1033)) e.push(p + "/version" + ': required');
-if ("os" in o1033) lf(o1033["os"], p + "/os", e, L1);
-if ("arch" in o1033) lf(o1033["arch"], p + "/arch", e, L1);
-if ("docker" in o1033) lf(o1033["docker"], p + "/docker", e, L3);
-if ("version" in o1033) lf(o1033["version"], p + "/version", e, L1);
+const x1038 = v;
+const g1038 = typeOf(x1038);
+const b1038: string[] = []; lf(x1038, p, b1038, L0); if (b1038.length) e.push(...b1038);
+if (g1038 === "object") {
+if (g1038 === 'object') { const o1038 = x1038 as Record<string, unknown>;
+if (!("os" in o1038)) e.push(p + "/os" + ': required');
+if (!("arch" in o1038)) e.push(p + "/arch" + ': required');
+if (!("docker" in o1038)) e.push(p + "/docker" + ': required');
+if (!("version" in o1038)) e.push(p + "/version" + ': required');
+if ("os" in o1038) lf(o1038["os"], p + "/os", e, L1);
+if ("arch" in o1038) lf(o1038["arch"], p + "/arch", e, L1);
+if ("docker" in o1038) lf(o1038["docker"], p + "/docker", e, L3);
+if ("version" in o1038) lf(o1038["version"], p + "/version", e, L1);
 }
 }
 }

@@ -5,20 +5,20 @@ import type { Check } from './core.ts';
 
 function d_s_4bcc467032(v: unknown, p: string, e: string[]): void {
 {
-const x408 = v;
-const g408 = typeOf(x408);
-const b408: string[] = []; lf(x408, p, b408, L0); if (b408.length) e.push(...b408);
-if (g408 === "object") {
-if (g408 === 'object') { const o408 = x408 as Record<string, unknown>;
-if (!("diffId" in o408)) e.push(p + "/diffId" + ': required');
-if (!("kind" in o408)) e.push(p + "/kind" + ': required');
-if (!("title" in o408)) e.push(p + "/title" + ': required');
-if (!("changes" in o408)) e.push(p + "/changes" + ': required');
-if ("diffId" in o408) lf(o408["diffId"], p + "/diffId", e, L214);
-if ("kind" in o408) lf(o408["kind"], p + "/kind", e, L215);
-if ("title" in o408) lf(o408["title"], p + "/title", e, L1);
-if ("changes" in o408) d_s_13ee309840(o408["changes"], p + "/changes", e);
-if ("affects" in o408) lf(o408["affects"], p + "/affects", e, L1);
+const x407 = v;
+const g407 = typeOf(x407);
+const b407: string[] = []; lf(x407, p, b407, L0); if (b407.length) e.push(...b407);
+if (g407 === "object") {
+if (g407 === 'object') { const o407 = x407 as Record<string, unknown>;
+if (!("diffId" in o407)) e.push(p + "/diffId" + ': required');
+if (!("kind" in o407)) e.push(p + "/kind" + ': required');
+if (!("title" in o407)) e.push(p + "/title" + ': required');
+if (!("changes" in o407)) e.push(p + "/changes" + ': required');
+if ("diffId" in o407) lf(o407["diffId"], p + "/diffId", e, L214);
+if ("kind" in o407) lf(o407["kind"], p + "/kind", e, L215);
+if ("title" in o407) lf(o407["title"], p + "/title", e, L1);
+if ("changes" in o407) d_s_13ee309840(o407["changes"], p + "/changes", e);
+if ("affects" in o407) lf(o407["affects"], p + "/affects", e, L1);
 }
 }
 }
