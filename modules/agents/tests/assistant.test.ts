@@ -18,7 +18,7 @@ test("a person's account makes one private assistant owned by them, and a second
   const listed = (
     (await (
       await import("../impl.ts")
-    ).handlers["agents.list"]!(hn.ctx, { section: "personal", limit: 100 })) as any
+    ).handlers["agents.list"]!(hn.ctx as never, { section: "personal", limit: 100 })) as any
   ).agents;
   const mine = listed.filter((a: any) => a.ownerId === DANA);
   assert.equal(mine.length, 1);
@@ -200,11 +200,11 @@ test("the server finds a person's Assistant (the meeting close-out a transcript 
 // Meier, 30 Nov 2026: a removed member's assistant folder was still under Agents/ (its delete waits for an approval), so the new member's assistant could not make a folder of the same name; the
 // consumer failed five times and skipped the event for good, and the person had no assistant. Now the next free name is taken, and a daily sweep makes any assistant that is missing.
 const takeFolder = async (hn: ReturnType<typeof harness>, name: string): Promise<void> => {
-  const found = (await hn.ctx.call("files.folder.search", { q: "Agents", scope: "folders", limit: 20 })) as {
+  const found = (await hn.ctx.call!("files.folder.search", { q: "Agents", scope: "folders", limit: 20 })) as {
     folders: Array<{ folderId: string; name: string }>;
   };
   const root = found.folders.find((f) => f.name === "Agents")!.folderId;
-  await hn.ctx.call("files.folder.create", { parentId: root, name, idempotencyKey: `held-${name}` });
+  await hn.ctx.call!("files.folder.create", { parentId: root, name, idempotencyKey: `held-${name}` });
 };
 
 test("a folder that keeps a name does not stop the assistant: the next name is taken", async () => {
@@ -214,7 +214,7 @@ test("a folder that keeps a name does not stop the assistant: the next name is t
   assert.match(id!, /^agt_/, "an assistant was made");
   const { handlers } = await import("../impl.ts");
   const mine = (
-    (await handlers["agents.list"]!(hn.person(DANA), { section: "personal", limit: 100 })) as {
+    (await handlers["agents.list"]!(hn.person(DANA) as never, { section: "personal", limit: 100 })) as {
       agents: Array<{ ownerId: string; name: string; role?: string }>;
     }
   ).agents.filter((a) => a.ownerId === DANA && a.role === "assistant");

@@ -8,7 +8,6 @@ import worker, * as W from "../index.js";
 import { createRuntime } from "../fake-cf.js";
 import { forgetUnclaimed } from "../phone.js";
 import * as wire from "./wire.js";
-import { attestedBoxKey } from "../../client/attest.js";
 
 const { newRouteKey, routeId, authMessage, signRoute } = wire;
 
@@ -951,13 +950,12 @@ test("a name that came back to the relay answers /sw.js with a worker that retir
   for (const w of ["skipWaiting", "clients.claim", "unregister", "navigate"]) assert.ok(text.includes(w), w);
 });
 
-test("a box's signed key statement reaches the name's info.json and checks out on a device; one that does not check out never does", async (t) => {
+test("a box's signed key statement reaches the name's info.json and is served; one that does not check out never is", async (t) => {
   const rt = world(t);
   const a = await box(rt);
   await a.say({ t: "host.claim", name: "alex-phone", label: "Home laptop" });
   const none = await (await rt.fetch("https://alex-phone.vyre.run/__vyre/info.json")).json();
   assert.equal(none.boxKey, undefined, "no statement yet: no key");
-  assert.equal(await attestedBoxKey(none), null);
   const boxKey = Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
   const sign = (/** @type {any} */ key, /** @type {string} */ route, /** @type {string} */ k) =>
     signRoute(key.priv, Buffer.from(`vyre-box-key-v1\n${route}\n${k}`)).toString("base64url");
@@ -995,16 +993,11 @@ test("a box's signed key statement reaches the name's info.json and checks out o
   await rt.settle();
   const info = await (await rt.fetch("https://alex-phone.vyre.run/__vyre/info.json")).json();
   assert.deepEqual(info.boxKey, { box: boxKey, pub: a.key.pub.toString("base64url"), sig });
-  assert.equal(await attestedBoxKey(info), boxKey, "the device checks the route and the signature, then pins");
   // it stays while the box sleeps: a new browser can pin and sign in when the computer is next on
   a.close();
   await rt.settle();
   const asleep = await (await rt.fetch("https://alex-phone.vyre.run/__vyre/info.json")).json();
   assert.equal(asleep.online, false);
-  assert.equal(await attestedBoxKey(asleep), boxKey);
-  // the device refuses what it cannot check: another route, a tampered key, a missing field
-  assert.equal(await attestedBoxKey({ ...asleep, route: "b".repeat(26) }), null);
-  assert.equal(await attestedBoxKey({ ...asleep, boxKey: { ...asleep.boxKey, box: "y".repeat(43) } }), null);
-  assert.equal(await attestedBoxKey({ ...asleep, boxKey: { box: boxKey } }), null);
-  assert.equal(await attestedBoxKey(null), null);
+  assert.deepEqual(asleep.boxKey, info.boxKey, "the statement stays while the box sleeps");
+  // what a device makes of it (the route and signature check) is relay/client/tests/attest.test.js
 });
