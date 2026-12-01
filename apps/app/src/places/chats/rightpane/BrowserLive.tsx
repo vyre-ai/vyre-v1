@@ -173,6 +173,8 @@ export const STREAM_TICKET_MS = 60_000;
 /** A live socket that has heard nothing (no frame, no pong) for this long is dead: it is closed and opened again. */
 export const SOCKET_DEAD_MS = 15_000;
 export const SOCKET_PING_MS = 5_000;
+/** Sockets lost in a row before anything came on them, after which a screen that can poll or take a picture stream does that instead of reconnecting for ever (a relay or proxy that does not carry the socket). */
+export const STREAM_FAILS_BEFORE_POLL = 3;
 
 /** What the view says over the picture while it is not simply live: nothing, or one honest line, with a Try again once it has given up. */
 export function surfaceLine(s: SurfaceState): { text: string; retry: boolean } | null {
@@ -202,8 +204,12 @@ export function BrowserLive({
   const [frame, setFrame] = useState<string | null>(null);
   const canvas = useRef<PaintTarget | null>(null);
   // on the web the frames are drawn on a canvas; elsewhere (and where a canvas or bitmap decoding is missing) each frame is a picture address
+  const [socketOff, setSocketOff] = useState(false);
+  const socketFails = useRef(0);
   const canvasOk =
-    Platform.OS === "web" && typeof (globalThis as { createImageBitmap?: unknown }).createImageBitmap === "function";
+    Platform.OS === "web" &&
+    typeof (globalThis as { createImageBitmap?: unknown }).createImageBitmap === "function" &&
+    (!socketOff || control);
   const box = useRef({ width: 0, height: 0 });
   const socket = useRef<{ send(s: string): void; close(): void } | null>(null);
   const seq = useRef(0);
@@ -244,9 +250,15 @@ export function BrowserLive({
     ws.binaryType = "arraybuffer";
     let over = false;
     let heard = Date.now();
+    let heardFrame = false;
     const lostIt = (why: string): void => {
       if (over) return;
       over = true;
+      // a person who only watches goes on by the picture stream when the socket is lost again and again before a frame ever came on it; the one in control needs the socket for the mouse and keys
+      if (!heardFrame && !control && ++socketFails.current >= STREAM_FAILS_BEFORE_POLL) {
+        setSocketOff(true);
+        return;
+      }
       surfaceRef.current.lost(why);
     };
     ws.onopen = () => {
@@ -290,6 +302,10 @@ export function BrowserLive({
       : null;
     ws.onmessage = (e) => {
       heard = Date.now();
+      if (typeof e.data !== "string") {
+        heardFrame = true;
+        socketFails.current = 0;
+      }
       if (typeof e.data === "string") {
         try {
           const m = JSON.parse(e.data) as { t?: string; reason?: string };

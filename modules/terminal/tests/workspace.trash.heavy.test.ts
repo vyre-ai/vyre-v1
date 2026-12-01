@@ -8,8 +8,8 @@ import { buildWorkspaceManager, filesVolume, homeVolume, workspaceName } from ".
 import { createWorkspaceFleet } from "../fleet.ts";
 import { forgetExpiredWorkspaces, onAgentGone } from "../handlers/sessions.ts";
 import type { TermCtx } from "../projections.ts";
-import { unixSocketHttp } from "../../../sandbox/src/docker.ts";
 import { harness, reset } from "../fixtures/harness.ts";
+import { runnerHttp } from "../../../sandbox/src/runner-docker.ts";
 
 const ON = process.env["VYRE_HEAVY_DOCKER"] === "1" && process.env["VYRE_WORKSPACE_TEST_IMAGE"] !== undefined;
 const skip: string | false = ON ? false : "needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE";
@@ -28,7 +28,8 @@ test(
   { skip, timeout: 300_000 },
   async (t) => {
     const space = buildWorkspaceManager({
-      http: unixSocketHttp(),
+      http: runnerHttp(),
+      runner: true,
       image: process.env["VYRE_WORKSPACE_TEST_IMAGE"] ?? "",
       idleMs: 3_600_000,
       owner: "spc_trashtest",

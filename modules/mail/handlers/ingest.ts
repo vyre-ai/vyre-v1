@@ -218,6 +218,7 @@ export async function ingest(ctx: MailCtx, input: IngestIn): Promise<IngestOut> 
       subject: string;
       contactId?: string;
       auto?: boolean;
+      threadId?: string;
     } = {
       messageId,
       mailboxId,
@@ -225,6 +226,12 @@ export async function ingest(ctx: MailCtx, input: IngestIn): Promise<IngestOut> 
       subject: parsed.subject,
     };
     if (link?.contactId) payload.contactId = link.contactId;
+    // the thread rides in the event, so a listener (a Project's attach-by-mail rule) need not read the mail to learn it
+    const thread = strOrNull(
+      first(ctx.db.all(`SELECT "threadId" FROM mail_message WHERE id = ?`, messageId)),
+      "threadId",
+    );
+    if (thread) payload.threadId = thread;
     // machine-made mail (an auto-reply, a delivery report, a list, a no-reply sender) is marked, so no Flow or agent answers it by itself and starts a loop
     const machine = autoReason(parsed.headers, parsed.from.address);
     if (machine) {

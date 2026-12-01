@@ -68,3 +68,18 @@ export function contrast(a: string, b: string): number {
   const [x, y] = [lum(a), lum(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
+
+/** The box the screen sits in: left-aligned, so the text starts at the pane's padding however wide the sheet is (it was centred, and started a quarter of the way in on a wide sheet). */
+export const SCREEN_WRAP = { display: "flex", justifyContent: "flex-start" } as const;
+
+/**
+ * The bottom padding that makes a screen scrolled to its end start on a whole row. A capture taller than the pane is shown scrolled to its last line; the top row is whole only when the viewport,
+ * less the bottom padding, is a whole number of rows, and otherwise the first visible line is cut through (the owner's picture of 1 Dec 2026: "agent@workspace:~$ whoami" cut at the sheet's top edge).
+ * The spare part of a row goes under the last line, so the prompt stays whole. `viewport` is the box's height, `base` the padding it would have, `row` one row's height; all in pixels.
+ */
+export function snapBottomPad(viewport: number, base: number, row: number): number {
+  if (!Number.isFinite(viewport) || !Number.isFinite(base) || !Number.isFinite(row) || row <= 0 || viewport <= base)
+    return base;
+  const spare = (viewport - base) % row;
+  return Math.round((base + spare) * 100) / 100;
+}

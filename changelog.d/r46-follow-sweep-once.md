@@ -1,0 +1,1 @@
+- The sweep that brings old record and project folders under their records now runs to the end once, not at every start. At every start it asked access.audience_set for each folder, and each ask settled the whole access view first: 30 to 56 s of work after the server listened, on a Space of 46,000 rows already.

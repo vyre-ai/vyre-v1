@@ -296,6 +296,43 @@ test("adopting turns the record's lead and shares into roles on the project and 
   );
 });
 
+test("adopting a record whose lead or share is gone from the Space adopts it without them (#939)", async () => {
+  const h = harness();
+  h.world.unknown.add("usr_ghost");
+  const id = mkRecord(h, { title: "Ghosted", lead: "usr_ghost" });
+  h.world.recordShares.set(id, [
+    { subject: { kind: "person", id: "usr_ghost" }, level: "edit" },
+    { subject: { kind: "person", id: MAYA }, level: "edit" },
+  ]);
+  const made = (await adoptRecord(h.ctx, "project", id))!;
+  assert.ok(made, "the record became a project");
+  const roles = h
+    .rows("SELECT principal FROM projects_member WHERE projectId = ?", made.projectId)
+    .map((r) => r["principal"]);
+  assert.equal(roles.includes("usr_ghost"), false, "the gone person holds no role");
+  assert.equal(roles.includes(MAYA), true);
+});
+
+test("a record the Space refuses to adopt is marked, so the sweep stops retrying it and the cheap look stops counting it (#939)", async () => {
+  const h = harness();
+  const id = mkRecord(h, { title: "Stuck" });
+  h.world.handlers["channels.create"] = () => {
+    throw Object.assign(new Error("bad input"), { error: { code: "validation.bad_input", message: "bad input" } });
+  };
+  await backfill(h.ctx);
+  const tries = h.world.calls.filter((c) => c.cap === "channels.create").length;
+  assert.ok(tries >= 1, "the first sweep tried it");
+  assert.equal(h.rows("SELECT record_id FROM projects_unadoptable").length, 1, "and marked it");
+  await backfill(h.ctx);
+  assert.equal(
+    h.world.calls.filter((c) => c.cap === "channels.create").length,
+    tries,
+    "the next sweep does not try it again",
+  );
+  assert.equal(await sweepNeeded(h.ctx), false, "the cheap look sees nothing left to do");
+  assert.ok(h.world.records.get(id)!.fields["folder"], "it still has its folder");
+});
+
 test("adopting a record that already has a project does nothing", async () => {
   const h = harness();
   const p = await mkProject(h);
@@ -305,7 +342,7 @@ test("adopting a record that already has a project does nothing", async () => {
 
 // ---- the files folder of any record
 
-import { fileIntoRecord, recordFilesFolder } from "../handlers/folders.ts";
+import { fileIntoRecord, followRecords, recordFilesFolder } from "../handlers/folders.ts";
 
 test("a record that is not a project gets its files folder under Record files on first use, and the same one after", async () => {
   const h = harness();
@@ -680,4 +717,21 @@ test("a record event asks the schema for its type once, not once for the files a
     actor: DANA,
   } as never);
   assert.equal(h.only("schema.types.get").length, 1, "one read of the type for the event");
+});
+
+test("the sweep that brings old folders to follow their records runs to the end once, not at every start", async () => {
+  const h = harness();
+  const id = mkRecord(h, { title: "Old deal" });
+  await created(h, id);
+  await backfill(h.ctx); // the project and its folder exist
+  const calls = (): number => h.only("access.audience_set").length;
+  const start = (): typeof h.ctx => ({ ...h.ctx, db: Object.create(h.ctx.db) as typeof h.ctx.db });
+  h.ctx.db.run("DELETE FROM projects_sweeps"); // a Space the sweep has not been through yet
+  const before = calls();
+  await followRecords(start());
+  const first = calls() - before;
+  assert.ok(first > 0, "a start with the sweep not yet done sweeps every folder");
+  const mid = calls();
+  await followRecords(start());
+  assert.equal(calls() - mid, 0, "a later start does not ask for any folder again");
 });

@@ -597,3 +597,30 @@ test("a first sign-in or join shows the server's code in plain words, at a typed
     "a server with no code shows no line",
   );
 });
+
+test("a taken username says so in words and offers This is me, sign in, which carries the name to the sign-in step", () => {
+  const out = html({ stage: "steps", step: 1, user: "maya", pw: "harbor-lamp-ninety", pw2: "harbor-lamp-ninety" });
+  assert.match(out, /@maya is taken\./);
+  assert.ok(tagOf(out, "this-is-me"), "the sign-in way out is offered under the taken name");
+  assert.match(out, /This is me, sign in/);
+  assert.match(
+    out,
+    /color:var\(--accent\)[^>]*>This is me, sign in/,
+    "the way out is in the accent colour, not the quiet grey",
+  );
+  assert.match(out, /font-weight:600[^>]*>This is me, sign in/, "at an action link's weight");
+  assert.equal(
+    tagOf(
+      html({ stage: "steps", step: 1, user: "dana", pw: "harbor-lamp-ninety", pw2: "harbor-lamp-ninety" }),
+      "this-is-me",
+    ),
+    "",
+    "not offered for a free name",
+  );
+  const moved = step(
+    { ...initialState(INVITE), stage: "steps", step: 1, user: "maya" },
+    { t: "set", patch: { siUser: "maya", siPw: "" } },
+    { t: "signin" },
+  );
+  assert.deepEqual([moved.stage, moved.siUser, moved.si], ["signin", "maya", "pw"]);
+});

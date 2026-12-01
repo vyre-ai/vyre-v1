@@ -86,6 +86,10 @@ export interface BuilderPageProps {
   stepOnly?: boolean;
 }
 
+/** What a person is told when the Space will not take their edit: they may open this Automation but not change it. */
+export const CANNOT_EDIT =
+  "You can open this Automation but not change it. Only its owner and people it is shared with for editing can.";
+
 export function BuilderPage({
   automationId,
   runsBody,
@@ -191,6 +195,8 @@ function Body({
   const base = useRef<number | null>(a.status === "on" && serverDraft ? serverDraft.baseVersion : null);
   const whenText = useWhenText();
   const [conflict, setConflict] = useState(false);
+  // the Space refused this person's edit for access (an Automation another person owns, not shared for editing): said once, and autosave stops instead of asking again at every pause
+  const [refused, setRefused] = useState(false);
   const [testRun, setTestRun] = useState<{
     runId: string;
     caseName: string;
@@ -370,7 +376,7 @@ function Body({
     [def, locked, draft, a.version, proposal],
   );
   const save = useCallback(async (): Promise<void> => {
-    if (!draft || saving || conflict || locked) return;
+    if (!draft || saving || conflict || locked || refused) return;
     setSaving(true);
     const sent = draft;
     try {
@@ -398,16 +404,19 @@ function Body({
       ) {
         // nothing was overwritten and nothing is retried on the new version: the person chooses
         setConflict(true);
+      } else if (typeof code === "string" && code.startsWith("permission.")) {
+        setRefused(true);
+        setNote(CANNOT_EDIT);
       } else setNote(e instanceof Error ? e.message : "That did not save. Your edits are still here.");
     }
     setSaving(false);
-  }, [draft, saving, conflict, locked, data, a.id, a.version]);
+  }, [draft, saving, conflict, locked, refused, data, a.id, a.version]);
   // every edit is saved as a draft after a short pause: no Save button. A On Automation's edit stays a draft until Make live
   const [savedDraft, setSavedDraft] = useState<Definition | null>(
     a.status === "on" && serverDraft ? serverDraft.definition : null,
   );
   useEffect(() => {
-    if (!draft || draft === savedDraft || locked || conflict) return undefined;
+    if (!draft || draft === savedDraft || locked || conflict || refused) return undefined;
     const t = setTimeout(() => {
       void save().then(() => {
         setSavedDraft(draft);
@@ -415,7 +424,7 @@ function Body({
       });
     }, 700);
     return () => clearTimeout(t);
-  }, [draft, savedDraft, locked, conflict, save]);
+  }, [draft, savedDraft, locked, conflict, refused, save]);
   const pickIn = useMemo(() => (catalog ? pickInFromCatalog(catalog.steps) : null), [catalog]);
   const openConnect = useOpenConnect();
   // a step missing an account is fixed where it is missing: its one button connects it and puts the new account on the step

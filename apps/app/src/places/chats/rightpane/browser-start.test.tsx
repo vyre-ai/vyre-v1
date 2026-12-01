@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { barOf } from "./BrowserSheet.tsx";
-import { START_GIVE_UP_MS, startReason } from "./work-model.ts";
+import { START_GIVE_UP_MS, isDenied, startReason } from "./work-model.ts";
 import type { BrowserView } from "./work-model.ts";
 import { unavailableLine } from "../../../shell/providers/browser-data.tsx";
 
@@ -141,4 +141,41 @@ test("no browser can run: the way on is a computer to add where this person may 
     !loading.includes("browser-setup") && !loading.includes(ASK_ADMIN),
     "no button and no claim while it is still being asked",
   );
+});
+
+// A person without access (owner, 1 Dec 2026, #934): the Space answered computers.browser.stream with permission.no_grant, and the desk said "The browser could not start" with Try again. A refusal for access is not a start
+// that failed: the state says what it is, who can change it, and offers nothing that cannot work.
+test("a refusal for access says You can't open the computer, names who can share it, and offers no Try again", () => {
+  assert.equal(
+    isDenied(Object.assign(new Error("You cannot watch this agent's browser."), { code: "permission.no_grant" })),
+    true,
+  );
+  assert.equal(isDenied(new Error("The browser did not start.")), false);
+  assert.equal(isDenied(Object.assign(new Error("x"), { code: "internal.unexpected" })), false);
+  const b = barOf(closed, "Drafting Agent", false, 2_000, "You cannot watch this agent's browser.", false, true, true);
+  assert.equal(b.title, "You can't open Drafting Agent's computer");
+  assert.match(b.note ?? "", /shared with/);
+  assert.match(b.note ?? "", /Ask whoever manages it/);
+  assert.equal(b.action, "denied");
+  assert.ok(!/could not start|Try again/i.test(`${b.title} ${b.note}`));
+  // while it was only starting the same words come with no failure at all once denied is known
+  assert.equal(barOf(closed, "Dex", false, 1_000).title, "Starting the browser", "no refusal, no change");
+});
+
+test("the centred state of a refusal has no button at all", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { BrowserNotStarted } = await import("./BrowserNotStarted.tsx");
+  const out = renderToStaticMarkup(
+    <BrowserNotStarted
+      title="You can't open Dex's computer"
+      note="Ask whoever manages it."
+      busy={false}
+      onRetry={() => undefined}
+      denied
+    />,
+  );
+  assert.match(out, /You can&#x27;t open Dex&#x27;s computer|You can't open Dex's computer/);
+  assert.ok(!/browser-retry|browser-setup|Try again/.test(out), "no button");
+  const normal = renderToStaticMarkup(<BrowserNotStarted title="x" busy={false} onRetry={() => undefined} />);
+  assert.match(normal, /browser-retry/, "an ordinary failure still offers Try again");
 });

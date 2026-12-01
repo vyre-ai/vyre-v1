@@ -15,6 +15,7 @@ import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT } from "../host/src/daemon/daemon.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import { boundWorkspaces } from "../modules/terminal/impl.ts";
+import { daemonRunner, spaceId } from "../sandbox/src/runner-docker.ts";
 
 const ON = process.env["VYRE_HEAVY_DOCKER"] === "1";
 const skip: string | false = ON ? false : "needs VYRE_HEAVY_DOCKER=1 (the workspace is a real container)";
@@ -69,6 +70,11 @@ async function scenario(t: import("node:test").TestContext, kind: "team" | "pers
   }
   const savedImage = process.env["VYRE_WORKSPACE_IMAGE"];
   process.env["VYRE_WORKSPACE_IMAGE"] = IMAGE;
+  // a Team server reaches Docker through the sites runner and its policy, behind a real-shaped Space id; a Personal Space finds the engine itself
+  const SPACE = kind === "team" ? spaceId() : "spc_wslive";
+  const runner = kind === "team" ? await daemonRunner(IMAGE) : null;
+  const savedIngress = process.env["VYRE_INGRESS_CONTAINER"];
+  if (runner) process.env["VYRE_INGRESS_CONTAINER"] = runner.ingress;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-wslive-"));
   const d = await boot(dir, standIn, undefined, {
     config:
@@ -80,7 +86,7 @@ async function scenario(t: import("node:test").TestContext, kind: "team" | "pers
               "--port",
               "0",
               "--space",
-              "spc_wslive",
+              SPACE,
               "--space-name",
               "Team",
               "--space-kind",
@@ -98,7 +104,7 @@ async function scenario(t: import("node:test").TestContext, kind: "team" | "pers
               "--port",
               "0",
               "--space",
-              "spc_wslive",
+              SPACE,
               "--space-name",
               "Personal",
               "--space-kind",
@@ -109,8 +115,8 @@ async function scenario(t: import("node:test").TestContext, kind: "team" | "pers
             {},
             "1.2.3",
           ),
-    // a Team server is told its socket; a Personal Space finds the runtime its computer has, as the desktop app's daemon does
-    ...(kind === "team" ? { computersSocketPath: "/var/run/docker.sock" } : {}),
+    // a Team server is told the runner's socket; a Personal Space finds the runtime its computer has, as the desktop app's daemon does
+    ...(runner ? { sitesRunnerSocket: runner.sitesRunnerSocket } : {}),
     computersHomeIntervalMs: 300,
     workspaceIdleMs: 600_000,
   });
@@ -119,6 +125,11 @@ async function scenario(t: import("node:test").TestContext, kind: "team" | "pers
     process.env["VYRE_WORKSPACE_IMAGE"] = savedImage ?? "";
     if (savedImage === undefined) delete process.env["VYRE_WORKSPACE_IMAGE"];
     await d.stop();
+    if (runner) {
+      await runner.close();
+      if (savedIngress === undefined) delete process.env["VYRE_INGRESS_CONTAINER"];
+      else process.env["VYRE_INGRESS_CONTAINER"] = savedIngress;
+    }
     if (name !== "") {
       await docker(["rm", "-f", name], 60_000);
       await docker(["volume", "rm", "-f", `${name}-home`, `${name}-files`, `${name}-people`], 60_000);
@@ -133,7 +144,7 @@ async function scenario(t: import("node:test").TestContext, kind: "team" | "pers
     (
       await call(d, null, "identity.claim_owner", {
         code,
-        spaceId: "spc_wslive",
+        spaceId: SPACE,
         username: "dana",
         displayName: "Dana Reyes",
         password: PASSWORD,

@@ -199,9 +199,9 @@ export function createConnectionsHandlers(deps: ConnectorsDeps): ConnectionsHand
     const all = recordFor(def);
     return all.some((h) => !have.has(h)) ? { pendingHosts: all } : {};
   };
-  /** A person sees their own connections and the Space's (a guest, who does not see the Space, only their own); nobody sees another person's. */
+  /** A person sees their own connections and the Space's (a guest, who does not see the Space, only their own); nobody sees another person's. The server's own jobs (a trusted call, the host service) see every Space connection: they hold no seat in the Space, and a Google connection marked working by the host was refused 306 times for it. */
   const visible = (ctx: ConnectorsCtx, r: ConnectionDb): boolean =>
-    (r.owner_kind === "space" && (ctx.canViewSpace?.() ?? true)) ||
+    (r.owner_kind === "space" && (ctx.trusted === true || (ctx.canViewSpace?.() ?? true))) ||
     (r.owner_kind === "person" && r.owner_id === actorOf(ctx));
   const need = (ctx: ConnectorsCtx, id: string): ConnectionDb => {
     ready();

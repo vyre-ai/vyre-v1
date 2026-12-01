@@ -2206,6 +2206,10 @@ export async function audienceSet(
     // a person chose who this folder is open to (audience_set by someone with Manage): the host's own sweep and re-attach never undo that choice
     if (isHostOwnService(ctx.principal) && res.row?.["audienceChosen"] === true)
       return { audience: audienceOf(res), exporters: "admins" as Exporters, outside: false };
+    // a folder already under that record, with no choice of audience to undo, is asked to be what it is: nothing changes, so nothing is written and the access state does not move (the host's
+    // folder sweep asks this of every record folder every 10 minutes, and each ask moved every person's access stamp, so every device of a firm rescanned every row from nothing)
+    if (res.parentId === rec.id && res.row?.["audienceChosen"] !== true)
+      return { audience: "space" as Audience, exporters: "admins" as Exporters, outside: false };
     const wasFresh = isFresh(ctx, store, ss);
     // a manager who makes the folder follow its record has chosen to follow: an earlier choice of audience no longer stands
     if (res.row?.["audienceChosen"] === true) {

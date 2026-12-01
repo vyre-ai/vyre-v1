@@ -11,6 +11,7 @@ import {
   onFileVersion,
   onDisplayNameChanged,
   onPersonCreated,
+  ensureMissingAssistants,
   onPersonLeft,
   onTurn,
   renameOldAssistants,
@@ -61,6 +62,11 @@ export const periodic = {
     run: (ctx: AgentsCtx): Promise<string[]> => renameOldAssistants(ctx),
   },
   /** At boot and every 15 minutes: an AGENT.md that is still the untouched old nine-line starter gets today's default as a new version; an edited one is never touched. */
+  /** Hourly, first an hour after start (never at boot, so start-up stays light): a person who has no assistant gets one (their principal.created was skipped or failed, as when a folder name was taken). */
+  "agents.assistants_sweep": {
+    everyMs: 60 * 60_000,
+    run: (ctx: AgentsCtx): Promise<string[]> => ensureMissingAssistants(ctx),
+  },
   /** At boot and hourly: a private agent made before access learnt of privacy is announced once (agent.privacy_set). */
   "agents.privacy": {
     everyMs: 60 * 60_000,

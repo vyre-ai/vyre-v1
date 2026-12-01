@@ -278,6 +278,7 @@ const manifest = defineManifest({
         subject: t.str(),
         contactId: t.opt(id.record),
         auto: t.opt(t.bool()),
+        threadId: t.opt(t.str()),
       },
       subject: ["mailbox", "/mailboxId"],
       label: "subject",

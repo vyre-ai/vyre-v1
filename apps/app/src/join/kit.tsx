@@ -599,12 +599,15 @@ export function TextButton({
   testID,
   small,
   disabled,
+  accent,
 }: {
   label: string;
   onPress?: () => void;
   testID?: string;
   small?: boolean;
   disabled?: boolean;
+  /** The way out of a dead end (This is me, sign in): the accent colour at an action link's weight, not a button. */
+  accent?: boolean;
 }): ReactElement {
   const { p } = useJoin();
   const r = useRing();
@@ -631,10 +634,10 @@ export function TextButton({
           style={[
             base(p),
             {
-              color: hovered && !disabled ? p.ink : p.ink3,
-              fontSize: small ? 12.5 : 13,
+              color: accent ? p.accent : hovered && !disabled ? p.ink : p.ink3,
+              fontSize: small ? 12.5 : accent ? 14 : 13,
               lineHeight: 18,
-              fontWeight: "500",
+              fontWeight: accent ? "600" : "500",
             },
           ]}
         >

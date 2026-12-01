@@ -56,6 +56,30 @@ function ensureDeviceEpoch(db: Tx): void {
 const STAMP_DDL =
   "CREATE TABLE IF NOT EXISTS sync_scope_stamp (person TEXT NOT NULL, device TEXT NOT NULL, stamp TEXT NOT NULL, PRIMARY KEY (person, device)) WITHOUT ROWID";
 const stampReady = new WeakSet<object>();
+/**
+ * ScopeCache.stamp names the access state with counters of this process (the snapshot's number and its epoch), so a start gave every device a stamp unlike the one it was checked under and every
+ * device rescanned every row from nothing (on a firm's 275,000 rows, 36 s of work across the first minutes of every update). The stored stamp is a generation number kept per person instead: it moves
+ * when the process's own stamp moves, and a start takes the number the last process left as its baseline. Access only changes in a running process, so a stop and start changes nothing a device holds.
+ */
+const GEN_DDL =
+  "CREATE TABLE IF NOT EXISTS sync_scope_gen (person TEXT PRIMARY KEY, gen INTEGER NOT NULL) WITHOUT ROWID";
+const gens = new WeakMap<object, Map<string, { local: string; gen: number }>>();
+function generation(d: PullDeps, db: Tx, person: string, local: string): number {
+  let per = gens.get(d.cache);
+  if (!per) gens.set(d.cache, (per = new Map()));
+  const had = per.get(person);
+  if (had && had.local === local) return had.gen;
+  const stored = db.get<{ gen: number }>("SELECT gen FROM sync_scope_gen WHERE person = ?", person)?.gen;
+  const gen = had ? had.gen + 1 : (stored ?? 0);
+  per.set(person, { local, gen });
+  if (stored !== gen)
+    db.run(
+      "INSERT INTO sync_scope_gen (person, gen) VALUES (?, ?) ON CONFLICT(person) DO UPDATE SET gen = excluded.gen",
+      person,
+      gen,
+    );
+  return gen;
+}
 /** Where an access rescan of one device stands: the stamp it is for and the last row (entity, id) it has looked at. A rescan of a big Space is done in slices across pulls. */
 const SCAN_DDL =
   "CREATE TABLE IF NOT EXISTS sync_scope_scan (person TEXT NOT NULL, device TEXT NOT NULL, stamp TEXT NOT NULL, ent TEXT NOT NULL, rid TEXT NOT NULL, back_ent TEXT, back_rid TEXT, began TEXT, PRIMARY KEY (person, device)) WITHOUT ROWID";
@@ -75,6 +99,8 @@ const cpuMs = (): number => {
  * rows need to be all hidden in 81 pulls (about 2.3 s), the bound the revoke test holds it to.
  */
 const SCAN_SLICE_MS = 25;
+/** Rows of the table's order read at a time by the not-held pass of the rescan. */
+const SCAN_WINDOW = 300;
 const SCAN_ASK_MAX = 175;
 /** The feed read of one pull stops after this much CPU and says there is more: a pull of the largest page (5,000 rows) otherwise holds the loop for as long as its rows take. A pull of a few hundred rows (golden's, a small Space) is under it, so it is whole. */
 const PULL_CPU_MS = 120;
@@ -82,6 +108,7 @@ function ensureStamp(db: Tx): void {
   if (stampReady.has(db)) return;
   db.exec(STAMP_DDL);
   db.exec(SCAN_DDL);
+  db.exec(GEN_DDL);
   // a table made by an earlier build of this change has no place to come back to: add it
   for (const c of ["back_ent", "back_rid", "began"]) {
     try {
@@ -225,7 +252,7 @@ function rescanChanged(
   const db = d.db;
   ensureStamp(db);
   // the access state plus the person's chat starts: a start that moves is a change of what they may read, though no grant changed
-  const stamp = `${d.cache.stamp(who.person, d.now())}|${new MemberFloor(db).stamp(who.person)}`;
+  const stamp = `g${generation(d, db, who.person, d.cache.stamp(who.person, d.now()))}|${new MemberFloor(db).stamp(who.person)}`;
   const had = db.get<{ stamp: string }>(
     "SELECT stamp FROM sync_scope_stamp WHERE person = ? AND device = ?",
     who.person,
@@ -317,30 +344,61 @@ function rescanChanged(
   const COLS = "r.entity, r.id, r.owner_id, r.label, r.deleted, r.enc, r.vis, r.seq, r.updated_at, r.fields";
   const EVIS = "(CASE WHEN s.at_seq > ? THEN s.prev_vis ELSE s.vis END)";
   for (;;) {
-    const rows =
-      phase === "h"
-        ? db.all<RowRec>(
-            `SELECT ${COLS} FROM sync_seen_rows s JOIN sync_rows r ON r.entity = s.entity AND r.id = s.id
+    // The rows the device does not hold are found among a short window of the table's own order, not by one statement over all of it: a device that holds nearly every row has almost no row that
+    // qualifies, so LIMIT 100 never ended the walk and one statement read all of sync_rows (1.2 s to 5.2 s on a firm's 275,000 rows, 188 s of a 300 s profile). The window is a cheap range of the key; the
+    // device's own rows are looked at only for the rows in it.
+    let windowEnd: { entity: string; id: string } | null = null;
+    let windowFull = false;
+    let rows: RowRec[];
+    if (phase === "h") {
+      rows = db.all<RowRec>(
+        `SELECT ${COLS} FROM sync_seen_rows s JOIN sync_rows r ON r.entity = s.entity AND r.id = s.id
               WHERE s.person = ? AND s.device = ? AND r.deleted = 0 AND ${EVIS} = 1 AND (s.entity > ? OR (s.entity = ? AND s.id > ?))
               ORDER BY s.entity, s.id LIMIT 100`,
-            who.person,
-            who.device,
-            cursor,
-            ent,
-            ent,
-            rid,
-          )
-        : db.all<RowRec>(
-            `SELECT ${COLS} FROM sync_rows r LEFT JOIN sync_seen_rows s ON s.person = ? AND s.device = ? AND s.entity = r.entity AND s.id = r.id
-              WHERE r.deleted = 0 AND (s.id IS NULL OR ${EVIS} = 0) AND (r.entity > ? OR (r.entity = ? AND r.id > ?))
-              ORDER BY r.entity, r.id LIMIT 100`,
-            who.person,
-            who.device,
-            cursor,
-            ent,
-            ent,
-            rid,
+        who.person,
+        who.device,
+        cursor,
+        ent,
+        ent,
+        rid,
+      );
+    } else {
+      // the window's keys, the device's marks over the same range of the key (one range read, in key order), and the rows of the window it does not hold: merged here, so no row of the window costs a lookup
+      const win = db.all<{ entity: string; id: string; deleted: number }>(
+        "SELECT entity, id, deleted FROM sync_rows WHERE (entity, id) > (?, ?) ORDER BY entity, id LIMIT ?",
+        ent,
+        rid,
+        SCAN_WINDOW,
+      );
+      if (win.length) {
+        windowEnd = win[win.length - 1]!;
+        windowFull = win.length === SCAN_WINDOW;
+        const marks = new Map<string, number>();
+        for (const m of db.all<{ entity: string; id: string; v: number }>(
+          `SELECT entity, id, ${EVIS.replace(/s\./g, "")} AS v FROM sync_seen_rows
+            WHERE person = ? AND device = ? AND (entity, id) > (?, ?) AND (entity, id) <= (?, ?)`,
+          cursor,
+          who.person,
+          who.device,
+          ent,
+          rid,
+          windowEnd.entity,
+          windowEnd.id,
+        ))
+          marks.set(`${m.entity}\0${m.id}`, m.v);
+        rows = [];
+        for (const w of win) {
+          if (w.deleted !== 0 || (marks.get(`${w.entity}\0${w.id}`) ?? 0) !== 0) continue;
+          const r = db.get<RowRec>(
+            `SELECT ${COLS.replace(/r\./g, "")} FROM sync_rows WHERE entity = ? AND id = ?`,
+            w.entity,
+            w.id,
           );
+          if (r) rows.push(r);
+          if (rows.length >= 100) break;
+        }
+      } else rows = [];
+    }
     let full = false;
     for (const row of rows) {
       if ((phase === "h") !== sees(row)) ask(row.entity, row.id);
@@ -353,7 +411,13 @@ function rescanChanged(
       }
     }
     if (full) break;
-    if (rows.length < 100) {
+    // the rows of the window are all looked at: the place is the window's end (a window with no qualifying row is passed over, not read again)
+    if (phase === "m" && rows.length < 100 && windowEnd) {
+      ent = windowEnd.entity;
+      rid = windowEnd.id;
+    }
+    const more = phase === "h" ? rows.length >= 100 : rows.length >= 100 || windowFull;
+    if (!more) {
       if (phase === "m") {
         done = true;
         break;

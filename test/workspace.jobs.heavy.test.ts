@@ -14,6 +14,7 @@ import path from "node:path";
 import { boot, standIn } from "./memory-live-kit.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT } from "../host/src/daemon/daemon.ts";
+import { daemonRunner, spaceId } from "../sandbox/src/runner-docker.ts";
 
 const ON = process.env["VYRE_HEAVY_DOCKER"] === "1";
 const PRESET = process.env["VYRE_WORKSPACE_TEST_IMAGE"];
@@ -65,6 +66,7 @@ test(
   "a background job: runs, keeps the computer awake, comes back after a container restart and a daemon restart, restarts when it dies, and lets the computer sleep once stopped",
   { skip, timeout: 420_000 },
   async (t) => {
+    const SPACE = spaceId();
     const savedImage = process.env["VYRE_WORKSPACE_IMAGE"];
     process.env["VYRE_WORKSPACE_IMAGE"] = PRESET!;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-jobs-"));
@@ -76,7 +78,7 @@ test(
           "--port",
           "0",
           "--space",
-          "spc_jobs",
+          SPACE,
           "--space-name",
           "Team",
           "--space-kind",
@@ -88,7 +90,11 @@ test(
         "1.2.3",
       );
     // the computer is idle after 4 seconds, and the sweep looks every 2
-    const opts = { computersSocketPath: "/var/run/docker.sock", computersHomeIntervalMs: 300, workspaceIdleMs: 4000 };
+    // a Team server: the daemon reaches Docker through the sites runner and its policy, behind a real-shaped Space id
+    const runner = await daemonRunner(PRESET!);
+    const savedIngress = process.env["VYRE_INGRESS_CONTAINER"];
+    process.env["VYRE_INGRESS_CONTAINER"] = runner.ingress;
+    const opts = { sitesRunnerSocket: runner.sitesRunnerSocket, computersHomeIntervalMs: 300, workspaceIdleMs: 4000 };
     let d = await boot(dir, standIn, undefined, { config: cfg(), ...opts });
     let wsName = "";
     t.after(async () => {
@@ -97,6 +103,9 @@ test(
         await docker(["rm", "-f", wsName], 60_000);
         await docker(["volume", "rm", "-f", `${wsName}-home`, `${wsName}-files`, `${wsName}-people`], 60_000);
       }
+      await runner.close();
+      if (savedIngress === undefined) delete process.env["VYRE_INGRESS_CONTAINER"];
+      else process.env["VYRE_INGRESS_CONTAINER"] = savedIngress;
       if (savedImage === undefined) delete process.env["VYRE_WORKSPACE_IMAGE"];
       else process.env["VYRE_WORKSPACE_IMAGE"] = savedImage;
       fs.rmSync(dir, { recursive: true, force: true });
@@ -107,7 +116,7 @@ test(
       (
         await call(d, null, "identity.claim_owner", {
           code,
-          spaceId: "spc_jobs",
+          spaceId: SPACE,
           username: "dana",
           displayName: "Dana Reyes",
           password: PASSWORD,

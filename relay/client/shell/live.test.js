@@ -63,14 +63,14 @@ test("a page's live socket opens on the channel, carries text and bytes both way
   assert.equal(sockets[0].closed, 1000);
 });
 
-test("only the listed streams open, at most four at a time, and no connection is a close the page sees", () => {
+test("only the listed streams open, at most eight at a time, and no connection is a close the page sees", () => {
   const live = createLive({ conn: () => ({ socket: () => fakeSocket() }) });
   const p = page();
   live.message(p, { vyreWs: { t: "open", id: 1, url: "wss://alex.vyre.run/v1/secrets" } });
   assert.deepEqual([p.got[0].t, p.got[0].code], ["close", 1008]);
-  for (let i = 2; i <= 5; i++)
+  for (let i = 2; i <= 9; i++)
     live.message(p, { vyreWs: { t: "open", id: i, url: "wss://alex.vyre.run/sync/v1/ws?token=t" } });
-  live.message(p, { vyreWs: { t: "open", id: 6, url: "wss://alex.vyre.run/sync/v1/ws?token=t" } });
+  live.message(p, { vyreWs: { t: "open", id: 10, url: "wss://alex.vyre.run/sync/v1/ws?token=t" } });
   assert.equal(p.got.at(-1).code, 1013);
   const none = createLive({ conn: () => null });
   const q = page("c2");
@@ -183,4 +183,129 @@ test("the page shim takes the live socket and the screen stream through the work
     true,
     "no worker yet: the browser's own, and the app polls",
   );
+});
+
+// ---- one list for every live socket (streams.js) -----------------------------------------------------------------------------------------------------------------------------------------------
+// rc.45 on Meier: the terminal screen and the agent's browser opened sockets the three copies of the list did not know, so they went to the relay's web address as plain sockets and sat on "Reconnecting".
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { STREAMS } from "../streams.js";
+import { ALLOWED } from "../wsbridge.js";
+
+/** One real path for each stream, as the app builds it. */
+const SAMPLES = /** @type {Record<string, string>} */ ({
+  sync: "/sync/v1/ws?token=t",
+  glass: "/v1/streams/computers/glass?ticket=t",
+  terminal: "/terminals/trm_01a22caf89814750bbb4b7736a514b23/ws",
+  browser:
+    "/browsers/agt_01a22cae4fc5456d9ea77cd63eb35322/ws?ticket=cpt_0dc46d0fd821d24d2e1fd891b7bb4874feef7476438bc63b",
+});
+
+test("every stream in the list is carried by the page's shim, the bridge and the page list, and a path not in the list by none", () => {
+  for (const s of STREAMS) assert.ok(SAMPLES[s.name], `a sample path for ${s.name}`);
+  /** @param {string} p */
+  const shimTakes = (p) => {
+    const sandbox = /** @type {any} */ ({
+      navigator: { serviceWorker: { controller: { postMessage: () => undefined }, addEventListener: () => undefined } },
+      location: { href: "https://alex.vyre.run/home", protocol: "https:", host: "alex.vyre.run" },
+      URL,
+      Uint8Array,
+      ArrayBuffer,
+      btoa,
+      atob,
+      String,
+      Object,
+    });
+    sandbox.window = sandbox;
+    class Native {
+      constructor() {
+        this.native = true;
+      }
+    }
+    sandbox.WebSocket = Native;
+    vm.runInNewContext(SHIM_SOURCE, sandbox);
+    return new sandbox.WebSocket(`wss://alex.vyre.run${p}`).native !== true;
+  };
+  for (const [name, p] of Object.entries(SAMPLES)) {
+    assert.ok(shimTakes(p), `the shim carries ${name}`);
+    assert.ok(
+      ALLOWED.some((re) => re.test(p)),
+      `the bridge allows ${name}`,
+    );
+    assert.ok(
+      PAGE_STREAMS.some((re) => re.test(p)),
+      `the page list has ${name}`,
+    );
+  }
+  for (const bad of [
+    "/v1/secrets",
+    "/terminals/trm_x/ws",
+    "/terminals/trm_abc123/ws/extra",
+    "/browsers/agt_abc123/stream",
+    "/browsers/../ws",
+  ]) {
+    assert.equal(shimTakes(bad), false, `the shim leaves ${bad}`);
+    assert.equal(
+      ALLOWED.some((re) => re.test(bad)),
+      false,
+      `the bridge refuses ${bad}`,
+    );
+  }
+});
+
+test("the terminal screen's and the browser's sockets open on the channel through the real shim and bridge", () => {
+  const paths = /** @type {string[]} */ ([]);
+  const live = createLive({
+    conn: () => ({
+      socket: (p) => {
+        paths.push(p);
+        return fakeSocket();
+      },
+    }),
+  });
+  const p = page();
+  live.message(p, { vyreWs: { t: "open", id: 1, url: `wss://alex.vyre.run${SAMPLES["terminal"]}` } });
+  live.message(p, { vyreWs: { t: "open", id: 2, url: `wss://alex.vyre.run${SAMPLES["browser"]}` } });
+  assert.deepEqual(paths, [SAMPLES["terminal"], SAMPLES["browser"]]);
+  assert.deepEqual(
+    p.got.map((m) => m.t),
+    [],
+    "neither was refused",
+  );
+});
+
+test("guard: every file of the app that opens a WebSocket is a stream in the list", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+  /** @type {Record<string, string>} the one stream each opens */
+  const OPENS = {
+    "apps/app/src/shell/session/live.ts": "sync",
+    "apps/app/src/places/chats/rightpane/BrowserLive.tsx": "browser",
+    "apps/app/src/places/chats/rightpane/TmuxScreen.tsx": "terminal",
+  };
+  const found = /** @type {string[]} */ ([]);
+  /** @param {string} dir */
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      const rel = `${dir}/${e.name}`;
+      if (e.isDirectory()) {
+        if (e.name !== "node_modules" && e.name !== "dist" && e.name !== "tests") walk(rel);
+      } else if (/\.(ts|tsx)$/.test(e.name) && !/\.(test|d)\.tsx?$/.test(e.name)) {
+        const src = fs.readFileSync(path.join(root, rel), "utf8");
+        if (/new (WS|WebSocket)\(/.test(src)) found.push(rel);
+      }
+    }
+  };
+  walk("apps/app/src");
+  assert.deepEqual(
+    found.sort(),
+    Object.keys(OPENS).sort(),
+    "a new socket is a new stream: add it to streams.js and to OPENS here",
+  );
+  for (const s of Object.values(OPENS))
+    assert.ok(
+      STREAMS.some((x) => x.name === s),
+      `${s} is in the list`,
+    );
 });

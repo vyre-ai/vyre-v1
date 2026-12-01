@@ -198,12 +198,18 @@ test("I already have a Vyre account: the address, then the username and password
       onBack={() => undefined}
     />,
   );
+  assert.match(textOf(root as never), /Join Beacon/);
   assert.match(textOf(root as never), /Use your Vyre account/);
   assert.match(textOf(root as never), /same password and recovery code/);
   await typeInto(find(root as never, "join-have-address"), "northwind.example");
   await press(find(root as never, "join-have-next"));
   await flush();
   assert.match(textOf(root as never), /Sign in to Northwind/);
+  assert.match(
+    textOf(root as never),
+    /Join Beacon/,
+    "the page names the Space being joined, not the one the account is from",
+  );
   await typeInto(find(root as never, "join-have-username"), "dana");
   await typeInto(find(root as never, "join-have-password-field"), "her password");
   await press(find(root as never, "join-have-next"));

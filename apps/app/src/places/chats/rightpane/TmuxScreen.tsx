@@ -3,7 +3,8 @@
 // What is typed is sent and forgotten here: nothing keeps it, and a hidden prompt does not print it, so no screen draws it.
 import { createElement, useEffect, useRef, useState } from "react";
 import { useSurface } from "./use-surface.ts";
-import { SOCKET_DEAD_MS, SOCKET_PING_MS, socketUrl, surfaceLine } from "./BrowserLive.tsx";
+import { SOCKET_DEAD_MS, SOCKET_PING_MS, STREAM_FAILS_BEFORE_POLL, socketUrl, surfaceLine } from "./BrowserLive.tsx";
+import { snapBottomPad } from "./xterm-frame.ts";
 import { EMPTY_FEED, applyFeed, parseFeed } from "./terminal-feed.ts";
 import type { Feed } from "./terminal-feed.ts";
 import { isFinal } from "./surface.ts";
@@ -516,6 +517,9 @@ export function TmuxScreen({
   // with a new ticket and the number the screen has, so what was missed comes with it; two refusals in a row and this screen goes on by polling
   const feed = useRef<Feed>(EMPTY_FEED);
   const refusals = useRef(0);
+  // sockets lost before they ever gave a screen, one after another: a path the socket cannot take (behind a relay that does not carry it) is not a blip, and the screen goes on by polling instead of saying
+  // Reconnecting for ever
+  const unconfirmed = useRef(0);
   useEffect(() => {
     if (!wantStream || opened === null) return undefined;
     const WS = (globalThis as { WebSocket?: new (u: string) => WebSocket }).WebSocket;
@@ -527,6 +531,10 @@ export function TmuxScreen({
     const lostIt = (why: string): void => {
       if (over) return;
       over = true;
+      if (!confirmed && ++unconfirmed.current >= STREAM_FAILS_BEFORE_POLL) {
+        setStreamOff(true);
+        return;
+      }
       surfaceRef.current.lost(why);
     };
     ws.onopen = () => {
@@ -548,6 +556,7 @@ export function TmuxScreen({
       feed.current = r.feed;
       if (m.t === "screen" || m.t === "ok" || m.t === "diff") {
         refusals.current = 0;
+        unconfirmed.current = 0;
         if (!confirmed) {
           confirmed = true;
           surfaceRef.current.connected();
@@ -601,11 +610,34 @@ export function TmuxScreen({
     feed.current = EMPTY_FEED;
     refusals.current = 0;
   }, [terminalId, wantStream]);
+  // The box scrolls to its last line when the screen is taller than it is. The spare part of a row goes under the last line (snapBottomPad), so the first visible line is a whole one and the prompt is
+  // too, instead of the top row being cut through (owner, 1 Dec 2026). Measured from the screen's own row height and the box's height, again whenever either changes.
+  const [bottomPad, setBottomPad] = useState(SCREEN_PAD);
+  useEffect(() => {
+    const e = el.current;
+    // a test renderer's element is not a DOM node: nothing to measure there
+    if (!e || typeof e.querySelector !== "function" || typeof getComputedStyle !== "function") return undefined;
+    const measure = (): void => {
+      const row =
+        (e.querySelector(".xterm-rows > div") as HTMLElement | null)?.getBoundingClientRect().height ||
+        parseFloat(getComputedStyle(e).lineHeight) ||
+        0;
+      setBottomPad((was) => {
+        const next = snapBottomPad(e.clientHeight, SCREEN_PAD, row);
+        return Math.abs(next - was) < 0.01 ? was : next;
+      });
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(e);
+    return () => ro.disconnect();
+  }, [shot, xReady]);
   // stay on the last line unless the person scrolled up to read
   useEffect(() => {
     const e = el.current;
     if (e && stuck.current) e.scrollTop = e.scrollHeight;
-  }, [shot]);
+  }, [shot, bottomPad]);
   // kept keys older than 5 seconds belong to a take that failed: they are dropped, never sent later
   const early = useRef<Array<{ k: KeyPress; at: number }>>([]);
   /** Keys kept while the take was in flight go first, in the order they were pressed, before anything pressed since; older than 5 seconds they belong to a take that failed and are dropped. */
@@ -700,7 +732,7 @@ export function TmuxScreen({
             position: "absolute",
             inset: 0,
             overflow: "auto",
-            padding: "12px 16px",
+            padding: `${SCREEN_PAD}px 16px ${bottomPad}px`,
             outline: "none",
             fontFamily: "var(--mono, ui-monospace, Menlo, monospace)",
             fontSize: 13,
@@ -757,6 +789,9 @@ export function TmuxScreen({
     </View>
   );
 }
+
+/** The screen's top and base bottom padding, in pixels. */
+const SCREEN_PAD = 12;
 
 const st = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },

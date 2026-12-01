@@ -1,0 +1,1 @@
+The terminal sheet's text now starts at the sheet's padding instead of a quarter of the way in, and the page behind a sheet is blurred as well as dimmed so the chat's right pane can no longer be read past the sheet's edge.

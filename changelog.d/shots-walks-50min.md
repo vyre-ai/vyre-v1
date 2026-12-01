@@ -1,0 +1,1 @@
+- Release screenshots: the main walks job has 50 minutes like the other two walks jobs; rc.46 was cut at 35 minutes with every walk green.

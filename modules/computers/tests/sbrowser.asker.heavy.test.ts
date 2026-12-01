@@ -19,6 +19,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDockerApi, unixSocketHttp } from "../../../sandbox/src/docker.ts";
 import { createDockerSpaceBrowser } from "../sbrowser/docker.ts";
+import { browserViaRunner } from "../../../sandbox/src/runner-docker.ts";
 import { bindSpaceBrowser } from "../sbrowser/port.ts";
 import { resetAgentInfo } from "../sbrowser/agentinfo.ts";
 import { harness } from "../fixtures/harness.ts";
@@ -31,16 +32,18 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const PRESET = process.env["VYRE_SPACE_BROWSER_IMAGE"];
 const suffix = `${process.pid}${Math.random().toString(36).slice(2, 6)}`;
 const IMAGE = PRESET ?? `vyre/space-browser:agentpc-${suffix}`;
-const NAME = process.env["VYRE_AGENTPC_SB"] ?? `vyre-sbrowser-ap${suffix}`;
+// the browser the way a Team server runs it: Docker through the sites runner, behind a real-shaped Space id (rc.44 shipped a name the runner refused and no heavy test went through it)
+const RUN = ON ? await browserViaRunner(IMAGE) : null;
+const NAME = process.env["VYRE_AGENTPC_SB"] ?? RUN?.name ?? "vyre-sbrowser-off";
 const http = unixSocketHttp();
 const api = createDockerApi(http);
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const mkSb = () =>
   createDockerSpaceBrowser({
-    api,
+    // off (no VYRE_HEAVY_DOCKER), nothing starts: the browser is only built so the skipped tests load, as before the runner
+    ...(RUN?.options ?? { api }),
     name: NAME,
     image: IMAGE,
-    user: { uid: 10001, gid: 10001 },
     idleMinutes: 0.05,
     sweepSeconds: 2,
     startTimeoutMs: 90_000,
@@ -199,3 +202,7 @@ test(
     assert.match(await seen(MAYA), /sid=maya/);
   },
 );
+
+after(async () => {
+  await RUN?.close();
+});

@@ -593,6 +593,8 @@ test("records sharing: a record's files folder made before folders followed thei
       | undefined;
     assert.equal(was?.parent_id, rec, "it followed its record");
     db.prepare("UPDATE access_resources SET parent_id = ? WHERE id = ?").run(home, folder);
+    // and a Space from before folders followed their records has not been through the follow sweep, which runs once
+    db.prepare("DELETE FROM projects_sweeps").run();
     db.close();
     d = await boot(dir);
     await connect(d).catch(() => undefined);

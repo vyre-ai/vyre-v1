@@ -266,6 +266,18 @@ export class LogStore {
    * Fails on: a seq gap, a prev that does not match, an envelope whose hash is wrong, and a log shorter than the head recorded at the last commit (tail truncation).
    */
   verify(o: { from?: number; prev?: string } = {}): VerifyResult {
+    const steps = this.verifySteps(o);
+    for (;;) {
+      const r = steps.next();
+      if (r.done) return r.value;
+    }
+  }
+
+  /**
+   * The same check as `verify`, one page of events at a time: the caller gives the thread back between the steps. The db worker is the only thread that reads or appends events.db, and a whole-chain
+   * check of a firm's 1.3M events held it for 15 to 25 s after every start, so the start's own reads (the access fold) and every commit waited behind it.
+   */
+  *verifySteps(o: { from?: number; prev?: string } = {}): Generator<void, VerifyResult> {
     let prev = o.from ? o.prev : genesis(this.space);
     if (o.from && typeof prev !== "string")
       return { ok: false, at: o.from, why: "a start point needs the hash of the event before it" };
@@ -286,6 +298,7 @@ export class LogStore {
         if (hashOf(e) !== e.hash) return { ok: false, at: n, why: "hash does not match the envelope" };
         prev = e.hash;
       }
+      yield;
     }
     const recorded = Number((this.stmts.getMeta.get("head_seq") as { value: string } | undefined)?.value ?? 0);
     const recordedHash = (this.stmts.getMeta.get("head_hash") as { value: string } | undefined)?.value;

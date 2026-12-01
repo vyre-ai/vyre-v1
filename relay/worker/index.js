@@ -39,6 +39,8 @@ export { GithubLinks } from "./github.js";
 export { HostSlot, PUBLIC } from "./phone.js";
 import { gatewayOf, onHost, passthrough, hostControl, PUBLIC, HOOKS } from "./phone.js";
 export const BOX_AUTH_TAG = "vyre-relay-box-v1";
+/** What a box signs with its route key to say which X25519 key devices should pin for it: `vyre-box-key-v1\n<route>\n<box key, base64url>`. */
+export const BOX_KEY_TAG = "vyre-box-key-v1";
 /** What this relay does that a box may rely on, told in `ready` (an older relay says nothing): `registered` answers every ticket registration with 200 or 409. */
 /** Sign in by name: how long a box's watch on a name lasts without renewal, and how often one name may be asked about. */
 const SIGNIN = { watchMs: 10 * 60_000, locPerMin: 3 };
@@ -146,6 +148,11 @@ export function authMessage(route, challenge) {
   out.set(head);
   out.set(challenge, head.length);
   return out;
+}
+
+/** @param {string} route @param {string} box the box's X25519 key, base64url */
+export function boxKeyMessage(route, box) {
+  return enc.encode(`${BOX_KEY_TAG}\n${route}\n${box}`);
 }
 
 /** @param {Uint8Array} pub @param {Uint8Array} message @param {Uint8Array} sig */
@@ -897,7 +904,12 @@ export class RouteRelay {
     // whether the box is on now, and when it was last on: the gateway lists every computer of a Personal Space with this on the asleep page
     if (url.pathname === "/online" && request.method === "GET") {
       const on = Boolean(this.control());
-      return json(200, { online: on, seenAt: on ? Date.now() : (await this.ctx.storage.get("seen")) || null });
+      const boxKey = await this.ctx.storage.get("boxkey");
+      return json(200, {
+        online: on,
+        seenAt: on ? Date.now() : (await this.ctx.storage.get("seen")) || null,
+        ...(boxKey ? { boxKey } : {}),
+      });
     }
     if (url.pathname === "/p" && request.method === "POST") return this.onPublic(request);
     if (url.pathname === "/signin/ask" && request.method === "POST") {
@@ -1192,6 +1204,29 @@ export class RouteRelay {
         return;
       }
       return this.onPublicReply(c);
+    }
+    if (message.includes('"boxkey"')) {
+      // The box says which X25519 key devices pin for it, signed with its route key: the relay checks the signature against the key whose hash IS the route id, and serves the statement in /online for the
+      // name's info.json, so a device with no link can pin it after checking the same two things itself (relay/client/attest.js). A bad statement is dropped; the box repeats it at every connect.
+      let c;
+      try {
+        c = JSON.parse(message);
+      } catch {
+        return;
+      }
+      if (c && c.t === "boxkey") {
+        const route = String(/** @type {any} */ (this.role(ws)).route || "");
+        const pub = unb64url(String(c.pub || "")) || new Uint8Array(0);
+        const sig = unb64url(String(c.sig || "")) || new Uint8Array(0);
+        const box = String(c.box || "");
+        if (
+          /^[A-Za-z0-9_-]{43}$/.test(box) &&
+          (await routeId(pub)) === route &&
+          (await verifyRoute(pub, boxKeyMessage(route, box), sig))
+        )
+          await this.ctx.storage.put("boxkey", { box, pub: b64url(pub), sig: b64url(sig) });
+      }
+      return;
     }
     if (message.includes('"signin.watch"')) {
       let c;

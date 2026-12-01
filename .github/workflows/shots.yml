@@ -177,9 +177,9 @@ jobs:
           if-no-files-found: error
   release-evidence-walks:
     # The browser walks that need the web export and were in no workflow, so every check shard skipped them (5 Nov: 23 files, projects-shell among them). A job of its own beside
-    # release-evidence, with the same 35 minute cap, rather than a longer cap on that job. --no-skip makes a skipped test a failure: a skip is not a pass. Part of the rc.22 cut gate.
+    # release-evidence, rather than a longer cap on that job. --no-skip makes a skipped test a failure: a skip is not a pass. Part of the rc.22 cut gate.
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50 # rc.45 took 34 of 35 min; rc.46 was cut at 35 min 16 s with every walk it reached green (1 Dec 2026), as walks-b and walks-c were on 17 Nov
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/deps

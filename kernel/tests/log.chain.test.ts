@@ -250,3 +250,25 @@ test("group commit: 200 concurrent appends all land once, seqs are 1..200, the c
     await log.close();
   }
 });
+
+test("a whole-chain check does not hold the db worker: an append and a read that arrive during it are answered before it ends, and it still passes", async () => {
+  const log = await LogClient.open({ path: path.join(dir(), "events.db"), space: "sp_1" });
+  try {
+    for (let b = 0; b < 40; b++) await Promise.all(Array.from({ length: 500 }, (_, i) => log.append(ev(b * 500 + i))));
+    let verified = false;
+    const check = log.verify().then((r) => {
+      verified = true;
+      return r;
+    });
+    await new Promise((r) => setTimeout(r, 1));
+    const added = await log.append(ev(99_999));
+    const read = await log.read({ after: 0, limit: 5 });
+    assert.equal(read.length, 5);
+    assert.equal(verified, false, "the check was still running when the append and the read were answered");
+    assert.equal(added.seq, 20_001);
+    const r = await check;
+    assert.equal(r.ok, true, JSON.stringify(r));
+  } finally {
+    await log.close();
+  }
+});

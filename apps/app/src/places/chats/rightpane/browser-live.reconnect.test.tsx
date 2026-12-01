@@ -117,3 +117,30 @@ test("when it cannot be reached it says so and Try again opens it once more", as
     restore();
   }
 });
+
+test("a watcher whose socket is lost three times before any frame goes on by the picture stream, not Reconnecting for ever", async () => {
+  const restore = installDom();
+  const back = install();
+  try {
+    const r = rig();
+    const root = await mount(createRoot, <BrowserLive agentId="a" control={false} call={r.call} spaceUrl="http://s" />);
+    await flush();
+    // each socket is lost the moment it opens, as one the relay does not carry is
+    for (let i = 0; i < 6 && FakeSocket.all.length < 3; i++) {
+      await sleep(20);
+      FakeSocket.all[FakeSocket.all.length - 1]?.onclose?.();
+      await flush();
+      await sleep(700);
+      await flush();
+    }
+    await sleep(900);
+    await flush();
+    assert.equal(FakeSocket.all.length, 3, "no fourth socket: it stopped trying the socket");
+    const view = find(root, "browser-live-view-image");
+    assert.ok(view, "the picture stream is shown");
+    assert.equal(find(root, "browser-live-view-state"), null, "and it does not say Reconnecting");
+  } finally {
+    back();
+    restore();
+  }
+});

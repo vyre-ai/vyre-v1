@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRoot } from "test-renderer";
 import { find, flush, installDom, mount, press, textOf } from "../../../../../../ui/src/testing/dom.ts";
 import { LiveFolders } from "./LiveFolders.tsx";
-import { liveRow, needsReconnect, orderRows, skippedWords, summaryLine, whoWords } from "./model.ts";
+import { liveRow, needsReconnect, orderRows, readShares, skippedWords, summaryLine, whoWords } from "./model.ts";
 import type { MountRow, Share } from "./model.ts";
 
 installDom();
@@ -197,4 +197,30 @@ test("a cloud folder says whether it is two-way or read only, offers the other, 
   assert.match(chosen.detail, /^Read only$/);
   assert.deepEqual(liveRow(m({ kind: "local", readOnly: false }), null, NOW).actions.includes("read_only"), false);
   assert.match(liveRow(m({ scanned: 12_400 }), null, NOW).detail, /Reading it: 12,400 items so far/);
+});
+
+test("a mounted folder whose shares this person may not read is asked about once, not on every read", async () => {
+  const asked: string[] = [];
+  const call = async (_cap: string, input: unknown): Promise<unknown> => {
+    const id = (input as { resource: { id: string } }).resource.id;
+    asked.push(id);
+    if (id === "fld_theirs")
+      throw Object.assign(new Error("listing shares needs view on this"), { code: "permission.no_grant" });
+    if (id === "fld_down") throw Object.assign(new Error("offline"), { code: "gateway.bad_answer" });
+    return { shares: [share("person", "usr_a")] };
+  };
+  const list = [{ folderId: "fld_mine" }, { folderId: "fld_theirs" }, { folderId: "fld_down" }];
+  const refused = new Set<string>();
+  const first = await readShares(call, list, refused);
+  assert.equal(first[0]?.length, 1);
+  assert.equal(first[1], null);
+  assert.equal(first[2], null, "a failure that is not a refusal is also unknown");
+  const second = await readShares(call, list, refused);
+  assert.equal(second[1], null);
+  assert.deepEqual(
+    asked,
+    ["fld_mine", "fld_theirs", "fld_down", "fld_mine", "fld_down"],
+    "the refused folder is not asked again; one that merely failed is",
+  );
+  assert.deepEqual([...refused], ["fld_theirs"]);
 });

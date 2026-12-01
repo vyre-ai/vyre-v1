@@ -8,7 +8,7 @@
 //             The grants carry the source `projfolder:<recordId>` so they are replaced as a set. A project with a projects row already has its roles written on the folder (applyRole).
 //             In a Personal Space the owner sees everything and no grant is written.
 import { UNIT_MS, loopYield } from "../../../lib/loop-budget.ts";
-import { call, codeOf, ensure, followRecord, projectByRecord, tolerant } from "../projections.ts";
+import { call, codeOf, ensure, followRecord, kindOfPrincipal, projectByRecord, tolerant } from "../projections.ts";
 import type { ProjectsCtx } from "../projections.ts";
 import { makeProject, projectsRoot } from "./project.ts";
 import type { Role } from "../projections.ts";
@@ -134,8 +134,11 @@ export async function adoptRecord(ctx: ProjectsCtx, type: string, recordId: stri
     const role: Role = rank(s.grant?.level) >= rank("edit") ? "member" : "guest";
     if (roles.get(sub.id) !== "member") roles.set(sub.id, role);
   }
+  const here = new Map<string, boolean>();
+  for (const id of [...roles.keys(), ...(lead ? [lead] : [])]) here.set(id, await isHere(ctx, id));
+  // a person who is gone from the Space (removed, or never in it) cannot hold a role: the record is still adopted, without them
   const members: Array<{ principal: string; role: Role }> = [...roles]
-    .filter(([id]) => id !== lead)
+    .filter(([id]) => id !== lead && here.get(id) !== false)
     .map(([principal, role]) => ({ principal, role }));
   const made = await makeProject(ctx, {
     type,
@@ -144,7 +147,7 @@ export async function adoptRecord(ctx: ProjectsCtx, type: string, recordId: stri
     members,
     source: "new",
     key: `adopt:${recordId}`,
-    ...(lead && lead.startsWith("usr_") ? { lead } : {}),
+    ...(lead && lead.startsWith("usr_") && here.get(lead) !== false ? { lead } : {}),
     existing: { recordId, ...(folderId ? { folderId } : {}) },
   });
   if (folderId) {
@@ -162,6 +165,50 @@ export async function adoptRecord(ctx: ProjectsCtx, type: string, recordId: stri
     );
   }
   return made;
+}
+
+/** Whether a person, agent or group still exists in the Space: false only when the Space says it is gone (removed or unknown); a call that fails any other way does not decide. */
+async function isHere(ctx: ProjectsCtx, id: string): Promise<boolean> {
+  const kind = kindOfPrincipal(id);
+  if (!kind) return false;
+  try {
+    if (kind === "group") await call(ctx, "access.groups.get", { groupId: id });
+    else {
+      const got = await call<{ principal?: { status?: string } }>(ctx, "access.principals.get", {
+        principal: { kind, id },
+      });
+      if (got.principal?.status === "removed") return false;
+    }
+    return true;
+  } catch (e) {
+    const code = codeOf(e);
+    return !(
+      code === "validation.not_found" ||
+      code === "validation.bad_input" ||
+      code === "validation.precondition_failed"
+    );
+  }
+}
+
+// ---- records the sweep cannot adopt -----------------------------------------------------------------------------------------------------------------------------------------------------
+// A record that stays unadoptable (the Space refuses to make its project for a reason no retry cures) is marked, so the ten-minute sweep stops trying it and sweepNeeded stops counting it; the mark lapses after a day, so a cure is found.
+const UNADOPTABLE_TABLE =
+  "CREATE TABLE IF NOT EXISTS projects_unadoptable (record_id TEXT PRIMARY KEY, code TEXT NOT NULL, at INTEGER NOT NULL)";
+const UNADOPTABLE_MS = 24 * 60 * 60_000;
+function markedRecords(ctx: ProjectsCtx): Set<string> {
+  ctx.db.run(UNADOPTABLE_TABLE);
+  const rows = ctx.db.all("SELECT record_id, at FROM projects_unadoptable") as Array<{ record_id: string; at: number }>;
+  const now = ctx.now();
+  return new Set(rows.filter((r) => now - r.at < UNADOPTABLE_MS).map((r) => r.record_id));
+}
+function markUnadoptable(ctx: ProjectsCtx, recordId: string, code: string): void {
+  ctx.db.run(UNADOPTABLE_TABLE);
+  ctx.db.run(
+    "INSERT OR REPLACE INTO projects_unadoptable (record_id, code, at) VALUES (?, ?, ?)",
+    recordId,
+    code,
+    ctx.now(),
+  );
 }
 
 /** The folder follows the title of the record. */
@@ -306,6 +353,7 @@ export async function syncAccess(
 }
 
 const FOLLOWED = new WeakSet<object>();
+const FOLLOW_SWEEP = "follow-all-v1";
 /**
  * Once per boot: every record files folder and every project folder follows its record (access.audience_set follows), so a folder made before folders followed their records stops being open to people
  * who cannot see the record. Idempotent: setting the same parent again changes nothing.
@@ -314,6 +362,13 @@ export async function followRecords(ctx: ProjectsCtx): Promise<void> {
   if (FOLLOWED.has(ctx.db)) return;
   ensure(ctx.db);
   ctx.db.run(RECORD_FILES_TABLE);
+  // A folder made since folders follow their records follows from the start, so this sweep is a repair of old folders and runs to the end once, not at every start: on a firm of 275,000 rows it was
+  // an access.audience_set for every folder at every start, each settling the Space's whole access view first, 30 to 56 s of work after the server listened. Bump the name to repeat it.
+  ctx.db.run("CREATE TABLE IF NOT EXISTS projects_sweeps (name TEXT PRIMARY KEY, done_at INTEGER NOT NULL)");
+  if (ctx.db.all("SELECT 1 FROM projects_sweeps WHERE name = ?", FOLLOW_SWEEP).length > 0) {
+    FOLLOWED.add(ctx.db);
+    return;
+  }
   const pairs: Array<{ folder: string; record: string }> = [];
   for (const r of ctx.db.all("SELECT record_id, folder_id FROM projects_record_files") as Array<{
     record_id: string;
@@ -324,10 +379,13 @@ export async function followRecords(ctx: ProjectsCtx): Promise<void> {
     `SELECT "recordId", "folderId" FROM projects_project WHERE "folderId" IS NOT NULL`,
   ) as Array<{ recordId: string; folderId: string }>)
     pairs.push({ folder: r.folderId, record: r.recordId });
+  let all = true;
   for (const x of pairs) {
     await loopYield(UNIT_MS); // one folder at a time: the loop is given back when the work since it last ran has used a unit
-    await followRecord(ctx, x.folder, x.record, { sweep: true });
+    if (!(await followRecord(ctx, x.folder, x.record, { sweep: true }))) all = false;
   }
+  // a folder that could not follow yet (a neighbour down, a refusal) leaves the sweep to run again at the next start
+  if (all) ctx.db.run("INSERT OR IGNORE INTO projects_sweeps (name, done_at) VALUES (?, ?)", FOLLOW_SWEEP, Date.now());
   FOLLOWED.add(ctx.db);
 }
 
@@ -421,6 +479,7 @@ export async function sweepNeeded(ctx: ProjectsCtx): Promise<boolean> {
     {},
   );
   let records = 0;
+  const marked = markedRecords(ctx);
   for (const t of described.types ?? []) {
     const type = t.name ?? t.key;
     if (t.template !== "project" || !type) continue;
@@ -432,7 +491,7 @@ export async function sweepNeeded(ctx: ProjectsCtx): Promise<boolean> {
     records += (await call<{ count: number }>(ctx, "records.counts", { type })).count ?? 0;
   }
   const projects = (ctx.db.all("SELECT COUNT(*) AS n FROM projects_project") as Array<{ n: number }>)[0]?.n ?? 0;
-  return records > projects;
+  return records - marked.size > projects;
 }
 
 /**
@@ -455,6 +514,7 @@ export async function backfill(realCtx: ProjectsCtx): Promise<number> {
     {},
   );
   let made = 0;
+  const marked = markedRecords(ctx);
   for (const t of described.types ?? []) {
     const type = t.name ?? t.key;
     if (t.template !== "project" || !type) continue;
@@ -467,6 +527,7 @@ export async function backfill(realCtx: ProjectsCtx): Promise<number> {
       for (const row of page.rows ?? []) {
         // bounded slices: the sweep counts its work with the pumps' (lib/loop-budget.ts), then the event loop runs
         await loopYield(UNIT_MS);
+        if (marked.has(row.id)) continue;
         const fields = row.fields ?? row.data ?? {};
         const had = fstr(fields["folder"]);
         try {
@@ -474,6 +535,7 @@ export async function backfill(realCtx: ProjectsCtx): Promise<number> {
         } catch (e) {
           // the record could not become a project (a person on it is gone, say): it still gets its folder, and the next sweep tries again
           ctx.log.warn("projects: a project record was not adopted", { recordId: row.id, error: codeOf(e) });
+          if (codeOf(e) === "validation.bad_input") markUnadoptable(ctx, row.id, codeOf(e));
           try {
             if (await ensureFolder(ctx, type, row.id)) made++;
           } catch (e2) {

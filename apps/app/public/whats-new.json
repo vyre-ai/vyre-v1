@@ -1,10 +1,10 @@
 {
-  "version": "1.0.0-rc.45",
+  "version": "1.0.0-rc.46",
   "lines": [
-    "A browser is never stuck on Almost ready: it says why it did not start and offers Try again.",
-    "A stopped browser restarts itself, and an agent's browser opens on servers again.",
-    "Big Spaces open records about twice as fast.",
-    "Sync and update freezes are cut on large Spaces.",
-    "A renamed field is still found in search."
+    "A removed member's username is free again, and a taken one offers \"This is me, sign in\".",
+    "Sign in to a Space by its name from any browser with your username and password.",
+    "The terminal and an agent's browser now work on a Space reached through the relay.",
+    "If you can't open an agent's computer, it says so and who to ask.",
+    "Large Spaces start faster and stop rescanning every 10 minutes."
   ]
 }
