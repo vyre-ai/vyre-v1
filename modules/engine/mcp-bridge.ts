@@ -75,6 +75,8 @@ export interface McpBridgeOptions {
   /** The Node that runs the shim inside the sandbox. Default: this process's. */
   node?: string;
   fetch?: typeof fetch;
+  /** Sets the socket's mode. Default: fs.chmodSync. Tests give one that fails the way a virtiofs mount does. */
+  chmod?: (p: string, mode: number) => void;
 }
 
 export interface McpBridge {
@@ -198,6 +200,18 @@ export function mcpConnection(
   };
 }
 
+/** Codes of a mount that cannot hold a mode on a socket file (a virtiofs, 9p or similar data folder, as on a Mac mini Docker server): the folder's own rule still decides who reaches it. */
+const NO_MODE = new Set(["EINVAL", "ENOTSUP", "EOPNOTSUPP", "EPERM"]);
+
+/** Makes the socket the person's alone where the mount allows it. A mount that cannot set a mode on a socket does not stop the bridge: every turn of the Space would fail with engine.mcp_unavailable. */
+export function restrictSocket(p: string, chmod: (p: string, mode: number) => void = fs.chmodSync): void {
+  try {
+    chmod(p, 0o600);
+  } catch (e) {
+    if (!NO_MODE.has((e as NodeJS.ErrnoException).code ?? "")) throw e;
+  }
+}
+
 export async function openMcpBridge(m: { url: string; token: string }, o: McpBridgeOptions): Promise<McpBridge> {
   const doFetch = o.fetch ?? fetch;
   fs.mkdirSync(o.scratch, { recursive: true });
@@ -232,7 +246,7 @@ export async function openMcpBridge(m: { url: string; token: string }, o: McpBri
       server.once("error", bad);
       server.listen(sock.listen, () => ok());
     });
-    if (process.platform !== "win32") fs.chmodSync(sock.listen, 0o600);
+    if (process.platform !== "win32") restrictSocket(sock.listen, o.chmod ?? fs.chmodSync);
   } catch (e) {
     sock.remove();
     throw e;

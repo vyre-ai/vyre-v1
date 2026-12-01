@@ -6,7 +6,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { openMcpBridge, SHIM_SOURCE } from "../mcp-bridge.ts";
+import { openMcpBridge, restrictSocket, SHIM_SOURCE } from "../mcp-bridge.ts";
 
 const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-mcpb-")));
 
@@ -130,4 +130,44 @@ test("a 120-character data folder still gives a bridge the shim reaches", async 
   assert.deepEqual(JSON.parse(out.trim()), { jsonrpc: "2.0", id: 7, result: { ok: true } });
   await b.close();
   fs.rmSync(base, { recursive: true, force: true });
+});
+
+test("a data folder that cannot set a mode on a socket (virtiofs: chmod gives EINVAL) still gives a working bridge", async () => {
+  const bad = (): never => {
+    throw Object.assign(new Error("EINVAL: invalid argument, chmod"), { code: "EINVAL" });
+  };
+  const b = await openMcpBridge({ url: "http://127.0.0.1:1/mcp", token: "t" }, { scratch, chmod: bad });
+  try {
+    await new Promise<void>((ok, no) => {
+      const c = net.connect(b.socket);
+      c.once("connect", () => {
+        c.destroy();
+        ok();
+      });
+      c.once("error", no);
+    });
+  } finally {
+    await b.close();
+  }
+});
+
+test("restrictSocket ignores the modes a mount cannot hold and throws the rest", () => {
+  for (const code of ["EINVAL", "ENOTSUP", "EOPNOTSUPP", "EPERM"])
+    assert.doesNotThrow(() =>
+      restrictSocket("/x", () => {
+        throw Object.assign(new Error(code), { code });
+      }),
+    );
+  assert.throws(
+    () =>
+      restrictSocket("/x", () => {
+        throw Object.assign(new Error("gone"), { code: "ENOENT" });
+      }),
+    /gone/,
+  );
+  let mode = 0;
+  restrictSocket("/x", (_p, m) => {
+    mode = m;
+  });
+  assert.equal(mode, 0o600);
 });
