@@ -234,6 +234,14 @@ export function ShellHost({
         const now = readStored(undefined, stored.baseUrl);
         if (now && now.token === stored.token) writeStored({ ...now, syncEpoch: e });
       },
+      onDeviceRestart: () => {
+        // a live link that is cut young again and again starts the device over: what was kept of its sync state goes, and the next hello is a first one
+        const now = readStored(undefined, stored.baseUrl);
+        if (now && now.token === stored.token) {
+          const { syncEpoch: _forgotten, ...rest } = now;
+          writeStored(rest);
+        }
+      },
       notice: (text) => {
         navRef.current?.flash(text);
       },

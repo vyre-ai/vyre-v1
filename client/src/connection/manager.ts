@@ -14,7 +14,12 @@ import type { Dial, Transport } from "./transport.ts";
 
 export const HEARTBEAT_MS = 15_000;
 export const HEARTBEAT_DEAD_MS = 40_000;
+/** How long a socket that is open may take to answer hello: counted from the moment it opens (not from the start of the dial, which includes the ticket fetch), and restarted by every frame that arrives. */
 export const HELLO_TIMEOUT_MS = 10_000;
+/** How long the dial itself (the ticket, the handshake) may take before the endpoint counts as down. */
+export const DIAL_TIMEOUT_MS = 30_000;
+/** A link that lived less than this and moved the cursor not at all is a flap; this many in a row is "flapping" (the app is told, once). */
+export const FLAPPING_AFTER = 3;
 export const IDLE_CLOSE_MS = 30_000;
 export const BACKOFF_BASE_MS = 500;
 export const BACKOFF_CAP_MS = 30_000;
@@ -38,7 +43,11 @@ export interface ConnectionOpts {
   heartbeatMs?: number;
   deadMs?: number;
   idleCloseMs?: number;
+  /** The first wait after a link that died young (default BACKOFF_BASE_MS); it doubles with each one in a row up to BACKOFF_CAP_MS. A web page asks 2 s, so it does not redial every two seconds for ever. */
+  flapBackoffMs?: number;
   on?: {
+    /** The link has died young `flaps` times in a row; told once when it reaches FLAPPING_AFTER. The app starts the device over (live.ts). */
+    flapping?(flaps: number): void;
     status?(s: Status, endpoint: Endpoint | null): void;
     /** The server answered hello with a mode other than live (read-only, resync, purge). */
     mode?(mode: Mode, ok: HelloOk): void;
@@ -99,6 +108,8 @@ export function createConnection(o: ConnectionOpts): Connection {
   let adoptedAt = 0;
   let cursorAtAdopt = 0;
   let behindAtAdopt = false;
+  /** links in a row that died young with the cursor where it was: the first is an ordinary drop (redialed at once), the second and after are flaps */
+  let youngDeaths = 0;
   let flaps = 0;
   let cancelSettle: (() => void) | null = null;
   const stats = { dials: 0, opened: 0, closed: 0, failovers: 0 };
@@ -137,7 +148,12 @@ export function createConnection(o: ConnectionOpts): Connection {
         }
         reject(superseded ? new Superseded(why) : new Error(why));
       };
-      const cancel = clock.after(HELLO_TIMEOUT_MS, () => fail("hello timed out"));
+      // the dial has its own limit; the hello's starts when the socket is open and starts again with every frame, so a slow ticket fetch or a busy link is not "no answer"
+      let cancel = clock.after(DIAL_TIMEOUT_MS, () => fail("dial timed out"));
+      const rearm = (): void => {
+        cancel();
+        cancel = clock.after(HELLO_TIMEOUT_MS, () => fail("hello timed out"));
+      };
       abort.signal.addEventListener("abort", () => fail("superseded", true), { once: true });
       o.dial(ep, abort.signal).then(
         (t) => {
@@ -150,10 +166,12 @@ export function createConnection(o: ConnectionOpts): Connection {
             return;
           }
           transport = t;
+          rearm();
           const buffered: unknown[] = [];
           let answered: HelloOk | null = null;
           t.onFrame((f) => {
             if (!answered) {
+              if (!done) rearm();
               const ok = readHelloOk(f);
               if (!ok) return;
               answered = ok;
@@ -271,7 +289,7 @@ export function createConnection(o: ConnectionOpts): Connection {
       cancelSettle = clock.after(SETTLE_MS, () => {
         cancelSettle = null;
         if (gen !== generation || current?.t !== r.t) return;
-        flaps = 0;
+        // live again; the count of flaps is not cleared here: a link that is cut ten seconds after it opens has "held" three seconds every time. It is cleared when a link lives past the flap window.
         behindAtAdopt = false;
         set("live");
       });
@@ -364,8 +382,12 @@ export function createConnection(o: ConnectionOpts): Connection {
   /** The link failed (closed, silent, or a batch would not apply): mark the endpoint, reconnect to the best other one. */
   function lost(ep: Endpoint, _why: string, mark = true): void {
     if (!current || current.ep !== ep) return;
-    const flapped = behindAtAdopt && o.cursor.get() === cursorAtAdopt && clock.now() - adoptedAt < FLAP_MS;
+    // a link that died young and moved nothing is a flap (it was behind or not: a link that is cut every ten seconds is not "fine" because it had nothing to say)
+    const diedYoung = o.cursor.get() === cursorAtAdopt && clock.now() - adoptedAt < FLAP_MS;
+    youngDeaths = diedYoung ? youngDeaths + 1 : 0;
+    const flapped = (behindAtAdopt && diedYoung) || youngDeaths >= 2;
     flaps = flapped ? flaps + 1 : 0;
+    if (flaps === FLAPPING_AFTER) o.on?.flapping?.(flaps);
     if (mark) down(ep);
     stats.failovers++;
     drop();
@@ -379,7 +401,8 @@ export function createConnection(o: ConnectionOpts): Connection {
     // The link was fine and the replica could not take the batch: wait before trying again, so a batch that always fails does not spin.
     attempts++;
     cancelRetry?.();
-    cancelRetry = clock.after(Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** (attempts - 1)), () => {
+    const base = flapped ? (o.flapBackoffMs ?? BACKOFF_BASE_MS) : BACKOFF_BASE_MS;
+    cancelRetry = clock.after(Math.min(BACKOFF_CAP_MS, base * 2 ** (attempts - 1)), () => {
       cancelRetry = null;
       void connect();
     });
