@@ -603,6 +603,12 @@ test("a taken username says so in words and offers This is me, sign in, which ca
   assert.match(out, /@maya is taken\./);
   assert.ok(tagOf(out, "this-is-me"), "the sign-in way out is offered under the taken name");
   assert.match(out, /This is me, sign in/);
+  assert.match(
+    out,
+    /color:var\(--accent\)[^>]*>This is me, sign in/,
+    "the way out is in the accent colour, not the quiet grey",
+  );
+  assert.match(out, /font-weight:600[^>]*>This is me, sign in/, "at an action link's weight");
   assert.equal(
     tagOf(
       html({ stage: "steps", step: 1, user: "dana", pw: "harbor-lamp-ninety", pw2: "harbor-lamp-ninety" }),

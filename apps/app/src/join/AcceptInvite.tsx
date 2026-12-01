@@ -326,6 +326,7 @@ function SignInStep({ state, dispatch, rules }: Pick<AcceptInviteProps, "invite"
         // the name may be the person's own (they joined this Space before): sign in with it instead of making another
         <TextButton
           testID="this-is-me"
+          accent
           label="This is me, sign in"
           onPress={() => {
             set({ siUser: u, siPw: "" });
