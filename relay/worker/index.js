@@ -37,7 +37,7 @@
 import { onGithub } from "./github.js";
 export { GithubLinks } from "./github.js";
 export { HostSlot, PUBLIC } from "./phone.js";
-import { gatewayOf, onHost, passthrough, hostControl, PUBLIC, HOOKS } from "./phone.js";
+import { gatewayOf, onHost, passthrough, hostControl, PUBLIC, HOOKS, SERVICE } from "./phone.js";
 export const BOX_AUTH_TAG = "vyre-relay-box-v1";
 /** What a box signs with its route key to say which X25519 key devices should pin for it: `vyre-box-key-v1\n<route>\n<box key, base64url>`. */
 export const BOX_KEY_TAG = "vyre-box-key-v1";
@@ -264,7 +264,7 @@ export default {
     const gateway = gatewayOf(url, env);
     if (gateway)
       return "name" in gateway
-        ? onHost(request, env, gateway.name, gateway.artifact === true)
+        ? onHost(request, env, gateway.name, gateway.artifact === true, gateway.service === true)
         : passthrough(request, env);
     if (url.pathname === "/health")
       return new Response(JSON.stringify({ ok: true, version: String(env.RELAY_VERSION || "dev") }), {
@@ -953,7 +953,15 @@ export class RouteRelay {
     const w = this.publicWindow;
     const ip = String(head.ip || "");
     const seen = w.ips.get(ip) || 0;
-    if (w.n >= PUBLIC.perMinute || seen >= PUBLIC.ipPerMinute)
+    // a service host (an app: many assets a page) has a budget of its own, counted apart from the public path's
+    const service = head.s === true;
+    const budget = service ? SERVICE : PUBLIC;
+    const serviceKey = `s:${ip}`;
+    if (service) {
+      if (!w.service) w.service = { n: 0, ips: new Map() };
+      if (w.service.n >= budget.perMinute || (w.service.ips.get(serviceKey) || 0) >= budget.ipPerMinute)
+        return new Response(null, { status: 429, headers: { "retry-after": "60" } });
+    } else if (w.n >= PUBLIC.perMinute || seen >= PUBLIC.ipPerMinute)
       return new Response(null, { status: 429, headers: { "retry-after": "60" } });
     // a web request trigger has its own minute, in two counts. ACCEPTED requests (the box answered 200): 120 for the Space, 30 for one hook, 20 for one address on one hook, so a busy
     // sender on a shared address is limited only on its own hook. REFUSED requests (any other answer): 20 for one address across the Space, so a stranger spraying ids or secrets stops after
@@ -971,10 +979,15 @@ export class RouteRelay {
         (h.refused.get(ip) || 0) >= HOOKS.refusedPerVisitor;
       if (over) return new Response(null, { status: 429, headers: { "retry-after": "60" } });
     }
-    w.n++;
-    w.ips.set(ip, seen + 1);
+    if (service) {
+      w.service.n++;
+      w.service.ips.set(serviceKey, (w.service.ips.get(serviceKey) || 0) + 1);
+    } else {
+      w.n++;
+      w.ips.set(ip, seen + 1);
+    }
     if (!this.publicOpen) this.publicOpen = new Map();
-    if (this.publicOpen.size >= PUBLIC.concurrent)
+    if (this.publicOpen.size >= budget.concurrent)
       return new Response(null, { status: 503, headers: { "retry-after": "5" } });
     const body = new Uint8Array(await request.arrayBuffer());
     const id = b64url(random(9));
@@ -986,12 +999,13 @@ export class RouteRelay {
         writer,
         readable: flow.readable,
         answered: false,
+        service,
         size: 0,
         timer: /** @type {any} */ (null),
       };
       entry.timer = setTimeout(
         () => this.publicEnd(id, 504),
-        head.door === true ? PUBLIC.doorTimeoutMs : PUBLIC.timeoutMs,
+        service ? SERVICE.timeoutMs : head.door === true ? PUBLIC.doorTimeoutMs : PUBLIC.timeoutMs,
       );
       this.publicOpen.set(id, entry);
       this.json(control, { t: "p.req", id, ...head, more: body.length > 0 });
@@ -1047,6 +1061,10 @@ export class RouteRelay {
             /* not a header */
           }
         }
+      // a service answer may set several cookies: the box sends them as a list, and the Worker checks each one before it reaches the browser (phone.js serviceHeaders)
+      if (e.service && Array.isArray(/** @type {any} */ (m).cookies))
+        for (const c of /** @type {any} */ (m).cookies.slice(0, 20))
+          if (typeof c === "string") headers.append("set-cookie", c);
       e.answered = true;
       if ([204, 205, 304].includes(status)) {
         e.writer.close().catch(() => {});
@@ -1057,7 +1075,7 @@ export class RouteRelay {
     } else if (m.t === "p.data" && e.answered) {
       const bytes = b64ToBytes(String(m.b));
       e.size += bytes.length;
-      if (e.size > PUBLIC.maxResponse) return this.publicEnd(id, 502);
+      if (e.size > (e.service ? SERVICE.maxResponse : PUBLIC.maxResponse)) return this.publicEnd(id, 502);
       e.writer.write(bytes).catch(() => {});
     } else if (m.t === "p.end") {
       this.publicOpen.delete(id);
