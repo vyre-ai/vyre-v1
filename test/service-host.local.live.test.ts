@@ -194,6 +194,41 @@ test(
       assert.equal((await ask(d, `/x/${"1".repeat(48)}`, HOST)).status, 404);
       assert.equal(up.hits(), before, "the service was not dialled for a stranger");
 
+      // a bookmarked or typed address: a person looking at a page with no session is sent to the Space's own address, which signs them in and sends them back with a code; the page's own requests and frames get the refusal
+      const spaceOrigin = new URL(d.url).origin;
+      const navigate = {
+        accept: "text/html,application/xhtml+xml",
+        "sec-fetch-mode": "navigate",
+        "sec-fetch-dest": "document",
+      };
+      for (const headers of [
+        navigate,
+        { ...navigate, cookie: `__vyre_s=${"0".repeat(48)}` },
+        { accept: "text/html" },
+      ]) {
+        const r = await ask(d, "/", HOST, { headers });
+        assert.equal(r.status, 302, JSON.stringify(headers));
+        assert.equal(r.headers.location, `${spaceOrigin}/open/site/docs`);
+        assert.ok(!/Document Studio/.test(r.body.toString()));
+      }
+      assert.equal(
+        (await ask(d, "/cases?x=1&y=%2F", HOST, { headers: navigate })).headers.location,
+        `${spaceOrigin}/open/site/docs?next=${encodeURIComponent("/cases?x=1&y=%2F")}`,
+        "where they were going comes back with them",
+      );
+      for (const headers of [
+        { ...navigate, "sec-fetch-dest": "iframe" },
+        { accept: "application/json", "sec-fetch-mode": "cors" },
+        { accept: "image/avif,image/webp", "sec-fetch-mode": "no-cors", "sec-fetch-dest": "image" },
+      ])
+        assert.equal((await ask(d, "/", HOST, { headers })).status, 403, JSON.stringify(headers));
+      assert.equal(
+        (await ask(d, "/", HOST, { method: "POST", headers: navigate })).status,
+        403,
+        "only a page being looked at is sent on",
+      );
+      assert.equal(up.hits(), before, "and the service was not dialled for any of them");
+
       // a member opens it: a one-time code on the service host, traded once for the session cookie
       const opened = await ok(d, rubab.token, "sites.artifact_open", { artifactId: id, idempotencyKey: "sv-open" });
       const code = /\/x\/([0-9a-f]{48})/.exec(opened.path)?.[1] as string;
@@ -205,6 +240,23 @@ test(
       assert.ok(session, "a session cookie");
       assert.match(String(first.headers["set-cookie"]), /HttpOnly; SameSite=Lax/);
       assert.equal((await ask(d, opened.path, HOST)).status, 404, "a second use of the code is refused");
+      // the code takes the person on to where they were going, and only to a path of this service
+      for (const [next, to] of [
+        [encodeURIComponent("/cases?x=1"), "/cases?x=1"],
+        ["https%3A%2F%2Fevil.example%2F", "/"],
+        ["%2F%2Fevil.example", "/"],
+        ["cases", "/"],
+        ["%2Fa%5Cb", "/"],
+      ] as const) {
+        const again = await ok(d, rubab.token, "sites.artifact_open", {
+          artifactId: id,
+          idempotencyKey: `sv-next-${next}`,
+        });
+        const code2 = /\/x\/([0-9a-f]{48})/.exec(again.path)?.[1] as string;
+        const r = await ask(d, `/x/${code2}?next=${next}`, HOST);
+        assert.equal(r.status, 302);
+        assert.equal(r.headers.location, to, next);
+      }
       // a code of another site's host is no good here
       assert.equal(up.hits(), before);
 
@@ -269,6 +321,12 @@ test(
       // access is asked again at every request: the site made private for its owner alone ends the member's session at once
       const hitsOpen = up.hits();
       await ok(d, d.token, "sites.update", { siteId: id, access: "private", idempotencyKey: "sv-private" });
+      // a member the site is not shared with is refused at the source: no code is made for them
+      const no = await api(d, rubab.token, "sites.artifact_open", { artifactId: id, idempotencyKey: "sv-no-code" });
+      assert.ok(
+        no.status >= 400 && no.status < 500,
+        `a private site opens for no one it is not shared with: ${JSON.stringify(no.data)}`,
+      );
       assert.equal((await ask(d, "/", HOST, { headers: { cookie: session } })).status, 403);
       assert.equal(up.hits(), hitsOpen, "and the service was not dialled for it");
       await ok(d, d.token, "sites.update", { siteId: id, access: "space", idempotencyKey: "sv-space" });
