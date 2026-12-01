@@ -251,6 +251,35 @@ function quit(app: ChildProcess): Promise<void> {
   ]);
 }
 
+/**
+ * Takes the temp folder away once nothing writes into it. The app process exiting is not the server stopping: the server it started closes its databases and its log a moment later (rc.48: a
+ * folder removed in that moment gave ENOTEMPTY and failed a run whose every asserted step had passed). So it waits for the server's address to stop answering, then removes the folder, trying again
+ * if a last write lands; if it still cannot, it names what is left, so the next failure says what writes there.
+ */
+async function removeHome(home: string, url: string): Promise<void> {
+  const end = Date.now() + 20_000;
+  while (url && Date.now() < end) {
+    const up = await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(1_000) }).then(
+      () => true,
+      () => false,
+    );
+    if (!up) break;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  try {
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch (e) {
+    const left = (() => {
+      try {
+        return fs.readdirSync(home, { recursive: true }).slice(0, 40).join(", ");
+      } catch {
+        return "(unreadable)";
+      }
+    })();
+    throw new Error(`the temp folder could not be removed (${(e as Error).message}); left in it: ${left}`);
+  }
+}
+
 const state: { url: string; token: string; chatThread: string; sources: any[]; imported: string[] } = {
   url: "",
   token: "",
@@ -618,7 +647,7 @@ test(
       );
     } finally {
       if (second.app.exitCode === null) await quit(second.app).catch(() => second.app.kill("SIGKILL"));
-      fs.rmSync(home, { recursive: true, force: true });
+      await removeHome(home, state.url);
     }
   },
 );
