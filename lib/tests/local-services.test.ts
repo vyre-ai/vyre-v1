@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import {
+  allowsLocal,
   approvedAddressAllowed,
   approvedFor,
   clearLocalServices,
@@ -240,4 +241,19 @@ test("the HTTP step reaches an approved endpoint over http; without the approval
   );
   assert.equal(publicIp.ok, false, "and with a public address");
   assert.equal(seen.length, 1, "only the one good request was sent");
+});
+
+test("allowsLocal answers for a host, port and path from the installed list, and a removal applies at once", () => {
+  assert.equal(allowsLocal("host.docker.internal", 4460), false, "nothing approved");
+  let list: LocalService[] = [STUDIO, { scheme: "https", host: "localhost", port: 3443, pathPrefix: "/api" }];
+  setLocalServices(() => list);
+  assert.equal(allowsLocal("host.docker.internal", 4460), true);
+  assert.equal(allowsLocal("HOST.DOCKER.INTERNAL", 4460, "/x/y"), true, "case and any path under a whole-host approval");
+  assert.equal(allowsLocal("host.docker.internal", 4461), false, "another port");
+  assert.equal(allowsLocal("localhost", 3443, "/api/mcp"), true);
+  assert.equal(allowsLocal("localhost", 3443, "/apix"), false, "a prefix ends at a segment");
+  assert.equal(allowsLocal("localhost", 3443, "/api", "http"), false, "another scheme");
+  assert.equal(allowsLocal("localhost", 3443, "/api", "https"), true);
+  list = [];
+  assert.equal(allowsLocal("host.docker.internal", 4460), false, "removed: refused on the next ask");
 });

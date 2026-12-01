@@ -176,6 +176,22 @@ export function approvedFor(list: readonly LocalService[], address: string | URL
   return list.find((s) => serviceMatches(s, url));
 }
 
+/**
+ * May something on this server reach host:port (and the path, when given) because an admin approved it? Reads the installed list each time, so a removal applies on the next ask. The host is the
+ * name as typed in the approval (host.docker.internal, localhost, a private address), compared lower case and without brackets; with no scheme given an approval of either scheme counts.
+ */
+export function allowsLocal(host: string, port: number, path = "/", scheme?: "http" | "https"): boolean {
+  const h = normalizedHost(host);
+  const p = path.startsWith("/") ? path : `/${path}`;
+  return localServices().some(
+    (s) =>
+      s.host === h &&
+      s.port === port &&
+      (scheme === undefined || s.scheme === scheme) &&
+      (s.pathPrefix === undefined || p === s.pathPrefix || p.startsWith(`${s.pathPrefix}/`)),
+  );
+}
+
 // ---- the installed list ----
 
 let current: (() => readonly LocalService[]) | null = null;
