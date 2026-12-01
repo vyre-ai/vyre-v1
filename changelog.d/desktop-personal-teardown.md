@@ -1,0 +1,1 @@
+- The desktop Personal walk waits for the server to stop before removing its temp folder, retries the removal, and names what is left if it still cannot (it failed on ENOTEMPTY after every step had passed).
