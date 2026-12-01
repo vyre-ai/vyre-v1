@@ -59496,6 +59496,10 @@
           "repoUrl": {
             "type": "string"
           },
+          "service": {
+            "description": "A service on this server as host:port (for example host.docker.internal:4460), approved by an admin, opened for the Space's members by Vyre's own sign-in. The site is for the Space or private, never public",
+            "type": "string"
+          },
           "slug": {
             "type": "string"
           },
@@ -60809,6 +60813,10 @@
             "maximum": 65535,
             "minimum": 1,
             "type": "integer"
+          },
+          "service": {
+            "description": "A service on this server as host:port (for example host.docker.internal:4460), approved by an admin, opened for the Space's members by Vyre's own sign-in. The site is for the Space or private, never public",
+            "type": "string"
           },
           "settings": {
             "additionalProperties": true,

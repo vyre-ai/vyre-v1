@@ -526,6 +526,9 @@ const PUBLIC_CHUNK = 384 * 1024;
 const PUBLIC_MS = 30_000;
 const DOOR_MS = 120_000;
 const PUBLIC_METHODS = new Set(["GET", "HEAD", "POST"]);
+/** A service host (lib/service-host.ts) is an app: every method a browser uses, and a wait as long as the door's. */
+const SERVICE_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+const SERVICE_MS = 120_000;
 const DOOR_METHODS = new Set(["GET", "HEAD", "POST", "DELETE", "OPTIONS"]);
 /** The door for outside agents: /mcp and the addresses an MCP client signs in through (relay/worker/phone.js DOOR). The same list on both sides of the relay. */
 const DOOR =
@@ -617,6 +620,34 @@ export function artifactPathOk(p: string): boolean {
   return !/(^|\/)(\.|%2e){1,2}(\/|$)/i.test(bare) && !/%2f|%5c|\\/i.test(bare);
 }
 
+/**
+ * A service host's paths: any path of the app (the daemon's service route asks for the session on every one of them). Only a request the relay marks as the service host's (`s`, set for the
+ * <tok>-<name>-s.vyre.run hostname and nothing else) is let through, and never a path that climbs out of the app's own tree.
+ */
+export function servicePathOk(p: string): boolean {
+  if (p.length > 8192 || !p.startsWith("/") || p.startsWith("//")) return false;
+  const bare = p.split("?")[0] as string;
+  return !/(^|\/)(\.|%2e){1,2}(\/|$)/i.test(bare) && !/%2f|%5c|\\/i.test(bare);
+}
+
+/**
+ * What a visitor request is to the box, from the relay's `p.req` message: the request line, the headers the relay passed, and the marks it sets for the artifact host (`a`) and the service host (`s`) with the host
+ * name each was asked on. Nothing else of the message is taken, and no mark is taken from a message that has no host name to go with it.
+ */
+export function publicHeadOf(id: string, m: Record<string, unknown>) {
+  const host = typeof m["host"] === "string" ? m["host"] : undefined;
+  return {
+    id,
+    method: String(m["method"]),
+    path: String(m["path"]),
+    ip: String(m["ip"] ?? ""),
+    headers: m["headers"],
+    ...(host !== undefined && m["a"] === true ? { a: true } : {}),
+    ...(host !== undefined && m["s"] === true ? { s: true } : {}),
+    ...(host !== undefined ? { host } : {}),
+  };
+}
+
 /** One visitor request: to the daemon's own gateway on loopback, with no Cookie and no Authorization whatever the relay sent (an outside agent's token on /mcp alone is the exception: it is that request's whole point), and the answer back over the control socket. */
 export function servePublic(
   send: (m: unknown) => void,
@@ -627,6 +658,7 @@ export function servePublic(
     ip: string;
     headers: unknown;
     /** the artifact host's request: its own paths, with its own cookie going in and its Set-Cookie coming out, and its host name */ a?: unknown;
+    /** a service host's request (lib/service-host.ts): every path, the app's own cookies both ways, and its host name */ s?: unknown;
     host?: unknown;
   },
   body: Uint8Array,
@@ -643,12 +675,15 @@ export function servePublic(
   const door = doorPath(m.path);
   // the artifact host is a different origin from the app: only its own request carries a cookie, and only for its own paths; every other request is cookie-free as ever
   const art = m.a === true && typeof m.host === "string" && /^[a-z0-9.-]{3,253}$/.test(m.host);
-  if (!(door ? DOOR_METHODS : PUBLIC_METHODS).has(m.method) || !(art ? artifactPathOk(m.path) : publicPathOk(m.path))) {
+  const svc = !art && m.s === true && typeof m.host === "string" && /^[a-z0-9.-]{3,253}$/.test(m.host);
+  const methods = svc ? SERVICE_METHODS : door ? DOOR_METHODS : PUBLIC_METHODS;
+  const pathOk = svc ? servicePathOk(m.path) : art ? artifactPathOk(m.path) : publicPathOk(m.path);
+  if (!methods.has(m.method) || !pathOk) {
     fail(400);
     return;
   }
   const headers = cleanHeaders(m.headers);
-  if (art) headers["host"] = m.host as string;
+  if (art || svc) headers["host"] = m.host as string;
   else delete headers["cookie"];
   if (m.path.split("?")[0] !== "/mcp") delete headers["authorization"];
   headers["x-vyre-visitor"] = m.ip.slice(0, 64);
@@ -661,13 +696,21 @@ export function servePublic(
       method: m.method,
       path: m.path,
       headers,
-      timeout: door ? DOOR_MS : PUBLIC_MS,
+      timeout: svc ? SERVICE_MS : door ? DOOR_MS : PUBLIC_MS,
     },
     (res) => {
       const out: Record<string, string> = {};
       for (const [k, v] of Object.entries(res.headers)) if (typeof v === "string") out[k] = v;
       if (art && res.headers["set-cookie"]?.[0]) out["set-cookie"] = res.headers["set-cookie"][0]; // the artifact session, for the artifact host only
-      send({ t: "p.res", id: m.id, status: res.statusCode ?? 502, headers: out });
+      // a service sets as many cookies as its app does: all of them go back, as a list (the relay checks each one before the browser sees it)
+      const cookies = svc ? (res.headers["set-cookie"] ?? []).slice(0, 20) : [];
+      send({
+        t: "p.res",
+        id: m.id,
+        status: res.statusCode ?? 502,
+        headers: out,
+        ...(cookies.length ? { cookies } : {}),
+      });
       res.on("data", (c: Buffer) => {
         for (let at = 0; at < c.length; at += PUBLIC_CHUNK)
           send({ t: "p.data", id: m.id, b: c.subarray(at, at + PUBLIC_CHUNK).toString("base64") });
@@ -1171,13 +1214,7 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
       }
     };
     if (m["t"] === "p.req") {
-      const head = {
-        id,
-        method: String(m["method"]),
-        path: String(m["path"]),
-        ip: String(m["ip"] ?? ""),
-        headers: m["headers"],
-      };
+      const head = publicHeadOf(id, m);
       if (m["more"] === true) publicIn.set(id, { head, chunks: [] });
       else servePublic(send, head, EMPTY, o.localPort());
       return;

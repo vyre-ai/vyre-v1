@@ -21,24 +21,24 @@ if ("idempotencyKey" in o74) lf(o74["idempotencyKey"], p + "/idempotencyKey", e,
 
 function d_s_35e1355f03(v: unknown, p: string, e: string[]): void {
 {
-const x297 = v;
-const g297 = typeOf(x297);
-const b297: string[] = []; lf(x297, p, b297, L0); if (b297.length) e.push(...b297);
-if (g297 === "object") {
-if (g297 === 'object') { const o297 = x297 as Record<string, unknown>;
-if (!("providerDomainId" in o297)) e.push(p + "/providerDomainId" + ': required');
-if (!("name" in o297)) e.push(p + "/name" + ': required');
-if (!("status" in o297)) e.push(p + "/status" + ': required');
-if (!("spf" in o297)) e.push(p + "/spf" + ': required');
-if (!("dkim" in o297)) e.push(p + "/dkim" + ': required');
-if (!("dmarc" in o297)) e.push(p + "/dmarc" + ': required');
-if ("providerDomainId" in o297) lf(o297["providerDomainId"], p + "/providerDomainId", e, L1);
-if ("name" in o297) lf(o297["name"], p + "/name", e, L1);
-if ("status" in o297) lf(o297["status"], p + "/status", e, L165);
-if ("spf" in o297) lf(o297["spf"], p + "/spf", e, L16);
-if ("dkim" in o297) lf(o297["dkim"], p + "/dkim", e, L16);
-if ("dmarc" in o297) lf(o297["dmarc"], p + "/dmarc", e, L16);
-if ("region" in o297) lf(o297["region"], p + "/region", e, L1);
+const x296 = v;
+const g296 = typeOf(x296);
+const b296: string[] = []; lf(x296, p, b296, L0); if (b296.length) e.push(...b296);
+if (g296 === "object") {
+if (g296 === 'object') { const o296 = x296 as Record<string, unknown>;
+if (!("providerDomainId" in o296)) e.push(p + "/providerDomainId" + ': required');
+if (!("name" in o296)) e.push(p + "/name" + ': required');
+if (!("status" in o296)) e.push(p + "/status" + ': required');
+if (!("spf" in o296)) e.push(p + "/spf" + ': required');
+if (!("dkim" in o296)) e.push(p + "/dkim" + ': required');
+if (!("dmarc" in o296)) e.push(p + "/dmarc" + ': required');
+if ("providerDomainId" in o296) lf(o296["providerDomainId"], p + "/providerDomainId", e, L1);
+if ("name" in o296) lf(o296["name"], p + "/name", e, L1);
+if ("status" in o296) lf(o296["status"], p + "/status", e, L165);
+if ("spf" in o296) lf(o296["spf"], p + "/spf", e, L16);
+if ("dkim" in o296) lf(o296["dkim"], p + "/dkim", e, L16);
+if ("dmarc" in o296) lf(o296["dmarc"], p + "/dmarc", e, L16);
+if ("region" in o296) lf(o296["region"], p + "/region", e, L1);
 }
 }
 }
