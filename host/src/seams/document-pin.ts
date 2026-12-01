@@ -3,6 +3,7 @@
 
 import dns from "node:dns/promises";
 import type { LookupAddress } from "node:dns";
+import http from "node:http";
 import https from "node:https";
 import type { IncomingMessage } from "node:http";
 import net from "node:net";
@@ -61,15 +62,18 @@ function connectPinned(req: PinnedRequest): Promise<Response> {
   const dial = addresses[0]!;
   const method = req.method ?? "GET";
   const name = tlsName(req.url);
-  const port = req.url.port === "" ? 443 : Number(req.url.port);
+  // https always; http only for an endpoint an admin approved under "Services on this server" (lib/public-fetch.ts lets nothing else through as http)
+  const plain = req.url.protocol === "http:";
+  const port = req.url.port === "" ? (plain ? 80 : 443) : Number(req.url.port);
   return new Promise((resolve, reject) => {
     if (req.signal.aborted) {
       reject(req.signal.reason instanceof Error ? req.signal.reason : new Error("aborted"));
       return;
     }
     let request: ReturnType<typeof https.request>;
+    const lib = plain ? http : https;
     try {
-      request = https.request(
+      request = lib.request(
         {
           host: dial,
           family: net.isIPv6(dial) ? 6 : 4,
@@ -86,8 +90,8 @@ function connectPinned(req: PinnedRequest): Promise<Response> {
           autoSelectFamily: false,
           agent: false,
           signal: req.signal,
-          ...(name ? { servername: name } : {}),
-        },
+          ...(name && !plain ? { servername: name } : {}),
+        } as https.RequestOptions,
         (res) => {
           const status = res.statusCode ?? 0;
           if (status < 200 || status > 599) {

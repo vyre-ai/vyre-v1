@@ -266,7 +266,9 @@ export class FakeNetworkDb implements RawDb {
         "\n" +
         readFileSync(new URL("../migrations/0006_peers.sql", import.meta.url), "utf8") +
         "\n" +
-        readFileSync(new URL("../migrations/0007_info.sql", import.meta.url), "utf8"),
+        readFileSync(new URL("../migrations/0007_info.sql", import.meta.url), "utf8") +
+        "\n" +
+        readFileSync(new URL("../migrations/0008_local_services.sql", import.meta.url), "utf8"),
     );
   }
 

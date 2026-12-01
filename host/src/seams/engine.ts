@@ -351,7 +351,7 @@ export function createEngineHost(d: EngineHostDeps): EngineHostSeam {
     ...(d.onApiTools !== undefined ? { onApiTools: d.onApiTools } : {}),
     ...(d.ours ? { ours: d.ours } : {}),
     ...(d.nodes ? { nodes: d.nodes } : {}),
-    mcpFetch: d.mcpFetch ?? createGuardedFetch({ own: false }),
+    mcpFetch: d.mcpFetch ?? createGuardedFetch({ own: false, approved: true }),
     ...(d.pluginLaunch !== undefined ? { pluginLaunch: d.pluginLaunch } : {}),
   };
 }

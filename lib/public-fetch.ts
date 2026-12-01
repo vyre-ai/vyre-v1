@@ -4,6 +4,7 @@
 
 import { isIP } from "node:net";
 import { normalizedHost, refusesAddress } from "./address-guard.ts";
+import { approvedAddressAllowed, approvedFor, localServices } from "./local-services.ts";
 
 export type Lookup = (host: string) => Promise<string[]>;
 
@@ -66,11 +67,45 @@ function targetOf(
   return { ok: true, url, host };
 }
 
+const NOT_APPROVED_ADDRESS = "That approved service did not answer from a private address, so it was not reached.";
+
+/** An address that falls under an approved endpoint: no credentials in it, the name resolved here and every answer a private address that is not metadata, then the socket is bound to those answers. */
+async function vetApproved(
+  raw: string,
+  lookup: Lookup,
+): Promise<{ ok: true; url: URL; addresses: readonly string[] } | { ok: false; reason: string } | null> {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (approvedFor(localServices(), url) === undefined) return null;
+  const host = normalizedHost(url.hostname);
+  let ips: string[];
+  if (isAddress(host)) ips = [host];
+  else {
+    try {
+      ips = await lookup(host);
+    } catch {
+      return { ok: false, reason: NO_RESOLVE };
+    }
+  }
+  if (!Array.isArray(ips) || ips.length === 0) return { ok: false, reason: NO_RESOLVE };
+  if (ips.some((ip) => typeof ip !== "string" || !approvedAddressAllowed(ip))) return { ok: false, reason: NOT_APPROVED_ADDRESS };
+  return { ok: true, url, addresses: ips };
+}
+
 async function vet(
   raw: string,
   lookup: Lookup,
   refuse?: (host: string) => boolean,
+  approvedLocal = false,
 ): Promise<{ ok: true; url: URL; addresses: readonly string[] } | { ok: false; reason: string }> {
+  if (approvedLocal) {
+    const local = await vetApproved(raw, lookup);
+    if (local !== null) return local;
+  }
   const target = targetOf(raw, refuse);
   if (!target.ok) return target;
   if (isAddress(target.host)) return { ok: true, url: target.url, addresses: [target.host] };
@@ -310,6 +345,8 @@ export interface PublicRequest {
   secretHeaders?: readonly string[];
   /** Values that came from the Vault: any header holding one is dropped when a redirect leaves the origin, whatever its name. */
   secretValues?: readonly string[];
+  /** The step may also reach an endpoint a Space admin approved under "Services on this server" (http or https, a private address): exactly that host, port and path, on every hop. */
+  approvedLocal?: boolean;
 }
 export type RequestResult =
   | { ok: true; status: number; headers: Record<string, string>; text: string; finalUrl: string }
@@ -336,7 +373,7 @@ export async function requestPublic(req: PublicRequest, deps: FetchDeps): Promis
   const values = (req.secretValues ?? []).filter((v) => v.length >= 4);
   let origin = "";
   for (let followed = 0; followed <= MAX_REDIRECTS; followed++) {
-    const vetted = await vet(current, deps.lookup);
+    const vetted = await vet(current, deps.lookup, undefined, req.approvedLocal === true);
     if (!vetted.ok) return vetted;
     if (origin !== "" && vetted.url.origin !== origin)
       headers = Object.fromEntries(

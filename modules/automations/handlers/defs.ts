@@ -6,6 +6,7 @@
 // DECISION: Promote keeps the id, history and versions, makes the Automation a Space one owned by the named person and run as its own Service principal. The access it was
 // confirmed with is stored (automations_access) with the vault names it may use (automations_vault); subscription keys must be replaced by shared API keys first.
 import { isTrustedService } from "../../../lib/trust.ts";
+import { approvedFor, localServices } from "../../../lib/local-services.ts";
 import { agentStanding } from "../../../lib/agent-asker.ts";
 import { ownerAsked } from "../../../lib/owner-asked.ts";
 import { registry } from "../../../generated/registry.ts";
@@ -192,8 +193,13 @@ function httpIssues(id: string, have: Record<string, unknown>): Issue[] {
   const url = have["url"];
   if (method !== "" && !["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(method))
     out.push(issue("error", `${method} is not an HTTP request method this step sends.`, id));
-  if (typeof url === "string" && !url.includes("{{") && !/^https:\/\//i.test(url.trim()))
-    out.push(issue("error", "An HTTP request address must start with https://.", id));
+  if (
+    typeof url === "string" &&
+    !url.includes("{{") &&
+    !/^https:\/\//i.test(url.trim()) &&
+    approvedFor(localServices(), url.trim()) === undefined
+  )
+    out.push(issue("error", "An HTTP request address must start with https://, unless it is a service approved for this server.", id));
   if ((method === "GET" || method === "HEAD") && (present(have["json"]) || present(have["text"])))
     out.push(issue("error", `${method} cannot carry a body.`, id));
   if (present(have["json"]) && present(have["text"]))
