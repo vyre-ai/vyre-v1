@@ -474,7 +474,14 @@ test("a start of the server does not rescan the rows of every device: the stored
   const s = openSync({ access: () => access, clock: () => NOW });
   await s.store.define({ add_types: [CONTACT_TYPE] });
   for (let i = 0; i < 300; i++)
-    await s.store.create("contact", mintRecordId(), { name: `N${i}`, email: "n@example.com", phone: "+1", region: "eu", stage: "lead", owner: ADA });
+    await s.store.create("contact", mintRecordId(), {
+      name: `N${i}`,
+      email: "n@example.com",
+      phone: "+1",
+      region: "eu",
+      stage: "lead",
+      owner: ADA,
+    });
   const ctx: PullCtx = { trace: { traceId: TRACE }, principal: BO, deviceId: "dev1", deviceClass: "desktop" };
   const pull = (cursor: number): Promise<PullRes> => s.handlers["sync.pull"](ctx, { cursor, epoch: 0 });
   let cur = 0;
@@ -485,7 +492,14 @@ test("a start of the server does not rescan the rows of every device: the stored
   }
   // access moves three times in this process: the stored stamp follows
   for (const n of ["a", "b", "c"])
-    access.putGrant({ id: `gr_cy_${n}`, subject_kind: "actor", subject_id: CY, resource_type: "record", resource_id: null, level: "view" });
+    access.putGrant({
+      id: `gr_cy_${n}`,
+      subject_kind: "actor",
+      subject_id: CY,
+      resource_type: "record",
+      resource_id: null,
+      level: "view",
+    });
   for (let guard = 0; guard < 500; guard++) {
     const r = await pull(cur);
     cur = r.next;
@@ -497,7 +511,8 @@ test("a start of the server does not rescan the rows of every device: the stored
   (db as unknown as { walked: number }).walked = 0;
   const all = db.all.bind(db);
   (db as { all: unknown }).all = (sql: string, ...a: unknown[]) => {
-    if (sql.includes("LEFT JOIN sync_seen_rows") || sql.includes("FROM sync_seen_rows s JOIN sync_rows")) (db as unknown as { walked: number }).walked++;
+    if (sql.includes("LEFT JOIN sync_seen_rows") || sql.includes("FROM sync_seen_rows s JOIN sync_rows"))
+      (db as unknown as { walked: number }).walked++;
     return (all as (q: string, ...x: unknown[]) => unknown)(sql, ...a);
   };
   const again = buildAccess({ boFilter: null, boHidden: [] });
@@ -510,7 +525,14 @@ test("a start of the server does not rescan the rows of every device: the stored
   }
   assert.equal(walks(), 0, "a start with the same access walked the rows of the device again");
   // and a change after the start is still looked at
-  again.putGrant({ id: "gr_cy_d", subject_kind: "actor", subject_id: CY, resource_type: "record", resource_id: null, level: "view" });
+  again.putGrant({
+    id: "gr_cy_d",
+    subject_kind: "actor",
+    subject_id: CY,
+    resource_type: "record",
+    resource_id: null,
+    level: "view",
+  });
   for (let guard = 0; guard < 500; guard++) {
     const r = await pull(cur);
     cur = r.next;

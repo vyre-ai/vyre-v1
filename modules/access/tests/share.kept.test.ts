@@ -346,10 +346,16 @@ test("incremental: a folder made to follow a record gives the rows a full rebuil
 test("a folder asked to follow the record it already follows changes nothing: no event, and the access state does not move", async () => {
   const { raw } = fresh("follows-twice");
   seed(raw);
-  sync(ctxOf(raw), { events: [res("fld_child", "folder", "fld_1", 0, "usr_owner"), res("rec_3", "record", "contact", 3, "usr_owner")] });
+  sync(ctxOf(raw), {
+    events: [res("fld_child", "folder", "fld_1", 0, "usr_owner"), res("rec_3", "record", "contact", 3, "usr_owner")],
+  });
   const audienceSet = handlers["access.audience_set"] as unknown as (c: unknown, i: unknown) => Promise<unknown>;
   const emitted: string[] = [];
-  const host = (): Ctx => ({ ...ctxOf(raw), principal: { kind: "service", id: "svc_host" }, emit: ((n: string) => void emitted.push(n)) as never });
+  const host = (): Ctx => ({
+    ...ctxOf(raw),
+    principal: { kind: "service", id: "svc_host" },
+    emit: ((n: string) => void emitted.push(n)) as never,
+  });
   const input = { resource: { type: "folder", id: "fld_child" }, follows: "rec_3" };
   await audienceSet(host(), input);
   assert.ok(emitted.includes("access.changed"), "the first ask moves it");

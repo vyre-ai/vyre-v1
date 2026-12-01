@@ -61,7 +61,8 @@ const stampReady = new WeakSet<object>();
  * device rescanned every row from nothing (on a firm's 275,000 rows, 36 s of work across the first minutes of every update). The stored stamp is a generation number kept per person instead: it moves
  * when the process's own stamp moves, and a start takes the number the last process left as its baseline. Access only changes in a running process, so a stop and start changes nothing a device holds.
  */
-const GEN_DDL = "CREATE TABLE IF NOT EXISTS sync_scope_gen (person TEXT PRIMARY KEY, gen INTEGER NOT NULL) WITHOUT ROWID";
+const GEN_DDL =
+  "CREATE TABLE IF NOT EXISTS sync_scope_gen (person TEXT PRIMARY KEY, gen INTEGER NOT NULL) WITHOUT ROWID";
 const gens = new WeakMap<object, Map<string, { local: string; gen: number }>>();
 function generation(d: PullDeps, db: Tx, person: string, local: string): number {
   let per = gens.get(d.cache);
@@ -388,7 +389,11 @@ function rescanChanged(
         rows = [];
         for (const w of win) {
           if (w.deleted !== 0 || (marks.get(`${w.entity}\0${w.id}`) ?? 0) !== 0) continue;
-          const r = db.get<RowRec>(`SELECT ${COLS.replace(/r\./g, "")} FROM sync_rows WHERE entity = ? AND id = ?`, w.entity, w.id);
+          const r = db.get<RowRec>(
+            `SELECT ${COLS.replace(/r\./g, "")} FROM sync_rows WHERE entity = ? AND id = ?`,
+            w.entity,
+            w.id,
+          );
           if (r) rows.push(r);
           if (rows.length >= 100) break;
         }

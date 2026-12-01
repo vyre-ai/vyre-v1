@@ -205,7 +205,11 @@ test("I already have a Vyre account: the address, then the username and password
   await press(find(root as never, "join-have-next"));
   await flush();
   assert.match(textOf(root as never), /Sign in to Northwind/);
-  assert.match(textOf(root as never), /Join Beacon/, "the page names the Space being joined, not the one the account is from");
+  assert.match(
+    textOf(root as never),
+    /Join Beacon/,
+    "the page names the Space being joined, not the one the account is from",
+  );
   await typeInto(find(root as never, "join-have-username"), "dana");
   await typeInto(find(root as never, "join-have-password-field"), "her password");
   await press(find(root as never, "join-have-next"));
