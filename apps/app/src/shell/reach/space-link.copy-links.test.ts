@@ -35,6 +35,7 @@ const OPENS: [via: string, link: string, expect: unknown][] = [
     { subject: { type: "thread", id: "thr_1" }, args: { m: "msg_1" } },
   ],
   ["artifact Copy link (plainLink), Share sheet", plainLink(BASE, "sit_1"), subj("artifact", "sit_1")],
+  ["a site's own id on the open address", `${BASE}/open/site/sit_1`, subj("artifact", "sit_1")],
   [
     "the same from an older desktop build (dead tauri address)",
     plainLink("tauri://localhost", "sit_1"),
@@ -101,6 +102,11 @@ const OPENS: [via: string, link: string, expect: unknown][] = [
 /** Shapes a copy action writes that no page opens, each with why. A new one is a decision, not a silent null. */
 const UNOPENABLE: [via: string, link: string, why: string][] = [
   [
+    "a service site's address on this Space (open-service/OpenServiceRoute.tsx, read by startup/AppRoot.tsx)",
+    `${BASE}/open/site/docs`,
+    "the page at that address signs the person in and sends them to the service; a pasted copy has no thing of this app to open",
+  ],
+  [
     "the main tab's Copy link on a place with no item",
     "vyre://chats/screen=tasks.my-work",
     "a place or screen address, not a thing",
@@ -153,6 +159,10 @@ const KNOWN_FILES = new Set([
   "apps/app/src/places/chats/mounts/artifact-address.ts",
   "apps/app/src/places/chats/mounts/ArtifactView.tsx",
   "apps/app/src/places/chats/mounts/ArtifactsPage.tsx",
+  // /open/site/<short name>: a service site's own address sends a visit here, and this page signs in and goes back (the address is read by AppRoot, never pasted into a chat)
+  "apps/app/src/open-service/OpenServiceRoute.tsx",
+  "apps/app/src/open-service/logic.ts",
+  "apps/app/src/startup/AppRoot.tsx",
 ]);
 const NO_PAGE = new Set(["settings", "join", "claim", "update", "update-progress", "open"]);
 
@@ -184,7 +194,9 @@ test("every writer of a link is a file this table knows, and every kind a writer
   const dead: string[] = [];
   for (const k of [...kinds].filter((k) => !NO_PAGE.has(k) && !k.startsWith("update"))) {
     const kind = k === "vault_item" || k === "vault_folder" ? "vault" : k;
-    for (const link of [`vyre://${kind}/${kind}_1`, `${BASE}/open/${kind}/${kind}_1`])
+    // an artifact is copied as itemLink("site", <its id>): the id of a site is sit_..., which is what opens (a short name after /open/site/ is a service site's address, UNOPENABLE above)
+    const id = kind === "site" ? "sit_1" : `${kind}_1`;
+    for (const link of [`vyre://${kind}/${id}`, `${BASE}/open/${kind}/${id}`])
       if (resolveSpaceLink(link, O) === null) dead.push(link);
   }
   assert.deepEqual(dead, [], "a kind a writer writes that the resolver does not open");
