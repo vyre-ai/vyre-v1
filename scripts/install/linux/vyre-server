@@ -614,7 +614,8 @@ check_all() {
         fi ;;
     esac
   fi
-  # room to work
+  # room to work (on a Mac with Colima the VM first gives its freed blocks back, so the number is the real one)
+  trim_colima >/dev/null 2>&1
   free_mb=$(df -Pm "$DATA_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
   if [ -z "$free_mb" ]; then finding host.disk_space degraded "Could not read the free space of $DATA_DIR."
   elif [ "$free_mb" -lt 1024 ]; then finding host.disk_space down "Only $free_mb MB free on the data volume. Free space or grow it."
@@ -829,6 +830,16 @@ backup_fail() {
   die "$1" "${2:-1}"
 }
 
+# trim_colima: on a Mac whose Docker runs in Colima, the VM's disk file keeps the blocks the server freed until the VM is told to give them back, so the Mac's free space (what the backup room
+# check reads) can be tens of GB below what is really free. `fstrim` inside the VM returns them. Best effort: no Colima, a profile that is not running, or a failed trim changes nothing
+# and never stops an update or a doctor run. COLIMA_PROFILE names the profile (default: default).
+trim_colima() {
+  [ "$(spacedb_os)" = Darwin ] || return 0
+  command -v colima >/dev/null 2>&1 || return 0
+  if colima ssh -p "${COLIMA_PROFILE:-default}" -- sudo fstrim -av >/dev/null 2>&1; then say "  Gave the Docker VM's free blocks back to the Mac (fstrim)."; fi
+  return 0
+}
+
 # backup_data TAG [live]: without `live` the server is stopped first (an update wants the data still while it switches); with `live` it keeps running, and every database is
 # still one consistent snapshot (VACUUM INTO reads a single transaction while writers go on).
 backup_data() {
@@ -841,8 +852,10 @@ backup_data() {
   stamp=$(date -u +%Y%m%dT%H%M%SZ); out="$BACKUP_DIR/vyre-$1-$stamp.tar.gz"; bn=1
   while [ -e "$out" ] || [ -e "$out.part" ]; do bn=$((bn + 1)); out="$BACKUP_DIR/vyre-$1-$stamp-$bn.tar.gz"; done
   need_mb=$(du -sm "$DATA_DIR/space" "$DATA_DIR/caddy" 2>/dev/null | awk '{ n += $1 } END { print n + 0 }')
+  trim_colima
   free_mb=$(df -Pm "$BACKUP_DIR" | awk 'NR==2 {print $4}')
-  [ "${free_mb:-0}" -gt "$((need_mb * 2 + 256))" ] || die "not enough room for a backup ($need_mb MB of data, $free_mb MB free); nothing was changed."
+  need_total=$((need_mb * 2 + 256))
+  [ "${free_mb:-0}" -gt "$need_total" ] || die "not enough room for a backup ($need_mb MB of data, $free_mb MB free; the backup needs $need_total MB, so $((need_total - ${free_mb:-0})) MB more must be free); nothing was changed."
   if [ "$BACKUP_MODE" = stopped ]; then dc stop >/dev/null || true; stop_strays; fi
   umask 077
   STAGE=$(mktemp -d "$BACKUP_DIR/.stage.XXXXXX") || backup_fail "could not make room to stage the backup; nothing was changed."
