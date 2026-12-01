@@ -179,6 +179,10 @@ test("a board draws only its chosen stages, in order, and keeps a changed choice
         /^\d+ of 5 requests/.test(document.querySelector('[data-testid="board-count"]')?.textContent ?? ""),
       );
       assert.equal(await page.getByTestId("board-count").innerText(), "2 of 5 requests are in these 9 stages");
+      // the count line can say 2 a moment before the second card is drawn (CI, rc.46: 1 card of 2 at this line): wait for the cards themselves, then look
+      await page.waitForFunction(() => document.querySelectorAll('[data-testid^="card-"]').length === 2, undefined, {
+        timeout: 30_000,
+      });
       assert.equal(await page.locator('[data-testid^="card-"]').count(), 2);
     });
 
