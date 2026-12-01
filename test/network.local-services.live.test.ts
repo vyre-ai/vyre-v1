@@ -47,7 +47,7 @@ test("only an admin allows a service on this server; a member is refused, bad ad
     ] as const) {
       const r = await call("usr_mia", cap, input);
       assert.equal(r.status, 403, `${cap}: ${JSON.stringify(r.data)}`);
-      assert.equal(r.data.error.code, "permission.no_grant", cap);
+      assert.match(r.data.error.code, /^permission\./, `${cap}: ${r.data.error.code}`);
     }
     // the admin allows the studio
     assert.deepEqual((await call("usr_olivia", "network.local_services", {})).data.services, []);

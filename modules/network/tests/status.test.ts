@@ -389,7 +389,7 @@ test("seed rows fit the migration and impl exposes every handler", async () => {
     );
   assert.equal((await serverList(h.ctx, {})).servers.length, 1);
   assert.equal(impl.handlers, handlers);
-  assert.equal(Object.keys(impl.handlers).length, 32);
+  assert.equal(Object.keys(impl.handlers).length, 35);
   assert.deepEqual([impl.projections, impl.consumers, impl.inline, impl.codecs], [[], {}, {}, {}]);
 });
 

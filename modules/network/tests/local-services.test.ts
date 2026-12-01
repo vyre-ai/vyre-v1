@@ -12,7 +12,7 @@ import { handlers } from "../handlers/index.ts";
 
 const registry = JSON.parse(readFileSync(new URL("../../../generated/registry.json", import.meta.url), "utf8")) as {
   $defs: Record<string, JsonSchema>;
-  capabilities: Array<{ name: string; output: JsonSchema; perm?: string; level?: string; audit?: string }>;
+  capabilities: Array<{ name: string; output: JsonSchema; permission?: string; level?: string; audit?: string }>;
 };
 const checked = (cap: string, out: unknown): void => {
   const c = registry.capabilities.find((x) => x.name === cap)!;
@@ -131,7 +131,7 @@ test("only a Space admin may use them: the manifest asks for server.network, the
   for (const name of ["network.local_services", "network.local_service_add", "network.local_service_remove"]) {
     const c = registry.capabilities.find((x) => x.name === name)!;
     assert.ok(c, name);
-    assert.equal(c.perm, "server.network", name);
+    assert.equal(c.permission, "server.network", name);
   }
   for (const name of ["network.local_service_add", "network.local_service_remove"]) {
     const c = registry.capabilities.find((x) => x.name === name)!;
