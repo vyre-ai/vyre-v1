@@ -87,3 +87,44 @@ export async function remoteGateState(d: {
  * person unlocks, whatever else they did: there is nothing to dismiss. Held again (another device unlocked) clears it.
  */
 export const noticeAfterBeat = (now: "open" | "locked"): "show" | "clear" => (now === "locked" ? "show" : "clear");
+
+/** Why the key was not handed to the Space after a password sign-in. Said in the log and, through the launch gate, to the person as the unlock prompt; never swallowed. */
+export type HandoverResult = { ok: true } | { ok: false; why: "no_keys" | "wrong_bundle" | "refused" | "unreachable" };
+
+/**
+ * After a password sign-in: open the person's key with the password just typed and give it to the Space (or this computer's daemon), keeping a copy for the session. Returns what happened instead of
+ * hiding it. A failure leaves the person signed in; the launch gate then finds the key missing on the Space and asks for the password (KeyGate).
+ */
+export async function handKeyAfterSignIn(
+  baseUrl: string,
+  token: string,
+  password: string,
+  keys: Keys | undefined,
+  deps: {
+    open?: typeof loadCryptoKeys;
+    hold?: typeof holdKeyOnOwnNode;
+    keep?: typeof keepKey;
+  } = {},
+): Promise<HandoverResult> {
+  if (!keys?.personKeyByPassword || !keys.publicKey || !keys.privateKeyWrapped) return { ok: false, why: "no_keys" };
+  const { openBundle, heldKeyOf, wipeOpened } = await (deps.open ?? loadCryptoKeys)();
+  let opened: Awaited<ReturnType<typeof openBundle>>;
+  try {
+    opened = await openBundle(password, { ...keys, personKeyByRecovery: keys.personKeyByRecovery ?? "" });
+  } catch {
+    return { ok: false, why: "wrong_bundle" };
+  }
+  try {
+    let held = false;
+    try {
+      held = await (deps.hold ?? holdKeyOnOwnNode)(baseUrl, token, heldKeyOf(opened));
+    } catch {
+      return { ok: false, why: "unreachable" };
+    }
+    if (!held) return { ok: false, why: "refused" };
+    await (deps.keep ?? keepKey)(heldKeyOf(opened), token);
+    return { ok: true };
+  } finally {
+    wipeOpened(opened);
+  }
+}

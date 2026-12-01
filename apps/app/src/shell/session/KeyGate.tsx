@@ -13,7 +13,8 @@ import {
   serverKeyState,
 } from "../../../../../client/src/gateway/local-key.ts";
 import { rehandKey, restoreKey } from "../../../../../client/src/gateway/key-keeper.ts";
-import { OFFLINE_OWN, SESSION_OVER, WRONG_PASSWORD, passwordKeyState } from "./key-unlock.ts";
+import { OFFLINE_OWN, SESSION_OVER, WRONG_PASSWORD, passwordKeyState, unlockWithPassword } from "./key-unlock.ts";
+import { askVaultUnlock, vaultPromptMounted } from "./vault-gate.ts";
 export { hasPasswordKey, passwordKeyState, unlockWithPassword } from "./key-unlock.ts";
 import {
   Bar,
@@ -121,6 +122,11 @@ export function KeyGate({
           passwordKey: () => passwordKeyState(baseUrl, token),
         });
         if (!live) return;
+        if (next === "ask") {
+          setState("open");
+          void askForKey(baseUrl, token, { live: () => live });
+          return;
+        }
         if (next !== "wait") {
           // a shell that is already drawn stays: the note about an account with no password belongs to the first time in, and that was before this device kept anything
           setState((was) => (was === "open" ? was : next));
@@ -166,13 +172,43 @@ export async function gateState(d: {
   status(): Promise<"held" | "locked" | "unreachable">;
   rehand(): Promise<boolean>;
   passwordKey(): Promise<"yes" | "no" | "unknown">;
-}): Promise<"open" | "nopassword" | "wait"> {
+}): Promise<"open" | "nopassword" | "wait" | "ask"> {
   const st = await d.status();
   if (st === "held") return "open";
   if (st === "unreachable") return d.own ? "wait" : "open";
   if (d.restored && (await d.rehand())) return "open";
   const pw = await d.passwordKey();
-  return pw === "no" ? "nopassword" : "open";
+  if (pw === "no") return "nopassword";
+  // a Space server that does not hold the key, from an app that has none to hand over (a reloaded tab after the server restarted): the shell opens and asks for the password at once, so the first turn does not meet a locked key
+  return !d.own && pw === "yes" ? "ask" : "open";
+}
+
+/** The words of the prompt a Space server shows for a missing key. */
+export const ASK_TITLE = "Unlock your sign-ins";
+
+/** Waits for the page's one prompt to be drawn (the shell mounts it), then asks for the password once. Cancel leaves the page open: a turn that needs the key says so and offers Unlock again. */
+export async function askForKey(
+  baseUrl: string,
+  token: string,
+  d: {
+    mounted?: () => boolean;
+    ask?: typeof askVaultUnlock;
+    sleep?: (ms: number) => Promise<void>;
+    live?: () => boolean;
+  } = {},
+): Promise<"unlocked" | "cancelled" | "no_prompt"> {
+  const mounted = d.mounted ?? vaultPromptMounted;
+  const sleep = d.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  for (let i = 0; i < 40 && !mounted(); i++) {
+    if (d.live && !d.live()) return "no_prompt";
+    await sleep(250);
+  }
+  if (!mounted()) return "no_prompt";
+  const ok = await (d.ask ?? askVaultUnlock)((password) => unlockWithPassword(baseUrl, token, password), {
+    title: ASK_TITLE,
+    sub: SHEET_LINE,
+  });
+  return ok ? "unlocked" : "cancelled";
 }
 
 /** The notice in the top bar while the sign-ins are locked (no dismiss: it goes when they are unlocked), and the line of the sheet Unlock opens. */

@@ -13,6 +13,8 @@ import { kept } from "./kept.ts";
 import { AfterLoad } from "../../startup/after-load.tsx";
 import { loadShellHost, loadedShellHost } from "../../startup/shell-load.ts";
 import { holdKeyOnOwnNode, isLoopbackUrl } from "../../../../../client/src/gateway/local-key.ts";
+import { handKeyAfterSignIn } from "./key-unlock.ts";
+import type { HandoverResult } from "./key-unlock.ts";
 import { JoinFlow } from "../../join/JoinFlow.tsx";
 import type { JoinValues } from "../../join/JoinFlow.tsx";
 import { deviceFor } from "../../join/logic.ts";
@@ -151,24 +153,19 @@ const shortHost = (h: string): string => (h.length > 40 ? `${h.slice(0, 39)}\u20
 const noHub = (): void => undefined;
 const hostOf = (baseUrl: string): string => baseUrl.replace(/^https?:\/\//, "").split(":")[0] ?? baseUrl;
 
+/** Hands the person's key to their Space after a password sign-in. A failure is written to the console (the client log carries it) and leaves the person signed in: the launch gate finds the key missing and asks for the password. */
 async function unlockOwnKey(
   baseUrl: string,
   token: string,
   password: string,
-  keys: { personKeyByPassword: string; personKeyByRecovery?: string; publicKey: string; privateKeyWrapped: string },
+  keys:
+    | { personKeyByPassword: string; personKeyByRecovery?: string; publicKey: string; privateKeyWrapped: string }
+    | undefined,
 ): Promise<void> {
-  try {
-    const { openBundle, heldKeyOf, wipeOpened } = await loadCryptoKeys();
-    const opened = await openBundle(password, { ...keys, personKeyByRecovery: keys.personKeyByRecovery ?? "" });
-    // a linked Space's data is under its earlier key (keys.ts formerKey): that is the one this Space takes
-    try {
-      if (await holdKeyOnOwnNode(baseUrl, token, heldKeyOf(opened))) await keepKey(heldKeyOf(opened), token);
-    } finally {
-      wipeOpened(opened);
-    }
-  } catch {
-    /* personal keys stay locked; signing in does not depend on them */
-  }
+  const r = await handKeyAfterSignIn(baseUrl, token, password, keys).catch(
+    (): HandoverResult => ({ ok: false, why: "unreachable" }),
+  );
+  if (!r.ok) console.warn(`vault key was not handed to the Space after sign-in: ${r.why}`);
 }
 
 export const SIGNED_OUT_LINE = "You were signed out. Sign in again to continue.";
@@ -329,7 +326,7 @@ async function passwordSignIn(
       return { id: space.id, marker: space.fingerprint };
     },
     afterVerified: async (stored) => {
-      if (keys) await unlockOwnKey(baseUrl, stored.token, v.password, keys);
+      await unlockOwnKey(baseUrl, stored.token, v.password, keys);
     },
   });
 }

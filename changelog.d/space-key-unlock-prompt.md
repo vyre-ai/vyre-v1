@@ -1,0 +1,1 @@
+A server restart no longer leaves a signed-in tab with a locked Vault and a turn that only says Thinking: the page asks for the password at once, and a turn that finds no key fails at once with Unlock instead of waiting 45 seconds. A sign-in that cannot hand its key to the Space says why in the log.

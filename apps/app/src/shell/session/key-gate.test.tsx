@@ -218,3 +218,133 @@ test("an account with no password key is told so and can go on or sign out", () 
   assert.match(n, /Continue/);
   assert.match(n, /Sign out/);
 });
+
+test("a Space server that does not hold the key, from an app with none to hand over, asks for the password at once; this computer and an account with no password do not", async () => {
+  const { gateState } = await import("./KeyGate.tsx");
+  const mk = (o: {
+    own: boolean;
+    st?: "held" | "locked" | "unreachable";
+    restored?: boolean;
+    pw?: "yes" | "no" | "unknown";
+  }) => ({
+    own: o.own,
+    restored: o.restored === true,
+    status: async () => o.st ?? "locked",
+    rehand: async () => true,
+    passwordKey: async () => o.pw ?? "yes",
+  });
+  assert.equal(await gateState(mk({ own: false })), "ask", "a reloaded tab after a server restart");
+  assert.equal(await gateState(mk({ own: false, st: "held" })), "open");
+  assert.equal(
+    await gateState(mk({ own: false, restored: true })),
+    "open",
+    "the app still has the key: handed over silently",
+  );
+  assert.equal(await gateState(mk({ own: false, pw: "no" })), "nopassword");
+  assert.equal(await gateState(mk({ own: false, pw: "unknown" })), "open", "not read as no password");
+  assert.equal(await gateState(mk({ own: false, st: "unreachable" })), "open");
+  assert.equal(await gateState(mk({ own: true })), "open", "this computer keeps its own flow");
+});
+
+test("the prompt waits for the shell to draw it, asks once with the sign-ins words, and says what happened", async () => {
+  const { askForKey, ASK_TITLE, SHEET_LINE } = await import("./KeyGate.tsx");
+  let mounted = false;
+  let slept = 0;
+  const asked: Array<{ title?: string; sub?: string }> = [];
+  const r = await askForKey("https://team.example.com", "t", {
+    mounted: () => mounted,
+    sleep: async () => {
+      if (++slept === 3) mounted = true;
+    },
+    ask: (async (_u: unknown, words?: { title?: string; sub?: string }) => {
+      asked.push(words ?? {});
+      return true;
+    }) as never,
+  });
+  assert.equal(r, "unlocked");
+  assert.equal(slept, 3);
+  assert.deepEqual(asked, [{ title: ASK_TITLE, sub: SHEET_LINE }]);
+  assert.equal(
+    await askForKey("https://team.example.com", "t", { mounted: () => true, ask: (async () => false) as never }),
+    "cancelled",
+  );
+  assert.equal(
+    await askForKey("https://team.example.com", "t", { mounted: () => false, sleep: async () => {} }),
+    "no_prompt",
+  );
+  assert.equal(
+    await askForKey("https://team.example.com", "t", {
+      mounted: () => false,
+      sleep: async () => {},
+      live: () => false,
+    }),
+    "no_prompt",
+  );
+});
+
+test("the hand-over after a password sign-in says why it failed instead of hiding it", async () => {
+  const { handKeyAfterSignIn } = await import("./key-unlock.ts");
+  const keys = { personKeyByPassword: "a", publicKey: "b", privateKeyWrapped: "c" };
+  const crypto = (open: () => Promise<unknown>) =>
+    (async () => ({ openBundle: open, heldKeyOf: () => new Uint8Array(32), wipeOpened: () => undefined })) as never;
+  let kept = 0;
+  const keep = (async () => {
+    kept++;
+  }) as never;
+  const go = (k: typeof keys | undefined, open: () => Promise<unknown>, hold: () => Promise<boolean>) =>
+    handKeyAfterSignIn("https://team.example.com", "t", "pw", k, { open: crypto(open), hold: hold as never, keep });
+  assert.deepEqual(
+    await go(
+      undefined,
+      async () => ({}),
+      async () => true,
+    ),
+    { ok: false, why: "no_keys" },
+  );
+  assert.deepEqual(
+    await go(
+      { ...keys, personKeyByPassword: "" },
+      async () => ({}),
+      async () => true,
+    ),
+    { ok: false, why: "no_keys" },
+  );
+  assert.deepEqual(
+    await go(
+      keys,
+      async () => {
+        throw new Error("bad");
+      },
+      async () => true,
+    ),
+    { ok: false, why: "wrong_bundle" },
+  );
+  assert.deepEqual(
+    await go(
+      keys,
+      async () => ({}),
+      async () => false,
+    ),
+    { ok: false, why: "refused" },
+  );
+  assert.deepEqual(
+    await go(
+      keys,
+      async () => ({}),
+      async () => {
+        throw new Error("net");
+      },
+    ),
+    { ok: false, why: "unreachable" },
+  );
+  assert.equal(kept, 0, "nothing kept for a hand-over that did not happen");
+  assert.deepEqual(
+    await go(
+      keys,
+      async () => ({}),
+      async () => true,
+    ),
+    { ok: true },
+  );
+  assert.equal(kept, 1);
+});
