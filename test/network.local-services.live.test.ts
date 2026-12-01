@@ -77,7 +77,7 @@ test("only an admin allows a service on this server; a member is refused, bad ad
       ["http://host.docker.internal", /port/],
     ] as const) {
       const bad = await call("usr_olivia", "network.local_service_add", { address, idempotencyKey: `b-${address}` });
-      assert.equal(bad.status, 400, `${address}: ${JSON.stringify(bad.data)}`);
+      assert.equal(bad.status, 422, `${address}: ${JSON.stringify(bad.data)}`);
       assert.match(bad.data.error.message, words, address);
     }
     // the audit log holds the add; a removal takes it away and is audited too
