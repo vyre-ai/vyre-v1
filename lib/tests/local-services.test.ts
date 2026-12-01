@@ -248,7 +248,11 @@ test("allowsLocal answers for a host, port and path from the installed list, and
   let list: LocalService[] = [STUDIO, { scheme: "https", host: "localhost", port: 3443, pathPrefix: "/api" }];
   setLocalServices(() => list);
   assert.equal(allowsLocal("host.docker.internal", 4460), true);
-  assert.equal(allowsLocal("HOST.DOCKER.INTERNAL", 4460, "/x/y"), true, "case and any path under a whole-host approval");
+  assert.equal(
+    allowsLocal("HOST.DOCKER.INTERNAL", 4460, "/x/y"),
+    true,
+    "case and any path under a whole-host approval",
+  );
   assert.equal(allowsLocal("host.docker.internal", 4461), false, "another port");
   assert.equal(allowsLocal("localhost", 3443, "/api/mcp"), true);
   assert.equal(allowsLocal("localhost", 3443, "/apix"), false, "a prefix ends at a segment");
