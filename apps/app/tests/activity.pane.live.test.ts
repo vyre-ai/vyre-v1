@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createCapCaller } from "../../../client/src/gateway/index.ts";
 import { routes } from "../../../generated/routes.ts";
 import { FAILURE_WORDS, lower } from "../../../lib/words/failure.ts";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, daemonLogRows, edge, dismissOnboarding } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 import { failureEvidence } from "./support/failure-evidence.ts";
 
@@ -259,7 +259,7 @@ test("a goal's, a task's and a record's pane opens on Details; Activity is the s
     assert.deepEqual(errors, [], "no page error");
   } catch (e) {
     // what the pages saw and what the daemon logged, into the evidence directory (nothing is asserted here)
-    evidence.dump(OUT, space.dir);
+    evidence.dump(OUT, space.dir, daemonLogRows);
     throw e;
   } finally {
     await browser.close();

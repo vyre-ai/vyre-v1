@@ -7,6 +7,22 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { failureEvidence } from "./support/failure-evidence.ts";
 
+/** What a walk's test passes to dump(): the last rows of the Space folder's logs.db (this file may open a database; the support file may not). */
+function daemonLogRows(spaceDir: string): string[] {
+  const db = new DatabaseSync(path.join(spaceDir, "logs.db"), { readOnly: true });
+  try {
+    db.exec("PRAGMA busy_timeout = 3000");
+    const rows = db
+      .prepare(
+        "SELECT at, level, actor, cap, result, substr(msg, 1, 160) AS msg, substr(attrs, 1, 300) AS attrs FROM logs ORDER BY at DESC LIMIT 50",
+      )
+      .all() as Array<Record<string, unknown>>;
+    return rows.reverse().map((r) => JSON.stringify(r));
+  } finally {
+    db.close();
+  }
+}
+
 type Handler = (x: never) => void;
 function fakePage() {
   const on = new Map<string, Handler[]>();
@@ -42,7 +58,7 @@ test("what the pages saw and the daemon's last rows are written on failure, and 
   });
   page.emit("requestfailed", { url: () => "http://x/v1/live", failure: () => ({ errorText: "net::ERR_ABORTED" }) });
   const out = path.join(dir, "out");
-  ev.dump(out, space);
+  ev.dump(out, space, daemonLogRows);
   const pages = fs.readFileSync(path.join(out, "failure-pages.txt"), "utf8");
   assert.match(pages, /\[context 4 dark phone\] console\.error: Failed to load resource/);
   assert.match(pages, /response 401 POST http:\/\/x\/v1\/spaces\/get/);
@@ -56,7 +72,7 @@ test("what the pages saw and the daemon's last rows are written on failure, and 
 
 test("a missing daemon log is said, and nothing is thrown", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-evidence-"));
-  failureEvidence().dump(path.join(dir, "out"), path.join(dir, "nowhere"));
+  failureEvidence().dump(path.join(dir, "out"), path.join(dir, "nowhere"), daemonLogRows);
   assert.match(fs.readFileSync(path.join(dir, "out", "failure-daemon-log.txt"), "utf8"), /could not be read/);
   fs.rmSync(dir, { recursive: true, force: true });
 });

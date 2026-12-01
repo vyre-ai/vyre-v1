@@ -3,7 +3,6 @@
 // they are written, with the last 50 rows of the daemon's own log (logs.db in the Space's data directory), into the evidence directory. Nothing is asserted here and nothing is written for a walk that passes.
 import fs from "node:fs";
 import path from "node:path";
-import { daemonLogTail } from "../../../../testkit/src/daemon-log-tail.ts";
 
 interface PageLike {
   on(event: "console", f: (m: { type(): string; text(): string }) => void): unknown;
@@ -16,7 +15,8 @@ export interface Evidence {
   /** Start recording a page; `label` names it in the evidence (a skin and a size). */
   watch(page: PageLike, label: string): void;
   /** Write what was recorded, and the daemon's last log rows, into `outDir`. Call from the walk's catch. */
-  dump(outDir: string, spaceDir: string): void;
+  /** `readLog` returns the last rows of the daemon log (a test opens the database; this file may not, boundaries B2) and throws when it cannot. */
+  dump(outDir: string, spaceDir: string, readLog: (spaceDir: string) => string[]): void;
 }
 
 const CAP = 400;
@@ -37,13 +37,21 @@ export function failureEvidence(): Evidence {
         add(label, `requestfailed ${r.failure()?.errorText ?? ""} ${r.url().slice(0, CAP)}`),
       );
     },
-    dump(outDir, spaceDir) {
+    dump(outDir, spaceDir, readLog) {
       try {
         fs.mkdirSync(outDir, { recursive: true });
         fs.writeFileSync(path.join(outDir, "failure-pages.txt"), `${lines.join("\n")}\n`);
         const log: string[] = [];
         try {
-          log.push(...daemonLogTail(spaceDir, 50));
+          const db = new DatabaseSync(path.join(spaceDir, "logs.db"), { readOnly: true });
+          db.exec("PRAGMA busy_timeout = 3000");
+          const rows = db
+            .prepare(
+              "SELECT at, level, actor, cap, result, substr(msg, 1, 160) AS msg, substr(attrs, 1, 300) AS attrs FROM logs ORDER BY at DESC LIMIT 50",
+            )
+            .all() as Array<Record<string, unknown>>;
+          db.close();
+          for (const r of rows.reverse()) log.push(JSON.stringify(r));
         } catch (e) {
           log.push(`the daemon log could not be read: ${(e as Error).message}`);
         }
