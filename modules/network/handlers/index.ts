@@ -39,6 +39,9 @@ import {
   peers,
 } from "./peers.ts";
 
+export { localServiceAdd, localServiceRemove, localServices } from "./local-services.ts";
+import { localServiceAdd, localServiceRemove, localServices } from "./local-services.ts";
+
 export type { NetworkCtx } from "./status.ts";
 
 const DOMAIN = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
@@ -287,4 +290,7 @@ export const handlers = {
   "network.peer_conflicts": peerConflicts,
   "network.peer_runner": peerRunner,
   "network.peer_server_code": peerServerCode,
+  "network.local_services": localServices,
+  "network.local_service_add": localServiceAdd,
+  "network.local_service_remove": localServiceRemove,
 };

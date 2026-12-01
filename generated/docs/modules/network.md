@@ -4,7 +4,7 @@ Lane L7b. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (32)
+## Capabilities (35)
 
 - [network.certificate_renew](../capabilities/network.certificate_renew.md): Renew a certificate now
 - [network.domain_set](../capabilities/network.domain_set.md): Set the Space address to an own domain (DNS check, then ACME)
@@ -13,6 +13,9 @@ Requires: nothing.
 - [network.enroll_status](../capabilities/network.enroll_status.md): A waiting computer asks whether it was approved by signing a fresh timestamp with its key; approved, it receives its credential once (called by the computer, no sign-in)
 - [network.health](../capabilities/network.health.md): Network health probe: certificate expiry and relay reachability
 - [network.ingress_check](../capabilities/network.ingress_check.md): Check whether forms and webhooks can reach this Space from outside
+- [network.local_service_add](../capabilities/network.local_service_add.md): Allow one service on this server's own computer or network (an address like http://host.docker.internal:4460, with its port): remote MCP servers and the HTTP step may then reach exactly that, and nothing else private. Cloud metadata addresses are never allowed
+- [network.local_service_remove](../capabilities/network.local_service_remove.md): Stop allowing one service on this server's own computer or network
+- [network.local_services](../capabilities/network.local_services.md): The services on this server's own computer or network that a Space admin allowed remote MCP servers and the HTTP step to reach
 - [network.my_computer_approve](../capabilities/network.my_computer_approve.md): Admit your own waiting computer
 - [network.my_computer_code](../capabilities/network.my_computer_code.md): Make a join code for your own computer or server (a Mac, PC or Linux box): it will run only your own agents. A nickname names it once it arrives; it also works in a Personal Space
 - [network.my_computer_decline](../capabilities/network.my_computer_decline.md): Turn your own waiting computer away
@@ -39,11 +42,13 @@ Requires: nothing.
 - [network.servers](../capabilities/network.servers.md): Computers in the Space (the Space server and the computers that joined for compute, waiting ones included): grey rows when offline, with Reconnect and Remove
 - [network.status](../capabilities/network.status.md): Address, certificate state, relay state and public ingress
 
-## Events (6)
+## Events (8)
 
 - [network.certificate_failed](../events/network.certificate_failed.md): Certificate issue or renewal failed
 - [network.certificate_renewed](../events/network.certificate_renewed.md): A certificate was issued or renewed
 - [network.domain_changed](../events/network.domain_changed.md): The Space address changed (own domain or relay)
+- [network.local_service_added](../events/network.local_service_added.md): A Space admin allowed a service on this server's own computer or network
+- [network.local_service_removed](../events/network.local_service_removed.md): A Space admin took a service on this server away again
 - [network.server_added](../events/network.server_added.md): A server joined the Space for compute
 - [network.server_removed](../events/network.server_removed.md): A server was removed
 - [network.server_requested](../events/network.server_requested.md): A computer asked to join the Space and waits for a person to approve it

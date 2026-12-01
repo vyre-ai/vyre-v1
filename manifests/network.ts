@@ -13,6 +13,17 @@ const person = t.obj({
   requestedAt: t.opt(t.ts()),
   facts: t.opt(t.obj({ os: t.str(), arch: t.str(), docker: t.bool(), version: t.str() })),
 });
+const localService = t.obj({
+  serviceId: t.str(),
+  address: t.str({ examples: ["http://host.docker.internal:4460"] }),
+  scheme: t.enm("http", "https"),
+  host: t.str(),
+  port: t.int(),
+  pathPrefix: t.opt(t.str()),
+  label: t.opt(t.str()),
+  addedBy: t.str(),
+  addedAt: t.ts(),
+});
 const endpoint = t.obj({
   kind: t.enm("direct", "relay", "tunnel"),
   url: t.str({ examples: ["https://northwind.example.com"] }),
@@ -47,8 +58,52 @@ export default defineManifest({
       subject: ["entity", "/serverId"],
     }),
     ev("network.server_removed", "A server was removed", { p: { serverId }, subject: ["entity", "/serverId"] }),
+    ev("network.local_service_added", "A Space admin allowed a service on this server's own computer or network", {
+      p: { serviceId: t.str(), address: t.str(), label: t.opt(t.str()) },
+      subject: ["entity", "/serviceId"],
+    }),
+    ev("network.local_service_removed", "A Space admin took a service on this server away again", {
+      p: { serviceId: t.str(), address: t.str() },
+      subject: ["entity", "/serviceId"],
+    }),
   ],
   capabilities: [
+    read(
+      "network.local_services",
+      "The services on this server's own computer or network that a Space admin allowed remote MCP servers and the HTTP step to reach",
+      {
+        out: { services: t.arr(localService) },
+        perm: "server.network",
+        tool: "engineer",
+      },
+    ),
+    write(
+      "network.local_service_add",
+      "Allow one service on this server's own computer or network (an address like http://host.docker.internal:4460, with its port): remote MCP servers and the HTTP step may then reach exactly that, and nothing else private. Cloud metadata addresses are never allowed",
+      {
+        in: {
+          address: t.str({ examples: ["http://host.docker.internal:4460"] }),
+          label: t.opt(t.str({ description: "A name for the list, such as Document Studio" })),
+        },
+        out: { service: localService, added: t.bool() },
+        perm: "server.network",
+        level: "manage",
+        risk: "high",
+        audit: "always",
+        emits: ["network.local_service_added"],
+        tool: "engineer",
+      },
+    ),
+    write("network.local_service_remove", "Stop allowing one service on this server's own computer or network", {
+      in: { serviceId: t.str() },
+      out: { removed: t.bool() },
+      perm: "server.network",
+      level: "manage",
+      risk: "high",
+      audit: "always",
+      emits: ["network.local_service_removed"],
+      tool: "engineer",
+    }),
     read("network.status", "Address, certificate state, relay state and public ingress", {
       out: {
         address: t.str(),

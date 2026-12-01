@@ -128,7 +128,7 @@ const spacesFor = (cap: string): Harness[] =>
     : [harness(), populated()];
 
 test("a real handler exists for exactly the capabilities the registry declares for network", () => {
-  assert.equal(caps.length, 32);
+  assert.equal(caps.length, 35);
   assert.deepEqual(Object.keys(handlers).sort(), caps.map((c) => c.name).sort());
 });
 

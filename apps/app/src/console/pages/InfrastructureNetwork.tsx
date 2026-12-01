@@ -6,6 +6,7 @@ import { Row } from "../../../../../ui/src/Row/index.tsx";
 import { Empty, Group, Section } from "../shell/ui.tsx";
 import { Actions, Button, TextBox, Note, ReadState, useAction, useRead } from "./shared.tsx";
 import { InlineConfirm } from "../../../../../ui/src/InlineConfirm/index.tsx";
+import { LocalServices } from "./LocalServices.tsx";
 const stateName = (state: string): string => state[0]!.toUpperCase() + state.slice(1);
 type Review =
   | { kind: "domain"; domain: string }
@@ -218,6 +219,7 @@ export function Network(): ReactElement {
           )}
         </Group>
       </Section>
+      <LocalServices />
     </View>
   );
 }

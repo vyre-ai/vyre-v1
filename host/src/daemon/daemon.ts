@@ -5,6 +5,8 @@ import { bootBegin, bootMark } from "./boot-timing.ts";
 import { startCheckpointer } from "./checkpointer.ts";
 import { UNIT_MS, loopTurn, loopYield } from "../../../lib/loop-budget.ts";
 import { protectionHolds } from "../../../lib/key-target.ts";
+import { clearLocalServices, setLocalServices } from "../../../lib/local-services.ts";
+import type { LocalService } from "../../../lib/local-services.ts";
 import type { SiteFacts } from "../../../lib/key-target.ts";
 import { workspaceInTurn } from "./workspace-turns.ts";
 import { activeCodeBuiltins } from "../../../lib/builtin-connectors.ts";
@@ -2065,6 +2067,26 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       // ---- the Space: modules.db, events.db, access, handlers, invoke, gateway
       db = openDb(paths.modules);
       closers.push(() => db?.close());
+      // "Services on this server": the endpoints a Space admin approved (network.local_service_add) are read from the module's table each time the guard asks, so an approval or a removal applies at once
+      const approved = db;
+      const readApproved = (): LocalService[] =>
+        (
+          approved.all("SELECT scheme, host, port, path_prefix FROM network_local_service") as Array<{
+            scheme: string;
+            host: string;
+            port: number;
+            path_prefix: string | null;
+          }>
+        ).map(
+          (r): LocalService => ({
+            scheme: r.scheme === "https" ? "https" : "http",
+            host: r.host,
+            port: Number(r.port),
+            ...(r.path_prefix ? { pathPrefix: r.path_prefix } : {}),
+          }),
+        );
+      setLocalServices(readApproved);
+      closers.push(() => clearLocalServices(readApproved));
       // modules.db is checkpointed by a worker thread, not by the commit that crosses 1,000 pages on this one (pushed after the close, so it stops first: the closers run in reverse)
       const checkpointer = startCheckpointer(db, paths.modules);
       closers.push(() => checkpointer.stop());

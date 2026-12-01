@@ -1,0 +1,1 @@
+- New in the Console Network page, "Services on this server": a Space admin can allow a service that runs on the server's own computer (a document studio at http://host.docker.internal:4460, say) so AI tools and automations can call it. Only what is listed can be reached, cloud metadata addresses are never allowed, and each change is in the audit log.
