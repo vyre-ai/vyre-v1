@@ -76,12 +76,16 @@ withOutsideSpace(
           false,
           `${id}: the agent's own name is nowhere in what the server answers`,
         );
-      if (oliviasAssistant)
-        assert.match(
-          principals.find((p) => p.id === oliviasAssistant)?.name ?? "",
-          /^Olivia\b.* \(Agent\)$/,
-          `${id}: the same for her assistant`,
+      // an assistant is named as its person's Assistant ("Olivia’s Assistant", lib/words/agent-name, lead 12 Nov), never by its own name, and wears her face; another outside agent of hers is "Olivia Reyes (Agent)"
+      if (oliviasAssistant) {
+        const hers = principals.find((p) => p.id === oliviasAssistant);
+        assert.match(hers?.name ?? "", /^Olivia\b.*(’s Assistant| \(Agent\))$/, `${id}: the same for her assistant`);
+        assert.deepEqual(
+          [hers?.private, hers?.owner],
+          [true, OLIVIA],
+          `${id}: her assistant is private, with her face`,
         );
+      }
       assert.equal(
         agents.some((a) => a.agentId === simba),
         false,
