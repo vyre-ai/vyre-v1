@@ -60,8 +60,24 @@ port.on("message", (m: { req: number; op: string; args?: any }) => {
         return port.postMessage({ req: m.req, ok: true, value: store.get(m.args.seq) });
       case "read":
         return port.postMessage({ req: m.req, ok: true, value: store.read(m.args) });
-      case "verify":
-        return port.postMessage({ req: m.req, ok: true, value: store.verify(m.args) });
+      case "verify": {
+        // one page of the chain per turn of this thread: the appends and reads that arrive meanwhile are served between pages (a whole-chain check of 1.3M events was 15 to 25 s of nothing else)
+        const steps = store.verifySteps(m.args);
+        const next = (): void => {
+          try {
+            const r = steps.next();
+            if (r.done) port.postMessage({ req: m.req, ok: true, value: r.value });
+            else setImmediate(next);
+          } catch (e) {
+            port.postMessage({
+              req: m.req,
+              ok: false,
+              error: { code: (e as { code?: string }).code ?? "internal", message: (e as Error).message },
+            });
+          }
+        };
+        return next();
+      }
       case "proves":
         return port.postMessage({ req: m.req, ok: true, value: store.proves(m.args.seq) });
       case "erase":

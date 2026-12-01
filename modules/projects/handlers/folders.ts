@@ -353,6 +353,7 @@ export async function syncAccess(
 }
 
 const FOLLOWED = new WeakSet<object>();
+const FOLLOW_SWEEP = "follow-all-v1";
 /**
  * Once per boot: every record files folder and every project folder follows its record (access.audience_set follows), so a folder made before folders followed their records stops being open to people
  * who cannot see the record. Idempotent: setting the same parent again changes nothing.
@@ -361,6 +362,13 @@ export async function followRecords(ctx: ProjectsCtx): Promise<void> {
   if (FOLLOWED.has(ctx.db)) return;
   ensure(ctx.db);
   ctx.db.run(RECORD_FILES_TABLE);
+  // A folder made since folders follow their records follows from the start, so this sweep is a repair of old folders and runs to the end once, not at every start: on a firm of 275,000 rows it was
+  // an access.audience_set for every folder at every start, each settling the Space's whole access view first, 30 to 56 s of work after the server listened. Bump the name to repeat it.
+  ctx.db.run("CREATE TABLE IF NOT EXISTS projects_sweeps (name TEXT PRIMARY KEY, done_at INTEGER NOT NULL)");
+  if (ctx.db.all("SELECT 1 FROM projects_sweeps WHERE name = ?", FOLLOW_SWEEP).length > 0) {
+    FOLLOWED.add(ctx.db);
+    return;
+  }
   const pairs: Array<{ folder: string; record: string }> = [];
   for (const r of ctx.db.all("SELECT record_id, folder_id FROM projects_record_files") as Array<{
     record_id: string;
@@ -371,10 +379,13 @@ export async function followRecords(ctx: ProjectsCtx): Promise<void> {
     `SELECT "recordId", "folderId" FROM projects_project WHERE "folderId" IS NOT NULL`,
   ) as Array<{ recordId: string; folderId: string }>)
     pairs.push({ folder: r.folderId, record: r.recordId });
+  let all = true;
   for (const x of pairs) {
     await loopYield(UNIT_MS); // one folder at a time: the loop is given back when the work since it last ran has used a unit
-    await followRecord(ctx, x.folder, x.record, { sweep: true });
+    if (!(await followRecord(ctx, x.folder, x.record, { sweep: true }))) all = false;
   }
+  // a folder that could not follow yet (a neighbour down, a refusal) leaves the sweep to run again at the next start
+  if (all) ctx.db.run("INSERT OR IGNORE INTO projects_sweeps (name, done_at) VALUES (?, ?)", FOLLOW_SWEEP, Date.now());
   FOLLOWED.add(ctx.db);
 }
 
