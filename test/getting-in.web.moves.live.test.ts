@@ -12,6 +12,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
 import type net from "node:net";
+import { fileURLToPath } from "node:url";
+import crypto from "node:crypto";
+import { buildSync } from "esbuild";
+import { base32 } from "../relay/client/bytes.js";
 import { bootFreshSpace, edge } from "../apps/app/tests/real-app-harness.test.ts";
 import { browserOrSkip } from "./support/mail-browser.ts";
 import { createRelayWorkerRoute } from "../host/src/routes/relay-worker.ts";
@@ -48,9 +52,18 @@ test("a Space that moves between the relay and its own address is found where it
   const inner = new URL(web.origin);
   let mode: "relay" | "own" = "relay";
   const retire = createRelayWorkerRoute();
-  const shellFile = (name: string): string =>
-    fs.readFileSync(new URL(`../relay/client/shell/${name}`, import.meta.url), "utf8");
+  // The page script is what the relay deploy serves: boot.js bundled into one file (relay-deploy.yml: esbuild --bundle --format=iife). The raw file imports its neighbours (pins.js, ../attest.js) by
+  // path, which only a bundle resolves; serving it raw made the page fail to start once boot.js imported attest.js (rc.46, #933).
+  const bootBundle = buildSync({
+    entryPoints: [fileURLToPath(new URL("../relay/client/shell/boot.js", import.meta.url))],
+    bundle: true,
+    format: "iife",
+    target: "es2022",
+    write: false,
+  }).outputFiles[0]!.text;
   const carried: string[] = [];
+  // what the name's info.json says about the box's key (the deployed Worker serves it once the box has signed it: relay/worker/index.js boxkey, phone.js info.json); null: nothing signed yet
+  let attested: { route: string; boxKey: { box: string; pub: string; sig: string } } | null = null;
   const front = http.createServer((req, res) => {
     const p = (req.url ?? "/").split("?")[0]!;
     const via = req.headers["x-via-relay"] === "1";
@@ -91,19 +104,20 @@ test("a Space that moves between the relay and its own address is found where it
         JSON.stringify({
           name: "northwind",
           label: "Fresh Co",
-          route: "r1",
+          route: attested?.route ?? "r1",
           relay: "wss://relay.vyre.run",
           online: true,
+          ...(attested ? { boxKey: attested.boxKey } : {}),
         }),
       );
-    if (p === "/__vyre/boot.js" || p === "/__vyre/pins.js") return send(200, "text/javascript", shellFile(p.slice(8)));
+    if (p === "/__vyre/boot.js") return send(200, "text/javascript", bootBundle);
     if (p === "/sw.js") return send(200, "text/javascript", RETIRING_APP_WORKER, { "service-worker-allowed": "/" });
     if (via) return pass();
     if (req.method === "GET" && (req.headers.accept ?? "").includes("text/html"))
       return send(
         200,
         "text/html; charset=utf-8",
-        `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fresh Co</title><style>html{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:Canvas;color:CanvasText}main{max-width:26rem;padding:2rem 1.25rem;text-align:center}h1{font-size:1.25rem;margin:0 0 .5rem}p{margin:.25rem 0;opacity:.75}</style><body><main id="m"><h1>Fresh Co</h1><p id="s">Opening</p></main><script type="module" src="/__vyre/boot.js"></script></body></html>`,
+        `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fresh Co</title><style>html{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:Canvas;color:CanvasText}main{max-width:26rem;padding:2rem 1.25rem;text-align:center}h1{font-size:1.25rem;margin:0 0 .5rem}p{margin:.25rem 0;opacity:.75}</style><body><main id="m"><h1>Fresh Co</h1><p id="s">Opening</p></main><script src="/__vyre/boot.js"></script></body></html>`,
       );
     send(404, "text/plain", "");
   });
@@ -253,6 +267,38 @@ test("a Space that moves between the relay and its own address is found where it
           .getByText(/Sign in to Fresh Co/)
           .waitFor({ timeout: 15_000 });
         await shoot(page, "32-moved-to-relay");
+        await ctx.close();
+      },
+    );
+
+    await t.test(
+      "4 the Space is on the relay and the box has signed its key: a browser with no key and no link goes straight to the sign-in",
+      async () => {
+        mode = "relay";
+        // the box's route key signs "vyre-box-key-v1\n<route>\n<box key>"; the route id is the first 26 base32 characters of the key's hash, as the Worker computes it
+        const k = crypto.generateKeyPairSync("ed25519");
+        const pub = k.publicKey.export({ format: "der", type: "spki" }).subarray(-32);
+        const route = base32(new Uint8Array(crypto.createHash("sha256").update(pub).digest())).slice(0, 26);
+        const sig = crypto.sign(null, Buffer.from(`vyre-box-key-v1\n${route}\n${SPACE_KEY}`), k.privateKey);
+        attested = {
+          route,
+          boxKey: { box: SPACE_KEY, pub: pub.toString("base64url"), sig: sig.toString("base64url") },
+        };
+        const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+        const page = await ctx.newPage();
+        await page.goto(`${origin}/`);
+        await page.getByTestId("si-user").waitFor({ timeout: 30_000 });
+        assert.equal(await worker(page), "/__vyre/sw.js", "reached through the relay, with no link to find");
+        assert.equal(await page.locator("#k").count(), 0, "no box asking for a link");
+        // a statement that does not check out is not trusted: the link box is what the person sees
+        attested = { ...attested, boxKey: { ...attested.boxKey, sig: Buffer.alloc(64).toString("base64url") } };
+        const bare = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+        const other = await bare.newPage();
+        await other.goto(`${origin}/`);
+        await other.locator("#k").waitFor({ timeout: 15_000 });
+        assert.equal(await other.locator("#s").innerText(), "Open this Space from its link");
+        attested = null;
+        await bare.close();
         await ctx.close();
       },
     );
