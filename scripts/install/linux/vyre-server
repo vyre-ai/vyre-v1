@@ -235,11 +235,56 @@ cur_version() { cat "$DIR/current/VERSION" 2>/dev/null || printf unknown; }
 # dc ARGS...: docker compose for this install, project folder = the current release.
 dc() {
   c=$(cur_dir)
-  if ensure_backups_compose; then
+  _hb=0; _hs=0
+  ensure_backups_compose && _hb=1
+  ensure_scratch_compose && _hs=1
+  # the scratch volume belongs to the server's user before the server starts on it
+  if [ "$_hs" = 1 ] && [ "${1:-}" = up ]; then ensure_scratch_volume; fi
+  if [ "$_hb" = 1 ] && [ "$_hs" = 1 ]; then
+    docker compose --project-directory "$c" --env-file "$DIR/compose.env" -f "$c/compose.server.yml" -f "$DIR/compose.override.yml" -f "$DIR/compose.backups.yml" -f "$DIR/compose.scratch.yml" "$@"
+  elif [ "$_hb" = 1 ]; then
     docker compose --project-directory "$c" --env-file "$DIR/compose.env" -f "$c/compose.server.yml" -f "$DIR/compose.override.yml" -f "$DIR/compose.backups.yml" "$@"
+  elif [ "$_hs" = 1 ]; then
+    docker compose --project-directory "$c" --env-file "$DIR/compose.env" -f "$c/compose.server.yml" -f "$DIR/compose.override.yml" -f "$DIR/compose.scratch.yml" "$@"
   else
     docker compose --project-directory "$c" --env-file "$DIR/compose.env" -f "$c/compose.server.yml" -f "$DIR/compose.override.yml" "$@"
   fi
+}
+
+# ensure_scratch_compose: on a Mac the data folder is the Mac's own folder shared into Docker's virtual machine (virtiofs, SMB or 9p), and that file system answers chmod of a unix socket with EINVAL, so every
+# agent turn failed with engine.mcp_unavailable (Meier, 1 Dec 2026). The scratch folder (the engine's sockets, shims and homes; rebuilt on demand) is a named volume inside the VM instead, mounted over
+# <data>/scratch. Written to its own file, like the backups folder, so an install made before this gets it at its next start or update with nothing else changed. Returns 0 when compose.scratch.yml is
+# in place and may be passed (a Mac only); on Linux the data folder is a local disk and the file is removed (return 1).
+ensure_scratch_compose() {
+  _sc="$DIR/compose.scratch.yml"
+  if [ "$(spacedb_os)" != Darwin ]; then rm -f "$_sc" 2>/dev/null || true; return 1; fi
+  _want="# Written by vyre-server: the engine's scratch folder on a volume inside Docker's virtual machine (a folder shared from the Mac cannot hold its sockets).
+volumes:
+  vyre-scratch:
+    name: vyre-scratch
+services:
+  vyred:
+    volumes:
+      - vyre-scratch:/data/scratch"
+  if [ "$(cat "$_sc" 2>/dev/null)" != "$_want" ]; then
+    if ! { printf '%s\n' "$_want" >"$_sc.new" && mv -f "$_sc.new" "$_sc"; } 2>/dev/null; then
+      rm -f "$_sc.new" "$_sc" 2>/dev/null
+      [ -n "${SCRATCH_NOTED:-}" ] || { SCRATCH_NOTED=1; printf 'vyre-server: could not write %s, so scratch stays on the shared folder and agent turns may fail (engine.mcp_unavailable).\n' "$_sc" >&2; }
+      return 1
+    fi
+  fi
+  return 0
+}
+# ensure_scratch_volume: the volume is the server's user's (uid 1000, mode 0700), as the data folder's scratch is. vyred drops CAP_CHOWN, so it is done here, from the VM, by a one-shot container of the server's
+# own image (already here, named by digest) that runs as root and exits: a new volume is root's, and this is idempotent, so it runs at every `up`. Nothing is done without Docker or the image.
+ensure_scratch_volume() {
+  [ "$(spacedb_os)" = Darwin ] || return 0
+  command -v docker >/dev/null 2>&1 || return 0
+  _img=$(lock_get VYRE_IMAGE)
+  [ -n "$_img" ] || return 0
+  if docker run --rm --network none --user 0 -v vyre-scratch:/scratch --entrypoint sh "$_img" -c 'chown 1000:1000 /scratch && chmod 700 /scratch' >/dev/null 2>&1; then return 0; fi
+  [ -n "${SCRATCH_OWN_NOTED:-}" ] || { SCRATCH_OWN_NOTED=1; printf 'vyre-server: could not give the scratch volume to the server user, so agent turns may fail (engine.mcp_unavailable). Run: docker run --rm --user 0 -v vyre-scratch:/scratch --entrypoint sh <the server image> -c "chown 1000:1000 /scratch && chmod 700 /scratch".\n' >&2; }
+  return 0
 }
 
 # own_backup_dir: mode 0700 and the server's owner are set only on a folder this command made itself: the default folder under $DIR, or one it has just made. A folder that already existed (an admin pointed
@@ -682,6 +727,12 @@ check_all() {
       1) finding host.userns degraded "Docker's virtual machine has kernel.apparmor_restrict_unprivileged_userns set to 1, so the engine sandbox (bubblewrap) fails and agent turns error. Fix: vyre-server fix-userns." ;;
       0) finding host.userns healthy "Docker's virtual machine allows the user namespaces the engine sandbox needs." ;;
     esac
+  fi
+  # on a Mac the data folder is shared into Docker's virtual machine: the engine's scratch folder must be on a volume inside it (ensure_scratch_compose)
+  if [ "$host" = Darwin ]; then
+    if [ -f "$DIR/compose.scratch.yml" ]; then finding host.scratch healthy "Scratch (the engine's sockets and homes) is on a volume inside Docker's virtual machine."
+    else finding host.scratch degraded "Scratch is on the Mac folder shared into Docker's virtual machine, which cannot hold the engine's sockets: agent turns fail with engine.mcp_unavailable. Fix: vyre-server restart (it moves scratch to a volume inside the virtual machine)."
+    fi
   fi
   # no container Vyre starts for agents reaches the cloud's metadata address
   mst=$(meta_state)
