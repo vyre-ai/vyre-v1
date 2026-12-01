@@ -13,7 +13,7 @@ import {
   rowsOf,
   scrubHidden,
   str,
-  vectorsOf,
+  loadVectors,
   wordsOf,
 } from "../projections.ts";
 import type { DocRow, Kind, SearchCtx } from "../projections.ts";
@@ -458,7 +458,7 @@ export async function query(
   const kw = mode === "semantic" ? [] : keywordCandidates(ctx, input, cap);
   let vec: Array<{ n: number; score: number }> = [];
   if (mode !== "keyword" && words.length > 0 && !(mode === "hybrid" && short)) {
-    const index = vectorsOf(ctx.db, ctx.space);
+    const index = await loadVectors(ctx.db, ctx.space);
     if (index.size > 0) {
       const [qv] = await embed([input.q]);
       if (qv && qv.length === DIM) vec = index.top(qv, cap).filter((v) => v.score > MIN_COSINE);

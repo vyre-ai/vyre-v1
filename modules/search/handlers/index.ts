@@ -13,7 +13,7 @@ import {
   removeDoc,
   rowsOf,
   str,
-  vectorsOf,
+  loadVectors,
   writeVectors,
   sourceFor,
 } from "../projections.ts";
@@ -885,7 +885,7 @@ export async function health(
   try {
     ensure(ctx.db);
     rowsOf(ctx.db, "SELECT rowid FROM search_fts WHERE search_fts MATCH ? ORDER BY rowid DESC LIMIT 1", '"health"*');
-    vectorsOf(ctx.db, ctx.space);
+    await loadVectors(ctx.db, ctx.space);
   } catch (e) {
     return { state: "down", detail: `The index cannot be read: ${e instanceof Error ? e.message : String(e)}` };
   }

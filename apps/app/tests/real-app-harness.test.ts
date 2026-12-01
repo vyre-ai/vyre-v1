@@ -1,6 +1,7 @@
 // The booted-daemon harness shared by the real-app e2e test and the real-app screenshots (scripts/shots/real-app.mjs): the daemon as a person starts it on a copy of the frozen core seed, the app's
 // web export on one origin with the gateway and the live socket proxied to the daemon (the production shape: no CORS), and the owner bootstrap session a signed-in browser carries.
 import fs from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
@@ -285,3 +286,19 @@ test("harness: the claim link moves to the edge's origin with its path and fragm
     "http://127.0.0.1:9000/claim/clm_abc#fp=aa11&s=spc_fresh",
   );
 });
+
+/** The last `limit` rows of a Space folder's logs.db, oldest first, one JSON line each (for failure evidence); throws when it cannot be read. */
+export function daemonLogRows(spaceDir: string, limit = 50): string[] {
+  const db = new DatabaseSync(path.join(spaceDir, "logs.db"), { readOnly: true });
+  try {
+    db.exec("PRAGMA busy_timeout = 3000");
+    const rows = db
+      .prepare(
+        "SELECT at, level, actor, cap, result, substr(msg, 1, 160) AS msg, substr(attrs, 1, 300) AS attrs FROM logs ORDER BY at DESC LIMIT ?",
+      )
+      .all(limit) as Array<Record<string, unknown>>;
+    return rows.reverse().map((r) => JSON.stringify(r));
+  } finally {
+    db.close();
+  }
+}

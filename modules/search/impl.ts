@@ -19,7 +19,7 @@ import {
   DEFAULT_SOURCES,
 } from "./handlers/index.ts";
 import { scrubStep, refreshStep } from "./handlers/scrub.ts";
-import { forgetVectors, rowsOf, setEmbedder, setSource } from "./projections.ts";
+import { forgetVectors, loadVectors, rowsOf, setEmbedder, setSource } from "./projections.ts";
 import type { Embedder, Source, SearchCtx } from "./projections.ts";
 
 export const handlers: Record<string, Handler> = table as unknown as Record<string, Handler>;
@@ -201,6 +201,12 @@ export const consumers = {
 
 /** Documents whose type got a new title field are titled again, a page of a hundred every few seconds, so a rename never holds the loop or the other consumers. */
 export const periodic = {
+  /** At start, and hourly in case it was dropped: the vector index is loaded from its table a page at a time, so the first search after a start does not wait for it and nothing else does either. */
+  "search.vectors_warm": {
+    everyMs: 60 * 60_000,
+    immediate: true,
+    run: async (ctx: SearchCtx): Promise<number> => (await loadVectors(ctx.db, ctx.space)).size,
+  },
   "search.retitle": {
     everyMs: 3_000,
     run: async (ctx: SearchCtx): Promise<number> => retitleRun(ctx),
