@@ -5,7 +5,7 @@ import { bootBegin, bootMark } from "./boot-timing.ts";
 import { startCheckpointer } from "./checkpointer.ts";
 import { UNIT_MS, loopTurn, loopYield } from "../../../lib/loop-budget.ts";
 import { protectionHolds } from "../../../lib/key-target.ts";
-import { clearLocalServices, setLocalServices } from "../../../lib/local-services.ts";
+import { allowsLocal, clearLocalServices, setLocalServices } from "../../../lib/local-services.ts";
 import type { LocalService } from "../../../lib/local-services.ts";
 import type { SiteFacts } from "../../../lib/key-target.ts";
 import { workspaceInTurn } from "./workspace-turns.ts";
@@ -68,7 +68,6 @@ import {
 } from "../routes/site-host.ts";
 import { createArtifactHostRoute, HOST_CHECK_PATH } from "../routes/artifact-host.ts";
 import { createServiceHostRoute } from "../routes/service-host.ts";
-import { approvedFor, localServices as approvedLocalServices } from "../../../lib/local-services.ts";
 import type { SiteHostDeps } from "../routes/site-host.ts";
 import { CaddyAdmin, CaddyError, CaddyRouter, ingressHostOf, startAccessSink } from "../caddy/index.ts";
 import type { AccessSink } from "../caddy/index.ts";
@@ -1176,11 +1175,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   // the services on this server a site may point at: the list an admin approved (network.local_service_add), read at every request so a removal applies on the next one (host/src/seams/sites-host.ts).
   // A service site is dialled over plain http, so it is the http approval of that host and port that counts.
   const localServices = o.localServices ?? {
-    allows: (host: string, port: number, path = "/"): boolean =>
-      approvedFor(
-        approvedLocalServices(),
-        `http://${host.includes(":") ? `[${host}]` : host}:${port}${path.startsWith("/") ? path : `/${path}`}`,
-      ) !== undefined,
+    allows: (host: string, port: number, path = "/"): boolean => allowsLocal(host, port, path, "http"),
   };
   const artifactHostRoute = createArtifactHostRoute({
     host: artifactHostOf,
