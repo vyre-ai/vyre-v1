@@ -229,11 +229,11 @@ test("every name taken still ends in an assistant, with a numbered name", async 
   assert.match(id!, /^agt_/);
 });
 
-test("the daily sweep gives an assistant to an active person who has none, and leaves the rest alone", async () => {
+test("the hourly sweep gives an assistant to an active person who has none, and leaves the rest alone", async () => {
   const hn = harness();
   const sweep = periodic["agents.assistants_sweep"];
-  assert.equal(sweep.everyMs, 24 * 60 * 60_000);
-  assert.equal(sweep.immediate, true);
+  assert.equal(sweep.everyMs, 60 * 60_000);
+  assert.notEqual((sweep as { immediate?: boolean }).immediate, true, "never at boot: the start-up stays light");
   const had = await run(hn.ctx, born(LEO, "Leo Okafor"));
   const people = hn.world.principals as unknown as Array<{ id: string; kind: string; name: string; status: string }>;
   people.push(
