@@ -71,6 +71,7 @@ export interface ServedTarget {
   port?: number;
   folderId?: string;
   container?: string;
+  service?: string;
 }
 export interface ServedSite {
   siteId: string;

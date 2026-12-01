@@ -5,31 +5,31 @@ import type { Check } from './core.ts';
 
 function d_s_43f71a957b(v: unknown, p: string, e: string[]): void {
 {
-const x363 = v;
-const g363 = typeOf(x363);
-const b363: string[] = []; lf(x363, p, b363, L4); if (b363.length) e.push(...b363);
-if (g363 === "array") {
-if (g363 === 'array') { const a363 = x363 as unknown[];
-for (let i363 = 0; i363 < a363.length; i363++) {
+const x362 = v;
+const g362 = typeOf(x362);
+const b362: string[] = []; lf(x362, p, b362, L4); if (b362.length) e.push(...b362);
+if (g362 === "array") {
+if (g362 === 'array') { const a362 = x362 as unknown[];
+for (let i362 = 0; i362 < a362.length; i362++) {
 {
-const x364 = a363[i363];
-const g364 = typeOf(x364);
-const b364: string[] = []; lf(x364, p + '/' + i363, b364, L0); if (b364.length) e.push(...b364);
-if (g364 === "object") {
-if (g364 === 'object') { const o364 = x364 as Record<string, unknown>;
-if (!("key" in o364)) e.push(p + '/' + i363 + "/key" + ': required');
-if (!("title" in o364)) e.push(p + '/' + i363 + "/title" + ': required');
-if (!("state" in o364)) e.push(p + '/' + i363 + "/state" + ': required');
-if (!("checkedAt" in o364)) e.push(p + '/' + i363 + "/checkedAt" + ': required');
-if (!("module" in o364)) e.push(p + '/' + i363 + "/module" + ': required');
-if (!("next" in o364)) e.push(p + '/' + i363 + "/next" + ': required');
-if ("key" in o364) lf(o364["key"], p + '/' + i363 + "/key", e, L1);
-if ("title" in o364) lf(o364["title"], p + '/' + i363 + "/title", e, L1);
-if ("state" in o364) lf(o364["state"], p + '/' + i363 + "/state", e, L49);
-if ("detail" in o364) lf(o364["detail"], p + '/' + i363 + "/detail", e, L1);
-if ("checkedAt" in o364) lf(o364["checkedAt"], p + '/' + i363 + "/checkedAt", e, L11);
-if ("module" in o364) lf(o364["module"], p + '/' + i363 + "/module", e, L1);
-if ("next" in o364) lf(o364["next"], p + '/' + i363 + "/next", e, L1);
+const x363 = a362[i362];
+const g363 = typeOf(x363);
+const b363: string[] = []; lf(x363, p + '/' + i362, b363, L0); if (b363.length) e.push(...b363);
+if (g363 === "object") {
+if (g363 === 'object') { const o363 = x363 as Record<string, unknown>;
+if (!("key" in o363)) e.push(p + '/' + i362 + "/key" + ': required');
+if (!("title" in o363)) e.push(p + '/' + i362 + "/title" + ': required');
+if (!("state" in o363)) e.push(p + '/' + i362 + "/state" + ': required');
+if (!("checkedAt" in o363)) e.push(p + '/' + i362 + "/checkedAt" + ': required');
+if (!("module" in o363)) e.push(p + '/' + i362 + "/module" + ': required');
+if (!("next" in o363)) e.push(p + '/' + i362 + "/next" + ': required');
+if ("key" in o363) lf(o363["key"], p + '/' + i362 + "/key", e, L1);
+if ("title" in o363) lf(o363["title"], p + '/' + i362 + "/title", e, L1);
+if ("state" in o363) lf(o363["state"], p + '/' + i362 + "/state", e, L49);
+if ("detail" in o363) lf(o363["detail"], p + '/' + i362 + "/detail", e, L1);
+if ("checkedAt" in o363) lf(o363["checkedAt"], p + '/' + i362 + "/checkedAt", e, L11);
+if ("module" in o363) lf(o363["module"], p + '/' + i362 + "/module", e, L1);
+if ("next" in o363) lf(o363["next"], p + '/' + i362 + "/next", e, L1);
 }
 }
 }

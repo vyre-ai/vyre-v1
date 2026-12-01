@@ -3,7 +3,8 @@
 import dns from "node:dns/promises";
 import fs from "node:fs";
 import path from "node:path";
-import { dialPort } from "./port-fetch.ts";
+import { dialPort, dialService } from "./port-fetch.ts";
+import { parseService, serviceHostFor } from "../../../lib/service-host.ts";
 import type { PortRequest, PortSink } from "./port-fetch.ts";
 
 export interface SiteTarget {
@@ -11,11 +12,15 @@ export interface SiteTarget {
   port?: number;
   folderId?: string;
   container?: string;
+  /** a service on this server, host:port (lib/service-host.ts) */
+  service?: string;
 }
 export interface SitesHostDeps {
   origin(): { origin: string; relay: boolean } | null;
   /** The host artifacts are served from, apart from the app's origin, or null where none is set up or it does not answer. */
   artifactHost?(): string | null | Promise<string | null>;
+  /** The services on this server an admin approved (host and port). Without it none is, and a service site answers that it is not approved. */
+  localServices?: { allows(host: string, port: number): boolean };
   /** the node a computer lives on, or null for this machine */
   nodeOf(computerId: string): string | null;
   /** the container address of a computer on this machine */
@@ -172,6 +177,16 @@ export function createDomainEdge(
 
 export function createSitesHost(d: SitesHostDeps) {
   async function fetchTarget(t: SiteTarget, request: PortRequest, sink: PortSink): Promise<void> {
+    if (t.service !== undefined) {
+      // a service on this server: only an approved host and port is ever dialled, asked again at every request, so taking the approval away takes the site down at once
+      const s = parseService(t.service);
+      if (!s || d.localServices?.allows(s.host, s.port) !== true) {
+        sink.fail("This service is not approved on this server.");
+        return;
+      }
+      dialService(s.host, s.port, request, sink);
+      return;
+    }
     if (t.port === undefined) {
       sink.fail("It has no port.");
       return;
@@ -214,6 +229,9 @@ export function createSitesHost(d: SitesHostDeps) {
     host: {
       origin: d.origin,
       ...(d.artifactHost ? { artifactHost: d.artifactHost } : {}),
+      serviceHost: async (siteId: string): Promise<string | null> =>
+        serviceHostFor(d.artifactHost ? ((await d.artifactHost()) ?? null) : null, siteId),
+      serviceAllowed: (host: string, port: number): boolean => d.localServices?.allows(host, port) === true,
       ...(d.artifacts ? { artifacts: d.artifacts } : {}),
       ...(d.deploy ? { ...d.deploy, contained: d.contained } : {}),
       probe: (t: SiteTarget, at = "/"): Promise<{ answering: boolean; detail?: string }> =>

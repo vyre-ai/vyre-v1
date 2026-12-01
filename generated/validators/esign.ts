@@ -5,14 +5,14 @@ import type { Check } from './core.ts';
 
 function d_s_785f48c110(v: unknown, p: string, e: string[]): void {
 {
-const x651 = v;
-const g651 = typeOf(x651);
-const b651: string[] = []; lf(x651, p, b651, L0); if (b651.length) e.push(...b651);
-if (g651 === "object") {
-if (g651 === 'object') { const o651 = x651 as Record<string, unknown>;
-if (!("envelopeId" in o651)) e.push(p + "/envelopeId" + ': required');
-if ("envelopeId" in o651) lf(o651["envelopeId"], p + "/envelopeId", e, L309);
-if ("recordId" in o651) lf(o651["recordId"], p + "/recordId", e, L34);
+const x650 = v;
+const g650 = typeOf(x650);
+const b650: string[] = []; lf(x650, p, b650, L0); if (b650.length) e.push(...b650);
+if (g650 === "object") {
+if (g650 === 'object') { const o650 = x650 as Record<string, unknown>;
+if (!("envelopeId" in o650)) e.push(p + "/envelopeId" + ': required');
+if ("envelopeId" in o650) lf(o650["envelopeId"], p + "/envelopeId", e, L309);
+if ("recordId" in o650) lf(o650["recordId"], p + "/recordId", e, L34);
 }
 }
 }
@@ -20,23 +20,23 @@ if ("recordId" in o651) lf(o651["recordId"], p + "/recordId", e, L34);
 
 function d_s_bacd9d2655(v: unknown, p: string, e: string[]): void {
 {
-const x970 = v;
-const g970 = typeOf(x970);
-const b970: string[] = []; lf(x970, p, b970, L0); if (b970.length) e.push(...b970);
-if (g970 === "object") {
-if (g970 === 'object') { const o970 = x970 as Record<string, unknown>;
-if (!("token" in o970)) e.push(p + "/token" + ': required');
-if (!("visitor" in o970)) e.push(p + "/visitor" + ': required');
-if ("token" in o970) lf(o970["token"], p + "/token", e, L1);
-if ("visitor" in o970) {
+const x974 = v;
+const g974 = typeOf(x974);
+const b974: string[] = []; lf(x974, p, b974, L0); if (b974.length) e.push(...b974);
+if (g974 === "object") {
+if (g974 === 'object') { const o974 = x974 as Record<string, unknown>;
+if (!("token" in o974)) e.push(p + "/token" + ': required');
+if (!("visitor" in o974)) e.push(p + "/visitor" + ': required');
+if ("token" in o974) lf(o974["token"], p + "/token", e, L1);
+if ("visitor" in o974) {
 {
-const x971 = o970["visitor"];
-const g971 = typeOf(x971);
-const b971: string[] = []; lf(x971, p + "/visitor", b971, L0); if (b971.length) e.push(...b971);
-if (g971 === "object") {
-if (g971 === 'object') { const o971 = x971 as Record<string, unknown>;
-if ("ip" in o971) lf(o971["ip"], p + "/visitor" + "/ip", e, L1);
-if ("ua" in o971) lf(o971["ua"], p + "/visitor" + "/ua", e, L1);
+const x975 = o974["visitor"];
+const g975 = typeOf(x975);
+const b975: string[] = []; lf(x975, p + "/visitor", b975, L0); if (b975.length) e.push(...b975);
+if (g975 === "object") {
+if (g975 === 'object') { const o975 = x975 as Record<string, unknown>;
+if ("ip" in o975) lf(o975["ip"], p + "/visitor" + "/ip", e, L1);
+if ("ua" in o975) lf(o975["ua"], p + "/visitor" + "/ua", e, L1);
 }
 }
 }
@@ -48,18 +48,18 @@ if ("ua" in o971) lf(o971["ua"], p + "/visitor" + "/ua", e, L1);
 
 function d_s_cd35d57769(v: unknown, p: string, e: string[]): void {
 {
-const x1060 = v;
-const g1060 = typeOf(x1060);
-const b1060: string[] = []; lf(x1060, p, b1060, L0); if (b1060.length) e.push(...b1060);
-if (g1060 === "object") {
-if (g1060 === 'object') { const o1060 = x1060 as Record<string, unknown>;
-if (!("index" in o1060)) e.push(p + "/index" + ': required');
-if (!("name" in o1060)) e.push(p + "/name" + ': required');
-if ("index" in o1060) lf(o1060["index"], p + "/index", e, L2);
-if ("name" in o1060) lf(o1060["name"], p + "/name", e, L1);
-if ("email" in o1060) lf(o1060["email"], p + "/email", e, L1);
-if ("url" in o1060) lf(o1060["url"], p + "/url", e, L1);
-if ("path" in o1060) lf(o1060["path"], p + "/path", e, L1);
+const x1065 = v;
+const g1065 = typeOf(x1065);
+const b1065: string[] = []; lf(x1065, p, b1065, L0); if (b1065.length) e.push(...b1065);
+if (g1065 === "object") {
+if (g1065 === 'object') { const o1065 = x1065 as Record<string, unknown>;
+if (!("index" in o1065)) e.push(p + "/index" + ': required');
+if (!("name" in o1065)) e.push(p + "/name" + ': required');
+if ("index" in o1065) lf(o1065["index"], p + "/index", e, L2);
+if ("name" in o1065) lf(o1065["name"], p + "/name", e, L1);
+if ("email" in o1065) lf(o1065["email"], p + "/email", e, L1);
+if ("url" in o1065) lf(o1065["url"], p + "/url", e, L1);
+if ("path" in o1065) lf(o1065["path"], p + "/path", e, L1);
 }
 }
 }

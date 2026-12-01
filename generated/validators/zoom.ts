@@ -85,13 +85,13 @@ if ("status" in o80) lf(o80["status"], p + '/' + i79 + "/status", e, L1);
 
 function d_s_3bf726dac3(v: unknown, p: string, e: string[]): void {
 {
-const x328 = v;
-const g328 = typeOf(x328);
-const b328: string[] = []; lf(x328, p, b328, L0); if (b328.length) e.push(...b328);
-if (g328 === "object") {
-if (g328 === 'object') { const o328 = x328 as Record<string, unknown>;
-if (!("meeting" in o328)) e.push(p + "/meeting" + ': required');
-if ("meeting" in o328) d_s_0a656f2423(o328["meeting"], p + "/meeting", e);
+const x327 = v;
+const g327 = typeOf(x327);
+const b327: string[] = []; lf(x327, p, b327, L0); if (b327.length) e.push(...b327);
+if (g327 === "object") {
+if (g327 === 'object') { const o327 = x327 as Record<string, unknown>;
+if (!("meeting" in o327)) e.push(p + "/meeting" + ': required');
+if ("meeting" in o327) d_s_0a656f2423(o327["meeting"], p + "/meeting", e);
 }
 }
 }

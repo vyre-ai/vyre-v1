@@ -114,6 +114,7 @@ const siteRow = t.obj({
   computerId: t.opt(id.computer),
   port: t.opt(t.int()),
   folderId: t.opt(folderIn),
+  service: t.opt(t.str({ description: "A service on this server, host:port, approved by an admin" })),
   access: t.opt(access),
   live: t.opt(t.bool()),
   blocked: t.opt(t.bool()),
@@ -211,6 +212,12 @@ const target = {
   computerId: t.opt(id.computer),
   port: t.opt(t.int({ minimum: 1, maximum: 65535 })),
   folderId: t.opt(folderIn),
+  service: t.opt(
+    t.str({
+      description:
+        "A service on this server as host:port (for example host.docker.internal:4460), approved by an admin, opened for the Space's members by Vyre's own sign-in. The site is for the Space or private, never public",
+    }),
+  ),
 };
 const dnsRecord = t.obj({ type: t.enm("CNAME", "A"), name: t.str(), value: t.str() });
 const deployTarget = { siteId };

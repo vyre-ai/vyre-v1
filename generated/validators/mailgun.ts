@@ -63,15 +63,15 @@ if ("description" in o76) lf(o76["description"], p + "/description", e, L1);
 
 function d_s_c81f008ed8(v: unknown, p: string, e: string[]): void {
 {
-const x1029 = v;
-const g1029 = typeOf(x1029);
-const b1029: string[] = []; lf(x1029, p, b1029, L0); if (b1029.length) e.push(...b1029);
-if (g1029 === "object") {
-if (g1029 === 'object') { const o1029 = x1029 as Record<string, unknown>;
-if (!("domain" in o1029)) e.push(p + "/domain" + ': required');
-if (!("records" in o1029)) e.push(p + "/records" + ': required');
-if ("domain" in o1029) d_s_09238f98e5(o1029["domain"], p + "/domain", e);
-if ("records" in o1029) d_s_13c1b1d2bc(o1029["records"], p + "/records", e);
+const x1034 = v;
+const g1034 = typeOf(x1034);
+const b1034: string[] = []; lf(x1034, p, b1034, L0); if (b1034.length) e.push(...b1034);
+if (g1034 === "object") {
+if (g1034 === 'object') { const o1034 = x1034 as Record<string, unknown>;
+if (!("domain" in o1034)) e.push(p + "/domain" + ': required');
+if (!("records" in o1034)) e.push(p + "/records" + ': required');
+if ("domain" in o1034) d_s_09238f98e5(o1034["domain"], p + "/domain", e);
+if ("records" in o1034) d_s_13c1b1d2bc(o1034["records"], p + "/records", e);
 }
 }
 }

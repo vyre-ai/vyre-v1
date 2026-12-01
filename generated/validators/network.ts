@@ -5,19 +5,19 @@ import type { Check } from './core.ts';
 
 function d_s_c89e548762(v: unknown, p: string, e: string[]): void {
 {
-const x1032 = v;
-const g1032 = typeOf(x1032);
-const b1032: string[] = []; lf(x1032, p, b1032, L0); if (b1032.length) e.push(...b1032);
-if (g1032 === "object") {
-if (g1032 === 'object') { const o1032 = x1032 as Record<string, unknown>;
-if (!("os" in o1032)) e.push(p + "/os" + ': required');
-if (!("arch" in o1032)) e.push(p + "/arch" + ': required');
-if (!("docker" in o1032)) e.push(p + "/docker" + ': required');
-if (!("version" in o1032)) e.push(p + "/version" + ': required');
-if ("os" in o1032) lf(o1032["os"], p + "/os", e, L1);
-if ("arch" in o1032) lf(o1032["arch"], p + "/arch", e, L1);
-if ("docker" in o1032) lf(o1032["docker"], p + "/docker", e, L3);
-if ("version" in o1032) lf(o1032["version"], p + "/version", e, L1);
+const x1037 = v;
+const g1037 = typeOf(x1037);
+const b1037: string[] = []; lf(x1037, p, b1037, L0); if (b1037.length) e.push(...b1037);
+if (g1037 === "object") {
+if (g1037 === 'object') { const o1037 = x1037 as Record<string, unknown>;
+if (!("os" in o1037)) e.push(p + "/os" + ': required');
+if (!("arch" in o1037)) e.push(p + "/arch" + ': required');
+if (!("docker" in o1037)) e.push(p + "/docker" + ': required');
+if (!("version" in o1037)) e.push(p + "/version" + ': required');
+if ("os" in o1037) lf(o1037["os"], p + "/os", e, L1);
+if ("arch" in o1037) lf(o1037["arch"], p + "/arch", e, L1);
+if ("docker" in o1037) lf(o1037["docker"], p + "/docker", e, L3);
+if ("version" in o1037) lf(o1037["version"], p + "/version", e, L1);
 }
 }
 }
