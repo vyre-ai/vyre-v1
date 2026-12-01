@@ -11,6 +11,7 @@ import { routes } from "../../../generated/routes.ts";
 import { FAILURE_WORDS, lower } from "../../../lib/words/failure.ts";
 import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
+import { failureEvidence } from "./support/failure-evidence.ts";
 
 const OUT = process.env["VYRE_TEST_CAPTURE_DIR"] ?? path.resolve("shots-evidence/activity-pane");
 const DAY = 86_400_000;
@@ -54,6 +55,8 @@ test("a goal's, a task's and a record's pane opens on Details; Activity is the s
     args: ["--no-sandbox"],
   });
   const errors: string[] = [];
+  const evidence = failureEvidence();
+  let opened = 0;
   const open = async (skin: "dark" | "light", phone: boolean): Promise<any> => {
     // eslint-disable-line @typescript-eslint/no-explicit-any
     const ctx = await browser.newContext({
@@ -63,6 +66,7 @@ test("a goal's, a task's and a record's pane opens on Details; Activity is the s
     });
     const page = await ctx.newPage();
     guardCrashes(page);
+    evidence.watch(page, `context ${++opened} ${skin}${phone ? " phone" : ""}`);
     page.on("pageerror", (e: Error) => errors.push(e.message));
     return page;
   };
@@ -253,6 +257,10 @@ test("a goal's, a task's and a record's pane opens on Details; Activity is the s
     await page.screenshot({ path: path.join(OUT, "record-3-everything-dark-desktop.png") });
 
     assert.deepEqual(errors, [], "no page error");
+  } catch (e) {
+    // what the pages saw and what the daemon logged, into the evidence directory (nothing is asserted here)
+    evidence.dump(OUT, space.dir);
+    throw e;
   } finally {
     await browser.close();
     web.close();
