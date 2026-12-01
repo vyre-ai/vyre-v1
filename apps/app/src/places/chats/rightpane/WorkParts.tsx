@@ -115,7 +115,7 @@ export const sheetFrame = (windowWidth: number): Record<string, unknown> =>
       }
     : {};
 /** What the dimmed page behind a sheet is blurred with, so nothing of it can be read past the sheet's edges (the chat's right pane showed beside a terminal, 1 Dec 2026). */
-export const SCRIM_BLUR = { backdropFilter: "blur(18px)", WebkitBackdropFilter: "blur(18px)" } as never;
+export const SCRIM_BLUR = { backdropFilter: "blur(18px)", WebkitBackdropFilter: "blur(18px)" };
 
 /** The dimmed page behind a sheet that does not fill the screen. It is only drawn when the sheet is inset. */
 export function SheetScrim({ windowWidth }: { windowWidth: number }): ReactElement | null {
