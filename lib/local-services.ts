@@ -118,7 +118,8 @@ export function parseLocalService(text: string): Parsed {
   }
   if (u.protocol !== "http:" && u.protocol !== "https:") return { why: "Use an http or https address." };
   if (u.username !== "" || u.password !== "") return { why: "Leave the username and password out of the address." };
-  if (u.search !== "" || u.hash !== "") return { why: "Leave the question mark and what follows it out of the address." };
+  if (u.search !== "" || u.hash !== "")
+    return { why: "Leave the question mark and what follows it out of the address." };
   const host = normalizedHost(u.hostname);
   if (host === "") return { why: "That address has no host." };
   if (METADATA_NAMES.has(host)) return { why: "That is a cloud metadata address. It is never allowed." };

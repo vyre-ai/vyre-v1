@@ -6830,6 +6830,24 @@
     },
     {
       "deferred": false,
+      "name": "network_local_service_add",
+      "summary": "Allow one service on this server's own computer or network (an address like http://host.docker.internal:4460, with its port): remote MCP servers and the HTTP step may then reach exactly that, and nothing else private. Cloud metadata addresses are never allowed",
+      "toolset": "engineer"
+    },
+    {
+      "deferred": false,
+      "name": "network_local_service_remove",
+      "summary": "Stop allowing one service on this server's own computer or network",
+      "toolset": "engineer"
+    },
+    {
+      "deferred": false,
+      "name": "network_local_services",
+      "summary": "The services on this server's own computer or network that a Space admin allowed remote MCP servers and the HTTP step to reach",
+      "toolset": "engineer"
+    },
+    {
+      "deferred": false,
       "name": "network_my_computer_approve",
       "summary": "Admit your own waiting computer",
       "toolset": "engineer"

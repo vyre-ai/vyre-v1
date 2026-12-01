@@ -116,7 +116,7 @@ Events:
 
 ### network
 
-Capabilities to implement: 32. Events to emit: 6. Contract tests that must go green: `generated/tests/network/`.
+Capabilities to implement: 35. Events to emit: 8. Contract tests that must go green: `generated/tests/network/`.
 
 Capabilities:
 - network.certificate_renew (write, server.network, level edit)
@@ -126,6 +126,9 @@ Capabilities:
 - network.enroll_status (write, grant only, level edit)
 - network.health (read, grant only, level view)
 - network.ingress_check (read, server.network, level view)
+- network.local_service_add (write, server.network, level manage)
+- network.local_service_remove (write, server.network, level manage)
+- network.local_services (read, server.network, level view)
 - network.my_computer_approve (write, grant only, level use, gate enroll_node)
 - network.my_computer_code (write, grant only, level use)
 - network.my_computer_decline (write, grant only, level use)
@@ -156,6 +159,8 @@ Events:
 - network.certificate_failed
 - network.certificate_renewed
 - network.domain_changed
+- network.local_service_added
+- network.local_service_removed
 - network.server_added
 - network.server_removed
 - network.server_requested

@@ -92,7 +92,8 @@ async function vetApproved(
     }
   }
   if (!Array.isArray(ips) || ips.length === 0) return { ok: false, reason: NO_RESOLVE };
-  if (ips.some((ip) => typeof ip !== "string" || !approvedAddressAllowed(ip))) return { ok: false, reason: NOT_APPROVED_ADDRESS };
+  if (ips.some((ip) => typeof ip !== "string" || !approvedAddressAllowed(ip)))
+    return { ok: false, reason: NOT_APPROVED_ADDRESS };
   return { ok: true, url, addresses: ips };
 }
 

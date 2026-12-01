@@ -41,8 +41,8 @@ export function LocalServices(): ReactElement {
     <Section title="Services on this server">
       <Group>
         <Note>
-          Apps that run on the same computer as this server, such as a document studio. Allow one here and AI tools and automations
-          can call it. Only what is listed can be reached. Keep its access key in the Vault.
+          Apps that run on the same computer as this server, such as a document studio. Allow one here and AI tools and
+          automations can call it. Only what is listed can be reached. Keep its access key in the Vault.
         </Note>
         {list.data ? (
           list.data.services.length ? (

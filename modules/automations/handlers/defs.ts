@@ -199,7 +199,13 @@ function httpIssues(id: string, have: Record<string, unknown>): Issue[] {
     !/^https:\/\//i.test(url.trim()) &&
     approvedFor(localServices(), url.trim()) === undefined
   )
-    out.push(issue("error", "An HTTP request address must start with https://, unless it is a service approved for this server.", id));
+    out.push(
+      issue(
+        "error",
+        "An HTTP request address must start with https://, unless it is a service approved for this server.",
+        id,
+      ),
+    );
   if ((method === "GET" || method === "HEAD") && (present(have["json"]) || present(have["text"])))
     out.push(issue("error", `${method} cannot carry a body.`, id));
   if (present(have["json"]) && present(have["text"]))

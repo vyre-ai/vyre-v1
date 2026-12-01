@@ -31909,6 +31909,44 @@ export type NetworkIngressCheckOut = {
   reachable: boolean;
   detail?: string;
 };
+export type NetworkLocalServiceAddIn = {
+  address: string;
+  label?: string;
+};
+export type NetworkLocalServiceAddOut = {
+  service: {
+    serviceId: string;
+    address: string;
+    scheme: "http" | "https";
+    host: string;
+    port: number;
+    pathPrefix?: string;
+    label?: string;
+    addedBy: string;
+    addedAt: number;
+  };
+  added: boolean;
+};
+export type NetworkLocalServiceRemoveIn = {
+  serviceId: string;
+};
+export type NetworkLocalServiceRemoveOut = {
+  removed: boolean;
+};
+export type NetworkLocalServicesIn = Record<string, unknown>;
+export type NetworkLocalServicesOut = {
+  services: Array<{
+      serviceId: string;
+      address: string;
+      scheme: "http" | "https";
+      host: string;
+      port: number;
+      pathPrefix?: string;
+      label?: string;
+      addedBy: string;
+      addedAt: number;
+    }>;
+};
 export type NetworkMyComputerApproveIn = {
   serverId: string;
 };
@@ -53414,6 +53452,9 @@ export interface CapMap {
   "network.enroll_status": { in: NetworkEnrollStatusIn; out: NetworkEnrollStatusOut };
   "network.health": { in: NetworkHealthIn; out: NetworkHealthOut };
   "network.ingress_check": { in: NetworkIngressCheckIn; out: NetworkIngressCheckOut };
+  "network.local_service_add": { in: NetworkLocalServiceAddIn; out: NetworkLocalServiceAddOut };
+  "network.local_service_remove": { in: NetworkLocalServiceRemoveIn; out: NetworkLocalServiceRemoveOut };
+  "network.local_services": { in: NetworkLocalServicesIn; out: NetworkLocalServicesOut };
   "network.my_computer_approve": { in: NetworkMyComputerApproveIn; out: NetworkMyComputerApproveOut };
   "network.my_computer_code": { in: NetworkMyComputerCodeIn; out: NetworkMyComputerCodeOut };
   "network.my_computer_decline": { in: NetworkMyComputerDeclineIn; out: NetworkMyComputerDeclineOut };
@@ -56651,6 +56692,15 @@ export type NetworkDomainChangedPayload = {
   address: string;
   mode: "own_domain" | "relay";
 };
+export type NetworkLocalServiceAddedPayload = {
+  serviceId: string;
+  address: string;
+  label?: string;
+};
+export type NetworkLocalServiceRemovedPayload = {
+  serviceId: string;
+  address: string;
+};
 export type NetworkServerAddedPayload = {
   serverId: string;
   name: string;
@@ -59101,6 +59151,8 @@ export interface EventMap {
   "network.certificate_failed": NetworkCertificateFailedPayload;
   "network.certificate_renewed": NetworkCertificateRenewedPayload;
   "network.domain_changed": NetworkDomainChangedPayload;
+  "network.local_service_added": NetworkLocalServiceAddedPayload;
+  "network.local_service_removed": NetworkLocalServiceRemovedPayload;
   "network.server_added": NetworkServerAddedPayload;
   "network.server_removed": NetworkServerRemovedPayload;
   "network.server_requested": NetworkServerRequestedPayload;

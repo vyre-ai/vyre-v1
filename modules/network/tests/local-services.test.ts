@@ -121,7 +121,8 @@ test("removing a service stops allowing it and is audited; an unknown one is a n
 
 test("the list has a limit", async () => {
   const h = harness();
-  for (let i = 0; i < 50; i++) await call("network.local_service_add", h.ctx, { address: `http://localhost:${3000 + i}` });
+  for (let i = 0; i < 50; i++)
+    await call("network.local_service_add", h.ctx, { address: `http://localhost:${3000 + i}` });
   const e = await refused(call("network.local_service_add", h.ctx, { address: "http://localhost:4000" }));
   assert.equal(codeOf(e), "validation.precondition_failed");
 });

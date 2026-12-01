@@ -45,11 +45,8 @@ test("an empty list says so; a listed service shows its address, and the page ex
 });
 
 test("Allow sends the typed address and name, and clears the boxes", async () => {
-  const p = await mountPage(
-    createRoot,
-    <LocalServices />,
-    { "network.local_services": { services: [] } },
-    (cap) => (cap === "network.local_service_add" ? { service: STUDIO, added: true } : { ok: true }),
+  const p = await mountPage(createRoot, <LocalServices />, { "network.local_services": { services: [] } }, (cap) =>
+    cap === "network.local_service_add" ? { service: STUDIO, added: true } : { ok: true },
   );
   try {
     await p.type("local-service-address", " http://host.docker.internal:4460 ");
@@ -68,18 +65,13 @@ test("Allow sends the typed address and name, and clears the boxes", async () =>
 });
 
 test("a refusal is shown in the server's own words", async () => {
-  const p = await mountPage(
-    createRoot,
-    <LocalServices />,
-    { "network.local_services": { services: [] } },
-    (cap) => {
-      if (cap === "network.local_service_add")
-        throw Object.assign(new Error("Add the port, like :4460. An approval is for one port."), {
-          error: { code: "validation.bad_input", message: "Add the port, like :4460. An approval is for one port." },
-        });
-      return { ok: true };
-    },
-  );
+  const p = await mountPage(createRoot, <LocalServices />, { "network.local_services": { services: [] } }, (cap) => {
+    if (cap === "network.local_service_add")
+      throw Object.assign(new Error("Add the port, like :4460. An approval is for one port."), {
+        error: { code: "validation.bad_input", message: "Add the port, like :4460. An approval is for one port." },
+      });
+    return { ok: true };
+  });
   try {
     await p.type("local-service-address", "http://host.docker.internal");
     await p.press("local-service-add");
@@ -90,9 +82,14 @@ test("a refusal is shown in the server's own words", async () => {
 });
 
 test("Remove asks first, then removes that service", async () => {
-  const p = await mountPage(createRoot, <LocalServices />, { "network.local_services": { services: [STUDIO] } }, () => ({
-    removed: true,
-  }));
+  const p = await mountPage(
+    createRoot,
+    <LocalServices />,
+    { "network.local_services": { services: [STUDIO] } },
+    () => ({
+      removed: true,
+    }),
+  );
   try {
     await p.press("local-service-remove-lsv_a1");
     assert.match(p.text(), /Stop allowing http:\/\/host\.docker\.internal:4460\?/);
