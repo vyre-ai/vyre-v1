@@ -1,0 +1,1 @@
+- Security audit: the build-tool picomatch allowance (GHSA-fc5q-39xc-vjpf, no fixed version published) is renewed to 31 Dec 2026 after a recheck.
