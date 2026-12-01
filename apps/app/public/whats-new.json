@@ -1,10 +1,9 @@
 {
-  "version": "1.0.0-rc.46",
+  "version": "1.0.0-rc.47",
   "lines": [
-    "A removed member's username is free again, and a taken one offers \"This is me, sign in\".",
-    "Sign in to a Space by its name from any browser with your username and password.",
-    "The terminal and an agent's browser now work on a Space reached through the relay.",
-    "If you can't open an agent's computer, it says so and who to ask.",
-    "Large Spaces start faster and stop rescanning every 10 minutes."
+    "A large Space no longer pauses for several seconds a few minutes after the server starts.",
+    "Search shows its first results much sooner on a large Space.",
+    "Updating a server on a Mac frees the space its virtual machine no longer uses before the backup.",
+    "When there is still not enough room for the backup, the update says how much more is needed."
   ]
 }
