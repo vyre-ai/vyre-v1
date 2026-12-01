@@ -40,7 +40,8 @@ const api = createDockerApi(http);
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const mkSb = () =>
   createDockerSpaceBrowser({
-    ...RUN!.options,
+    // off (no VYRE_HEAVY_DOCKER), nothing starts: the browser is only built so the skipped tests load, as before the runner
+    ...(RUN?.options ?? { api }),
     name: NAME,
     image: IMAGE,
     idleMinutes: 0.05,
