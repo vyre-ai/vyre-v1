@@ -12,7 +12,17 @@ const dirs = readdirSync(root, { withFileTypes: true })
 const gen = loadGenerated();
 const text = (dir: string): string => readFileSync(new URL(`${dir}/SKILL.md`, root), "utf8");
 /** Words in backticks that look like a tool name (snake_case with an underscore) but are block types or fields. */
-const NOT_TOOLS = new Set(["secret_input", "sources_kind", "diff_card"]);
+const NOT_TOOLS = new Set([
+  "secret_input",
+  "sources_kind",
+  "diff_card",
+  // the five tools of a connected document service; they live on that MCP server (draft-from-document-service)
+  "find_matter",
+  "list_documents",
+  "matter_details",
+  "save_details",
+  "generate_documents",
+]);
 
 test("the places each have a focus skill, and the manual, loops and computer skills are there", () => {
   for (const n of [
