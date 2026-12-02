@@ -1,6 +1,7 @@
 // Where a Vault key would go: one reading of a request's host, shared by the Gate's hold on a test read, the card that asks the person, the host that sends it, and the HTTP step's check, so the
 // four cannot disagree. A host is the URL's own hostname, lower case, trailing dot removed; an IPv4 or IPv6 literal is kept as the URL writes it ("[2001:db8::1]"). Anything else is null, and a
 // caller that gets null must refuse or hold, never send.
+import { approvedFor, localServices } from "./local-services.ts";
 
 /** The host of an absolute https URL, or null. */
 export function hostOfUrl(raw: string): string | null {
@@ -10,7 +11,9 @@ export function hostOfUrl(raw: string): string | null {
   } catch {
     return null;
   }
-  if (u.protocol !== "https:" || u.username !== "" || u.password !== "") return null;
+  // https, or http to an endpoint a Space admin approved under "Services on this server" (the key still needs its own approval for the host)
+  const plainOk = u.protocol === "http:" && approvedFor(localServices(), u) !== undefined;
+  if ((u.protocol !== "https:" && !plainOk) || u.username !== "" || u.password !== "") return null;
   const h = u.hostname.toLowerCase().replace(/\.$/, "");
   return h === "" ? null : h;
 }

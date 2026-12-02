@@ -17,6 +17,9 @@ Area: server. Risk: high. Applies to: space.
 - network.certificate_renew
 - network.domain_set
 - network.ingress_check
+- network.local_service_add
+- network.local_service_remove
+- network.local_services
 - network.public_hostnames
 - network.relay_set
 - network.server_approve

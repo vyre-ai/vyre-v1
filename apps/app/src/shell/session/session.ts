@@ -86,6 +86,8 @@ export interface OpenSessionOptions {
   syncEpoch?: number;
   /** The device adopted the server's sync epoch: keep it for the next hello. */
   onSyncEpoch?(epoch: number): void;
+  /** The live link was cut young three times in a row and this device started over (live.ts onRestart): forget what was kept for it, the agreed epoch. */
+  onDeviceRestart?(): void;
   /** The contract hash this build was made with (sent in hello); defaults to the one baked in at export. */
   registryHash?: string;
   /** Re-read period while the live link is down. */
@@ -521,6 +523,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     deviceId: who.deviceId ?? "web",
     ...(o.syncEpoch !== undefined ? { epoch: o.syncEpoch } : {}),
     ...(o.onSyncEpoch ? { onEpoch: o.onSyncEpoch } : {}),
+    ...(o.onDeviceRestart ? { onRestart: o.onDeviceRestart } : {}),
     registryHash: o.registryHash ?? BUILD_REGISTRY_HASH,
     onChange: refresh,
     onStatus: (s) => {

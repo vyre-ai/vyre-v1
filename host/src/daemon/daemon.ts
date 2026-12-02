@@ -5,6 +5,8 @@ import { bootBegin, bootMark } from "./boot-timing.ts";
 import { startCheckpointer } from "./checkpointer.ts";
 import { UNIT_MS, loopTurn, loopYield } from "../../../lib/loop-budget.ts";
 import { protectionHolds } from "../../../lib/key-target.ts";
+import { allowsLocal, clearLocalServices, setLocalServices } from "../../../lib/local-services.ts";
+import type { LocalService } from "../../../lib/local-services.ts";
 import type { SiteFacts } from "../../../lib/key-target.ts";
 import { workspaceInTurn } from "./workspace-turns.ts";
 import { activeCodeBuiltins } from "../../../lib/builtin-connectors.ts";
@@ -65,6 +67,7 @@ import {
   createSiteSigninPage,
 } from "../routes/site-host.ts";
 import { createArtifactHostRoute, HOST_CHECK_PATH } from "../routes/artifact-host.ts";
+import { createServiceHostRoute } from "../routes/service-host.ts";
 import type { SiteHostDeps } from "../routes/site-host.ts";
 import { CaddyAdmin, CaddyError, CaddyRouter, ingressHostOf, startAccessSink } from "../caddy/index.ts";
 import type { AccessSink } from "../caddy/index.ts";
@@ -627,6 +630,13 @@ export interface DaemonOptions {
   liveCloseOnEnd?: boolean;
   /** The host artifacts are served from, apart from the app's origin (host/src/routes/artifact-host.ts). Default: VYRE_ARTIFACT_HOST, else none. */
   artifactHost?: string;
+  /** The services on this server (host and port) a site may point at. Default: the list an admin approved (lib/local-services.ts); without any, none is approved. */
+  localServices?: { allows(host: string, port: number, path?: string): boolean };
+  /** Tests: the relay's registry of the short names of service sites (default: the relay the Space holds a phone name at). */
+  serviceSlugs?: {
+    claim(slug: string): Promise<"claimed" | "taken" | "invalid" | "unavailable">;
+    release(slug: string): Promise<void>;
+  };
   /** Tests: decide whether a node's link counts as private (default: TLS, or a peer on this machine). */
   computeStreamSecure?: (req: import("node:http").IncomingMessage) => boolean;
   /**
@@ -1167,6 +1177,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     origin: () => publicOrigin()?.origin ?? null,
   });
   const siteSigninPage = createSiteSigninPage();
+  // the services on this server a site may point at: the list an admin approved (network.local_service_add), read at every request so a removal applies on the next one (host/src/seams/sites-host.ts).
+  // A service site is dialled over plain http, so it is the http approval of that host and port that counts.
+  const localServices = o.localServices ?? {
+    allows: (host: string, port: number, path = "/"): boolean => allowsLocal(host, port, path, "http"),
+  };
   const artifactHostRoute = createArtifactHostRoute({
     host: artifactHostOf,
     marker: artifactMarker,
@@ -1184,6 +1199,29 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         sitesServing.fetch ? sitesServing.fetch(t, r, sink) : Promise.resolve(sink.fail("Not available.")),
       file: (f, rel) => sitesServing.file?.(f, rel) ?? Promise.resolve(null),
     },
+  });
+  const serviceHostRoute = createServiceHostRoute({
+    artifactHost: artifactHostOf,
+    marker: artifactMarker,
+    appOrigin: () => publicOrigin()?.origin ?? null,
+    appOrigins: () =>
+      [publicOrigin()?.origin ?? "", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"].filter(
+        (x) => x !== "",
+      ),
+    siteIdOf: (slug) => {
+      try {
+        const rows = db?.all("SELECT id FROM sites_site WHERE service_slug = ? AND deleted_at IS NULL", slug) as
+          | { id: string }[]
+          | undefined;
+        return rows?.length === 1 ? (rows[0]!.id as string) : null;
+      } catch {
+        return null;
+      }
+    },
+    exchange: (code) => sitesServing.artifactExchange?.(code) ?? Promise.resolve(null),
+    session: (id, token) => sitesServing.artifactSession?.(id, token) ?? Promise.resolve(null),
+    fetch: (t, r, sink) =>
+      sitesServing.fetch ? sitesServing.fetch(t, r, sink) : Promise.resolve(sink.fail("Not available.")),
   });
   // a value the Vault filled for a deploy (sites, kind container_env): held for one deploy, never logged, gone after ten minutes whether taken or not
   const siteSecrets = new Map<string, { value: string; at: number }>();
@@ -2065,6 +2103,26 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       // ---- the Space: modules.db, events.db, access, handlers, invoke, gateway
       db = openDb(paths.modules);
       closers.push(() => db?.close());
+      // "Services on this server": the endpoints a Space admin approved (network.local_service_add) are read from the module's table each time the guard asks, so an approval or a removal applies at once
+      const approved = db;
+      const readApproved = (): LocalService[] =>
+        (
+          approved.all("SELECT scheme, host, port, path_prefix FROM network_local_service") as Array<{
+            scheme: string;
+            host: string;
+            port: number;
+            path_prefix: string | null;
+          }>
+        ).map(
+          (r): LocalService => ({
+            scheme: r.scheme === "https" ? "https" : "http",
+            host: r.host,
+            port: Number(r.port),
+            ...(r.path_prefix ? { pathPrefix: r.path_prefix } : {}),
+          }),
+        );
+      setLocalServices(readApproved);
+      closers.push(() => clearLocalServices(readApproved));
       // modules.db is checkpointed by a worker thread, not by the commit that crosses 1,000 pages on this one (pushed after the close, so it stops first: the closers run in reverse)
       const checkpointer = startCheckpointer(db, paths.modules);
       closers.push(() => checkpointer.stop());
@@ -6087,6 +6145,29 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             await (sitesExports?.["opsTick"] as ((c: { db: unknown }) => Promise<void>) | undefined)?.({ db: db! });
           };
           const made = createSitesHost({
+            localServices,
+            // the short names of service sites live with the relay where the Space holds a phone name (<name>-<slug>.vyre.run); anywhere else every slug is the Space's own
+            serviceSlugs: o.serviceSlugs ?? {
+              claim: async (slug) => {
+                let held = false;
+                try {
+                  held =
+                    (db?.all("SELECT state FROM network_phone WHERE id = 1")[0] as { state?: string } | undefined)
+                      ?.state === "claimed";
+                } catch {
+                  /* the table comes with the network module */
+                }
+                if (!held) return "claimed";
+                if (!relayBox) return "unavailable";
+                const r = await relayBox.host.service(slug);
+                return r.status === "claimed" || r.status === "taken" || r.status === "invalid"
+                  ? r.status
+                  : "unavailable";
+              },
+              release: async (slug) => {
+                await relayBox?.host.serviceRelease(slug).catch(() => undefined);
+              },
+            },
             containerAddress: (c) =>
               (sitesExports?.["containerAddress"] as ((c: string) => Promise<string | null>) | undefined)?.(c) ??
               Promise.resolve(null),
@@ -8369,6 +8450,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           return;
         }
         if (artifactHostRoute.handle(req, res)) return;
+        if (serviceHostRoute.handle(req, res)) return;
         if (siteHostRoute.handle(req, res)) return;
         if (peerService?.handle(req, res)) return;
         if (

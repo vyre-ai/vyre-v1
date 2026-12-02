@@ -12,6 +12,9 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "network.enroll_status": Handler<"network.enroll_status", X>;
   "network.health": Handler<"network.health", X>;
   "network.ingress_check": Handler<"network.ingress_check", X>;
+  "network.local_service_add": Handler<"network.local_service_add", X>;
+  "network.local_service_remove": Handler<"network.local_service_remove", X>;
+  "network.local_services": Handler<"network.local_services", X>;
   "network.my_computer_approve": Handler<"network.my_computer_approve", X>;
   "network.my_computer_code": Handler<"network.my_computer_code", X>;
   "network.my_computer_decline": Handler<"network.my_computer_decline", X>;

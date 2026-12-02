@@ -117,6 +117,44 @@ const DOOR_BACK = new Set([
 export const ARTIFACT_HOST = /^\/(?:x\/[0-9a-f]{48}\/?|sit_[a-z0-9]{1,64}(?:\/|$))/;
 /** A name that ends in `-a` would collide with another name's artifact host, so none is claimed. */
 export const ARTIFACT_SUFFIX = "-a";
+/**
+ * A service host, `<name>-<slug>.vyre.run`: a Site that points at an approved service on the box, opened by Vyre's own sign-in (lib/service-host.ts). It is an app with its own cookies and root-absolute
+ * paths, so it has an origin of its own and every path of it goes to the box, which asks for the session on each request. It is one label, so the zone's wildcard certificate covers it. The Space registers
+ * its slugs over its control socket (host.service): that makes `<name>-<slug>` a label of its own in the names (nobody else can claim it, and a slug is refused where that label is a claimed name), and the
+ * gateway resolves a label to an exact claimed name first, and otherwise to the Space that registered it.
+ */
+export const SERVICE_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** What a service host may carry, apart from the public path: a request body and an answer are held whole by the relay, so they are bounded; it has a budget of its own so an app's many assets do not spend the public path's. */
+export const SERVICE = Object.freeze({
+  maxBody: 32 << 20,
+  maxResponse: 96 << 20,
+  perMinute: 6000,
+  ipPerMinute: 1500,
+  concurrent: 64,
+  timeoutMs: 120_000,
+  methods: new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]),
+});
+const SERVICE_REQUEST_KEEP = new Set([
+  ...REQUEST_KEEP,
+  "authorization",
+  "cache-control",
+  "if-match",
+  "if-unmodified-since",
+  "origin",
+  "pragma",
+  "referer",
+  "x-requested-with",
+]);
+const SERVICE_REQUEST_PREFIX = ["next-", "rsc", "x-nextjs-", "x-csrf", "x-xsrf", "sec-fetch-"];
+const SERVICE_RESPONSE_KEEP = new Set([
+  ...RESPONSE_KEEP,
+  "link",
+  "location",
+  "permissions-policy",
+  "referrer-policy",
+  "x-content-type-options",
+  "x-frame-options",
+]);
 
 /** Hosts that are infrastructure, never a person's phone address. The names directory refuses most of these too; this is the gateway's own fence. */
 /** The labels the deploy fenced from the zone's own records (edge.mjs writes them to the FENCE_HOSTS secret): every host that exists, whatever the static list says. @param {any} env */
@@ -228,7 +266,10 @@ export class HostSlot {
   async fetch(request) {
     const url = new URL(request.url);
     const cur = (await this.ctx.storage.get("h")) || null;
+    // a label a Space registered for one of its service sites (host.service): not a name anyone can claim, and the gateway sends it to that Space
+    const svc = (await this.ctx.storage.get("svc")) || null;
     if (request.method === "GET" && url.pathname === "/info") {
+      if (!cur && svc && !svc.released) return json(200, { service: { of: svc.of, route: svc.route } });
       return json(
         200,
         cur
@@ -249,7 +290,21 @@ export class HostSlot {
       return json(400, { error: "bad request" });
     }
     const route = String((body && body.route) || "");
+    if (request.method === "PUT" && url.pathname === "/svc-claim") {
+      const of = String((body && body.of) || "");
+      if (cur && !cur.released) return json(200, { status: "taken" });
+      if (svc && !svc.released && svc.of !== of) return json(200, { status: "taken" });
+      await this.ctx.storage.put("svc", { of, route, at: svc ? svc.at : Date.now() });
+      return json(200, { status: "claimed" });
+    }
+    if (request.method === "POST" && url.pathname === "/svc-release") {
+      if (!svc || svc.route !== route || svc.of !== String((body && body.of) || ""))
+        return json(200, { status: "none" });
+      await this.ctx.storage.put("svc", { ...svc, released: Date.now() });
+      return json(200, { status: "released" });
+    }
     if (request.method === "PUT" && url.pathname === "/claim") {
+      if (svc && !svc.released) return json(200, { status: "taken" });
       if (cur && cur.route !== route) return json(200, { status: "taken" });
       await this.ctx.storage.put("h", {
         route,
@@ -382,6 +437,45 @@ export async function hostControl(relay, ws, m) {
     await relay.ctx.storage.delete("host");
     return reply(op, out.status, { name: mine.name });
   }
+  if (op === "service" || op === "service_release") {
+    // a service site's short name: `<the Space's name>-<slug>` is registered for this Space, by the route that holds the name
+    if (!mine) return reply(op, "none");
+    const slug = String(m.slug || "").toLowerCase();
+    if (slug.length < 2 || slug.length > 20 || !SERVICE_SLUG.test(slug))
+      return reply(op, "invalid", { name: mine.name, slug });
+    const label = `${mine.name}-${slug}`;
+    const own = /** @type {any} */ (await (await slotOf(env, mine.name).fetch("https://host/info")).json());
+    if (own.route !== route || own.released) return reply(op, "none", { name: mine.name, slug });
+    const slot = slotOf(env, label);
+    if (op === "service_release") {
+      const out = /** @type {any} */ (
+        await (
+          await slot.fetch("https://host/svc-release", {
+            method: "POST",
+            body: JSON.stringify({ route, of: mine.name }),
+          })
+        ).json()
+      );
+      return reply(op, out.status, { name: mine.name, slug });
+    }
+    if (!PHONE.nameRe.test(label) || INFRA.has(label) || label.endsWith(ARTIFACT_SUFFIX) || fenceOf(env).has(label))
+      return reply(op, "invalid", { name: mine.name, slug });
+    const info = /** @type {any} */ (await (await slot.fetch("https://host/info")).json());
+    if (info.route || (info.service && info.service.of !== mine.name))
+      return reply(op, "taken", { name: mine.name, slug });
+    if (!info.service) {
+      const s = await nameStatus(env, label);
+      if (s !== "ok") return reply(op, s === "taken" ? "taken" : s, { name: mine.name, slug });
+      const d = await dnsTaken(env, label);
+      if (d !== "ok") return reply(op, d, { name: mine.name, slug });
+    }
+    const out = /** @type {any} */ (
+      await (
+        await slot.fetch("https://host/svc-claim", { method: "PUT", body: JSON.stringify({ route, of: mine.name }) })
+      ).json()
+    );
+    return reply(op, out.status, { name: mine.name, slug });
+  }
   if (op !== "claim") return;
   const name = String(m.name || "").toLowerCase();
   if (!PHONE.nameRe.test(name) || INFRA.has(name) || name.endsWith(ARTIFACT_SUFFIX))
@@ -454,9 +548,27 @@ function shellPage(label, name) {
 }
 
 /** The request as the box may see it: what the visitor asked and the few headers a page needs. @param {Request} request @param {URL} url */
-export function publicHead(request, url, artifact = false) {
+export function publicHead(request, url, artifact = false, service = false) {
   /** @type {Record<string, string>} */
   const headers = {};
+  if (service) {
+    // a service is an app: what its browser sends it, and its own cookie jar, and the host it was asked on; never what says who the visitor is to the relay
+    for (const [k, v] of request.headers) {
+      const n = k.toLowerCase();
+      if (SERVICE_REQUEST_KEEP.has(n) || SERVICE_REQUEST_PREFIX.some((p) => n.startsWith(p)))
+        headers[n] = v.slice(0, 8192);
+    }
+    const cookie = request.headers.get("cookie");
+    if (cookie) headers["cookie"] = cookie.slice(0, 8192);
+    return {
+      method: request.method,
+      path: `${url.pathname}${url.search}`,
+      ip: request.headers.get("cf-connecting-ip") || "",
+      headers,
+      s: true,
+      host: url.hostname.toLowerCase(),
+    };
+  }
   for (const [k, v] of request.headers) if (REQUEST_KEEP.has(k.toLowerCase())) headers[k.toLowerCase()] = v;
   const head = {
     method: request.method,
@@ -481,6 +593,30 @@ export function artifactCookie(v) {
   const path = parts.find((x) => x.startsWith("path="));
   if (path && path !== "path=/") return null;
   return v;
+}
+
+/**
+ * One Set-Cookie of a service: host-only (no Domain), Secure, and small. The box removed Domain already; this is the second wall. @param {unknown} v
+ */
+export function serviceCookie(v) {
+  if (typeof v !== "string" || v.length > 4096 || /[\r\n]/.test(v)) return null;
+  const parts = v.split(";").map((x) => x.trim().toLowerCase());
+  if (parts.some((x) => x.startsWith("domain="))) return null;
+  if (!parts.includes("secure")) return null;
+  return v;
+}
+
+/** The headers a service answer leaves the relay with: the app's own, the few that mean something to a browser, its cookies (checked), and noindex. No sandbox policy and no wildcard CORS: the origin is the isolation. @param {Headers} from */
+export function serviceHeaders(from) {
+  const h = new Headers();
+  for (const [k, v] of from) if (SERVICE_RESPONSE_KEEP.has(k.toLowerCase())) h.append(k, v);
+  for (const c of from.getSetCookie().slice(0, 20)) {
+    const ok = serviceCookie(c);
+    if (ok) h.append("set-cookie", ok);
+  }
+  h.set("x-robots-tag", "noindex");
+  if (!h.has("x-content-type-options")) h.set("x-content-type-options", "nosniff");
+  return h;
 }
 
 /** The headers a `/p/` answer leaves the relay with, whatever the box said. A redirect stays under `/p/` or leaves the host; it never lands on the app. @param {Headers} from @param {URL} url */
@@ -540,35 +676,44 @@ export function publicBlocked(env, name, site) {
  * `<name>.vyre.run/p/*`: GET, HEAD and POST go to the Space over its control socket, OPTIONS is answered here. The hostname and status are logged; no path below the site, no query, no body.
  * @param {Request} request @param {any} env @param {string} name @param {{ route: string, label?: string }} info @param {() => Promise<boolean>} online
  */
-async function onPublic(request, env, name, info, online, artifact = false) {
+async function onPublic(request, env, name, info, online, artifact = false, service = false) {
   const url = new URL(request.url);
   // a token never reaches a log
-  const site = url.pathname.split("/")[2] || "";
+  const site = service ? "" : url.pathname.split("/")[2] || "";
   const done = (/** @type {Response} */ res) => {
     console.log(JSON.stringify({ p: url.hostname, site, status: res.status }));
     return res;
   };
   if (publicBlocked(env, name, site))
     return done(publicPage(451, "This page is not available", "It was taken down.", url));
-  if (request.method === "OPTIONS") {
+  if (service && !SERVICE.methods.has(request.method))
+    return done(new Response(null, { status: 405, headers: { allow: [...SERVICE.methods].join(", ") } }));
+  if (request.method === "OPTIONS" && !service) {
     const h = publicHeaders(new Headers({ "cache-control": "no-store" }), url, artifact);
     h.set("access-control-allow-methods", "GET, HEAD, POST, OPTIONS");
     h.set("access-control-allow-headers", "content-type, x-file-name");
     h.set("access-control-max-age", "600");
     return new Response(null, { status: 204, headers: h });
   }
-  if (!["GET", "HEAD", "POST"].includes(request.method))
+  if (!service && !["GET", "HEAD", "POST"].includes(request.method))
     return done(
       new Response(null, {
         status: 405,
         headers: publicHeaders(new Headers({ allow: "GET, HEAD, POST, OPTIONS" }), url, artifact),
       }),
     );
-  if (Number(request.headers.get("content-length") || 0) > PUBLIC.maxBody)
-    return done(new Response(null, { status: 413, headers: publicHeaders(new Headers(), url, artifact) }));
-  const body = request.method === "POST" ? new Uint8Array(await request.arrayBuffer()) : new Uint8Array(0);
-  if (body.length > PUBLIC.maxBody)
-    return done(new Response(null, { status: 413, headers: publicHeaders(new Headers(), url, artifact) }));
+  const maxBody = service ? SERVICE.maxBody : PUBLIC.maxBody;
+  const tooBig = () =>
+    done(
+      new Response(null, {
+        status: 413,
+        headers: service ? serviceHeaders(new Headers()) : publicHeaders(new Headers(), url, artifact),
+      }),
+    );
+  if (Number(request.headers.get("content-length") || 0) > maxBody) return tooBig();
+  const hasBody = service ? !["GET", "HEAD"].includes(request.method) : request.method === "POST";
+  const body = hasBody ? new Uint8Array(await request.arrayBuffer()) : new Uint8Array(0);
+  if (body.length > maxBody) return tooBig();
   const asleep = () =>
     publicPage(
       503,
@@ -582,7 +727,7 @@ async function onPublic(request, env, name, info, online, artifact = false) {
   try {
     res = await env.ROUTES.get(env.ROUTES.idFromName(info.route)).fetch("https://route/p", {
       method: "POST",
-      headers: { "x-vyre-p": JSON.stringify(publicHead(request, url, artifact)) },
+      headers: { "x-vyre-p": JSON.stringify(publicHead(request, url, artifact, service)) },
       body,
     });
   } catch {
@@ -592,7 +737,7 @@ async function onPublic(request, env, name, info, online, artifact = false) {
   return done(
     new Response(request.method === "HEAD" ? null : res.body, {
       status: res.status,
-      headers: publicHeaders(res.headers, url, artifact),
+      headers: service ? serviceHeaders(res.headers) : publicHeaders(res.headers, url, artifact),
     }),
   );
 }
@@ -764,21 +909,38 @@ export async function passthrough(request, env) {
  * @param {Request} request @param {any} env @param {string} name
  */
 export async function onHost(request, env, name, artifact = false) {
+  let service = false;
   const url = new URL(request.url);
   // Not ours unless a route holds this name: anything else under the wildcard (a download bucket, a site, a tunnel) goes to its own origin untouched, and an error anywhere here does the same.
   let info = /** @type {any} */ ({});
   try {
     if (env.HOSTS && !unclaimed(url.hostname)) {
       info = await (await slotOf(env, name).fetch("https://host/info")).json();
-      if (!info.route || info.released) unclaimed(url.hostname, true);
+      // an exact claimed name wins; otherwise the label may be a service site's short name a Space registered, and the Space is the one that answers for it
+      if (!info.route && !artifact && info.service && typeof info.service.of === "string") {
+        const owner = await (await slotOf(env, info.service.of).fetch("https://host/info")).json();
+        if (owner.route && !owner.released) {
+          info = owner;
+          name = String(
+            /** @type {any} */ (await (await slotOf(env, name).fetch("https://host/info")).json()).service.of,
+          );
+          service = true;
+        }
+      }
+      if (!service && (!info.route || info.released)) unclaimed(url.hostname, true);
     }
   } catch {
     return passthrough(request, env);
   }
-  if (!info.route || info.released) {
+  if (!service && (!info.route || info.released)) {
     // "is this name a Space on the relay?" has an answer for a name nobody holds too, readable from any page: the app's address box tells a wrong name ("No Space at ...") from a Space
     // that is not answering. It says only that the name is free here, which the names directory says to anyone already.
-    if (!artifact && url.pathname === "/__vyre/info.json" && (request.method === "GET" || request.method === "HEAD"))
+    if (
+      !artifact &&
+      !service &&
+      url.pathname === "/__vyre/info.json" &&
+      (request.method === "GET" || request.method === "HEAD")
+    )
       return json(404, { name, held: false }, INFO_CORS);
     return passthrough(request, env);
   }
@@ -826,6 +988,8 @@ export async function onHost(request, env, name, artifact = false) {
     if (awake >= 0) info = { ...info, route: routes[awake].route };
   }
   const online = async () => (await all()).some((x) => x.online);
+  // a service host answers every path of its service, from the box, which asks for the session: never the app, the door or /p/
+  if (service) return onPublic(request, env, name, info, online, false, true);
   // the artifact host answers its own two kinds of path and nothing else: never the app, the door or /p/
   if (artifact)
     return ARTIFACT_HOST.test(url.pathname)

@@ -1,9 +1,10 @@
 {
-  "version": "1.0.0-rc.47",
+  "version": "1.0.0-rc.48",
   "lines": [
+    "Open an app that runs on your server, like a document tool, at its own short address, signed in by Vyre.",
+    "Admins choose which services on the server agents and apps may use.",
+    "Agents answer on a server whose data folder is shared from a Mac.",
     "A large Space no longer pauses for several seconds a few minutes after the server starts.",
-    "Search shows its first results much sooner on a large Space.",
-    "Updating a server on a Mac frees the space its virtual machine no longer uses before the backup.",
-    "When there is still not enough room for the backup, the update says how much more is needed."
+    "Search shows its first results much sooner on a large Space."
   ]
 }

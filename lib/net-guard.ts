@@ -6,6 +6,7 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import { refusesAddress, reservedAddress } from "./address-guard.ts";
+import { approvedAddressAllowed, approvedFor, localServices } from "./local-services.ts";
 
 /** An address the probe may not reach (SSRF): link-local always (cloud metadata is 169.254.169.254); loopback, private, unique-local and unspecified unless this is the caller's own computer. */
 export function blockedAddress(ip: string, own: boolean): string | null {
@@ -45,6 +46,8 @@ export async function checkModelAddress(
   own: boolean,
   resolve: (host: string) => Promise<string[]> = async (h) =>
     (await dns.lookup(h, { all: true })).map((r) => r.address),
+  /** True: an address a Space admin approved under "Services on this server" (lib/local-services.ts) is allowed, and only that address. */
+  approved = false,
 ): Promise<{ why: string } | { url: URL; ips: string[] }> {
   let u: URL;
   try {
@@ -61,6 +64,11 @@ export async function checkModelAddress(
     return { why: "That address could not be found." };
   }
   if (!ips.length) return { why: "That address could not be found." };
+  // an endpoint an admin approved: the one host, port and path, and only to a private or loopback address that is not metadata (a name that came to resolve elsewhere is refused whole)
+  if (approved && approvedFor(localServices(), u) !== undefined) {
+    if (ips.every((ip) => approvedAddressAllowed(ip))) return { url: u, ips };
+    return { why: "That approved service did not answer from a private address, so it was not reached." };
+  }
   for (const ip of ips) {
     const why = blockedAddress(ip, own);
     if (why) return { why: own ? "That address is not allowed." : `A local model on this server cannot be ${why}.` };
@@ -168,9 +176,11 @@ export class AddressRefused extends Error {
 export function createGuardedFetch(o: {
   own: boolean;
   resolve?: (host: string) => Promise<string[]>;
+  /** Also reach the endpoints a Space admin approved under "Services on this server" (remote MCP servers do; a local model's address does not). */
+  approved?: boolean;
 }): (url: string, init: GuardedInit) => Promise<GuardedResponse> {
   return async (address, init) => {
-    const checked = await checkModelAddress(address, o.own, o.resolve);
+    const checked = await checkModelAddress(address, o.own, o.resolve, o.approved === true);
     if ("why" in checked) throw new AddressRefused(checked.why);
     const url = checked.url;
     const secure = url.protocol === "https:";

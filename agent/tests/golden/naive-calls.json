@@ -3857,6 +3857,13 @@
     "domain": "plan.acme.test"
   },
   "network_ingress_check": {},
+  "network_local_service_add": {
+    "address": "http://host.docker.internal:4460"
+  },
+  "network_local_service_remove": {
+    "serviceId": "lsv_0123456789abcdef"
+  },
+  "network_local_services": {},
   "network_my_computer_approve": {
     "serverId": "srv_a1b2c3"
   },

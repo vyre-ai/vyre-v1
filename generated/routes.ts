@@ -28233,6 +28233,60 @@ const routes5: Route[] = [
   },
   {
     "method": "POST",
+    "path": "/v1/network/local_service_add",
+    "cap": "network.local_service_add",
+    "v": 1,
+    "module": "network",
+    "effects": "write",
+    "permission": "server.network",
+    "level": "manage",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "high",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/network/local_service_remove",
+    "cap": "network.local_service_remove",
+    "v": 1,
+    "module": "network",
+    "effects": "write",
+    "permission": "server.network",
+    "level": "manage",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "high",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/network/local_services",
+    "cap": "network.local_services",
+    "v": 1,
+    "module": "network",
+    "effects": "read",
+    "permission": "server.network",
+    "level": "view",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "low",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
     "path": "/v1/network/my_computer_approve",
     "cap": "network.my_computer_approve",
     "v": 1,
@@ -33130,7 +33184,10 @@ const routes5: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes6: Route[] = [
   {
     "method": "POST",
     "path": "/v1/runs/node/move",
@@ -33185,10 +33242,7 @@ const routes5: Route[] = [
     "offline": "online",
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes6: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/runs/node/save_as_agent",
@@ -38632,7 +38686,10 @@ const routes6: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes7: Route[] = [
   {
     "method": "POST",
     "path": "/v1/sync_types/discover",
@@ -38689,10 +38746,7 @@ const routes6: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes7: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/sync_types/list",

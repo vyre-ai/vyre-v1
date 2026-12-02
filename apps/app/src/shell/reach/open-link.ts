@@ -44,8 +44,10 @@ export function targetOfOpen(item: OpenItem): OpenTarget | null {
   const { kind, id } = item;
   switch (kind) {
     case "artifact":
-    case "site":
       return { subject: { type: "artifact", id } };
+    case "site":
+      // a site's own id opens its page; a short name (/open/site/docs) is a service site's address, opened by the page at that address (open-service), not a thing this app can name from a paste
+      return id.startsWith("sit_") ? { subject: { type: "artifact", id } } : null;
     case "file":
     case "folder":
     case "task":

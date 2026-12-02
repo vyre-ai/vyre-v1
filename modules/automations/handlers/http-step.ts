@@ -198,6 +198,7 @@ async function request(
       headers,
       ...(body !== undefined ? { body } : {}),
       ...(auth ? { secretHeaders: [auth.name], secretValues: secrets } : {}),
+      approvedLocal: true,
     },
     deps,
   );

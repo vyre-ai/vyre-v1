@@ -748,6 +748,129 @@ test("a name ending in -a is never claimed, so no one can stand on another name'
   assert.equal((await a.say({ t: "host.claim", name: "harbor" })).status, "claimed");
 });
 
+/** The box of a claimed name registers a short name for a service site over its control socket (host.service) and says what the relay answered. */
+const registerSlug = (/** @type {any} */ box, /** @type {string} */ slug) => box.say({ t: "host.service", slug });
+
+test("a service host: <name>-<slug>.vyre.run takes every path and method of the app, the app's own cookies both ways (several), no sandbox, nothing the app origin or the public path would pass", async (t) => {
+  const rt = world(t);
+  const host = "harbor-docs.vyre.run";
+  const { asked, box: sock } = await publicBox(t, rt, "harbor", (m, _b, ws) => {
+    ws.send(
+      JSON.stringify({
+        t: "p.res",
+        id: m.id,
+        status: m.path === "/go" ? 302 : 200,
+        headers: { "content-type": "text/html", location: m.path === "/go" ? "/dest" : "", "x-powered-by": "next" },
+        cookies: [
+          "sid=1; Path=/; HttpOnly; Secure; SameSite=Lax",
+          "theme=dark; Path=/; Secure",
+          "bad=1; Domain=vyre.run; Path=/; Secure",
+          "plain=1; Path=/",
+        ],
+      }),
+    );
+    ws.send(JSON.stringify({ t: "p.data", id: m.id, b: Buffer.from("<h1>app</h1>").toString("base64") }));
+    ws.send(JSON.stringify({ t: "p.end", id: m.id }));
+  });
+  // before the Space registers the short name nothing is there: the label is no one's
+  const before = asked.length;
+  assert.notEqual(await (await call(rt, `https://${host}/`)).text(), "<h1>app</h1>");
+  assert.equal(asked.length, before);
+  sock.ws.send(JSON.stringify({ t: "host.service", slug: "docs" }));
+  await rt.settle();
+  forgetUnclaimed();
+  const r = await call(rt, `https://${host}/_next/static/app.js?v=1`, {
+    method: "PUT",
+    body: "x".repeat(100),
+    headers: {
+      cookie: "__vyre_s=abc; sid=1",
+      authorization: "Bearer app",
+      origin: `https://${host}`,
+      "content-type": "application/json",
+      "next-action": "1",
+      "cf-connecting-ip": "203.0.113.9",
+      "x-forwarded-for": "1.2.3.4",
+    },
+  });
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), "<h1>app</h1>");
+  const m = asked[0];
+  assert.equal(m.s, true);
+  assert.equal(m.a, undefined);
+  assert.equal(m.host, host, "the box is told the host the request was asked on");
+  assert.equal(m.method, "PUT");
+  assert.equal(m.path, "/_next/static/app.js?v=1");
+  assert.equal(m.headers.cookie, "__vyre_s=abc; sid=1");
+  assert.equal(m.headers["next-action"], "1");
+  assert.equal(m.headers.origin, `https://${host}`);
+  assert.equal(m.headers["x-forwarded-for"], undefined, "what the visitor claims about itself is not passed");
+  const jar = r.headers.getSetCookie();
+  assert.deepEqual(jar, ["sid=1; Path=/; HttpOnly; Secure; SameSite=Lax", "theme=dark; Path=/; Secure"]);
+  assert.equal(r.headers.get("x-powered-by"), null);
+  assert.ok(!String(r.headers.get("content-security-policy") ?? "").includes("sandbox"));
+  assert.equal(r.headers.get("access-control-allow-origin"), null);
+  assert.equal(r.headers.get("x-robots-tag"), "noindex");
+  assert.equal((await call(rt, `https://${host}/go`)).headers.get("location"), "/dest");
+  assert.equal((await call(rt, `https://${host}/x`, { method: "OPTIONS" })).status, 200);
+  assert.equal((await call(rt, `https://${host}/x`, { method: "PROPFIND" })).status, 405);
+  assert.equal(asked.at(-1).method, "OPTIONS");
+  // the app's own name still answers as the app, and a slug nobody registered, or another Space's, never reaches this box
+  const n = asked.length;
+  await call(rt, "https://harbor-other.vyre.run/");
+  await call(rt, "https://other-docs.vyre.run/");
+  assert.equal(asked.length, n);
+  // the Space takes the short name back: the label is no one's again
+  sock.ws.send(JSON.stringify({ t: "host.service_release", slug: "docs" }));
+  await rt.settle();
+  forgetUnclaimed();
+  await call(rt, `https://${host}/`);
+  assert.equal(asked.length, n, "released: nothing reaches the box");
+});
+
+test("a service host has a budget of its own: an app's many assets do not spend the public path's, and the public path's limit does not stop the app", async (t) => {
+  const rt = world(t);
+  const host = "harbor-docs.vyre.run";
+  const { asked, box: sock } = await publicBox(t, rt, "harbor", (m, _b, ws) =>
+    reply(ws, m, 200, { "content-type": "text/plain" }, "ok"),
+  );
+  sock.ws.send(JSON.stringify({ t: "host.service", slug: "docs" }));
+  await rt.settle();
+  forgetUnclaimed();
+  const headers = { "cf-connecting-ip": "203.0.113.9" };
+  for (let i = 0; i < 200; i++)
+    assert.equal((await call(rt, `https://${host}/a${i}`, { headers })).status, 200, `request ${i}`);
+  assert.equal((await call(rt, "https://harbor.vyre.run/p/forms/quote", { headers })).status, 200);
+  assert.equal(asked.length, 201);
+});
+
+test("a short name: <name>-<slug> is registered by the Space that holds <name>, is refused where that label is a claimed name or another Space's, and nobody else can claim it", async (t) => {
+  const rt = world(t);
+  const a = await box(rt);
+  assert.equal(
+    (await a.say({ t: "host.service", slug: "docs" })).status,
+    "none",
+    "a box without a name has no short names",
+  );
+  assert.equal((await a.say({ t: "host.claim", name: "harbor" })).status, "claimed");
+  for (const bad of ["", "d", "x".repeat(21), "Docs!", "-docs", "docs-", "do--cs"])
+    assert.equal((await a.say({ t: "host.service", slug: bad })).status, "invalid", JSON.stringify(bad));
+  assert.equal((await a.say({ t: "host.service", slug: "docs" })).status, "claimed");
+  assert.equal((await a.say({ t: "host.service", slug: "docs" })).status, "claimed", "again is the same");
+  // another Space cannot take the label as a name, and cannot register it as its own short name
+  const b = await box(rt);
+  assert.equal((await b.say({ t: "host.claim", name: "harbor-docs" })).status, "taken");
+  assert.equal((await b.say({ t: "host.claim", name: "other" })).status, "claimed");
+  assert.equal((await b.say({ t: "host.service", slug: "docs" })).status, "claimed", "other-docs is its own label");
+  // a label that is already a claimed name cannot be a short name: harbor-docs2 is claimed first, then harbor asks for docs2
+  const c = await box(rt);
+  assert.equal((await c.say({ t: "host.claim", name: "harbor-docs2" })).status, "claimed");
+  assert.equal((await a.say({ t: "host.service", slug: "docs2" })).status, "taken");
+  // released, it is free for a name again
+  assert.equal((await a.say({ t: "host.service_release", slug: "docs" })).status, "released");
+  const d = await box(rt);
+  assert.equal((await d.say({ t: "host.claim", name: "harbor-docs" })).status, "claimed");
+});
+
 test("/health says ok and the version stamped at deploy (RELAY_VERSION), or dev where none was", async (t) => {
   const rt = world(t);
   assert.deepEqual(await (await rt.fetch("https://relay.vyre.run/health")).json(), { ok: true, version: "dev" });

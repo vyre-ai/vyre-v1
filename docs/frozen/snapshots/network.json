@@ -8,6 +8,9 @@
     "network.enroll_status@1": "72311a7b37d114003612015fce8e9e4138585fdb85b2f6bc96a8e301e669a65b",
     "network.health@1": "7415371db851b2abaae68fde1cec28e3daa043b5a25cd06149b31c7c37a281e0",
     "network.ingress_check@1": "14a29ebecbe0947b75256911609068f0118264b9723a3c881f5238e8351ebf18",
+    "network.local_service_add@1": "8c73da9642c9785053cf8344d83eb1fe7a502f4e742225ac009439c57972a314",
+    "network.local_service_remove@1": "fa3a5bd20396a209da97ef3751e4586381d01fbbfa2848bdd65040967bdd49a9",
+    "network.local_services@1": "c047387dc39986918711449ce67b0473116d502a07628daea37f34460b42fbf5",
     "network.my_computer_approve@1": "67c26659084b2f883bffdc72e58df0022cf29c3e1c8e4af155e50646b5a52b8b",
     "network.my_computer_code@1": "84424d1b208ee2e69aad80889517e8252fd597125f25bfd23443b9b7d925774f",
     "network.my_computer_decline@1": "0cb47729de2375fc45b91b18793176ca59e2ba55f504f1e68d503ef54a05de26",
@@ -38,6 +41,8 @@
     "network.certificate_failed": "167bc518c77e825be5e0ac8034490952c537bf6b1d6418b6dff5913fefd51720",
     "network.certificate_renewed": "fa2d777ca288a76c05fb1324732e6227ab2a569cee37175ec4372b3bb5be0ac4",
     "network.domain_changed": "c90b075b2959a787407497d407f494ac241a09e056d5b723a2e3683506762980",
+    "network.local_service_added": "b30bc92f0dd2fa569a87073d50f47a8974380791763d6189673519333d91829c",
+    "network.local_service_removed": "fcc340a7ae13887a7acf70537c06ca03787afbd381ce1bedbbf6624e14217379",
     "network.server_added": "bc2a513b72910cfd95ba7f89b4dcb4cf001800d040fd7499aa995cefac81aef1",
     "network.server_removed": "a30e57963b2648c75aa2f1a0a69f1bf55aa35d17305f2b514f054c58f843f377",
     "network.server_requested": "62364c9ee4e21b4fa52ad2a41685708b1b18cc4ac6c2df5a7f27d6d495a1645f"

@@ -37,6 +37,11 @@ export interface LiveLinkOptions {
   onTyping?(frame: unknown): void;
   /** The server told this device to purge (a revoke or an epoch bump, ARCH 5.7); the manager halts after it. */
   onPurge?(epoch: number): void;
+  /**
+   * The link was cut young three times in a row (a page that redials every few seconds for ever): this device starts over, with no agreed epoch and no cursor, as a device that has just signed in. The
+   * session may drop what it kept for the device (its epoch) and, if it can, sign this device in again for a new device id (that is the session's to do: a socket cannot change who it is).
+   */
+  onRestart?(): void;
   /** Injectable for tests. */
   dial?: Dial;
   scheduler?: Scheduler;
@@ -70,7 +75,7 @@ interface SocketLike {
   close(code?: number, reason?: string): void;
   onopen: (() => void) | null;
   onmessage: ((e: { data: unknown }) => void) | null;
-  onclose: (() => void) | null;
+  onclose: ((e?: { reason?: string }) => void) | null;
   onerror: (() => void) | null;
 }
 
@@ -131,9 +136,10 @@ function openSocket(ws: SocketLike, signal: AbortSignal): Promise<Transport> {
       }
       for (const cb of frames) cb(f);
     };
-    ws.onclose = () => {
+    ws.onclose = (e?: { reason?: string }) => {
       if (!opened) reject(new Error("closed before it opened"));
-      for (const cb of closes) cb("closed");
+      // what the server said when it closed ("replaced": another page of this device took the socket) goes up, so the manager can tell a cut from a takeover
+      for (const cb of closes) cb(typeof e?.reason === "string" && e.reason !== "" ? e.reason : "closed");
     };
     ws.onerror = () => {
       /* onclose follows */
@@ -141,6 +147,9 @@ function openSocket(ws: SocketLike, signal: AbortSignal): Promise<Transport> {
     signal.addEventListener("abort", aborted, { once: true });
   });
 }
+
+/** The first wait after a link that died young (a web page): 2 s, doubling to the manager's cap. */
+export const WEB_FLAP_BACKOFF_MS = 2_000;
 
 const toLive = (s: Status): LiveStatus =>
   s === "live" ? "live" : s === "connecting" || s === "reconnecting" ? "connecting" : "offline";
@@ -166,6 +175,8 @@ export function createLiveLink(o: LiveLinkOptions): LiveLink {
         space: o.baseUrl,
         endpoints: [endpoint("direct", socketBase(o.baseUrl))],
         dial: o.dial ?? webSocketDial(o.token),
+        // a page redialing a link that is cut young waits 2 s, then 4, 8 ... up to 30 s, not two seconds for as long as it is open
+        flapBackoffMs: WEB_FLAP_BACKOFF_MS,
         hello: () => ({
           deviceId: o.deviceId,
           deviceClass: "web",
@@ -186,6 +197,14 @@ export function createLiveLink(o: LiveLinkOptions): LiveLink {
         ...(o.scheduler ? { scheduler: o.scheduler } : {}),
         on: {
           status: (s) => set(toLive(s)),
+          flapping: () => {
+            // start over as a fresh device: nothing agreed, no cursor, and the next purge answer is adopted like a first sign-in's
+            cursor = 0;
+            epoch = 0;
+            trusted = false;
+            adopted = false;
+            o.onRestart?.();
+          },
           // the server's bare "something changed" tick for what the sync feed does not carry (chat, notifications, tasks, counts): re-read what is on screen
           frame: (f) => {
             const t = f as { t?: unknown; seq?: unknown };

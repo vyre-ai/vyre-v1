@@ -116,6 +116,59 @@ export function dockerRootFinding(
   };
 }
 
+/** File systems that are another computer's folder shown inside this one (a Mac's folder in Docker's virtual machine, a network share): they keep no unix permissions the way a local disk does. */
+const SHARED_FS = /^(virtiofs|9p|nfs4?|cifs|smb3?|vboxsf|fakeowner|fuse\.(sshfs|grpcfuse|osxfs|virtiofs|9p))$/;
+
+/** The mount that holds `file`, from the text of /proc/self/mountinfo: its mount point and file system type. The longest mount point that contains the path wins. */
+export function mountOf(mountinfo: string, file: string): { point: string; type: string } | null {
+  let best: { point: string; type: string } | null = null;
+  for (const line of mountinfo.split("\n")) {
+    const dash = line.indexOf(" - ");
+    if (dash < 0) continue;
+    const before = line.slice(0, dash).split(" ");
+    const after = line.slice(dash + 3).split(" ");
+    const point = (before[4] ?? "").replace(/\\([0-7]{3})/g, (_m, o: string) => String.fromCharCode(parseInt(o, 8)));
+    const type = after[0] ?? "";
+    if (!point || !(file === point || file.startsWith(point.endsWith("/") ? point : `${point}/`))) continue;
+    if (!best || point.length >= best.point.length) best = { point, type };
+  }
+  return best;
+}
+
+/**
+ * Where the engine's scratch folder (its sockets, shims and homes) lives. On a Mac the data folder is the Mac's own folder shared into Docker's virtual machine, and that file system refuses chmod of a
+ * unix socket, so every agent turn failed with engine.mcp_unavailable (Meier, 1 Dec 2026). The installer puts scratch on a volume inside the machine; this says when it is still on a shared folder.
+ * Nothing is said where the mount table cannot be read (not Linux) or the folder is on a local disk.
+ */
+export function scratchFinding(dataDir: string, mountinfo?: string | null): Finding | null {
+  let text = mountinfo;
+  if (text === undefined) {
+    try {
+      text = fs.readFileSync("/proc/self/mountinfo", "utf8");
+    } catch {
+      text = null;
+    }
+  }
+  if (!text) return null;
+  const scratch = `${dataDir.replace(/\/$/, "")}/scratch`;
+  const m = mountOf(text, scratch);
+  if (!m) return null;
+  const key = "host.scratch";
+  if (SHARED_FS.test(m.type))
+    return {
+      key,
+      state: "degraded",
+      detail: `The scratch folder (${scratch}) is on a shared folder (${m.type}, mounted at ${m.point}), which cannot hold the sockets the engine's agent turns use: they fail with engine.mcp_unavailable.`,
+      next: NEXT.scratchShared,
+    };
+  return {
+    key,
+    state: "healthy",
+    detail: `The scratch folder is on ${m.type} (${m.point}), not a shared folder.`,
+    next: OK,
+  };
+}
+
 export interface ChainResult {
   ok: boolean;
   seq: number;
@@ -771,6 +824,8 @@ export async function runDoctor(o: DoctorOptions): Promise<DoctorReport> {
   if (root) findings.push(root);
   findings.push(finding("host.disk_space", probes.diskSpace(platform, o.dataDir), NEXT.space));
   if (space) {
+    const scratch = scratchFinding(o.dataDir);
+    if (scratch) findings.push(scratch);
     findings.push(eventsFinding(paths.events, o.chainTail));
     findings.push(recordEventsFinding(`${o.dataDir.replace(/\/$/, "")}/space.db`, paths.events));
     findings.push(hiddenRunDataFinding(paths.modules));
