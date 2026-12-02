@@ -500,3 +500,37 @@ test(
     assert.deepEqual(mine.slice(0, 200), [], `${mine.length} type errors`);
   },
 );
+
+test("a socket's close is logged with its reason and the time hello_ok was written (a socket that closes ten seconds after it opens says whether it was ever answered)", async () => {
+  const r = rig();
+  const port = await r.hub.listen();
+  try {
+    const answered = await connect(port, "token=dana&device=dev_answered");
+    answered.send({ t: "hello", cursor: 0 });
+    assert.equal((await answered.next())["t"], "hello_ok");
+    answered.close();
+    const mute = await connect(port, "token=dana&device=dev_mute");
+    mute.close(); // never said hello: nothing was sent to it
+    await Promise.all([answered.closed(), mute.closed()]);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    r.sink.drain();
+    const rows = (
+      r.sink as unknown as { db: { prepare(sql: string): { all(...a: unknown[]): Record<string, unknown>[] } } }
+    ).db
+      .prepare("SELECT device, result, attrs FROM logs WHERE msg = 'live.closed' ORDER BY id")
+      .all();
+    const of = (device: string): { reason: string; openMs: number; helloOkMs?: number; helloOk?: boolean } =>
+      JSON.parse(String(rows.find((x) => x["device"] === device)?.["attrs"]));
+    const a = of("dev_answered");
+    assert.equal(a.reason, "bye", "the peer's close frame");
+    assert.equal(typeof a.helloOkMs, "number", "hello_ok was written, and when");
+    assert.ok(a.helloOkMs! <= a.openMs);
+    const m = of("dev_mute");
+    assert.equal(m.helloOk, false, "no hello_ok was ever sent to this one");
+    assert.equal(m.helloOkMs, undefined);
+    assert.equal(typeof m.openMs, "number");
+  } finally {
+    await r.hub.close();
+    r.sink.close();
+  }
+});

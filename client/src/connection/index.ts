@@ -6,6 +6,8 @@ export type { DeviceClass, EventBatch, FieldVal, HelloInfo, HelloOk, Mode, WireC
 export {
   BACKOFF_BASE_MS,
   BACKOFF_CAP_MS,
+  DIAL_TIMEOUT_MS,
+  FLAPPING_AFTER,
   FLAP_MS,
   SETTLE_MS,
   HEARTBEAT_DEAD_MS,
