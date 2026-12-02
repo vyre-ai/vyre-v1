@@ -328,11 +328,6 @@ interface Conn {
   acked: number;
   pending: EventEnvelope[];
   closed: boolean;
-  /** when the socket opened and when the first hello_ok was written to it (a sync socket), in ms of the daemon's clock: logged when it closes */
-  openedAt: number;
-  helloAt?: number;
-  /** why the socket closed, as the peer or this side said it */
-  why?: string;
   /** calls on this socket still being answered, and whether its session ended meanwhile (it closes once those answers are out, and nothing else is sent to it) */
   inflight: number;
   ending: boolean;
@@ -413,9 +408,7 @@ export function createLiveHub(o: LiveOptions): LiveHub {
 
   let turnChain: Promise<void> = Promise.resolve();
   const send = (c: Conn, frame: Record<string, unknown>): void => {
-    if (c.closed) return;
-    if (frame["t"] === "hello_ok" && c.helloAt === undefined) c.helloAt = now();
-    c.socket.write(encodeFrame(0x1, Buffer.from(JSON.stringify(frame))));
+    if (!c.closed) c.socket.write(encodeFrame(0x1, Buffer.from(JSON.stringify(frame))));
   };
   const close = (c: Conn, code: number, why: string): void => {
     if (c.closed) return;
@@ -432,7 +425,6 @@ export function createLiveHub(o: LiveOptions): LiveHub {
     }
     if (conns.get(connKey(c)) === c) conns.delete(connKey(c));
     c.link?.gone(why);
-    // the reason and the times: a socket that closes ten seconds after it opens says whether hello_ok was ever sent, and who closed it (this side, or "bye" from the peer's close frame)
     o.sink?.log({
       space: c.session.space,
       level: 20,
@@ -440,11 +432,6 @@ export function createLiveHub(o: LiveOptions): LiveHub {
       device: c.session.device,
       actor: c.session.principal.id,
       result: String(code),
-      attrs: {
-        reason: why,
-        openMs: Math.max(0, now() - c.openedAt),
-        ...(c.helloAt !== undefined ? { helloOkMs: Math.max(0, c.helloAt - c.openedAt) } : { helloOk: false }),
-      },
     });
   };
   const purgeWhere = (match: (c: Conn) => boolean, epoch: number, code: number, why: string): number => {
@@ -637,7 +624,6 @@ export function createLiveHub(o: LiveOptions): LiveHub {
             socket,
             reader: new FrameReader(),
             lastSeen: now(),
-            openedAt: now(),
             acked: 0,
             pending: [],
             closed: false,

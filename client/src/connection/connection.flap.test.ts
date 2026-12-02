@@ -2,7 +2,7 @@
 // device reconnected from the same cursor, and the loop ran for as long as the page was open). The manager waits longer each time, says "reconnecting" until a link holds, and goes back to normal when one moves.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BACKOFF_BASE_MS, FLAP_MS, SETTLE_MS, createConnection, endpoint, manualScheduler } from "./index.ts";
+import { BACKOFF_BASE_MS, SETTLE_MS, createConnection, endpoint, manualScheduler } from "./index.ts";
 import type { Status } from "./index.ts";
 import { elapse, fakeServer, settle } from "./testing.ts";
 
@@ -71,7 +71,6 @@ test("a link that holds for the settle time is live again and the waits start ov
   assert.equal(conn.status(), "reconnecting", "not live until it has held");
   await elapse(sched, SETTLE_MS + 1);
   assert.equal(conn.status(), "live");
-  await elapse(sched, FLAP_MS); // held past the flap window: an ordinary link
   srv.sockets[1]!.link.server.close("net");
   await settle();
   await elapse(sched, 50);
