@@ -110,6 +110,8 @@ export function createConnection(o: ConnectionOpts): Connection {
   let behindAtAdopt = false;
   /** links in a row that died young with the cursor where it was: the first is an ordinary drop (redialed at once), the second and after are flaps */
   let youngDeaths = 0;
+  /** frames other than the heartbeat and hello_ok that the held link has carried: a link that carries events (or the server's change ticks) is alive, and its being closed is an ordinary drop */
+  let framesSinceAdopt = 0;
   let flaps = 0;
   let cancelSettle: (() => void) | null = null;
   const stats = { dials: 0, opened: 0, closed: 0, failovers: 0 };
@@ -273,11 +275,12 @@ export function createConnection(o: ConnectionOpts): Connection {
     adoptedAt = clock.now();
     cursorAtAdopt = o.cursor.get();
     behindAtAdopt = r.ok.head > cursorAtAdopt;
+    framesSinceAdopt = 0;
     r.t.onFrame((f) => {
       if (gen === generation) onFrame(f);
     });
-    r.t.onClose(() => {
-      if (gen === generation && current?.t === r.t) lost(r.ep, "closed");
+    r.t.onClose((why) => {
+      if (gen === generation && current?.t === r.t) lost(r.ep, why || "closed");
     });
     cancelSettle?.();
     cancelSettle = null;
@@ -317,6 +320,7 @@ export function createConnection(o: ConnectionOpts): Connection {
     lastRx = clock.now();
     const t = typeof f === "object" && f !== null ? (f as { t?: unknown }).t : undefined;
     if (t === "hb" || t === "hello_ok") return;
+    framesSinceAdopt++;
     if (t === "ev") {
       const batch = readEvent(f);
       if (!batch) return;
@@ -380,12 +384,16 @@ export function createConnection(o: ConnectionOpts): Connection {
   }
 
   /** The link failed (closed, silent, or a batch would not apply): mark the endpoint, reconnect to the best other one. */
-  function lost(ep: Endpoint, _why: string, mark = true): void {
+  function lost(ep: Endpoint, why: string, mark = true): void {
     if (!current || current.ep !== ep) return;
     // a link that died young and moved nothing is a flap (it was behind or not: a link that is cut every ten seconds is not "fine" because it had nothing to say)
-    const diedYoung = o.cursor.get() === cursorAtAdopt && clock.now() - adoptedAt < FLAP_MS;
+    // A link that was cut within the flap window with the cursor where it was is "short". It counts as a young death (the Meier loop: cut about nine seconds after it opened, again and again, saying nothing) only
+    // when nothing explains it: it carried no event or change tick after hello_ok, AND the close came with no reason (a cut or a dropped connection, not the server choosing to close it). A close the server
+    // gave a reason for (another page of the device took the socket, "replaced by a newer connection from this device", the session ended) is the server's own act and ordinary: redialed at once.
+    const short = o.cursor.get() === cursorAtAdopt && clock.now() - adoptedAt < FLAP_MS;
+    const diedYoung = short && framesSinceAdopt === 0 && why === "closed";
     youngDeaths = diedYoung ? youngDeaths + 1 : 0;
-    const flapped = (behindAtAdopt && diedYoung) || youngDeaths >= 2;
+    const flapped = (behindAtAdopt && short) || youngDeaths >= 2;
     flaps = flapped ? flaps + 1 : 0;
     if (flaps === FLAPPING_AFTER) o.on?.flapping?.(flaps);
     if (mark) down(ep);

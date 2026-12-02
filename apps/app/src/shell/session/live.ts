@@ -75,7 +75,7 @@ interface SocketLike {
   close(code?: number, reason?: string): void;
   onopen: (() => void) | null;
   onmessage: ((e: { data: unknown }) => void) | null;
-  onclose: (() => void) | null;
+  onclose: ((e?: { reason?: string }) => void) | null;
   onerror: (() => void) | null;
 }
 
@@ -136,9 +136,10 @@ function openSocket(ws: SocketLike, signal: AbortSignal): Promise<Transport> {
       }
       for (const cb of frames) cb(f);
     };
-    ws.onclose = () => {
+    ws.onclose = (e?: { reason?: string }) => {
       if (!opened) reject(new Error("closed before it opened"));
-      for (const cb of closes) cb("closed");
+      // what the server said when it closed ("replaced": another page of this device took the socket) goes up, so the manager can tell a cut from a takeover
+      for (const cb of closes) cb(typeof e?.reason === "string" && e.reason !== "" ? e.reason : "closed");
     };
     ws.onerror = () => {
       /* onclose follows */

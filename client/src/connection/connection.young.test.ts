@@ -54,7 +54,7 @@ test("a link cut about nine seconds after it opens, every time: the first is red
     const s = srv.sockets[srv.sockets.length - 1]!;
     await elapse(sched, 9_000, 1000);
     const before = srv.sockets.length;
-    s.link.server.close("net");
+    s.link.server.close();
     await settle();
     // how long until the next dial
     let waited = 0;
@@ -94,13 +94,13 @@ test("a link that holds longer than the settle time starts the waits over", asyn
   await settle();
   for (let i = 0; i < 3; i++) {
     await elapse(sched, 4_000, 1000);
-    srv.sockets[srv.sockets.length - 1]!.link.server.close("net");
+    srv.sockets[srv.sockets.length - 1]!.link.server.close();
     await settle();
     await elapse(sched, 9_000, 500);
   }
   const before = srv.sockets.length;
   await elapse(sched, 12_000, 1000); // a link that holds past the settle time and the flap window
-  srv.sockets[srv.sockets.length - 1]!.link.server.close("net");
+  srv.sockets[srv.sockets.length - 1]!.link.server.close();
   await settle();
   await elapse(sched, 100, 50);
   assert.equal(srv.sockets.length, Math.max(before, srv.sockets.length), "sanity");
@@ -197,4 +197,46 @@ test("a dial that never comes back fails at its own limit, and a socket that is 
   await elapse(sched2, 100, 50);
   assert.equal(conn2.status(), "live", "answered 16 s after the dial, 8 s after its last frame");
   conn2.stop();
+});
+
+test("a link that was carrying events or change ticks, or that another page of the device took over, is alive: its being closed is an ordinary drop, redialed at once, never backed off (the Console walks of rel-rc48)", async () => {
+  for (const how of ["tick", "event", "replaced", "ended"] as const) {
+    const srv = fakeServer();
+    const sched = manualScheduler(1_000_000);
+    const { api } = cursor();
+    const told: number[] = [];
+    const conn = createConnection({
+      space: "sp",
+      endpoints: [endpoint("relay", "wss://relay")],
+      dial: srv.dial,
+      scheduler: sched,
+      flapBackoffMs: 2_000,
+      hello,
+      cursor: api,
+      apply: () => undefined,
+      on: { flapping: (n) => told.push(n) },
+    });
+    conn.start();
+    await settle();
+    for (let i = 0; i < 6; i++) {
+      const s = srv.sockets[srv.sockets.length - 1]!;
+      await elapse(sched, 4_000, 1000); // young: well inside the flap window
+      if (how === "tick") s.link.server.send({ t: "changed", seq: 5 + i });
+      if (how === "event") s.link.server.send({ t: "pull_hint", seq: 5 + i });
+      await settle();
+      const before = srv.sockets.length;
+      s.link.server.close(
+        how === "replaced"
+          ? "replaced by a newer connection from this device"
+          : how === "ended"
+            ? "auth.session_ended"
+            : "cut by the network",
+      );
+      await settle();
+      await elapse(sched, 100, 50); // no backoff: the next dial is made at once
+      assert.equal(srv.sockets.length, before + 1, `${how}, cut ${i}: redialed at once`);
+    }
+    assert.deepEqual(told, [], `${how}: never called flapping`);
+    conn.stop();
+  }
 });

@@ -27,7 +27,7 @@ test("a link cut about nine seconds after it opens waits 2 s, then 4 s, and at t
   for (let i = 0; i < 5; i++) {
     await elapse(sched, 9_000, 1000);
     const before = srv.sockets.length;
-    srv.sockets[srv.sockets.length - 1]!.link.server.close("net");
+    srv.sockets[srv.sockets.length - 1]!.link.server.close();
     await settle();
     let waited = 0;
     while (srv.sockets.length === before && waited < 40_000) {
