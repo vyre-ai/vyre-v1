@@ -35,11 +35,27 @@ export interface PeerRequest {
   body?: Uint8Array | string;
   /** Large answers (a snapshot file): each chunk goes here instead of into `body`. */
   sink?: (chunk: Uint8Array) => void | Promise<void>;
+  /** Called once with the answer's head, before any chunk (a proxy writes its own head from it). */
+  onHead?: (head: { status: number; headers: Record<string, string> }) => void;
+  /** Cancel the request: the other computer is told to reset the stream. */
+  signal?: AbortSignal;
   timeoutMs?: number;
+}
+
+/** A WebSocket carried over the channel (the same shape as compute/node.ts NodeSocket, which host/src/peers may not import). */
+export interface PeerSocket {
+  send(data: string | Uint8Array): void;
+  close(): void;
+  readonly bufferedAmount: number;
+  onOpen(f: () => void): void;
+  onMessage(f: (data: string | Uint8Array) => void): void;
+  onClose(f: () => void): void;
 }
 
 export interface PeerChannel {
   request(r: PeerRequest): Promise<PeerResponse>;
+  /** A WebSocket to one of the other computer's paths: a head {ws: path, headers}, then [1 text | 2 binary][message] frames, as relay/client's RelaySocket does it. */
+  socket(path: string, headers?: Record<string, string>): PeerSocket;
   close(): void;
   readonly closed: boolean;
 }
@@ -49,6 +65,9 @@ interface Pending {
   chunks: Uint8Array[];
   sink?: PeerRequest["sink"];
   sinkQ: Promise<void>;
+  onHead?: PeerRequest["onHead"];
+  /** a stream that is a WebSocket: its frames go here instead of into a body */
+  ws?: { open(): void; message(data: string | Uint8Array): void; end(): void };
   resolve: (r: PeerResponse) => void;
   reject: (e: Error) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -99,6 +118,10 @@ export function openPeerChannel(
       closed = true;
       for (const [, p] of pending) {
         clearTimeout(p.timer);
+        if (p.ws) {
+          p.ws.end();
+          continue;
+        }
         p.reject(Object.assign(new Error(`connection lost: ${why}`), { lost: true }));
       }
       pending.clear();
@@ -181,21 +204,44 @@ export function openPeerChannel(
           for (const [k, v] of Object.entries(h.headers as Record<string, unknown>))
             if (typeof v === "string") headers[k.toLowerCase()] = v;
         p.head = { status: Number(h.status) || 0, headers };
+        if (p.ws) {
+          if (p.head.status === 101) p.ws.open();
+          else {
+            pending.delete(id);
+            clearTimeout(p.timer);
+            frame(FRAME.reset, id, utf8("refused"));
+            p.ws.end();
+          }
+        } else p.onHead?.(p.head);
       } else if (type === FRAME.data) {
         const c = payload.slice();
-        if (p.sink) {
+        if (p.ws) {
+          if (c.length > 0) p.ws.message(c[0] === 1 ? fromUtf8(c.subarray(1)) : c.subarray(1));
+        } else if (p.sink) {
           const sink = p.sink;
           p.sinkQ = p.sinkQ.then(() => sink(c));
         } else p.chunks.push(c);
-      } else if (type === FRAME.end) finish(id, p);
-      else if (type === FRAME.reset) {
+      } else if (type === FRAME.end) {
+        if (p.ws) {
+          pending.delete(id);
+          clearTimeout(p.timer);
+          p.ws.end();
+        } else finish(id, p);
+      } else if (type === FRAME.reset) {
         pending.delete(id);
         clearTimeout(p.timer);
+        if (p.ws) {
+          p.ws.end();
+          return;
+        }
         p.reject(new Error(`the other computer refused the request: ${fromUtf8(payload).slice(0, 80)}`));
       }
     };
 
     const channel: PeerChannel = {
+      socket: () => {
+        throw new Error("the channel is not ready");
+      },
       get closed() {
         return closed;
       },
@@ -213,6 +259,7 @@ export function openPeerChannel(
             head: null,
             chunks: [],
             ...(r.sink ? { sink: r.sink } : {}),
+            ...(r.onHead ? { onHead: r.onHead } : {}),
             sinkQ: Promise.resolve(),
             resolve: res,
             reject: rej,
@@ -223,6 +270,16 @@ export function openPeerChannel(
             }, ms),
           };
           pending.set(id, p);
+          r.signal?.addEventListener(
+            "abort",
+            () => {
+              if (!pending.delete(id)) return;
+              clearTimeout(p.timer);
+              frame(FRAME.reset, id, utf8("cancelled"));
+              rej(new Error("cancelled"));
+            },
+            { once: true },
+          );
           frame(
             FRAME.head,
             id,
@@ -233,6 +290,76 @@ export function openPeerChannel(
           frame(FRAME.end, id);
         });
       },
+    };
+
+    channel.socket = (path, headers = {}) => {
+      let onOpen: () => void = () => undefined;
+      let onMessage: (d: string | Uint8Array) => void = () => undefined;
+      let onClose: () => void = () => undefined;
+      let state: 0 | 1 | 2 = 0; // connecting, open, over
+      let id = 0;
+      const over = (): void => {
+        if (state === 2) return;
+        state = 2;
+        onClose();
+      };
+      const sock: PeerSocket = {
+        send(data) {
+          if (state !== 1) throw new Error("the socket is not open");
+          const body = typeof data === "string" ? utf8(data) : data;
+          const payload = new Uint8Array(1 + body.length);
+          payload[0] = typeof data === "string" ? 1 : 2;
+          payload.set(body, 1);
+          frame(FRAME.data, id, payload);
+        },
+        close() {
+          if (state === 2) return;
+          const p = pending.get(id);
+          if (p) {
+            pending.delete(id);
+            clearTimeout(p.timer);
+          }
+          frame(FRAME.end, id);
+          over();
+        },
+        bufferedAmount: 0,
+        onOpen: (f) => (onOpen = f),
+        onMessage: (f) => (onMessage = f),
+        onClose: (f) => (onClose = f),
+      };
+      if (closed) {
+        queueMicrotask(over);
+        return sock;
+      }
+      id = nextId;
+      nextId += 2;
+      const p: Pending = {
+        head: null,
+        chunks: [],
+        sinkQ: Promise.resolve(),
+        ws: {
+          open: () => {
+            if (state !== 0) return;
+            clearTimeout(p.timer);
+            state = 1;
+            onOpen();
+          },
+          message: (d) => onMessage(d),
+          end: over,
+        },
+        resolve: () => undefined,
+        reject: () => undefined,
+        timer: setTimeout(() => {
+          if (state === 0) {
+            pending.delete(id);
+            frame(FRAME.reset, id, utf8("timeout"));
+            over();
+          }
+        }, 15_000),
+      };
+      pending.set(id, p);
+      frame(FRAME.head, id, utf8(JSON.stringify({ ws: path, headers })));
+      return sock;
     };
 
     ws.onopen = () => {
