@@ -8671,6 +8671,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const stop = (): Promise<void> => {
     stopping ??= (async () => {
       sink.log({ space: space ?? "-", level: 20, msg: "daemon.stopping", place: "boot" });
+      // the scheduler first, before anything else closes: its periodic jobs read the databases, and one that starts after they close fails with "database is not open". Nothing new starts from here;
+      // supervisor.stopAll below waits for what runs (including the first pass of a start that is still going on).
+      scheduler.close();
       // first the hooks: no consumer is handed another event while the services close under it (what commits from here on is delivered by the next start, from the stored cursor), and the
       // pass in flight ends before the engine and the seams go. Bounded: a consumer still running at HOOKS_STOP_MS is let go (its answer is dropped and its cursor stays, so the next start runs it
       // again on the same event), and nothing waits for it after that, so one slow consumer never holds an update. Its earlier writes stay and its later ones are refused once the databases

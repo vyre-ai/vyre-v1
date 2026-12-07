@@ -2,7 +2,7 @@
 
 This guide takes a team of five from nothing to working. You will set up a server for your team's Space, put the app on each person's computer and phone, and invite everyone. It takes about an hour, most of it waiting for downloads.
 
-Every command below installs the current release. Releases live at https://github.com/vyre-ai/vyre-v1/releases. Right now every release is a release candidate (names like `v1.0.0-rc.24`, marked "pre-release" there), and those come on the **beta** channel, so the install lines below name it (`channel-beta` in the address and `--channel beta` at the end). When a final release is out, use `releases/latest/download/` in the address and leave `--channel beta` off.
+Every command below installs the current release. Releases live at https://github.com/vyre-ai/vyre-v1/releases, and the address `releases/latest/download/` always names the newest final release. A server or app that was installed from a release candidate (names like `v1.0.0-rc.48`, marked "pre-release" there) is on the **beta** channel and moves to the final release by itself.
 
 You can start with the app alone. Your computer is a **Personal Space** from the first launch, with no server and no account. The server is for the **Team Space** that your team shares.
 
@@ -45,13 +45,13 @@ On a Mac the same question is answered by FileVault (section 2), with the same `
 Run this as root, on the server. With your own name:
 
 ```sh
-curl -fsSL https://github.com/vyre-ai/vyre-v1/releases/download/channel-beta/install.sh | sudo sh -s -- --channel beta --domain vyre.example.com
+curl -fsSL https://github.com/vyre-ai/vyre-v1/releases/latest/download/install.sh | sudo sh -s -- --domain vyre.example.com
 ```
 
 Or, for a server only the Vyre app will use (copy the exact line from the app, which adds its one-time code):
 
 ```sh
-curl -fsSL https://github.com/vyre-ai/vyre-v1/releases/download/channel-beta/install.sh | sudo sh -s -- --channel beta --relay
+curl -fsSL https://github.com/vyre-ai/vyre-v1/releases/latest/download/install.sh | sudo sh -s -- --relay
 ```
 
 Add one of the two disk options above (`--provider-encrypted` or `--allow-plain-disk`) if the installer asks for one.
@@ -95,7 +95,7 @@ A Mac works as a server if it stays on and awake. You need:
 Run this as yourself, not with sudo:
 
 ```sh
-curl -fsSL https://github.com/vyre-ai/vyre-v1/releases/download/channel-beta/install-mac.sh | sh -s -- --channel beta --relay
+curl -fsSL https://github.com/vyre-ai/vyre-v1/releases/latest/download/install-mac.sh | sh -s -- --relay
 ```
 
 The server starts when you log in, and it updates itself every night at 4. Docker has to be open. A Mac that goes to sleep stops serving, so set it to stay awake when plugged in (System Settings, Battery).

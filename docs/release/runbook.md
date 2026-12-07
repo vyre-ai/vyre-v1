@@ -24,6 +24,11 @@ The `release` Environment is configured for vyre-ai/vyre-v1: it requires reviewe
 - Run the web/PWA gate on the exact candidate commit: `gh workflow run shots.yml --repo vyre-ai/vyre-v1 --ref main -f lockfile=false`. The `shots` artifact must include `pwa-mobile/evidence.json` and `iphone-390x844-standalone-simulated.png`; these prove the production export's manifest, Apple metadata, safe-area viewport, browser session storage, service-worker offline shell and reconnect behavior in Chromium. The `evidence` field deliberately says `standalone media query simulated` and is not an iPhone approval.
 - Complete the separate owner pass on a deployed HTTPS candidate URL using a physical iPhone: open it in Safari, use Share → Add to Home Screen, launch the Vyre icon, sign in, close/reopen it, go offline and back online, and attach one screenshot plus the URL/commit to the release evidence. A simulated Chromium result never substitutes for this Add to Home Screen pass.
 
+
+### The first stable and the beta channel
+
+Servers on the beta channel (MLA, Meier) and apps on a release-candidate build read the rolling `channel-beta` release, never `releases/latest`. A stable tag therefore signs its manifests twice (`sign dist stable,beta`, `updater dist <version> stable,beta ...`): `stable.json` for new installs and `beta.json` (same artifact, channel `beta`) for the old ones, and `publish` also refreshes `channel-beta`. A server that already runs this release also accepts a stable manifest on the beta channel. The smoke reads a stable release from its own tag's assets (`releases/latest` answers 404 until the first stable exists), then the beta feed. A practice run is always a beta (`0.0.0-rc.1`), so it does not exercise the stable path; `release.test.ts` does.
+
 ## What the tag does (release.yml, budget 25 minutes tag to live)
 
 A tag whose name contains `dryrun` is a practice run: everything below runs, but no image is pushed, `sign-dryrun` signs with a key made for the run (no server trusts it, the real `sign` and its key are never reached), `publish` makes a prerelease named after the tag, `smoke` reads it as a fresh reader, and `cleanup-dryrun` deletes it. A practice run also tries `reuse` for real.

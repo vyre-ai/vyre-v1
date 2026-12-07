@@ -61,7 +61,12 @@ interface Entry {
   lastExit?: UnitExit;
   /** bumped on every start and stop so a late exit of an old unit is ignored */
   gen: number;
+  /** the start in progress (the unit's own start may take long: the scheduler's first pass runs inside it); stop() waits for it, so nothing the unit began is still running when stop() returns */
+  launching: Promise<void> | null;
 }
+
+/** The longest stop() waits for a start that is still going on. */
+const STOP_START_WAIT_MS = 30_000;
 
 const stateOf = (p: Phase): ServiceState =>
   p === "running" ? "healthy" : p === "failed" || p === "stopped" ? "down" : "degraded";
@@ -97,6 +102,7 @@ export class Supervisor {
       restarts: 0,
       crashes: [],
       gen: 0,
+      launching: null,
     });
   }
 
@@ -156,10 +162,21 @@ export class Supervisor {
   private async launch(e: Entry, once = false): Promise<void> {
     const gen = ++e.gen;
     this.set(e, "starting");
+    // `launching` covers the unit's own start and, when a stop came meanwhile, stopping the unit that start made; it does not cover the backoff of a failed start (stop() need not wait for that)
+    let release: () => void = () => undefined;
+    const launching = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    e.launching = launching;
+    const settle = (): void => {
+      if (e.launching === launching) e.launching = null;
+      release();
+    };
     let unit: RunningUnit;
     try {
       unit = await e.spec.start();
     } catch (err) {
+      settle();
       if (e.gen !== gen) return;
       if (once) {
         e.unit = null;
@@ -178,9 +195,12 @@ export class Supervisor {
       return;
     }
     if (e.gen !== gen) {
+      // stopped while starting
       await unit.stop().catch(() => {});
+      settle();
       return;
-    } // stopped while starting
+    }
+    settle();
     e.unit = unit;
     e.startedAt = this.now();
     this.set(e, "running");
@@ -229,6 +249,20 @@ export class Supervisor {
           error: err instanceof Error ? err.message : String(err),
         }),
       );
+    // stopped while it was still starting: the start sees the new generation and stops the unit it made; wait for that (bounded), so stop() never returns while the unit still works
+    const starting = e.launching;
+    if (starting) {
+      let wait: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<void>((resolve) => {
+        wait = setTimeout(() => {
+          this.log?.warn("supervisor.stop_start_wait", { service: name, waitMs: STOP_START_WAIT_MS });
+          resolve();
+        }, STOP_START_WAIT_MS);
+        wait.unref();
+      });
+      await Promise.race([starting.catch(() => undefined), late]);
+      clearTimeout(wait);
+    }
     if (e.phase !== "idle") this.set(e, "stopped");
   }
 

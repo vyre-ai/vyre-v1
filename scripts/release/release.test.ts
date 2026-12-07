@@ -298,6 +298,42 @@ function fakeRepo(): string {
   return root;
 }
 
+test("a stable release is signed for stable and for beta in one go: the beta manifest names the same artifact and a beta reader takes it", () => {
+  const k = keys();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rel-"));
+  const log = console.log,
+    err = console.error;
+  console.log = () => undefined;
+  console.error = () => undefined;
+  const saved = process.env["VYRE_SIGNING_KEY"];
+  try {
+    process.env["VYRE_SIGNING_KEY"] = k.pem;
+    fs.writeFileSync(path.join(dir, "releases.json"), JSON.stringify({ server: rel("1.0.0") }));
+    assert.equal(main(["sign", dir, "stable,beta", k.pub]), 0);
+    assert.equal(main(["sign", dir, "stable,nightly-x", k.pub]), 2, "every channel of the list must be a channel");
+    assert.equal(main(["sign", dir, "stable,beta", k.pub]), 0);
+    assert.equal(main(["assets", dir]), 0);
+    for (const ch of ["stable", "beta"]) {
+      const text = fs.readFileSync(path.join(dir, `${ch}.json`), "utf8");
+      assert.equal(verifyManifest(text, fs.readFileSync(path.join(dir, `${ch}.json.sig`), "utf8"), k.pub), true, ch);
+      const doc = JSON.parse(text) as { channel: string; server: { version: string; tarball: string } };
+      assert.equal(doc.channel, ch);
+      assert.equal(doc.server.version, "1.0.0");
+      assert.equal(doc.server.tarball, "vyre.tgz");
+    }
+    assert.equal(
+      releaseCounter("1.0.0") > releaseCounter("1.0.0-rc.48"),
+      true,
+      "the stable is newer than the rc a beta server runs",
+    );
+  } finally {
+    console.log = log;
+    console.error = err;
+    if (saved === undefined) delete process.env["VYRE_SIGNING_KEY"];
+    else process.env["VYRE_SIGNING_KEY"] = saved;
+  }
+});
+
 test("release tags: the version a tag names must be a release version, and a prerelease goes to beta", () => {
   assert.equal(tagVersion("v1.2.3"), "1.2.3");
   assert.equal(tagVersion("refs/tags/v1.2.3-rc.1"), "1.2.3-rc.1");

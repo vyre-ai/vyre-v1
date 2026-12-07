@@ -109,6 +109,27 @@ test("a signed manifest for another channel, or in a shape this server does not 
   assert.deepEqual(w.raw.rows("updates_state"), []);
 });
 
+test("a beta server takes a manifest signed for stable; stable and nightly servers take only their own channel", () => {
+  const stable = manifestText({ version: "1.0.0", channel: "stable" });
+  const beta = manifestText({ version: "1.0.0", channel: "beta" });
+  assert.ok("manifest" in parseManifest(stable, "beta"), "a stable is newer than every rc, so a beta server reads it");
+  assert.ok("manifest" in parseManifest(beta, "beta"));
+  const refused = parseManifest(beta, "stable");
+  assert.ok("reason" in refused && /beta channel, not stable/.test(refused.reason));
+  assert.ok("reason" in parseManifest(stable, "nightly"));
+  assert.ok("reason" in parseManifest(beta, "nightly"));
+});
+
+test("a beta server on 1.0.0-rc.48 is offered 1.0.0 from a stable manifest", async () => {
+  const w = await world({ version: "1.0.0-rc.48" });
+  configureUpdates(w.drivers);
+  await call("updates.channel_set", w.ctx, { channel: "beta" });
+  const text = manifestText({ version: "1.0.0", channel: "stable" });
+  w.feed.answers.set("beta", { manifest: text, signature: await w.key.sign(text) });
+  const out = (await call("updates.check", w.ctx, {})) as { available?: string };
+  assert.equal(out.available, "1.0.0");
+});
+
 test("the manifest reader keeps the server entry and the apps on offer, and ignores kits and connectors", () => {
   const parsed = parseManifest(
     manifestText({ version: "1.3.0", security: true, notes: "n", apps: { mac: "1.3.0", bad: "x" } }),

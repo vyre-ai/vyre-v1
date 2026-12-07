@@ -1,0 +1,1 @@
+- Test and shutdown flakes fixed at the cause: the scheduler stops starting jobs the moment a stop begins and a stop waits for a start still going on (no more "database is not open" from periodic jobs), a record's computed values are written in one commit, the warm-up test is split so each file holds its cap, and heavy test files run in the slow shards.

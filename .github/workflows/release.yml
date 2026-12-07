@@ -320,10 +320,12 @@ jobs:
           VERSION: ${{ needs.guard.outputs.version }}
           TAG: ${{ github.ref_name }}
         run: |
-          node scripts/release/cli.ts sign dist "$CHANNEL" "${{ steps.key.outputs.pub }}"
+          # a stable release is signed for stable and for beta: servers and apps on a beta or rc build read the rolling channel-beta release, and a stable is newer than every rc
+          chans="$CHANNEL"; [ "$CHANNEL" = stable ] && chans="stable,beta"
+          node scripts/release/cli.ts sign dist "$chans" "${{ steps.key.outputs.pub }}"
           node scripts/release/cli.ts assets dist
           # the desktop app's own updates: a minisign signature per update digest and the feed the app reads, made with this same key
-          node scripts/release/cli.ts updater dist "$VERSION" "$CHANNEL" "$TAG" "${{ steps.key.outputs.pub }}"
+          node scripts/release/cli.ts updater dist "$VERSION" "$chans" "$TAG" "${{ steps.key.outputs.pub }}"
       - name: No key material is left in the workspace (the key was only ever in this step's environment, never written)
         if: always()
         env:
@@ -359,9 +361,10 @@ jobs:
           export VYRE_SIGNING_KEY
           pub=$(node scripts/release/cli.ts pubkey | cut -d' ' -f1)
           echo "pub=$pub" >> "$GITHUB_OUTPUT"
-          node scripts/release/cli.ts sign dist "$CHANNEL" "$pub"
+          chans="$CHANNEL"; [ "$CHANNEL" = stable ] && chans="stable,beta"
+          node scripts/release/cli.ts sign dist "$chans" "$pub"
           node scripts/release/cli.ts assets dist
-          node scripts/release/cli.ts updater dist "$VERSION" "$CHANNEL" "$TAG" "$pub"
+          node scripts/release/cli.ts updater dist "$VERSION" "$chans" "$TAG" "$pub"
       - uses: actions/upload-artifact@v4
         with: { name: release-signed, path: dist, if-no-files-found: error, retention-days: 1 }
   publish:
@@ -411,9 +414,9 @@ jobs:
           node scripts/release/cli.ts updater-check dist dist
       - name: Attach everything to the release of the tag (a prerelease for beta)
         run: node scripts/release/cli.ts publish dist
-      - name: The rolling release a prerelease channel is read from
-        if: env.CHANNEL != 'stable' && needs.guard.outputs.dryrun != 'true'
-        run: node scripts/release/cli.ts rolling dist "$CHANNEL"
+      - name: The rolling release the beta channel is read from (a stable release goes there too: servers and apps on a beta or rc build read it, and a stable is newer than every rc)
+        if: needs.guard.outputs.dryrun != 'true'
+        run: node scripts/release/cli.ts rolling dist beta
   smoke:
     needs: [guard, publish, sign-dryrun]
     if: always() && needs.publish.result == 'success'
@@ -429,13 +432,21 @@ jobs:
           DRY_PUB: ${{ needs.sign-dryrun.outputs.pub }}
           TAG: ${{ github.ref_name }}
         run: |
+          tagbase="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/"
           if [ "$DRYRUN" = true ]; then
-            pub="$DRY_PUB"; base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/"   # the practice release, not the channel's address
+            pub="$DRY_PUB"; base="$tagbase"   # the practice release, not the channel's address
           else
             pub=$(sed -n 's/^export const RELEASE_PUBLIC_KEY_HEX = "\([0-9a-f]*\)";.*/\1/p' host/src/seams/updates.ts)
             base=$(node scripts/release/cli.ts feed-base "$CHANNEL")
+            # A stable channel is `releases/latest`, which answers 404 until a stable release exists and then names the newest stable, not necessarily this tag: the first stable is read from its
+            # own tag's assets (the same files `latest` serves once it points here).
+            [ "$CHANNEL" = stable ] && base="$tagbase"
           fi
           node scripts/release/cli.ts smoke "$base" "$CHANNEL" "$pub" "$VERSION"
+          # A stable release is also offered on the beta channel (the rolling channel-beta release): a fresh reader of that address must get the same version, signed for beta.
+          if [ "$DRYRUN" != true ] && [ "$CHANNEL" = stable ]; then
+            node scripts/release/cli.ts smoke "$(node scripts/release/cli.ts feed-base beta)" beta "$pub" "$VERSION"
+          fi
   cleanup-dryrun:
     needs: [guard, smoke]
     if: always() && needs.guard.outputs.dryrun == 'true' && needs.guard.result == 'success'
