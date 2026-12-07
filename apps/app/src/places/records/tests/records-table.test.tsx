@@ -432,7 +432,7 @@ test("an empty table offers no Go to row (there is no row to go to), a table wit
 });
 
 test("an empty type and an empty filter say so with the shared empty state", () => {
-  assert.ok(has(table(undefined, {}, { ...harbor, counts: { clients: 0, projects: 0 } }), "No clients yet."));
+  assert.ok(has(table(undefined, {}, { ...harbor, counts: { clients: 0, projects: 0 } }), "No clients yet"));
   const none = table({ find: "zzzz" });
   assert.ok(has(none, "Nothing matches these filters.") && has(none, "Clear filters"));
 });
