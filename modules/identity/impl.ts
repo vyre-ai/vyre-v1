@@ -17,6 +17,47 @@ const ownName = (name: string): boolean => name !== "" && name.slice(0, 4).toLow
 /** What a removed member's username becomes: nothing a person can type, so the name is free for the next invite (Meier, 30 Nov: a removed member's username stayed taken and five joins failed). */
 export const removedName = (personId: string): string => `~removed-${personId.toLowerCase()}`;
 
+/**
+ * Every removed person's username is free, also for a person removed before the consumer below existed (it starts at the end of the log, so an older removal never reaches it: Meier's "irfad", removed
+ * on 1 Dec, kept its name after the update). Read from access, so the Space's own word on who is removed decides; a person who is only suspended is left alone. Safe to run again.
+ */
+export async function freeRemovedUsernames(ctx: {
+  db: { run(sql: string, ...a: unknown[]): unknown };
+  call(cap: string, input: unknown): Promise<unknown>;
+}): Promise<string[]> {
+  const freed: string[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 40; page++) {
+    const got = (await ctx.call("access.principals.list", {
+      kind: "person",
+      status: "removed",
+      limit: 500,
+      ...(cursor ? { cursor } : {}),
+    })) as { principals?: Array<{ id?: unknown }>; next?: string };
+    for (const p of got.principals ?? []) {
+      if (typeof p.id !== "string" || p.id === "") continue;
+      ctx.db.run(
+        `UPDATE identity_accounts SET username = ? WHERE person_id = ? AND username NOT LIKE '~removed-%'`,
+        removedName(p.id),
+        p.id,
+      );
+      freed.push(p.id);
+    }
+    if (!got.next) break;
+    cursor = got.next;
+  }
+  return freed;
+}
+
+/** At boot and hourly: the names of people removed before this build are freed too. */
+export const periodic = {
+  "identity.free_removed_names": {
+    everyMs: 60 * 60_000,
+    immediate: true,
+    run: (ctx: Parameters<typeof freeRemovedUsernames>[0]): Promise<string[]> => freeRemovedUsernames(ctx),
+  },
+};
+
 export const consumers = {
   /**
    * A member was removed (the plan applied, the sessions ended): their username is free again. The account row stays, with the person id every audit line and file owner points at, under a name no one can
