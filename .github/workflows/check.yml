@@ -506,7 +506,7 @@ jobs:
           VYRE_REQUIRE_CHROME: "1"
         run: |
           set -o pipefail
-          node scripts/test-run.ts --no-cache --files test/public-path.heavy.test.ts 2>&1 | tee public-path.out
+          node scripts/test-run.ts --no-cache --slow --files test/public-path.heavy.test.ts 2>&1 | tee public-path.out
           grep -q '^ok .*test/public-path.heavy.test.ts' public-path.out
       - name: A row lays out in Chromium when the page drops style text (owner-model.test.ts)
         # The Mac app's CSP (a style nonce) drops <style> text a script adds. WebKit, the Mac app's engine, needs system libraries this Linux runner lacks: its half runs in the desktop job on macOS.
