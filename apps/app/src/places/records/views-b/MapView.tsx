@@ -43,7 +43,7 @@ export function MapView({ ctx }: { ctx: ViewCtx }): ReactElement {
           title={
             rows.length > 0
               ? `No ${def.plural.toLowerCase()} have a place yet. Add latitude and longitude fields to see them here.`
-              : `No ${def.plural.toLowerCase()} yet.`
+              : `No ${def.plural.toLowerCase()} yet`
           }
           icon="records"
         />

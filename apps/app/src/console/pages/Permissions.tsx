@@ -28,7 +28,7 @@ import {
 import type { Cell, ExceptionLite, PersonLite, RoleLite } from "./permissions-model.ts";
 import { isPhoneWidth } from "../../../../../ui/src/SidePane/layout.ts";
 
-export const MARK: Readonly<Record<Cell, string>> = { allow: "✓", own: "◐", ask: "✋", no: "–" };
+export const MARK: Readonly<Record<Cell, string>> = { allow: "✓", own: "◐", ask: "○", no: "–" };
 export const INK: Readonly<Record<Cell, string>> = {
   allow: "var(--ok)",
   own: "var(--accent)",
@@ -249,7 +249,7 @@ export function Permissions(): ReactElement {
         numberOfLines={1}
         style={{ fontSize: 12.5, color: owner ? ("var(--ink-2)" as string) : ("var(--ink-2)" as string) }}
       >
-        <Text style={{ color: INK[c] as string }}>{owner ? "🔒" : MARK[c]}</Text>
+        <Text style={{ color: INK[c] as string }}>{owner ? MARK.allow : MARK[c]}</Text>
         {` ${CELL_WORD[c]}`}
         {n ? <Text style={{ color: "var(--ink-3)" as string, fontSize: 11 }}>{`  ${n}`}</Text> : null}
       </Text>
@@ -303,7 +303,7 @@ export function Permissions(): ReactElement {
       <View key={r.id} style={{ width: COL, alignItems: "center", justifyContent: "center" }}>
         {word ? (
           <Text style={{ fontSize: 12.5, color: "var(--ink-2)" as string }}>
-            <Text style={{ color: INK[word] as string }}>{isOwnerRole(r) ? "🔒" : MARK[word]}</Text>
+            <Text style={{ color: INK[word] as string }}>{isOwnerRole(r) ? MARK.allow : MARK[word]}</Text>
             {` ${CELL_WORD[word]}`}
           </Text>
         ) : cs.length > 6 ? (

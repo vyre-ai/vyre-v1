@@ -213,7 +213,7 @@ export default function Mount(): ReactNode {
           downloaded: 0,
           total: null,
           turns: 1,
-          chats: ["Rivera intake"],
+          chats: ["Weekly plan"],
           left: 522,
           of: 600,
         }}
@@ -231,7 +231,7 @@ export default function Mount(): ReactNode {
           downloaded: 0,
           total: null,
           turns: 2,
-          chats: ["Rivera intake", "Weekly update"],
+          chats: ["Weekly plan", "Weekly update"],
           left: 61,
           of: 600,
         }}

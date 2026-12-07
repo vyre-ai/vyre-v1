@@ -39,7 +39,7 @@ test("production Automations: the list takes a new Automation the moment it is m
     await dismissOnboarding(page);
     await page.getByTestId("shell").waitFor({ timeout: 30_000 });
     await page.goto(`${web.origin}/automations`, { waitUntil: "load" });
-    await page.getByText("No automations yet.", { exact: true }).first().waitFor({ timeout: 20_000 });
+    await page.getByText("No automations yet", { exact: true }).first().waitFor({ timeout: 20_000 });
     await page.getByTestId("fp-examples").click({ timeout: 20_000 });
     await page.locator("[data-testid^='use-']").first().click({ timeout: 20_000 });
     await page.getByTestId("story").waitFor({ timeout: 20_000 });

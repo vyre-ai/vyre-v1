@@ -1730,7 +1730,7 @@ function Grid({
                 ? "Nothing is shared with you here."
                 : v.clauses.length > 0 || v.find
                   ? "Nothing matches these filters."
-                  : `No ${def.plural.toLowerCase()} yet.`
+                  : `No ${def.plural.toLowerCase()} yet`
             }
             icon="records"
             {...(sharedOnly

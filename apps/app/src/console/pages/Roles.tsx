@@ -17,6 +17,7 @@ import { useConsoleData } from "../shell/data.tsx";
 import { roleRowActions } from "../objects/row-menus.ts";
 import { createMenuApiB } from "../../places/chats/menus/actions-b.ts";
 import { capital, count } from "../shell/format.ts";
+import { CheckMark } from "./CheckMark.tsx";
 import { Help, Actions, Button, TextBox, Note, ReadState, Select, attempt, useAction, useRead } from "./shared.tsx";
 import { isPhoneWidth } from "../../../../../ui/src/SidePane/layout.ts";
 
@@ -109,9 +110,10 @@ export function PermissionMatrix({
             testID={`matrix-${role.id}-${permission.key}`}
             style={{ width: 104, alignItems: "center", justifyContent: "center", minHeight: 32 }}
           >
-            <Text style={{ color: role.builtIn ? "var(--ink-3)" : "var(--accent)", fontSize: 16 }}>
-              {(drafts.get(role.id) ?? role.permissions).includes(permission.key) ? "☑" : "☐"}
-            </Text>
+            <CheckMark
+              checked={(drafts.get(role.id) ?? role.permissions).includes(permission.key)}
+              quiet={role.builtIn}
+            />
           </Pressable>,
         );
       cells.push(
@@ -171,9 +173,7 @@ export function PermissionMatrix({
         style={{ width: 104, alignItems: "center", padding: 8 }}
       >
         <Text style={{ fontWeight: "600", color: "var(--ink)" }}>{role.name}</Text>
-        <Text style={{ fontSize: 11, color: "var(--ink-3)" }}>
-          {role.builtIn ? "Locked · Clone to edit" : "Custom"}
-        </Text>
+        <Text style={{ fontSize: 11, color: "var(--ink-3)" }}>{role.builtIn ? "Built in" : "Custom"}</Text>
       </Pressable>,
     );
   return (
@@ -269,9 +269,7 @@ function PhoneMatrix({
                         testID={`matrix-${role.id}-${permission.key}`}
                         style={{ minWidth: 44, minHeight: 32, alignItems: "center", justifyContent: "center" }}
                       >
-                        <Text style={{ color: role.builtIn ? "var(--ink-3)" : "var(--accent)", fontSize: 18 }}>
-                          {on ? "☑" : "☐"}
-                        </Text>
+                        <CheckMark checked={on} quiet={role.builtIn} />
                       </Pressable>
                     }
                     onPress={() => setDetails(`${permission.title}. Applies to ${permission.appliesTo.join(", ")}.`)}

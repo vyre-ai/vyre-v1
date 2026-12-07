@@ -123,6 +123,18 @@ export function spendRatio(s: Summary): number {
     : 0;
 }
 
+/** Does the strip have anything to say? A new agent shows no row of zeros: the strip waits for its first chat, task, run, spend or memory fact. */
+export function hasActivity(s: Summary): boolean {
+  return (
+    s.chatsThisWeek > 0 ||
+    s.openTasks > 0 ||
+    s.runsToday > 0 ||
+    s.spendTodayMicros > 0 ||
+    s.memoryFacts > 0 ||
+    s.proposedFacts > 0
+  );
+}
+
 /** The numbers under the name: chats this week, open tasks, runs today, spend against limit, memory facts, proposed facts. */
 export function stripOf(s: Summary): Stat[] {
   return [

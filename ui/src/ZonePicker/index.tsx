@@ -67,7 +67,8 @@ export function ZonePicker({
           {validZone(value)
             ? `${zoneLine(value, at)
                 .slice(0, -clockIn(at, value).length - 1)
-                .trimEnd()}`
+                .trimEnd()
+                .replace(/^Coordinated Universal Time(, UTC)?$/, "UTC")}`
             : zoneLine(value, at)}
         </Text>
         {validZone(value) ? <Text style={s.time}>{clockIn(at, value)}</Text> : null}
@@ -136,7 +137,7 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: "var(--line)" as string,
     backgroundColor: "var(--win)" as string,
-    maxWidth: 300,
+    maxWidth: 340,
   },
   over: { backgroundColor: "var(--hover)" as string },
   off: { opacity: 0.5 },

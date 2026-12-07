@@ -2,6 +2,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AppLogo } from "../../../../../../ui/src/AppLogo/index.tsx";
+import { States } from "../../../../../../ui/src/States/index.tsx";
 import { When } from "../../../../../../ui/src/Time/index.tsx";
 import { glyphOf, tintOf } from "../picker/glyphs.ts";
 import type { FirstPage } from "../first/model.ts";
@@ -18,6 +19,8 @@ export interface FirstPageViewProps {
   onSetUp(suggestionId: string): void;
   onNotNow(suggestionId: string): void;
   onNew(): void;
+  /** No automation exists yet and nothing needs a look: the page is one empty state with one button. */
+  blank?: boolean;
   onExamples(): void;
   onAllRuns(): void;
   onAsk?(): void;
@@ -70,116 +73,128 @@ export function FirstPageView(p: FirstPageViewProps): ReactElement {
         {p.onAsk ? <Btn id="fp-ask" label="Ask Vyre" kind="quiet" onPress={p.onAsk} /> : null}
         <Btn id="fp-new" label="New automation" kind="primary" onPress={p.onNew} />
       </View>
-      <ScrollView contentContainerStyle={s.col}>
-        {p.note ? (
-          <Text testID="fp-note" style={look.warn}>
-            {p.note}
-          </Text>
-        ) : null}
-        {needs.length > 0 || p.approvals ? <Text style={look.heading}>Needs you</Text> : null}
-        {p.approvals}
-        {/* ui-rows-lint: not a list (Needs you cards, each with its own fix) */}
-        {needs.map((n) => (
-          <View key={n.id} style={look.card}>
-            <AppLogo
-              app={n.app ?? "vyre:logic"}
-              name={n.automation}
-              size={32}
-              glyph={glyphOf({ app: n.app ?? "vyre:logic", name: n.automation })}
-              tint={tintOf({ app: n.app ?? "vyre:logic", name: n.automation })}
-            />
-            <View style={s.grow}>
-              <Text style={look.title}>{n.automation}</Text>
-              <Text style={[look.body, { color: "var(--ink-2)" }]}>{n.why}</Text>
-              <When at={n.at} now={p.now} testID={`fp-when-${n.id}`} style={look.quiet} />
-            </View>
-            {n.runId ? (
-              <Btn
-                id={`fp-run-${n.id}`}
-                label={n.fix.kind === "approve" ? "Look first" : "See the run"}
-                kind="quiet"
-                onPress={() => p.onSeeRun(n.runId!)}
-              />
-            ) : null}
-            <Btn id={`fp-fix-${n.id}`} label={n.fix.label} kind="primary" onPress={() => p.onFix(n.id)} />
-          </View>
-        ))}
-        {p.extra}
-        {suggestion ? (
-          <>
-            <Text style={[look.heading, s.gap]}>Suggested</Text>
-            <View style={look.card}>
-              <AppLogo app={suggestion.app.id} name={suggestion.app.name} size={32} />
-              <View style={s.grow}>
-                <Text style={look.title}>{suggestion.title}</Text>
-                <Text style={look.body}>{suggestion.quiet}</Text>
-              </View>
-              <Btn
-                id={`fp-notnow-${suggestion.id}`}
-                label={suggestion.dismiss}
-                kind="quiet"
-                onPress={() => p.onNotNow(suggestion.id)}
-              />
-              <Btn
-                id={`fp-setup-${suggestion.id}`}
-                label={suggestion.action}
-                kind="primary"
-                onPress={() => p.onSetUp(suggestion.id)}
-              />
-            </View>
-          </>
-        ) : null}
-        {p.notReady && p.notReady.length > 0 ? (
-          <>
-            <Text style={[look.heading, s.gap]}>Not ready to turn on</Text>
-            {/* ui-rows-lint: not a list (cards, each with its own one button) */}
-            {p.notReady.map((n) => (
-              <View key={n.id} style={look.card} testID={`fp-notready-${n.id}`}>
-                <AppLogo
-                  app="vyre:logic"
-                  name={n.name}
-                  size={32}
-                  glyph={glyphOf({ app: "vyre:logic", name: n.name })}
-                  tint={tintOf({ app: "vyre:logic", name: n.name })}
-                />
-                <View style={s.grow}>
-                  <Text style={look.title}>{n.name}</Text>
-                  <Text style={[look.body, { color: "var(--ink-2)" }]}>{n.line}</Text>
-                </View>
-                <Btn id={`fp-open-${n.id}`} label="Open" kind="quiet" onPress={() => p.onOpen?.(n.id)} />
-                <Btn id={`fp-ready-${n.id}`} label={n.button} kind="primary" onPress={() => p.onReady?.(n.id)} />
-              </View>
-            ))}
-          </>
-        ) : null}
-        <Text style={[look.heading, s.gap]}>{today.head}</Text>
-        <Text style={look.body}>
-          {today.parts.map((x, i) =>
-            x.t === "link" ? (
-              <Text
-                key={i}
-                testID="fp-today-run"
-                accessibilityRole="link"
-                onPress={() => p.onSeeRun(x.runId)}
-                style={s.link}
-              >
-                {x.v}
-              </Text>
-            ) : (
-              x.v
-            ),
-          )}
-        </Text>
-        <View style={s.ways}>
-          <Btn id="fp-examples" label="Start from an example" kind="outlined" onPress={p.onExamples} />
-          <Btn id="fp-allruns" label="All runs" kind="outlined" onPress={p.onAllRuns} />
+      {p.blank && needs.length === 0 && !suggestion && !(p.notReady?.length ?? 0) ? (
+        <View style={s.blank} testID="first-page-empty">
+          <States
+            kind="empty"
+            title="No automations yet"
+            icon="bolt"
+            action={{ label: "Start from an example", onPress: p.onExamples, testID: "fp-examples" }}
+          />
         </View>
-      </ScrollView>
+      ) : (
+        <ScrollView contentContainerStyle={s.col}>
+          {p.note ? (
+            <Text testID="fp-note" style={look.warn}>
+              {p.note}
+            </Text>
+          ) : null}
+          {needs.length > 0 || p.approvals ? <Text style={look.heading}>Needs you</Text> : null}
+          {p.approvals}
+          {/* ui-rows-lint: not a list (Needs you cards, each with its own fix) */}
+          {needs.map((n) => (
+            <View key={n.id} style={look.card}>
+              <AppLogo
+                app={n.app ?? "vyre:logic"}
+                name={n.automation}
+                size={32}
+                glyph={glyphOf({ app: n.app ?? "vyre:logic", name: n.automation })}
+                tint={tintOf({ app: n.app ?? "vyre:logic", name: n.automation })}
+              />
+              <View style={s.grow}>
+                <Text style={look.title}>{n.automation}</Text>
+                <Text style={[look.body, { color: "var(--ink-2)" }]}>{n.why}</Text>
+                <When at={n.at} now={p.now} testID={`fp-when-${n.id}`} style={look.quiet} />
+              </View>
+              {n.runId ? (
+                <Btn
+                  id={`fp-run-${n.id}`}
+                  label={n.fix.kind === "approve" ? "Look first" : "See the run"}
+                  kind="quiet"
+                  onPress={() => p.onSeeRun(n.runId!)}
+                />
+              ) : null}
+              <Btn id={`fp-fix-${n.id}`} label={n.fix.label} kind="primary" onPress={() => p.onFix(n.id)} />
+            </View>
+          ))}
+          {p.extra}
+          {suggestion ? (
+            <>
+              <Text style={[look.heading, s.gap]}>Suggested</Text>
+              <View style={look.card}>
+                <AppLogo app={suggestion.app.id} name={suggestion.app.name} size={32} />
+                <View style={s.grow}>
+                  <Text style={look.title}>{suggestion.title}</Text>
+                  <Text style={look.body}>{suggestion.quiet}</Text>
+                </View>
+                <Btn
+                  id={`fp-notnow-${suggestion.id}`}
+                  label={suggestion.dismiss}
+                  kind="quiet"
+                  onPress={() => p.onNotNow(suggestion.id)}
+                />
+                <Btn
+                  id={`fp-setup-${suggestion.id}`}
+                  label={suggestion.action}
+                  kind="primary"
+                  onPress={() => p.onSetUp(suggestion.id)}
+                />
+              </View>
+            </>
+          ) : null}
+          {p.notReady && p.notReady.length > 0 ? (
+            <>
+              <Text style={[look.heading, s.gap]}>Not ready to turn on</Text>
+              {/* ui-rows-lint: not a list (cards, each with its own one button) */}
+              {p.notReady.map((n) => (
+                <View key={n.id} style={look.card} testID={`fp-notready-${n.id}`}>
+                  <AppLogo
+                    app="vyre:logic"
+                    name={n.name}
+                    size={32}
+                    glyph={glyphOf({ app: "vyre:logic", name: n.name })}
+                    tint={tintOf({ app: "vyre:logic", name: n.name })}
+                  />
+                  <View style={s.grow}>
+                    <Text style={look.title}>{n.name}</Text>
+                    <Text style={[look.body, { color: "var(--ink-2)" }]}>{n.line}</Text>
+                  </View>
+                  <Btn id={`fp-open-${n.id}`} label="Open" kind="quiet" onPress={() => p.onOpen?.(n.id)} />
+                  <Btn id={`fp-ready-${n.id}`} label={n.button} kind="primary" onPress={() => p.onReady?.(n.id)} />
+                </View>
+              ))}
+            </>
+          ) : null}
+          <Text style={[look.heading, s.gap]}>{today.head}</Text>
+          <Text style={look.body}>
+            {today.parts.map((x, i) =>
+              x.t === "link" ? (
+                <Text
+                  key={i}
+                  testID="fp-today-run"
+                  accessibilityRole="link"
+                  onPress={() => p.onSeeRun(x.runId)}
+                  style={s.link}
+                >
+                  {x.v}
+                </Text>
+              ) : (
+                x.v
+              ),
+            )}
+          </Text>
+          <View style={s.ways}>
+            <Btn id="fp-examples" label="Start from an example" kind="outlined" onPress={p.onExamples} />
+            <Btn id="fp-allruns" label="All runs" kind="outlined" onPress={p.onAllRuns} />
+          </View>
+        </ScrollView>
+      )}
     </View>
   );
 }
 
 const s = StyleSheet.create({
+  blank: { flex: 1, alignItems: "center", justifyContent: "center" },
   page: { flex: 1, width: "100%" },
   head: {
     flexDirection: "row",

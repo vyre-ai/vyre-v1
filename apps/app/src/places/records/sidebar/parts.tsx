@@ -242,11 +242,11 @@ export function HeadButton({
       }}
       style={({ hovered }: { hovered?: boolean }) => [
         s.hb,
-        filled ? { backgroundColor: "var(--ink)" } : hovered === true && s.hbOver,
+        filled ? { backgroundColor: "var(--accent)" } : hovered === true && s.hbOver,
         filled && hovered === true && s.hbFilledOver,
       ]}
     >
-      <Glyph name={icon} size={14} color={filled ? "var(--win)" : on ? "var(--accent)" : "var(--ink-2)"} />
+      <Glyph name={icon} size={14} color={filled ? "var(--accent-ink)" : on ? "var(--accent)" : "var(--ink-2)"} />
       {bare ? null : <Text style={[s.hbText, on && s.hbOn, filled && s.hbFilledText]}>{label}</Text>}
       {detail && !bare ? <Text style={s.hbDetail}>{detail}</Text> : null}
     </Pressable>
@@ -257,7 +257,7 @@ export const s = StyleSheet.create({
   hb: { height: 28, paddingHorizontal: 7, borderRadius: 7, flexDirection: "row", alignItems: "center", gap: 6 },
   hbOver: { backgroundColor: "var(--hover)" as string },
   hbFilledOver: { opacity: 0.88 },
-  hbFilledText: { color: "var(--win)" as string },
+  hbFilledText: { color: "var(--accent-ink)" as string },
   hbText: { fontSize: 12.5, fontWeight: "500", color: "var(--ink-2)" as string },
   hbOn: { color: "var(--accent)" as string },
   hbDetail: { fontSize: 12, color: "var(--ink-3)" as string },

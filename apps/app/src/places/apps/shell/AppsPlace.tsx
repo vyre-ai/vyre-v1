@@ -187,6 +187,14 @@ function Page({
       });
     show(entries, x, y, "context", { label: row.title });
   };
+  /** The one button of an empty group: the same thing the header offers, so the page says what to do next. */
+  const emptyAction = (key: GroupKey): { action: { label: string; onPress: () => void } } | Record<string, never> => {
+    if (key === "sites") return { action: { label: "New site", onPress: () => setSheet(true) } };
+    if (key === "forms") return { action: { label: "New form", onPress: () => d.nav.create("forms") } };
+    if (key === "templates") return { action: { label: "New template", onPress: () => d.nav.create("templates") } };
+    const add = d.nav.addDomain;
+    return add ? { action: { label: "Add domain", onPress: () => add() } } : {};
+  };
   const newMenu = (x: number, y: number, only?: GroupKey): void => {
     const entries: MenuEntry[] = [];
     if (only === undefined || only === "templates")
@@ -402,7 +410,12 @@ function Page({
         </View>
       ) : rows.length === 0 ? (
         <View style={s.empty} testID="apps-empty">
-          <States kind="empty" title={q ? `Nothing matches ${q}` : g.empty} icon={q ? "search" : EMPTY_ICON[g.key]} />
+          <States
+            kind="empty"
+            title={q ? `Nothing matches ${q}` : g.empty}
+            icon={q ? "search" : EMPTY_ICON[g.key]}
+            {...(q ? {} : emptyAction(g.key))}
+          />
         </View>
       ) : (
         <VirtualList

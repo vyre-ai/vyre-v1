@@ -259,7 +259,7 @@ export function WorkSections({ deps, window }: { deps: PaneDeps; window?: Virtua
             </Text>
             {canManageComputers && data.nav.openMachines ? (
               <TextButton
-                label="Open Console > Computers"
+                label="Open Computers"
                 primary
                 onPress={() => data.nav.openMachines?.()}
                 testID="terminal-open-console"

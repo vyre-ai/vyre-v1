@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Select } from "./shared.tsx";
+import { CheckMark } from "./CheckMark.tsx";
 
 /** The labelled picker the AI pages use: the shared Select, so every picker looks and opens the same way. */
 export function Choice({
@@ -46,20 +47,7 @@ export function Tick({
       }}
       style={{ width: 32, minHeight: 32, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.5 : 1 }}
     >
-      <View
-        style={{
-          width: 15,
-          height: 15,
-          borderWidth: 1,
-          borderColor: checked ? ("var(--accent)" as string) : ("var(--line-2)" as string),
-          backgroundColor: checked ? ("var(--accent)" as string) : "transparent",
-          borderRadius: 3,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Text style={{ fontSize: 11, color: "#fff" }}>{checked ? "✓" : ""}</Text>
-      </View>
+      <CheckMark checked={checked} />
     </Pressable>
   );
 }

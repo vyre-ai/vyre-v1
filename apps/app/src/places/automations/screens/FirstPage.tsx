@@ -111,6 +111,7 @@ export function FirstPage({
   return (
     <FirstPageView
       page={page}
+      blank={home !== null && home.counts.total === 0}
       now={now}
       summary={
         home && home.counts.total > 0

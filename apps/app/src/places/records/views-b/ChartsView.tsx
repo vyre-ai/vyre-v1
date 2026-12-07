@@ -114,7 +114,7 @@ export function ChartsView({ ctx }: { ctx: ViewCtx }): ReactElement {
             title={
               st.v.clauses.length > 0 || st.v.find
                 ? "Nothing matches these filters."
-                : `No ${def.plural.toLowerCase()} yet.`
+                : `No ${def.plural.toLowerCase()} yet`
             }
             icon="records"
           />

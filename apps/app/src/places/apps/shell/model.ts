@@ -7,10 +7,10 @@ export type TemplateRow = CapMap["templates.list"]["out"]["templates"][number];
 export type DomainRow = CapMap["mail.domain.list"]["out"]["domains"][number];
 
 export const GROUPS = [
-  { key: "sites", title: "Sites", one: "site", empty: "No sites yet. An agent can build and run one for you." },
-  { key: "forms", title: "Forms", one: "form", empty: "No forms yet." },
-  { key: "templates", title: "Templates", one: "template", empty: "No templates yet." },
-  { key: "domains", title: "Sending domains", one: "sending domain", empty: "No sending domain yet." },
+  { key: "sites", title: "Sites", one: "site", empty: "No sites yet" },
+  { key: "forms", title: "Forms", one: "form", empty: "No forms yet" },
+  { key: "templates", title: "Templates", one: "template", empty: "No templates yet" },
+  { key: "domains", title: "Sending domains", one: "sending domain", empty: "No sending domains yet" },
 ] as const;
 export type GroupKey = (typeof GROUPS)[number]["key"];
 export const groupOf = (key: GroupKey): (typeof GROUPS)[number] => GROUPS.find((g) => g.key === key)!;
