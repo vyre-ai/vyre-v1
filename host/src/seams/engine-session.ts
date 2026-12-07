@@ -64,7 +64,7 @@ export interface EngineSessionHostDeps {
   vault: VaultPort;
   /** The Space the Vault is read for. */
   space: string;
-  /** How long a turn waits for a locked Vault key to arrive (the person unlocks in place, or the app is still handing it over after a start) before it reports the Vault as locked. Default 45 s. */
+  /** How long a turn waits for a locked Vault key to arrive (the person unlocks in place, or the app is still handing it over after a start) before it reports the Vault as locked. Default 0: the first read that finds no key (after one try to get it back) fails with engine.vault_locked at once, the chat parks the turn and shows Unlock, and the turn goes on by itself when the key arrives. A turn that looked busy for 45 s (owner, 2 Dec) looked broken. */
   lockedWaitMs?: number;
   /** How often it looks again while waiting. Default 2 s. */
   lockedPollMs?: number;
@@ -299,7 +299,7 @@ export function createEngineSessionHost(d: EngineSessionHostDeps): EngineSession
     source: {
       async lookup(handle, who) {
         // A locked key is waited for, not failed on: right after a start the app is still handing the key over, and a person who sees Unlock can do it in place. The turn goes on by itself the moment the key is there.
-        const deadline = (d.now ?? Date.now)() + (d.lockedWaitMs ?? 45_000);
+        const deadline = (d.now ?? Date.now)() + (d.lockedWaitMs ?? 0);
         for (;;) {
           try {
             return await lookupOnce(handle, who);
