@@ -414,7 +414,7 @@ jobs:
           node scripts/release/cli.ts updater-check dist dist
       - name: Attach everything to the release of the tag (a prerelease for beta)
         run: node scripts/release/cli.ts publish dist
-      - name: The rolling release the beta channel is read from (a stable release goes there too: servers and apps on a beta or rc build read it, and a stable is newer than every rc)
+      - name: The rolling release the beta channel is read from (a stable release goes there too, because servers and apps on a beta or rc build read it)
         if: needs.guard.outputs.dryrun != 'true'
         run: node scripts/release/cli.ts rolling dist beta
   smoke:
