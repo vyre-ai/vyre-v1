@@ -169,13 +169,3 @@ test("a second refused chat reuses the one refusal tab; the place's own Chats ta
     "a named chat and the place tab are not refusals",
   );
 });
-
-test("a Console page opened in its own tab is named for where it is, not for the Console", async () => {
-  const { consoleTabAsk } = await import("./titles.ts");
-  const ask = consoleTabAsk("console", { page: "machines~srv_1" });
-  assert.equal(ask?.name(null), "Console, Computers");
-  assert.equal(consoleTabAsk("console", { page: "sessions" })?.name(null), "Console, Security");
-  assert.equal(consoleTabAsk("console", {}), null);
-  assert.equal(consoleTabAsk("settings", { page: "machines" }), null);
-  assert.equal(consoleTabAsk("console", { page: "no-such-page" }), null);
-});

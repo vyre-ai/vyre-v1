@@ -6,3 +6,4 @@
 - The Settings time zone button shows "UTC" instead of a cut-off "Coordinated Universal Time...", and is a little wider.
 - The Updating screen has three lines: title, progress, and "Your chats and files stay as they are." The version string is gone from it.
 - The type-ahead for kinds of work lists fewer narrow legal specialties, so it is not weighted to one industry.
+- The Console is one tab. A link to any Console page (an alert, a button in Chats, Cmd-press) shows that page in the Console tab that is open, instead of adding another tab called Console.

@@ -3,8 +3,6 @@
 import { chatName, hasRealTitle } from "../../../../../lib/chat-name.ts";
 import { parseHash, subjectOf } from "../hash/hash.ts";
 import { isJustMade } from "../session/just-made.ts";
-import { parseConsolePage } from "../../console/shell/route.ts";
-import { sectionOf } from "../../console/shell/sections.ts";
 
 export interface Ask {
   cap: string;
@@ -126,19 +124,6 @@ export function typeTitleAsk(place: string, args: Readonly<Record<string, unknow
       return text(t?.["plural"]) ?? text(t?.["title"]);
     },
   };
-}
-
-/**
- * A Console page opened beside the Console tab (Cmd-press, Open in new tab) is its own tab, and five of them all read "Console". They are named for where they are: "Console, Computers".
- * The name needs no read, so the ask is the cheapest call the Space answers and the name comes from the page id alone.
- */
-export function consoleTabAsk(place: string, args: Readonly<Record<string, unknown>>): Ask | null {
-  const raw = args["page"];
-  if (place !== "console" || typeof raw !== "string" || raw === "") return null;
-  const where = parseConsolePage(raw);
-  const section = where ? sectionOf(where.page) : undefined;
-  if (!section) return null;
-  return { cap: "console.nav", input: {}, name: () => `Console, ${section.title}`, empty: `Console, ${section.title}` };
 }
 
 /** The tab of a chat carries the chat's one name (lib/chat-name.ts), the same as the list and the header: a direct message is the person, else the title, else who is in it. */
@@ -276,7 +261,7 @@ export function askForHash(place: string, hash: string): Ask | null {
   const subject = subjectOf(target);
   return subject
     ? titleAsk(subject, target.args)
-    : (screenAsk(target.screen, target.args) ?? typeTitleAsk(place, target.args) ?? consoleTabAsk(place, target.args));
+    : (screenAsk(target.screen, target.args) ?? typeTitleAsk(place, target.args));
 }
 
 export interface TabSource {

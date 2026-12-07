@@ -73,9 +73,10 @@ export function tabKey(place: PlaceId, hash?: string): string {
   // an agent's page is that agent's tab, never the place's: opened from a chat it is a step in the chat's tab (or its own tab), so Back returns to the chat
   if (t.screen === "chats.agent-page" && t.args["agentId"]) return `${place}:subject=agent:${t.args["agentId"]}`;
   if (t.screen !== undefined && OWN_TAB[t.screen] !== undefined) return `${place}:${t.screen}`;
-  // a page of the Console or of Settings is a tab of its own when opened beside (Cmd-press, Open in new tab); the place's own tab keeps the place's key however far it moves. Your profile is the Settings tab itself.
+  // a page of Settings is a tab of its own when opened beside (Cmd-press, Open in new tab); the place's own tab keeps the place's key however far it moves. Your profile is the Settings tab itself.
+  // The Console is one tab: a link to any of its pages (an alert, a button in Chats, Cmd-press) shows that page in the Console tab that is open, never a second tab called Console.
   const page = t.args["page"];
-  if ((place === "console" || place === "settings") && typeof page === "string" && page !== "" && page !== "profile")
+  if (place === "settings" && typeof page === "string" && page !== "" && page !== "profile")
     return `${place}:page=${page}`;
   const type = t.args["type"];
   if (type !== undefined && type !== "") return `${place}:type=${type}`;
