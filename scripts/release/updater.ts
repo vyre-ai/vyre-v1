@@ -179,18 +179,22 @@ export function signDesktop(o: {
       signature: asset,
     };
   }
-  const feed = `desktop-${o.channel}.json`;
-  fs.writeFileSync(
-    path.join(o.dir, feed),
-    desktopFeed({
-      version: o.version,
-      channel: o.channel,
-      notes: o.notes ?? `Vyre ${o.version}`,
-      pubDate: o.now().toISOString(),
-      platforms,
-    }),
-  );
-  return [...written, feed];
+  // `channel` may be a comma list ("stable,beta"): one feed per channel over the same signatures (a stable release is also offered on the beta feed, which apps on an rc build read)
+  for (const channel of o.channel.split(",")) {
+    const feed = `desktop-${channel}.json`;
+    fs.writeFileSync(
+      path.join(o.dir, feed),
+      desktopFeed({
+        version: o.version,
+        channel,
+        notes: o.notes ?? `Vyre ${o.version}`,
+        pubDate: o.now().toISOString(),
+        platforms,
+      }),
+    );
+    written.push(feed);
+  }
+  return written;
 }
 
 /** In the publish job: every artifact in `artifacts` is the file its digest in `dir` was made from. Returns the names checked. */

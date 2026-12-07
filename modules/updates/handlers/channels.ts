@@ -250,7 +250,8 @@ export function parseManifest(text: string, channel: Channel): { manifest: Manif
     return { reason: "the manifest is not JSON" };
   }
   if (!doc || doc["v"] !== 1) return { reason: "the manifest version is not one this server reads" };
-  if (doc["channel"] !== channel)
+  // A stable release is newer than every beta and rc, so a server on the beta channel takes a manifest signed for stable; the other way round (a beta manifest on a stable server) stays refused.
+  if (doc["channel"] !== channel && !(channel === "beta" && doc["channel"] === "stable"))
     return { reason: `the manifest is for the ${String(doc["channel"])} channel, not ${channel}` };
   const server = asRow(doc["server"]);
   const version = str(server?.["version"]);

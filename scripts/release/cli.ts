@@ -120,12 +120,16 @@ export function main(argv: string[], repoRoot?: string): number {
           console.error(`usage: ${SIGNING_KEY_ENV}=<pkcs8 pem> sign <dir> <channel> <pinned-public-key-hex>`);
           return 2;
         }
-        if (!(UPDATE_CHANNELS as readonly string[]).includes(b)) {
+        // one channel, or a comma list ("stable,beta"): a stable release is signed once for stable and once for beta, because the rolling channel-beta release is where beta servers and rc apps read
+        const chans = b.split(",");
+        if (!chans.every((ch) => (UPDATE_CHANNELS as readonly string[]).includes(ch))) {
           console.error(`release: channel must be one of ${UPDATE_CHANNELS.join(", ")}`);
           return 2;
         }
         const releases = JSON.parse(fs.readFileSync(path.join(a, "releases.json"), "utf8")) as Releases;
-        const entries = buildEntries({ channel: b as UpdateChannel, releases, privateKeyPem: pem, pinnedPublicKey: c });
+        const entries = chans.flatMap((ch) =>
+          buildEntries({ channel: ch as UpdateChannel, releases, privateKeyPem: pem, pinnedPublicKey: c }),
+        );
         fs.writeFileSync(path.join(a, "feed.json"), JSON.stringify(entries));
         console.log(`release: signed ${entries.map((e) => e.kind).join(", ") || "nothing"}`);
         return 0;
@@ -238,7 +242,7 @@ export function main(argv: string[], repoRoot?: string): number {
           );
           return 2;
         }
-        if (!(UPDATE_CHANNELS as readonly string[]).includes(c)) {
+        if (!c.split(",").every((ch) => (UPDATE_CHANNELS as readonly string[]).includes(ch))) {
           console.error(`release: channel must be one of ${UPDATE_CHANNELS.join(", ")}`);
           return 2;
         }

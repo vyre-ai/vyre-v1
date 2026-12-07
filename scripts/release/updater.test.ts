@@ -112,6 +112,27 @@ test("the app's pinned updater key is the release key the servers trust, so rota
   assert.deepEqual(conf.plugins.updater.endpoints, [`${feedBase("stable")}desktop-stable.json`]);
 });
 
+test("a stable release writes the stable and the beta desktop feed over the same signatures, so an app on an rc build is offered it", () => {
+  const { pem, pub } = pair();
+  const dist = tmp();
+  fs.writeFileSync(path.join(dist, "Vyre.app.tar.gz.b2"), `${"ab".repeat(64)}  Vyre.app.tar.gz\n`);
+  const written = signDesktop({
+    dir: dist,
+    version: "1.0.0",
+    channel: "stable,beta",
+    tag: "v1.0.0",
+    repo: "vyre-ai/vyre-v1",
+    privateKeyPem: pem,
+    pinnedPublicKey: pub,
+    now: () => new Date("2026-12-08T01:02:03Z"),
+  });
+  assert.deepEqual(written.sort(), ["Vyre.app.tar.gz.sig", "desktop-beta.json", "desktop-stable.json"]);
+  const read = (n: string) =>
+    JSON.parse(fs.readFileSync(path.join(dist, n), "utf8")) as { version: string; platforms: unknown };
+  assert.equal(read("desktop-beta.json").version, "1.0.0");
+  assert.deepEqual(read("desktop-beta.json"), read("desktop-stable.json"));
+});
+
 test("the sign job writes a signature per digest and the feed Tauri reads, and the publish job refuses an artifact that is not the one signed", () => {
   const { pem, pub } = pair();
   const dist = tmp(),

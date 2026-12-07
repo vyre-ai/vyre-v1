@@ -143,6 +143,39 @@ test("compose.server.yml: vyred may make the namespaces bubblewrap needs, and th
   assert.match(read(path.join(HERE, "install.sh")), /VYRE_AGENT_COMPUTER_IMAGE/, "the installer writes it too");
 });
 
+test("a beta server reads a manifest signed for stable (a stable is newer than every rc); a stable server never reads a beta one", () => {
+  const dir = tmp();
+  try {
+    // verify_manifest says yes and fetch writes the manifest named by the test; the manifest names no artifact, so a read that gets past the channel check stops there, with that message.
+    const run = (script: string, channel: string, manifestChannel: string): Out => {
+      const manifest = JSON.stringify({
+        v: 1,
+        channel: manifestChannel,
+        server: { version: "1.0.0", tarball: "", sha256: "a".repeat(64) },
+      });
+      fs.writeFileSync(path.join(dir, "m.json"), manifest);
+      return sh(
+        script,
+        `TMP=${dir}; UPDATE_URL=https://x.example/; CHANNEL=${channel}; WANT=; ` +
+          `fetch(){ case "$1" in *.sig) : >"$2" ;; *) cp "${dir}/m.json" "$2" ;; esac; }; verify_manifest(){ return 0; }; fetch_release`,
+      );
+    };
+    for (const script of [INSTALL, SERVER]) {
+      const name = path.basename(script);
+      const fromStable = run(script, "beta", "stable");
+      assert.match(fromStable.stderr + fromStable.stdout, /names no artifact/, `${name}: beta takes stable`);
+      const same = run(script, "beta", "beta");
+      assert.match(same.stderr + same.stdout, /names no artifact/, `${name}: beta takes beta`);
+      const fromBeta = run(script, "stable", "beta");
+      assert.match(fromBeta.stderr + fromBeta.stdout, /another channel than stable/, `${name}: stable refuses beta`);
+      const nightly = run(script, "nightly", "stable");
+      assert.match(nightly.stderr + nightly.stdout, /another channel than nightly/, `${name}: nightly refuses stable`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("hand_off runs the current release's script when this one is not it, once, and never when it is", () => {
   const dir = tmp();
   try {
