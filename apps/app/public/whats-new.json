@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0-rc.48",
+  "version": "1.0.0-rc.49",
   "lines": [
     "Open an app that runs on your server, like a document tool, at its own short address, signed in by Vyre.",
     "Admins choose which services on the server agents and apps may use.",
