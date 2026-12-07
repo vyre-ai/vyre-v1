@@ -12,11 +12,7 @@ test("a *.heavy.test.* file is slow by rule, like a .live or .booted one, with t
     "lib/plain.test.ts",
   ];
   const slow = withPatternSlow(files, []) as Array<{ file: string; capSec: number }>;
-  assert.deepEqual(
-    slow.map((e) => e.file).sort(),
-    files.slice(0, 4).sort(),
-    "everything but the plain test",
-  );
+  assert.deepEqual(slow.map((e) => e.file).sort(), files.slice(0, 4).sort(), "everything but the plain test");
   assert.ok(slow.every((e) => e.capSec === PATTERN_CAP_SEC));
 });
 
