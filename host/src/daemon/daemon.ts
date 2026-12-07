@@ -654,6 +654,9 @@ export interface DaemonOptions {
     name?: string;
     socket?: (url: string, headers: Record<string, string>) => import("../compute/node.ts").NodeSocket;
     retryMs?: number;
+    /** Tests: the fetch that reads a relay name's info.json, and the WebSocket its channel dials the relay with (default: the platform's). */
+    fetch?: typeof fetch;
+    WebSocket?: typeof WebSocket;
     homes?: import("../compute/device-link.ts").OwnHomes;
     /** how often the computer reports its load (tests); default 30 s */ reportMs?: number;
   };
@@ -1405,83 +1408,99 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     // the CLI engines: Vyre installs a missing one the first time a turn needs it, so what decides is whether this computer can sandbox an engine at all (Windows waits for lane l-winengine)
     const engines =
       o.deviceLink?.engines ?? (engine?.nodeCliReport?.().sandbox.ok === true ? ["claude_code", "codex", "grok"] : []);
-    await runDeviceLink({
-      server: l.address,
-      token: l.token,
-      dataDir: paths.root,
-      name: o.deviceLink?.name ?? platform.hostname,
-      engines,
-      launcher,
-      chrome: {
-        // the Space's questions about this computer's Chrome, answered with the same port a local turn uses (the person signed in to the extension, the Space they picked, opened to agents)
-        answer: async (kind, input) => {
-          const i = (input ?? {}) as Record<string, any>;
-          switch (kind) {
-            case "chrome.available":
-              return chromePort.port.available({ space: String(i["space"]), person: String(i["person"]) });
-            case "chrome.call":
-              if (!(await chromePort.port.available({ space: String(i["space"]), person: String(i["person"]) })))
-                throw new Error("This Chrome is not open to agents for you here.");
-              return chromePort.port.call({
-                tool: String(i["tool"]),
-                args: (i["args"] ?? {}) as Record<string, unknown>,
-                agent: i["agent"] as { id: string; name: string },
-                space: String(i["space"]),
-                ...(i["thread"] ? { thread: String(i["thread"]) } : {}),
-                timeoutMs: Number(i["timeoutMs"]) || 30_000,
-              });
-            case "chrome.drop":
-              chromePort.port.drop(String(i["heldId"]));
-              return true;
-            case "chrome.takeover":
-              chromePort.port.takeOver(String(i["agentId"]));
-              return true;
-            case "chrome.watch":
-              chromePort.port.watch(String(i["agentId"]));
-              return true;
-            default:
-              throw new Error("Not a Chrome question.");
-          }
+    // A Space on Vyre's relay (meier.vyre.run) answers a plain WebSocket or request with its shell page: this computer reaches it through a loopback address that carries both over the box's channel
+    const relayed = await (async () => {
+      const { relaySpaceOf, serveRelaySpace } = await import("../peers/relay-space.ts");
+      const t = await relaySpaceOf(l.address, o.deviceLink?.fetch ? { fetch: o.deviceLink.fetch } : {});
+      return t
+        ? serveRelaySpace(t, {
+            ...(o.deviceLink?.WebSocket ? { WebSocket: o.deviceLink.WebSocket } : {}),
+            log: (line) =>
+              sink.log({ space: l.id, level: 20, msg: "team.link", place: "relay-proxy", attrs: { line } }),
+          })
+        : null;
+    })().catch(() => null);
+    try {
+      await runDeviceLink({
+        server: relayed?.origin ?? l.address,
+        token: l.token,
+        dataDir: paths.root,
+        name: o.deviceLink?.name ?? platform.hostname,
+        engines,
+        launcher,
+        chrome: {
+          // the Space's questions about this computer's Chrome, answered with the same port a local turn uses (the person signed in to the extension, the Space they picked, opened to agents)
+          answer: async (kind, input) => {
+            const i = (input ?? {}) as Record<string, any>;
+            switch (kind) {
+              case "chrome.available":
+                return chromePort.port.available({ space: String(i["space"]), person: String(i["person"]) });
+              case "chrome.call":
+                if (!(await chromePort.port.available({ space: String(i["space"]), person: String(i["person"]) })))
+                  throw new Error("This Chrome is not open to agents for you here.");
+                return chromePort.port.call({
+                  tool: String(i["tool"]),
+                  args: (i["args"] ?? {}) as Record<string, unknown>,
+                  agent: i["agent"] as { id: string; name: string },
+                  space: String(i["space"]),
+                  ...(i["thread"] ? { thread: String(i["thread"]) } : {}),
+                  timeoutMs: Number(i["timeoutMs"]) || 30_000,
+                });
+              case "chrome.drop":
+                chromePort.port.drop(String(i["heldId"]));
+                return true;
+              case "chrome.takeover":
+                chromePort.port.takeOver(String(i["agentId"]));
+                return true;
+              case "chrome.watch":
+                chromePort.port.watch(String(i["agentId"]));
+                return true;
+              default:
+                throw new Error("Not a Chrome question.");
+            }
+          },
+          onEvent: (f) => {
+            chromeEventListeners.add(f as never);
+            return () => {
+              chromeEventListeners.delete(f as never);
+            };
+          },
         },
-        onEvent: (f) => {
-          chromeEventListeners.add(f as never);
-          return () => {
-            chromeEventListeners.delete(f as never);
-          };
-        },
-      },
-      fix: (fix, service) =>
-        isFix(fix) ? runFix(fix, service, { dataDir: paths.root, now }) : Promise.reject(new Error("unknown fix")),
-      ...(o.deviceLink?.reportMs !== undefined ? { reportMs: o.deviceLink.reportMs } : {}),
-      report: (now) =>
-        (o.machineReport ?? ((r: Report) => r))(
-          (deviceReporter ??= createReporter({
-            dataDir: paths.root,
-            version: cfg.version,
-            runs: () => ({ turns: 0, agentComputers: 0, sites: 0, automations: 0 }),
-            engines: () => engines,
-            chrome: () => chromeBridge.connected > 0,
-          })).report({ turns: now.turns }),
-        ),
-      socket: o.deviceLink?.socket ?? platformSocket,
-      signal,
-      ...(o.deviceLink?.retryMs !== undefined ? { retryMs: o.deviceLink.retryMs } : {}),
-      ...(o.deviceLink?.homes ? { homes: o.deviceLink.homes } : {}),
-      sleep: (ms, sig) =>
-        new Promise<void>((resolve, reject) => {
-          const t = setTimeout(resolve, ms);
-          t.unref?.();
-          sig.addEventListener(
-            "abort",
-            () => {
-              clearTimeout(t);
-              reject(new Error("stopped"));
-            },
-            { once: true },
-          );
-        }),
-      log: (line) => sink.log({ space: l.id, level: 20, msg: "team.link", place: "device-link", attrs: { line } }),
-    });
+        fix: (fix, service) =>
+          isFix(fix) ? runFix(fix, service, { dataDir: paths.root, now }) : Promise.reject(new Error("unknown fix")),
+        ...(o.deviceLink?.reportMs !== undefined ? { reportMs: o.deviceLink.reportMs } : {}),
+        report: (now) =>
+          (o.machineReport ?? ((r: Report) => r))(
+            (deviceReporter ??= createReporter({
+              dataDir: paths.root,
+              version: cfg.version,
+              runs: () => ({ turns: 0, agentComputers: 0, sites: 0, automations: 0 }),
+              engines: () => engines,
+              chrome: () => chromeBridge.connected > 0,
+            })).report({ turns: now.turns }),
+          ),
+        socket: o.deviceLink?.socket ?? platformSocket,
+        signal,
+        ...(o.deviceLink?.retryMs !== undefined ? { retryMs: o.deviceLink.retryMs } : {}),
+        ...(o.deviceLink?.homes ? { homes: o.deviceLink.homes } : {}),
+        sleep: (ms, sig) =>
+          new Promise<void>((resolve, reject) => {
+            const t = setTimeout(resolve, ms);
+            t.unref?.();
+            sig.addEventListener(
+              "abort",
+              () => {
+                clearTimeout(t);
+                reject(new Error("stopped"));
+              },
+              { once: true },
+            );
+          }),
+        log: (line) => sink.log({ space: l.id, level: 20, msg: "team.link", place: "device-link", attrs: { line } }),
+      });
+    } finally {
+      relayed?.stop();
+    }
   };
   const teamLinks = createTeamLinksRoute({
     token,
