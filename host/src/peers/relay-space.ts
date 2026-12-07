@@ -3,6 +3,7 @@
 // back. This module gives them an address that works: a loopback server on this computer that carries each request and each WebSocket over the channel (peers/link.ts), so the caller uses it as the Space's
 // own address and changes nothing else. The key is the one the box signed in the name's info.json, checked against the route (the same check as relay/client/attest.js, which host may not import).
 import http from "node:http";
+import os from "node:os";
 import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 import { base32 } from "../seams/relay.ts";
@@ -71,6 +72,19 @@ export async function relaySpaceOf(
 const HOP = new Set(["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "te", "trailer"]);
 const MAX_BODY = 64 * 1024 * 1024;
 
+/**
+ * The address the proxy listens on. A turn's engine runs in a sandbox that cannot reach this computer's loopback at all (it reaches Vyre's tools only through the sandbox's wall, which admits the one address
+ * the turn's network rule names, sandbox/src/egress.ts `space`), so a loopback proxy would be unreachable for exactly the calls it exists for. The proxy therefore listens on this computer's own private-network
+ * address when it has one (and on loopback when it has none, or when a test says so). Every request still carries its own session token, as it would to the Space directly.
+ */
+export function proxyHost(): string {
+  for (const list of Object.values(os.networkInterfaces()))
+    for (const a of list ?? [])
+      if (a.family === "IPv4" && !a.internal && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address))
+        return a.address;
+  return "127.0.0.1";
+}
+
 export interface RelaySpaceProxy {
   /** The loopback address that stands for the Space: use it wherever the Space's own address was used. */
   origin: string;
@@ -80,7 +94,7 @@ export interface RelaySpaceProxy {
 /** A loopback server carrying requests and WebSockets to the Space over the channel. The channel is opened when first needed and again after a drop. */
 export async function serveRelaySpace(
   target: PeerTarget,
-  o: { WebSocket?: typeof WebSocket; log?: (line: string) => void } = {},
+  o: { WebSocket?: typeof WebSocket; log?: (line: string) => void; host?: string } = {},
 ): Promise<RelaySpaceProxy> {
   let chan: Promise<PeerChannel> | null = null;
   let stopped = false;
@@ -198,10 +212,11 @@ export async function serveRelaySpace(
       () => peer.close(),
     );
   });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const host = o.host ?? proxyHost();
+  await new Promise<void>((r) => server.listen(0, host, r));
   const port = (server.address() as AddressInfo).port;
   return {
-    origin: `http://127.0.0.1:${port}`,
+    origin: `http://${host}:${port}`,
     stop() {
       if (stopped) return;
       stopped = true;

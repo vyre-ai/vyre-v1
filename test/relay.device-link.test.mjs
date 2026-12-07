@@ -113,7 +113,7 @@ test("the device link and an engine's request reach a Space on a relay name thro
   });
   assert.ok(target && target.box.length === 32, "the name's attested box key is found");
   assert.equal(await relaySpaceOf("http://127.0.0.1:1"), null, "a loopback address is not a relay name");
-  proxy = await serveRelaySpace(target, { WebSocket: rt.WebSocket });
+  proxy = await serveRelaySpace(target, { WebSocket: rt.WebSocket, host: "127.0.0.1" });
   assert.match(proxy.origin, /^http:\/\/127\.0\.0\.1:\d+$/);
 
   // an engine's plain request to the Space's address, streamed back in order
