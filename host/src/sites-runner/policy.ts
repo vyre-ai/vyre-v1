@@ -315,10 +315,13 @@ export function judge(
   if (img) {
     const name = decodeURIComponent(img[1] as string);
     const site = /^vyre-site\/[a-z0-9]{1,64}:[a-z0-9]{1,64}$/.test(name);
+    // a container's image is named by its id (sha256:<64 hex>): the Space browser reads it to tell whether its container is of an older release. Reading what an id is changes nothing and names no secret; the id of an image is no way to run it.
+    const byId = /^sha256:[0-9a-f]{64}$/.test(name);
     if (
       m === "GET" &&
       img[2] &&
       (site ||
+        byId ||
         Object.values(ADDON_IMAGES).includes(name) ||
         isComputerImage(name) ||
         isWorkspaceImage(name) ||

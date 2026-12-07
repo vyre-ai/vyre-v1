@@ -3,4 +3,8 @@
 # Caddy shares vyred's network namespace in compose.server.yml, so 127.0.0.1:2019 here is the address vyred's caddy probe and driver already use.
 {
 	admin 127.0.0.1:2019
+	# the Space reads the admin API a few times a minute; Caddy logs each read at info, which filled its log on every server. vyred also sets this on a Caddy that resumed an older config (host/src/caddy/accesslog.ts).
+	log {
+		exclude admin.api
+	}
 }

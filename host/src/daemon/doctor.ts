@@ -228,6 +228,21 @@ export function verifyChainReadOnly(file: string, tail?: number): ChainResult {
   }
 }
 
+/** The event log (events.db and its WAL) above this size is reported: every backup and update copies it whole, and nothing in this release trims it. VYRE_EVENTS_WARN_BYTES overrides (tests); 20 GB when absent. */
+export const EVENTS_WARN_BYTES = 20 * 1024 ** 3;
+const eventsWarnBytes = (): number => {
+  const n = Number(process.env["VYRE_EVENTS_WARN_BYTES"]);
+  return Number.isFinite(n) && n > 0 ? n : EVENTS_WARN_BYTES;
+};
+const sizeOf = (f: string): number => {
+  try {
+    return fs.statSync(f).size;
+  } catch {
+    return 0;
+  }
+};
+const gb = (n: number): string => `${(n / 1024 ** 3).toFixed(n >= 10 * 1024 ** 3 ? 0 : 1)} GB`;
+
 function eventsFinding(file: string, tail?: number): Finding {
   if (!fs.existsSync(file))
     return {
@@ -238,6 +253,14 @@ function eventsFinding(file: string, tail?: number): Finding {
     };
   try {
     const r = verifyChainReadOnly(file, tail);
+    const size = sizeOf(file) + sizeOf(`${file}-wal`);
+    if (r.ok && size > eventsWarnBytes())
+      return {
+        key: "kernel.events_db",
+        state: "degraded",
+        detail: `Chain verifies through event ${r.seq}. The event log is ${gb(size)}: every backup and every update copies it whole, so each needs about that much free room.`,
+        next: `Keep at least ${gb(size)} free where backups are written (vyre-server doctor shows the room). The log is not trimmed in this release.`,
+      };
     return r.ok
       ? { key: "kernel.events_db", state: "healthy", detail: `Chain verifies through event ${r.seq}.`, next: OK }
       : {

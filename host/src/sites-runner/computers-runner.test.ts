@@ -449,3 +449,21 @@ test("F33: the runner accepts the desktop host name `computer` (and the old cont
   assert.equal(ok(computerName(B)), false);
   assert.equal(ok("workspace"), false);
 });
+
+test("an image may be read by its id (what a container reports as its image), never removed or pulled by it; a short or odd id is refused (the Space browser asked 16,485 times on one server and was refused each time)", async (t) => {
+  const w = await world();
+  t.after(w.close);
+  const id = `sha256:${"a".repeat(64)}`;
+  assert.equal((await w.call("GET", `/images/${id}/json`)).status, 200, "read by id");
+  assert.equal((await w.call("GET", `/images/${encodeURIComponent(id)}/json`)).status, 200, "read by encoded id");
+  assert.equal((await w.call("DELETE", `/images/${id}`)).status, 403, "never removed by id");
+  assert.equal((await w.call("POST", `/images/create?fromImage=${id}`)).status, 403, "never pulled by id");
+  for (const bad of [
+    `sha256:${"a".repeat(63)}`,
+    `sha256:${"G".repeat(64)}`,
+    `sha256:${"a".repeat(65)}`,
+    "sha256:",
+    "alpine:latest",
+  ])
+    assert.equal((await w.call("GET", `/images/${bad}/json`)).status, 403, `${bad} read`);
+});

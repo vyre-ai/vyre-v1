@@ -9,7 +9,8 @@
 #   vyre-server claim-link                  print the one-time link that claims a fresh Space as its owner (valid 24 hours; each start makes a new one)
 #   vyre-server update [--check] [--yes]    read the channel's signed manifest; if it names a newer version: back up the data (server running), then stop, switch, check health, roll back on failure; --stopped-backup stops first
 #   vyre-server rollback                    switch back to the previous release (code only; data written by the newer one stays)
-#   vyre-server backup                      write a backup of the data directory to the backup folder, by default next to the data (the server keeps running)
+#   vyre-server backup                      write a backup of the data directory to the backup folder, by default next to the data (the server keeps running); --scheduled is what the daily 03:00 timer runs
+#   vyre-server logs --errors [--since 24h] the engine's and the server's errors from the log database, read-only (1h, 24h, 7d or a date)
 #   vyre-server restore FILE [--yes]        put a backup back: checks it, backs up the current data, stops, restores, starts, checks health
 #   vyre-server fix-userns                  let the engine sandbox make user namespaces (Ubuntu 24.04 setting); install and update do this themselves
 #   vyre-server version
@@ -45,6 +46,7 @@ STOPPED_BACKUP=0
 TMP=""
 LOCKDIR=""
 STAGE=""
+BSTREAM=""
 RSTAGE=""
 WANT=""
 WANT_SHA256=""
@@ -355,7 +357,7 @@ health_url() {
 }
 
 # ---- start, stop, status, logs -----------------------------------------------------------------------------------------------------
-cmd_start() { [ ! -f "$(PENDING_FILE)" ] || lock_update_operation; refresh_disk_env || true; ensure_userns_vm || true; ensure_metadata_block; dc up -d --remove-orphans --wait --wait-timeout "${VYRE_UP_WAIT:-180}"; }
+cmd_start() { [ ! -f "$(PENDING_FILE)" ] || lock_update_operation; refresh_disk_env || true; ensure_userns_vm || true; ensure_schedules || true; ensure_metadata_block; dc up -d --remove-orphans --wait --wait-timeout "${VYRE_UP_WAIT:-180}"; }
 # The Space browser container (vyre-sbrowser) is not part of compose: the daemon makes it and it outlives a daemon restart on purpose (agents stay signed in through an update). Stopping the server stops it
 # too, so an uninstall (which runs stop) leaves no browser running; its volume, with the profiles, stays.
 # Since rc.44 each Space has its own browser container (vyre-sbrowser-<space id>), so stopping finds them by the label the runner sets on every one (vyre.sbrowser=1), not by a fixed name; the old shared one is stopped by name as before.
@@ -367,9 +369,46 @@ cmd_stop() {
   fi
 }
 cmd_status() { dc ps; }
+# BEGIN errors-js
+# argv: the database, since (ms since the epoch), the most rows. Prints the newest errors (level 40 and above, as doctor counts them), oldest first, one line each.
+ERRORS_JS='try{const{DatabaseSync}=require("node:sqlite");const d=new DatabaseSync(process.argv[1],{readOnly:true});d.exec("PRAGMA busy_timeout=5000");const n={40:"warn",50:"error",60:"fatal"};const rows=d.prepare("SELECT at,level,msg,place,cap,trace_id,attrs FROM logs WHERE level>=40 AND at>=? ORDER BY at DESC LIMIT ?").all(Number(process.argv[2]),Number(process.argv[3])).reverse();for(const r of rows){const a=r.attrs?" "+String(r.attrs).slice(0,300):"";console.log(new Date(r.at).toISOString()+" "+(n[r.level]||"level "+r.level)+" "+r.msg+(r.place?" ["+r.place+"]":"")+(r.cap?" cap="+r.cap:"")+(r.trace_id?" trace="+r.trace_id:"")+a)}d.close()}catch(e){process.stderr.write(String(e&&e.message||e)+"\n");process.exit(1)}'
+# END errors-js
+# since_ms TEXT: 1h, 30m, 24h, 7d or a date (2026-12-01) as milliseconds since the epoch; nothing when it is none of those.
+since_ms() {
+  _n=$(printf '%s' "$1" | sed -n 's/^\([0-9][0-9]*\)[mhd]$/\1/p'); _u=$(printf '%s' "$1" | sed -n 's/^[0-9][0-9]*\([mhd]\)$/\1/p')
+  if [ -n "$_n" ]; then
+    case "$_u" in m) _s=$((_n * 60)) ;; h) _s=$((_n * 3600)) ;; d) _s=$((_n * 86400)) ;; esac
+    printf '%s000' "$(( $(date +%s) - _s ))"; return 0
+  fi
+  case "$1" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) _e=$(date -u -d "$1" +%s 2>/dev/null || date -u -j -f %Y-%m-%d "$1" +%s 2>/dev/null) || return 1; printf '%s000' "$_e"; return 0 ;;
+  esac
+  return 1
+}
+# logs_errors SINCE LIMIT: the errors in logs.db, read inside the server's own machine (the running vyred, else a one-shot container of its image) and read-only, never by a tool on this computer's side of the shared folder.
+logs_errors() {
+  _ls=$(since_ms "$1") || die "--since takes 30m, 24h, 7d or a date like 2026-12-01" 2
+  command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 || die "Docker is not running here, so the log database cannot be read. Start it, then run this again."
+  SPACEDB_CID=$(spacedb_vyred) || SPACEDB_CID=""
+  SPACEDB_IMG=$(sed -n 's/^VYRE_IMAGE=//p' "$DIR/compose.env" 2>/dev/null | head -n 1)
+  [ -n "$SPACEDB_CID$SPACEDB_IMG" ] || die "there is no running server and no server image to read the log database with."
+  [ -f "$DATA_DIR/space/logs.db" ] || { say "No errors: this server has no log database yet."; return 0; }
+  _out=$(spacedb_node "$ERRORS_JS" /data/logs.db "$_ls" "$2" 2>&1) || die "the log database could not be read: $(printf '%s' "$_out" | head -n 1)"
+  if [ -z "$_out" ]; then say "No errors since $1."; else printf '%s\n' "$_out" | scrub_secrets; fi
+}
 cmd_logs() {
-  follow=1; svc=""
-  for a in "$@"; do case "$a" in --no-follow) follow=0 ;; *) svc="$svc $a" ;; esac; done
+  follow=1; svc=""; errors=0; since=24h; limit=200
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --no-follow) follow=0 ;;
+      --errors) errors=1 ;;
+      --since) shift; [ $# -gt 0 ] || die "--since needs a value (30m, 24h, 7d or a date)" 2; since=$1 ;;
+      --limit) shift; [ $# -gt 0 ] || die "--limit needs a number" 2; limit=$1; case "$limit" in ""|*[!0-9]*) die "--limit needs a number" 2 ;; esac ;;
+      *) svc="$svc $1" ;;
+    esac
+    shift
+  done
+  if [ "$errors" = 1 ]; then logs_errors "$since" "$limit"; return; fi
   if [ "$follow" = 1 ]; then
     [ ! -t 1 ] || say "Following the log: new lines appear as they happen. Press Ctrl-C to stop (vyre-server logs --no-follow prints the last lines and exits)."
     # shellcheck disable=SC2086
@@ -407,6 +446,126 @@ cmd_claim_link() {
   if [ -e "$f" ] && [ "$(spacedb_os)" = Darwin ]; then die "cannot read $f. Run it as the account that installed the server."; fi
   [ ! -e "$f" ] || die "cannot read $f. Run it as root: sudo vyre-server claim-link"
   die "there is no claim link: the Space is claimed already, or the server has not started yet (vyre-server status)."
+}
+
+# ---- the schedules and the Docker this server lives in --------------------------------------------------------------------------------
+# select_docker_context: a Mac can hold several Docker engines (Docker Desktop, OrbStack, one Colima machine per profile), and `docker` talks to whichever is in use at that moment. This server's containers are in
+# one of them, so every command must go to that one: the one named in DOCKER_CONTEXT (the command's wrapper names the one the installer used), else the one recorded in state/docker-context, else the one where
+# this install's containers are found (and then recorded). A doctor run from a shell whose context was something else used to report vyred and caddy DOWN (Meier, 7 Dec 2026).
+select_docker_context() {
+  command -v docker >/dev/null 2>&1 || return 0
+  _dcf="$DIR/state/docker-context"
+  if [ -n "${DOCKER_CONTEXT:-}" ]; then
+    # a context named for this run is the one this server is in: remember it for the runs that name none
+    case "$DOCKER_CONTEXT" in *[!A-Za-z0-9_.-]*) ;; default) ;; *) [ -s "$_dcf" ] || { mkdir -p "$DIR/state" 2>/dev/null && printf '%s\n' "$DOCKER_CONTEXT" >"$_dcf" 2>/dev/null || true; } ;; esac
+    return 0
+  fi
+  [ -z "${DOCKER_HOST:-}" ] || return 0
+  if [ -s "$_dcf" ]; then
+    _dc=$(head -n 1 "$_dcf")
+    case "$_dc" in ""|*[!A-Za-z0-9_.-]*) _dc="" ;; esac
+    if [ -n "$_dc" ] && docker context inspect "$_dc" >/dev/null 2>&1; then DOCKER_CONTEXT=$_dc; export DOCKER_CONTEXT; return 0; fi
+  fi
+  [ "$(spacedb_os)" = Darwin ] || return 0
+  # nothing recorded: the engine in use holds this install's containers, or the first other one that does
+  [ -z "$(docker ps -aq --filter label=com.docker.compose.project=vyre-server 2>/dev/null)" ] || return 0
+  for _dc in $(docker context ls --format '{{.Name}}' 2>/dev/null); do
+    case "$_dc" in ""|*[!A-Za-z0-9_.-]*) continue ;; esac
+    if [ -n "$(docker --context "$_dc" ps -aq --filter label=com.docker.compose.project=vyre-server 2>/dev/null)" ]; then
+      DOCKER_CONTEXT=$_dc; export DOCKER_CONTEXT
+      mkdir -p "$DIR/state" 2>/dev/null && printf '%s\n' "$_dc" >"$_dcf" 2>/dev/null || true
+      return 0
+    fi
+  done
+  return 0
+}
+
+# The daily backup (03:00) and the daily update check (04:00) are on by default. An install made before this (or a Mac whose installer found an older updater and left the update agent off) gets them at its next
+# start or update; a person who does not want the update check puts an empty file at $DIR/auto-update-off. Linux: two systemd timers, written only as root. Mac: two launchd agents of the person's own account.
+# ensure_schedules never fails a start: whatever it cannot do it leaves, and doctor says what is off.
+sched_bin() {
+  if [ "$(spacedb_os)" = Darwin ]; then
+    _sb=$(sed -n 's|^ *<string>\(.*/vyre-server\)</string>.*|\1|p' "${VYRE_LAUNCHD_DIR:-$HOME/Library/LaunchAgents}/ai.vyre.server-update.plist" 2>/dev/null | head -n 1)
+    [ -z "$_sb" ] || { printf '%s' "$_sb"; return 0; }
+    for _sb in "${VYRE_BIN_DIR:-$HOME/.local/bin}/vyre-server" "$BIN_FILE"; do [ ! -x "$_sb" ] || { printf '%s' "$_sb"; return 0; }; done
+    printf '%s' "$HOME/.local/bin/vyre-server"
+  else printf '%s' "$BIN_FILE"; fi
+}
+ensure_schedules() {
+  [ "${VYRE_TEST_MODE:-0}" != 1 ] || [ -n "${VYRE_TEST_SCHEDULES:-}" ] || return 0
+  if [ "$(spacedb_os)" = Darwin ]; then ensure_schedules_mac; else ensure_schedules_linux; fi
+  return 0
+}
+ensure_schedules_linux() {
+  [ "$(id -u)" = 0 ] && command -v systemctl >/dev/null 2>&1 || return 0
+  [ "${VYRE_TEST_MODE:-0}" = 1 ] || [ -d /run/systemd/system ] || return 0
+  _sbin=$(sched_bin); _ch=0
+  _svc="# $MARK
+[Unit]
+Description=Vyre Server backup (the server keeps running)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=$_sbin backup --scheduled
+Nice=10
+TimeoutStartSec=14400"
+  _tim="# $MARK
+[Unit]
+Description=Back up Vyre Server once a day
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target"
+  mkdir -p "$UNIT_DIR" 2>/dev/null || return 0
+  for _u in "vyre-server-backup.service|$_svc" "vyre-server-backup.timer|$_tim"; do
+    _n=${_u%%|*}; _t=${_u#*|}
+    if [ "$(cat "$UNIT_DIR/$_n" 2>/dev/null)" != "$_t" ]; then
+      printf '%s\n' "$_t" >"$UNIT_DIR/$_n.new" 2>/dev/null && mv -f "$UNIT_DIR/$_n.new" "$UNIT_DIR/$_n" 2>/dev/null && _ch=1 || rm -f "$UNIT_DIR/$_n.new"
+    fi
+  done
+  [ "$_ch" = 0 ] || systemctl daemon-reload >/dev/null 2>&1 || true
+  systemctl is-enabled vyre-server-backup.timer >/dev/null 2>&1 || systemctl enable --now vyre-server-backup.timer >/dev/null 2>&1 || true
+  # the update timer is the installer's own unit: only turned on here when it is there and the person has not turned the check off
+  if [ -f "$UNIT_DIR/vyre-server-update.timer" ] && [ ! -e "$DIR/auto-update-off" ]; then
+    systemctl is-enabled vyre-server-update.timer >/dev/null 2>&1 || systemctl enable --now vyre-server-update.timer >/dev/null 2>&1 || true
+  fi
+}
+# mac_plist LABEL HOUR ARG...: the calendar agent that runs `vyre-server ARG...` every day at HOUR:00 (the same file the Mac installer writes for the update).
+mac_plist() {
+  _pl=$1; _ph=$2; shift 2
+  printf '<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s -->\n' "$MARK"
+  printf '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n'
+  printf '  <key>Label</key><string>%s</string>\n  <key>ProgramArguments</key>\n  <array>\n    <string>%s</string>\n' "$_pl" "$(sched_bin)"
+  for _pa in "$@"; do printf '    <string>%s</string>\n' "$_pa"; done
+  printf '  </array>\n  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>%s</integer><key>Minute</key><integer>0</integer></dict>\n  <key>Nice</key><integer>10</integer>\n' "$_ph"
+  printf '  <key>WorkingDirectory</key><string>%s</string>\n  <key>StandardOutPath</key><string>%s/state/%s.log</string>\n  <key>StandardErrorPath</key><string>%s/state/%s.log</string>\n</dict>\n</plist>\n' "$DIR" "$DIR" "$_pl" "$DIR" "$_pl"
+}
+# mac_agent LABEL HOUR OPTOUT ARG...: the agent's file is as it should be, and it is loaded (OPTOUT: a file in $DIR whose presence keeps it off; empty for none)
+mac_agent() {
+  _al=$1; _ah=$2; _ao=$3; shift 3
+  _af="${VYRE_LAUNCHD_DIR:-$HOME/Library/LaunchAgents}/$_al.plist"; _dom="gui/$(id -u)"
+  if [ -n "$_ao" ] && [ -e "$DIR/$_ao" ]; then return 0; fi
+  _want=$(mac_plist "$_al" "$_ah" "$@")
+  _was=0
+  if [ "$(cat "$_af" 2>/dev/null)" != "$_want" ]; then
+    mkdir -p "$(dirname "$_af")" 2>/dev/null || return 0
+    printf '%s\n' "$_want" >"$_af.new" 2>/dev/null && chmod 0644 "$_af.new" && mv -f "$_af.new" "$_af" || { rm -f "$_af.new"; return 0; }
+    _was=1
+  fi
+  if [ "$_was" = 1 ]; then launchctl bootout "$_dom/$_al" >/dev/null 2>&1 || true; fi
+  launchctl print "$_dom/$_al" >/dev/null 2>&1 || { launchctl enable "$_dom/$_al" >/dev/null 2>&1 || true; launchctl bootstrap "$_dom" "$_af" >/dev/null 2>&1 || true; }
+}
+ensure_schedules_mac() {
+  command -v launchctl >/dev/null 2>&1 || return 0
+  [ "$(id -u)" != 0 ] || return 0
+  mac_agent ai.vyre.server-update 4 auto-update-off update --yes
+  mac_agent ai.vyre.server-backup 3 "" backup --scheduled
 }
 
 # ---- doctor ------------------------------------------------------------------------------------------------------------------------
@@ -621,6 +780,33 @@ enc_choice() {
   return 0
 }
 
+# backup_findings: how old the newest backup is (a daily backup should be less than two days old), and whether an update could still make its backup in the room that is left.
+backup_findings() {
+  _bn=$(ls -1t "$BACKUP_DIR"/vyre-*.tar.gz 2>/dev/null | head -n 1)
+  if [ -z "$_bn" ]; then
+    finding host.backups degraded "No backup has been taken yet. The daily backup runs at 03:00 once the schedule is on (vyre-server start turns it on); take one now: vyre-server backup."
+  else
+    _bh=$(( ($(date +%s) - $(file_mtime "$_bn")) / 3600 ))
+    if [ "$_bh" -gt 48 ]; then finding host.backups degraded "The newest backup is $((_bh / 24)) days old ($(basename "$_bn")), so the daily backup has not been running. Check the schedule below, or take one now: vyre-server backup."
+    else finding host.backups healthy "The newest backup is $_bh hours old ($(basename "$_bn"))."; fi
+  fi
+  _bneed=$(data_size_mb)
+  _bfree=$(df -Pm "$BACKUP_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
+  if [ -n "$_bfree" ] && [ "${_bneed:-0}" -gt 0 ]; then
+    _bwant=$((_bneed + 256))
+    _brec=$(ls -1 "$BACKUP_DIR"/vyre-pre-*.tar.gz "$BACKUP_DIR"/vyre-scheduled-*.tar.gz 2>/dev/null | xargs du -sk 2>/dev/null | awk '{ s += $1 } END { print int(s / 1024) }')
+    if [ "$_bfree" -le "$_bwant" ]; then
+      if [ "$((_bfree + ${_brec:-0}))" -le "$_bwant" ]; then
+        finding host.backup_room degraded "An update needs up to $_bwant MB free for its backup, and $_bfree MB are free in $BACKUP_DIR (older update and scheduled backups, $((_brec + 0)) MB, are removed first and still would not be enough). Free room or point the backups folder at a bigger disk (its path is in $DIR/backup-dir); until then an update stops before it changes anything."
+      else
+        finding host.backup_room degraded "An update needs up to $_bwant MB free for its backup, and $_bfree MB are free in $BACKUP_DIR. Older update and scheduled backups ($_brec MB) are removed first, which makes enough room; manual backups are never removed."
+      fi
+    else
+      finding host.backup_room healthy "$_bfree MB are free in $BACKUP_DIR; an update's backup needs up to $_bwant MB."
+    fi
+  fi
+}
+
 check_all() {
   # the volume the data lives on, checked now (never trusted from a record), and what the person said about it when it is not visibly encrypted
   disk_encrypted "$DATA_DIR" && rc=0 || rc=$?
@@ -667,6 +853,7 @@ check_all() {
   elif [ "$free_mb" -lt 5120 ]; then finding host.disk_space degraded "$free_mb MB free on the data volume; updates and backups need room."
   else finding host.disk_space healthy "$free_mb MB free on the data volume."
   fi
+  backup_findings
   # docker and the stack
   if ! command -v docker >/dev/null 2>&1; then
     finding host.docker down "Docker is not installed."
@@ -767,11 +954,18 @@ check_all() {
   fi
   if [ "$(uname -s)" = Darwin ] && [ "${VYRE_TEST_MODE:-0}" != 1 ]; then
     if launchctl print "gui/$(id -u)/ai.vyre.server-update" >/dev/null 2>&1; then finding host.update_timer healthy "The daily update check is on."
-    else finding host.update_timer degraded "The daily update check is off. Run the Mac installer again to turn it on."
+    elif [ -e "$DIR/auto-update-off" ]; then finding host.update_timer degraded "The daily update check is off because $DIR/auto-update-off exists. Remove that file and run vyre-server start to turn it on."
+    else finding host.update_timer degraded "The daily update check is off. Run vyre-server start to turn it on."
+    fi
+    if launchctl print "gui/$(id -u)/ai.vyre.server-backup" >/dev/null 2>&1; then finding host.backup_timer healthy "The daily backup (03:00) is on."
+    else finding host.backup_timer degraded "The daily backup is off. Run vyre-server start to turn it on."
     fi
   elif command -v systemctl >/dev/null 2>&1 && [ "${VYRE_TEST_MODE:-0}" != 1 ]; then
     if systemctl is-enabled vyre-server-update.timer >/dev/null 2>&1; then finding host.update_timer healthy "The daily update check is on."
-    else finding host.update_timer degraded "The daily update check is off. Turn it on: systemctl enable --now vyre-server-update.timer."
+    else finding host.update_timer degraded "The daily update check is off. Run vyre-server start (as root) to turn it on, or: systemctl enable --now vyre-server-update.timer."
+    fi
+    if systemctl is-enabled vyre-server-backup.timer >/dev/null 2>&1; then finding host.backup_timer healthy "The daily backup (03:00) is on."
+    else finding host.backup_timer degraded "The daily backup is off. Run vyre-server start (as root) to turn it on, or: systemctl enable --now vyre-server-backup.timer."
     fi
   fi
 }
@@ -876,7 +1070,7 @@ resume_strays() {
 # backup_fail MESSAGE [CODE]: remove the partial backup, put the server back as it was (it was stopped for the backup unless the backup was live), then stop with MESSAGE. A restore sets
 # BACKUP_KEEP_STOPPED=1: it goes on with the server stopped whatever the backup of the current data did. CODE 6 means a database would not copy cleanly (it may be damaged).
 backup_fail() {
-  rm -rf "$out.part" "${STAGE:-/nonexistent-stage}"; STAGE=""
+  rm -rf "$out.part" "${STAGE:-/nonexistent-stage}" "${BSTREAM:-/nonexistent-stream}" "${BSTREAM:-/nonexistent-stream}.rc" "${BSTREAM:-/nonexistent-stream}.list"; STAGE=""; BSTREAM=""
   if [ "${BACKUP_MODE:-stopped}" = stopped ] && [ "${BACKUP_KEEP_STOPPED:-0}" != 1 ]; then dc up -d --remove-orphans >/dev/null 2>&1 || true; resume_strays; fi
   die "$1" "${2:-1}"
 }
@@ -891,6 +1085,145 @@ trim_colima() {
   return 0
 }
 
+# BEGIN backup-stream
+# The node program that writes the Space's folder as a tar stream (argv: folder, name in the archive, optional size above which a size goes in a pax header). One file at a time, nothing staged: an ordinary file is read
+# straight through; a SQLite database is frozen for the length of its own read (the WAL is emptied, a read transaction starts and the WAL is still empty, so the file is the whole database and no checkpoint can change it
+# until the read ends, while the server keeps writing to the WAL), checked with quick_check when it is under 2 GB, and streamed as it is. A writer that never lets the WAL stay empty gets a VACUUM INTO copy in the container.
+# The stream has no end-of-archive blocks: the caller appends Caddy's folder as a second tar, which ends it. Exit 0, 6 (a database failed its check) or 1.
+BACKUP_STREAM_JS='const { DatabaseSync } = require("node:sqlite"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+const root = process.argv[1], top = process.argv[2] || "space", paxAt = Number(process.argv[3]) || 8589934592, checkMax = 2e9;
+let code = 0;
+const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+function put(b) {
+  let o = 0;
+  while (o < b.length) {
+    try { o += fs.writeSync(1, b, o, b.length - o); } catch (e) { if (e.code !== "EAGAIN") throw e; nap(5); }
+  }
+}
+const oct = (n, l) => Buffer.from(Math.max(0, Math.floor(n)).toString(8).padStart(l - 1, "0") + "\0");
+function ustar(name, type, size, st) {
+  const b = Buffer.alloc(512);
+  Buffer.from(name).copy(b, 0, 0, 100);
+  oct(st.mode & 0o7777, 8).copy(b, 100); oct(st.uid, 8).copy(b, 108); oct(st.gid, 8).copy(b, 116);
+  oct(size, 12).copy(b, 124); oct(st.mtimeMs / 1000, 12).copy(b, 136);
+  b.fill(0x20, 148, 156); b.write(type, 156); b.write("ustar\0" + "00", 257);
+  let s = 0; for (const x of b) s += x;
+  b.write(s.toString(8).padStart(6, "0") + "\0 ", 148);
+  return b;
+}
+function rec(k, v) {
+  const body = ` ${k}=${v}\n`; let n = Buffer.byteLength(body) + 1;
+  while (String(n).length + Buffer.byteLength(body) !== n) n = String(n).length + Buffer.byteLength(body);
+  return Buffer.from(String(n) + body);
+}
+function head(name, type, size, st) {
+  const pax = [];
+  if (Buffer.byteLength(name) > 100) pax.push(rec("path", name));
+  if (size >= paxAt) pax.push(rec("size", String(size)));
+  if (pax.length) {
+    const d = Buffer.concat(pax);
+    put(ustar("PaxHeader/x", "x", d.length, st)); put(d);
+    if (d.length % 512) put(Buffer.alloc(512 - (d.length % 512)));
+  }
+  put(ustar(name, type, size >= paxAt ? 0 : size, st));
+}
+function pump(fd, size) {
+  const buf = Buffer.alloc(1048576); let left = size;
+  while (left > 0) {
+    const n = fs.readSync(fd, buf, 0, Math.min(buf.length, left), null);
+    if (n <= 0) { put(Buffer.alloc(Math.min(buf.length, left))); left -= Math.min(buf.length, left); continue; }
+    put(n === buf.length ? buf : buf.subarray(0, n)); left -= n;
+  }
+  if (size % 512) put(Buffer.alloc(512 - (size % 512)));
+}
+// a database file frozen for the length of one read transaction: the WAL is emptied, a read starts, and the WAL is still empty, so the file is the whole database and a checkpoint cannot change it until the read ends
+function freeze(p) {
+  const db = new DatabaseSync(p); db.exec("PRAGMA busy_timeout=30000");
+  for (let i = 0; i < 60; i++) {
+    try { db.exec("PRAGMA wal_checkpoint(TRUNCATE)"); } catch (e) { /* a reader held it: look again */ }
+    db.exec("BEGIN"); db.prepare("SELECT count(*) AS n FROM sqlite_master").get();
+    let w = 0; try { w = fs.statSync(p + "-wal").size; } catch (e) { /* no WAL */ }
+    if (w === 0) return db;
+    db.exec("COMMIT"); nap(50 + i * 20);
+  }
+  db.close(); return null;
+}
+function database(p, name, st) {
+  const db = freeze(p);
+  if (db) {
+    try {
+      const fd = fs.openSync(p, "r"), size = fs.fstatSync(fd).size;
+      if (size <= checkMax) { const r = db.prepare("PRAGMA quick_check").get(); if (r.quick_check !== "ok") { code = 6; process.stderr.write(`damaged: ${name}: ${r.quick_check}\n`); } }
+      head(name, "0", size, st); pump(fd, size); fs.closeSync(fd);
+    } finally { try { db.exec("COMMIT"); } catch (e) { /* closed */ } db.close(); }
+    return;
+  }
+  // a writer that never lets the WAL stay empty: one consistent copy made the long way, in the temp folder of the container
+  const w = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-snap-")), t = path.join(w, "s.db");
+  try {
+    const d = new DatabaseSync(p, { readOnly: true }); d.exec("PRAGMA busy_timeout=30000"); d.prepare("VACUUM INTO ?").run(t); d.close();
+    const fd = fs.openSync(t, "r"), size = fs.fstatSync(fd).size;
+    head(name, "0", size, st); pump(fd, size); fs.closeSync(fd);
+  } finally { fs.rmSync(w, { recursive: true, force: true }); }
+}
+const isDb = (n) => /\.(db|sqlite|sqlite3)$/.test(n);
+const skip = (n) => /\.(db|sqlite|sqlite3)-(wal|shm|journal)$/.test(n);
+function walk(dir, rel) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    const p = path.join(dir, e.name), name = `${rel}/${e.name}`;
+    if (rel === top && e.name === "checkpoints") continue;
+    if (e.isDirectory()) { let st; try { st = fs.statSync(p); } catch (x) { continue; } head(name + "/", "5", 0, st); walk(p, name); continue; }
+    if (!e.isFile() || skip(e.name)) continue;
+    let fd; try { fd = fs.openSync(p, "r"); } catch (x) { continue; }
+    const st = fs.fstatSync(fd);
+    let sqlite = false;
+    if (isDb(e.name)) { const h = Buffer.alloc(16); fs.readSync(fd, h, 0, 16, 0); sqlite = h.toString("latin1") === "SQLite format 3\0"; }
+    if (sqlite) { fs.closeSync(fd); try { database(p, name, st); } catch (x) { process.stderr.write(`${name}: ${x && x.message || x}\n`); code = code || 1; } continue; }
+    head(name, "0", st.size, st); pump(fd, st.size); fs.closeSync(fd);
+  }
+}
+try {
+  const st = fs.statSync(root); head(top + "/", "5", 0, st); walk(root, top);
+} catch (e) { process.stderr.write(`${e && e.message || e}\n`); code = code || 1; }
+process.exit(code);'
+# END backup-stream
+
+# backup_stream_ready: the stream can run here: Docker answers, gzip is there, and there is a running vyred of this install or a server image to run it in (the same place space_db reads from).
+backup_stream_ready() {
+  [ "${VYRE_BACKUP_STAGED:-0}" != 1 ] || return 1
+  command -v docker >/dev/null 2>&1 && command -v gzip >/dev/null 2>&1 || return 1
+  docker info >/dev/null 2>&1 || return 1
+  SPACEDB_CID=$(spacedb_vyred) || SPACEDB_CID=""
+  SPACEDB_IMG=$(sed -n 's/^VYRE_IMAGE=//p' "$DIR/compose.env" 2>/dev/null | head -n 1)
+  [ -n "$SPACEDB_CID$SPACEDB_IMG" ]
+}
+
+# backup_stream OUT ERRFILE: the Space's folder and Caddy's folder as one tar.gz, written to OUT as it is read (no staged copy: the room it needs is the archive alone, never twice the data). 0 = written,
+# 6 = a database failed its check, anything else = it did not work (the reason is in ERRFILE).
+backup_stream() {
+  _bsc=$DATA_DIR; _bsm=
+  if [ ! -d "$DATA_DIR/caddy" ]; then _bsm=$(mktemp -d "$BACKUP_DIR/.caddy.XXXXXX") || return 1; mkdir -p "$_bsm/caddy"; _bsc=$_bsm; fi
+  _bsr="$2.rc"; rm -f "$_bsr"
+  { spacedb_node "$BACKUP_STREAM_JS" /data space 2>"$2" && _bsx=0 || _bsx=$?; printf '%s\n' "$_bsx" >"$_bsr"; tar -C "$_bsc" -cf - caddy 2>/dev/null || true; } | gzip -c >"$1" || { rm -f "$_bsr"; [ -z "$_bsm" ] || rm -rf "$_bsm"; return 1; }
+  [ -z "$_bsm" ] || rm -rf "$_bsm"
+  _bsx=$(cat "$_bsr" 2>/dev/null || printf 1); rm -f "$_bsr"
+  [ "$_bsx" = 0 ] && return 0
+  [ "$_bsx" = 6 ] && return 6
+  return 1
+}
+
+# data_size_mb: what a backup has to hold, in MB (the Space's and Caddy's folders). Read from the last backup's own measure when it is under six hours old; a measure of a big folder takes a while.
+data_size_mb() {
+  _dsf="$DIR/state/data-size-mb"
+  if [ -s "$_dsf" ] && [ -n "$(find "$_dsf" -mmin -360 2>/dev/null)" ]; then cat "$_dsf"; return 0; fi
+  _dsn=$(du -sm "$DATA_DIR/space" "$DATA_DIR/caddy" 2>/dev/null | awk '{ n += $1 } END { print n + 0 }')
+  mkdir -p "$DIR/state" 2>/dev/null && printf '%s\n' "$_dsn" >"$_dsf" 2>/dev/null || true
+  printf '%s\n' "$_dsn"
+}
+
+# file_mtime FILE: seconds since the epoch (GNU stat, else BSD).
+file_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || printf 0; }
+
 # backup_data TAG [live]: without `live` the server is stopped first (an update wants the data still while it switches); with `live` it keeps running, and every database is
 # still one consistent snapshot (VACUUM INTO reads a single transaction while writers go on).
 backup_data() {
@@ -903,22 +1236,47 @@ backup_data() {
   stamp=$(date -u +%Y%m%dT%H%M%SZ); out="$BACKUP_DIR/vyre-$1-$stamp.tar.gz"; bn=1
   while [ -e "$out" ] || [ -e "$out.part" ]; do bn=$((bn + 1)); out="$BACKUP_DIR/vyre-$1-$stamp-$bn.tar.gz"; done
   need_mb=$(du -sm "$DATA_DIR/space" "$DATA_DIR/caddy" 2>/dev/null | awk '{ n += $1 } END { print n + 0 }')
+  mkdir -p "$DIR/state" 2>/dev/null && printf '%s\n' "$need_mb" >"$DIR/state/data-size-mb" 2>/dev/null || true
   trim_colima
+  # Streamed (no staged copy): the room is the archive alone, at most the size of the data. The staged way (no Docker to read the databases in) needs the data twice.
+  if backup_stream_ready; then streaming=1; need_total=$((need_mb + 256)); else streaming=0; need_total=$((need_mb * 2 + 256)); fi
   free_mb=$(df -Pm "$BACKUP_DIR" | awk 'NR==2 {print $4}')
-  need_total=$((need_mb * 2 + 256))
-  [ "${free_mb:-0}" -gt "$need_total" ] || die "not enough room for a backup ($need_mb MB of data, $free_mb MB free; the backup needs $need_total MB, so $((need_total - ${free_mb:-0})) MB more must be free); nothing was changed."
+  # short of room: the older update and scheduled backups go first (the newest of each kind it keeps, as the update's own safety copy), before anything is refused
+  if [ "${free_mb:-0}" -le "$need_total" ]; then prune_backups room; free_mb=$(df -Pm "$BACKUP_DIR" | awk 'NR==2 {print $4}'); fi
+  if [ "${free_mb:-0}" -le "$need_total" ]; then
+    man_mb=$(du -sk "$BACKUP_DIR"/vyre-manual-*.tar.gz 2>/dev/null | awk '{ s += $1 } END { print int(s / 1024) }')
+    die "not enough room for a backup ($need_mb MB of data, $free_mb MB free; the backup needs $need_total MB, so $((need_total - ${free_mb:-0})) MB more must be free in $BACKUP_DIR). Older update and scheduled backups were removed first; manual backups are never removed$([ "${man_mb:-0}" -gt 0 ] && printf ' and take %s MB' "$man_mb"). Free that room, or point the backups folder at a bigger disk (its path is in $DIR/backup-dir); nothing was changed."
+  fi
   if [ "$BACKUP_MODE" = stopped ]; then dc stop >/dev/null || true; stop_strays; fi
   umask 077
-  STAGE=$(mktemp -d "$BACKUP_DIR/.stage.XXXXXX") || backup_fail "could not make room to stage the backup; nothing was changed."
-  stage_copy "$DATA_DIR/space" "$STAGE/space" && sc=0 || sc=$?
-  [ "$sc" != 3 ] || backup_fail "no backup was written; nothing was changed."
-  [ "$sc" = 0 ] || backup_fail "the backup could not be written (a database would not copy cleanly); nothing was changed." 6
-  if [ -d "$DATA_DIR/caddy" ]; then stage_copy "$DATA_DIR/caddy" "$STAGE/caddy" || backup_fail "the backup could not be written; nothing was changed."; else mkdir -p "$STAGE/caddy"; fi
-  # The staged copy no longer changes, so tar has nothing to race with.
-  tar -czf "$out.part" -C "$STAGE" space caddy || backup_fail "the backup could not be written; nothing was changed."
-  tar -tzf "$out.part" >/dev/null || backup_fail "the backup did not read back; nothing was changed."
-  tar -tzf "$out.part" | grep -q '^space/events.db$' || backup_fail "the backup holds no Space (space/events.db is missing); nothing was changed and the earlier backups were kept."
-  rm -rf "$STAGE"; STAGE=""
+  built=0
+  if [ "$streaming" = 1 ]; then
+    BSTREAM=$(mktemp "$BACKUP_DIR/.stream.XXXXXX") || backup_fail "could not make room to write the backup; nothing was changed."
+    backup_stream "$out.part" "$BSTREAM" && bsrc=0 || bsrc=$?
+    case "$bsrc" in
+      0) if tar -tzf "$out.part" >"$BSTREAM.list" 2>/dev/null && grep -q '^space/events.db$' "$BSTREAM.list"; then built=1; else say "  (the streamed copy did not read back as a Space; making a staged copy instead)"; rm -f "$out.part"; fi ;;
+      6) _why=$(head -c 400 "$BSTREAM" 2>/dev/null | tr '\n' ' '); backup_fail "the backup could not be written (a database failed its check: $_why); nothing was changed." 6 ;;
+      *) say "  (the copy could not be streamed: $(head -c 300 "$BSTREAM" 2>/dev/null | tr '\n' ' '); making a staged copy instead)"; rm -f "$out.part" ;;
+    esac
+    rm -f "$BSTREAM" "$BSTREAM.rc" "$BSTREAM.list"; BSTREAM=""
+  fi
+  if [ "$built" = 0 ]; then
+    staged_need=$((need_mb * 2 + 256))
+    free_mb=$(df -Pm "$BACKUP_DIR" | awk 'NR==2 {print $4}')
+    [ "${free_mb:-0}" -gt "$staged_need" ] || backup_fail "not enough room for a staged backup ($need_mb MB of data, $free_mb MB free; it needs $staged_need MB); nothing was changed."
+    STAGE=$(mktemp -d "$BACKUP_DIR/.stage.XXXXXX") || backup_fail "could not make room to stage the backup; nothing was changed."
+    stage_copy "$DATA_DIR/space" "$STAGE/space" && sc=0 || sc=$?
+    [ "$sc" != 3 ] || backup_fail "no backup was written; nothing was changed."
+    [ "$sc" = 0 ] || backup_fail "the backup could not be written (a database would not copy cleanly); nothing was changed." 6
+    if [ -d "$DATA_DIR/caddy" ]; then stage_copy "$DATA_DIR/caddy" "$STAGE/caddy" || backup_fail "the backup could not be written; nothing was changed."; else mkdir -p "$STAGE/caddy"; fi
+    # The staged copy no longer changes, so tar has nothing to race with.
+    tar -czf "$out.part" -C "$STAGE" space caddy || backup_fail "the backup could not be written; nothing was changed."
+    rm -rf "$STAGE"; STAGE=""
+  fi
+  if [ "$built" = 0 ]; then
+    tar -tzf "$out.part" >/dev/null || backup_fail "the backup did not read back; nothing was changed."
+    tar -tzf "$out.part" | grep -q '^space/events.db$' || backup_fail "the backup holds no Space (space/events.db is missing); nothing was changed and the earlier backups were kept."
+  fi
   mv "$out.part" "$out" || backup_fail "the backup could not be put in place; nothing was changed."
   chmod 0600 "$out" 2>/dev/null || true
   [ "$(spacedb_os)" = Darwin ] || [ "$(id -u)" != 0 ] || chown 1000:1000 "$out" 2>/dev/null || true # (not on a Mac) the server's user reads it to list, check and delete it
@@ -932,16 +1290,20 @@ backup_data() {
 # (vyre-pre-<version>-...) stay, the newest 2 taken before a restore stay (12 Nov: twelve manual backups once evicted the only good copy from before a failed update). What goes is named; when manual
 # backups pile up, the one line below says how much room they take.
 prune_backups() {
-  ls -1t "$BACKUP_DIR"/vyre-*.tar.gz 2>/dev/null | awk '
+  # `room`: the next backup needs the room, so one of each safety copy stays and the scheduled ones go (a scheduled backup is the cheapest to take again)
+  if [ "${1:-}" = room ]; then k_pre=1; k_sch=0; else k_pre=2; k_sch=2; fi
+  ls -1t "$BACKUP_DIR"/vyre-*.tar.gz 2>/dev/null | awk -v kpre="$k_pre" -v ksch="$k_sch" '
     { n = $0; sub(/.*\//, "", n)
-      if (n ~ /^vyre-pre-restore-/) { kind = "pre-restore"; keep = 2 }
-      else if (n ~ /^vyre-pre-[0-9]/) { kind = "pre-update"; keep = 2 }
+      if (n ~ /^vyre-pre-restore-/) { kind = "pre-restore"; keep = kpre }
+      else if (n ~ /^vyre-pre-[0-9]/) { kind = "pre-update"; keep = kpre }
+      else if (n ~ /^vyre-scheduled-/) { kind = "scheduled"; keep = ksch }
       else next
       if (++seen[kind] > keep) print $0 }' | while IFS= read -r old; do
     [ "$old" != "$out" ] || continue
     [ "$old" != "$(cat "$DIR/state/keep-backup" 2>/dev/null)" ] || continue
     rm -f "$old" && say "  Removed an older backup: $(basename "$old")"
   done
+  [ "${1:-}" != room ] || return 0
   m_n=$(ls -1 "$BACKUP_DIR"/vyre-manual-*.tar.gz 2>/dev/null | wc -l | tr -d ' ')
   if [ "${m_n:-0}" -gt 3 ]; then
     m_kb=$(du -sk "$BACKUP_DIR"/vyre-manual-*.tar.gz 2>/dev/null | awk '{ s += $1 } END { print s + 0 }')
@@ -976,10 +1338,12 @@ backup_note() {
 
 # The server keeps running for a plain backup: nothing is stopped, nothing needs starting.
 cmd_backup() {
+  _bk=manual
+  for a in "$@"; do case "$a" in --scheduled) _bk=scheduled ;; *) die "backup takes --scheduled (what the daily timer runs); with no flag it writes a manual backup" 2 ;; esac; done
   lock_update_operation
-  backup_data manual live
+  backup_data "$_bk" live
   say "Backup written: $BACKUP_FILE"
-  backup_note
+  [ "$_bk" = scheduled ] || backup_note
 }
 
 # restore_check FILE DEST: the backup is a tar.gz of space/ and caddy/ only, no links, no path outside, and every database in it opens and passes integrity_check. Unpacked into DEST.
@@ -1568,6 +1932,7 @@ update_apply() {
     rm -f "$DIR/state/keep-backup"
     prune_releases || true
     prune_images || true
+    ensure_schedules || true
     say "Updated to $REL_VERSION in $secs s."
     return 0
   fi
@@ -1641,6 +2006,7 @@ main() {
   [ $# -gt 0 ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
   cmd=$1; shift
   hand_off "$cmd" "$@"
+  select_docker_context
   case "$cmd" in
     doctor) cmd_doctor "$@" ;;
     status) cmd_status ;;
@@ -1652,7 +2018,7 @@ main() {
     update) cmd_update "$@" ;;
     fix-userns) ensure_userns; say "Done." ;;
     rollback) cmd_rollback ;;
-    backup) cmd_backup ;;
+    backup) cmd_backup "$@" ;;
     restore) cmd_restore "$@" ;;
     version|--version) say "$(cur_version)" ;;
     -h|--help|help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
