@@ -1290,8 +1290,8 @@ backup_data() {
 # (vyre-pre-<version>-...) stay, the newest 2 taken before a restore stay (12 Nov: twelve manual backups once evicted the only good copy from before a failed update). What goes is named; when manual
 # backups pile up, the one line below says how much room they take.
 prune_backups() {
-  # `room`: the next backup needs the room, so one of each safety copy stays and the scheduled ones go (a scheduled backup is the cheapest to take again)
-  if [ "${1:-}" = room ]; then k_pre=1; k_sch=0; else k_pre=2; k_sch=2; fi
+  # `room`: the next backup needs the room, so only what is older than the newest backup of each kind goes (update, restore, scheduled): the newest completed one is never removed before the new one has been written and read back
+  if [ "${1:-}" = room ]; then k_pre=1; k_sch=1; else k_pre=2; k_sch=2; fi
   ls -1t "$BACKUP_DIR"/vyre-*.tar.gz 2>/dev/null | awk -v kpre="$k_pre" -v ksch="$k_sch" '
     { n = $0; sub(/.*\//, "", n)
       if (n ~ /^vyre-pre-restore-/) { kind = "pre-restore"; keep = kpre }

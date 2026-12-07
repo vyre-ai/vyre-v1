@@ -150,20 +150,22 @@ test("short of room, older update and scheduled backups go before the backup is 
   try {
     mkSpace(dir, "P");
     const env = world(dir, SAME);
-    disk(dir, { dataMb: 60000, totalMb: 100000 });
+    disk(dir, { dataMb: 60000, totalMb: 120000 });
     const b = (n: string, mb: number, age: number): void => sparse(path.join(dir, "backups", n), mb, age);
     b("vyre-pre-1.0.0-rc.47-20261201T000000Z.tar.gz", 15000, 7);
     b("vyre-pre-1.0.0-rc.48-20261203T000000Z.tar.gz", 15000, 5);
+    b("vyre-scheduled-20261205T030000Z.tar.gz", 15000, 3);
     b("vyre-scheduled-20261206T030000Z.tar.gz", 15000, 2);
     b("vyre-manual-20261130T000000Z.tar.gz", 1000, 8);
     const r = sh(SERVER, `DATA_DIR="${dir}/data"; dc(){ :; }; backup_data pre-1.0.0-rc.49 live; echo done`, env);
     assert.equal(r.status, 0, r.stderr + r.stdout);
     assert.match(r.stdout, /Removed an older backup: vyre-pre-1\.0\.0-rc\.47-/);
-    assert.match(r.stdout, /Removed an older backup: vyre-scheduled-/);
+    assert.match(r.stdout, /Removed an older backup: vyre-scheduled-20261205/);
     const left = names(dir);
     assert.ok(left.includes("vyre-manual-20261130T000000Z.tar.gz"), "a manual backup is never removed");
     assert.ok(left.includes("vyre-pre-1.0.0-rc.48-20261203T000000Z.tar.gz"), "the newest update backup stays");
-    assert.ok(!left.some((n) => n.includes("rc.47") || n.startsWith("vyre-scheduled-")));
+    assert.ok(left.includes("vyre-scheduled-20261206T030000Z.tar.gz"), "the newest scheduled backup stays");
+    assert.ok(!left.some((n) => n.includes("rc.47") || n.includes("20261205")));
     assert.ok(
       left.some((n) => n.startsWith("vyre-pre-1.0.0-rc.49-")),
       "and the new one was taken",
@@ -282,6 +284,30 @@ test("vyre-server logs --errors prints the errors from logs.db, read inside the 
     const bad = sh(SERVER, `DATA_DIR="${dir}/data"; cmd_logs --errors --since yesterday`, env);
     assert.equal(bad.status, 2);
     assert.match(bad.stderr, /--since takes/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the newest completed backup is never removed to make room: with one backup and too little room, the update's backup is refused and that backup is still there", () => {
+  const dir = tmp();
+  try {
+    mkSpace(dir, "O");
+    const env = world(dir, SAME);
+    disk(dir, { dataMb: 60000, totalMb: 100000 });
+    for (const only of ["vyre-pre-1.0.0-rc.48-20261203T000000Z.tar.gz", "vyre-scheduled-20261206T030000Z.tar.gz"]) {
+      sparse(path.join(dir, "backups", only), 45000, 2);
+      const r = sh(SERVER, `DATA_DIR="${dir}/data"; dc(){ :; }; backup_data pre-1.0.0-rc.49 live`, env);
+      assert.notEqual(r.status, 0, "refused");
+      assert.match(
+        r.stderr,
+        /not enough room for a backup \(60000 MB of data, 55000 MB free; the backup needs 60256 MB, so 5256 MB more/,
+      );
+      assert.match(r.stderr, /nothing was changed/);
+      assert.doesNotMatch(r.stdout, /Removed an older backup/);
+      assert.deepEqual(names(dir), [only], "the one good backup is still there");
+      fs.rmSync(path.join(dir, "backups", only));
+    }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
