@@ -48,7 +48,7 @@ test("the staged extension is the one Chrome loads: versioned, without tests or 
     assert.ok(!fs.existsSync(path.join(dir, "stale.txt")));
     assert.equal(
       (JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8")) as { version: string }).version,
-      "1.0.0",
+      "1.0.0.99", // a release without a prerelease takes 99 as its fourth number, so it sorts above every rc (lib/chrome-version.ts)
     );
   } finally {
     fs.rmSync(runtime, { recursive: true, force: true });
