@@ -303,6 +303,7 @@ import { errorLine, guardRequest, guardUpgrade, installRejectionBackstop } from 
 import type { OnError } from "./safe-request.ts";
 import type { McpRuntime } from "../routes/mcp.ts";
 import { createKeyring } from "../seams/keyring.ts";
+import { machineKey } from "../seams/machine-key.ts";
 import { privateKeyOf, publicKeyOf } from "../seams/person-keys.ts";
 import { WRAP_POLICY, createKeyWraps } from "../seams/key-wraps.ts";
 import { createCarryDoor } from "../routes/carry-door.ts";
@@ -1714,16 +1715,17 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     : createKeyWraps({
         db: () => db,
         space: () => space ?? "-",
-        secret: () => Buffer.from(sealKeyFile(path.join(paths.root, "person-wrap.key")), "hex"),
+        secret: () =>
+          Buffer.from(machineKey({ dataDir: paths.root, keyDir: cfg.keyDir, name: "person-wrap.key" }), "hex"),
         enabled: wrapsOn,
       });
-  // a person's live sessions that a provider proved (SSO or GitHub sign-in): the ones the wrap may open for, as at a fresh provider sign-in (modules/identity/projections.ts)
+  // a person's live sessions, whatever signed them in (password, SSO or GitHub): the ones the wrap may open for after a restart (rc.49, ruling 87: every Space stays signed in across an update). Only a session made after the person pressed Lock counts.
   const provenSessions = (p: string, since = 0): string[] => {
     try {
       // a session's age never ends it (identity_sessions.expires_at is enforced nowhere): every live proven session counts
       return (
         (db?.all(
-          `SELECT id FROM identity_sessions WHERE person_id = ? AND method IN ('sso', 'github') AND revoked_at IS NULL AND created_at > ?`,
+          `SELECT id FROM identity_sessions WHERE person_id = ? AND revoked_at IS NULL AND created_at > ?`,
           p,
           since,
         ) as Array<{ id: string }>) ?? []
@@ -1737,8 +1739,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   let auditReopen: (p: string, sessions: string[]) => void = () => undefined;
   if (keyWraps)
     reopenWrap = (p, since) => {
-      if (ownNode(p)) return null;
-      const sessions = provenSessions(p, since);
+      const sessions = provenSessions(p, Math.max(since ?? 0, keyWraps.lockedAt(p)));
       if (sessions.length === 0) return null;
       const key = keyWraps.open(p);
       if (!key) return null;

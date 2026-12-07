@@ -87,3 +87,18 @@ test("with no Space database nothing is kept and nothing opens", () => {
   assert.equal(w.open("usr_a"), null);
   assert.equal(w.has("usr_a"), false);
 });
+
+test("Lock is remembered across a restart until the next unlock", () => {
+  const { w } = rig();
+  assert.equal(w.lockedAt("usr_a"), 0);
+  w.lock("usr_a");
+  assert.ok(w.lockedAt("usr_a") > 0);
+  assert.equal(w.lockedAt("usr_b"), 0);
+  // a key handed over at the door is an unlock, even when no wrap is kept (policy off, or Forget)
+  assert.equal(w.make("usr_a", KEY), true);
+  assert.equal(w.lockedAt("usr_a"), 0);
+  w.lock("usr_a");
+  w.forget("usr_a");
+  assert.equal(w.make("usr_a", KEY), false);
+  assert.equal(w.lockedAt("usr_a"), 0);
+});

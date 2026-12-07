@@ -1,13 +1,15 @@
 // Keys reopen after a restart or a deploy with nothing to type (owner ruling 3 Nov). A Team Space server is restarted in the middle of two members' sessions:
 //   Rubab signed in with Google: the server's own wrap of her key opens again for her still-live session, so her next turn runs on her own Claude.
-//   Sara signed in with her password: her app kept the key it opened at sign-in, in memory, and hands it back through the Space's key door when it reconnects (the client's rehandKey), so her next
-//   turn runs on her own Claude too. Nobody is asked for a password. A Space AI key stands by, so a key that did not reopen shows as a turn on it rather than a silent wait.
+//   Sara signed in with her password: the wrap the server made when her app handed the key over opens again for her still-live session (rc.49, ruling 87), with no app open; and if it did not, her app
+//   hands its kept key back through the Space's key door when it reconnects (the client's rehandKey). Her next turn runs on her own Claude too. Nobody is asked for a password. The wrap's secret is in the
+//   machine's key folder (VYRE_KEY_DIR), never in the data folder. A Space AI key stands by, so a key that did not reopen shows as a turn on it rather than a silent wait.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createIdp } from "../fixtures/suite/idp.ts";
 import { forgetKey, keepKey, rehandKey } from "../client/src/gateway/key-keeper.ts";
-import { boot, seededDir } from "./memory-live-kit.ts";
+import { loadConfig } from "../host/src/daemon/config.ts";
+import { boot, seededDir, tmp } from "./memory-live-kit.ts";
 import { SPACE_KEY, api, ask, connectClaude, door, join, ok, standIn, vendor } from "./member-key-kit.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
@@ -22,6 +24,7 @@ test("Team server restart: a Google member's key reopens from the server's wrap,
   const idp = createIdp({ issuer: ISSUER, clientId: CLIENT, secret: SECRET });
   const stub = await vendor();
   const dir = seededDir();
+  const keyDir = tmp("key-dir-");
   const reply = (a: { status?: number; json?: unknown; text?: string } | undefined) => {
     const body = a?.text ?? (a?.json === undefined ? "" : JSON.stringify(a.json));
     return {
@@ -34,6 +37,7 @@ test("Team server restart: a Google member's key reopens from the server's wrap,
   const start = (): Promise<Daemon> =>
     boot(dir, standIn, undefined, {
       vault: undefined,
+      config: { ...loadConfig(["--data-dir", dir, "--port", "0"], {}, "1.2.3"), keyDir },
       seams: {
         fetch: async (
           url: string,
@@ -125,11 +129,8 @@ test("Team server restart: a Google member's key reopens from the server's wrap,
     // the server restarts (a deploy): every key in memory is gone
     await d.stop();
     d = await start();
-    assert.equal(
-      ((await (await door(d, sara.token, "status")).json()) as { held: boolean }).held,
-      false,
-      "Sara's key went with the restart",
-    );
+    assert.ok(fs.existsSync(`${keyDir}/person-wrap.key`), "the wrap secret is in the machine's key folder");
+    assert.equal(fs.existsSync(`${dir}/person-wrap.key`), false, "and not in the data folder");
 
     // Rubab: still signed in with Google, nothing typed, her own Claude answers
     assert.equal(
@@ -139,13 +140,32 @@ test("Team server restart: a Google member's key reopens from the server's wrap,
     const reopened = (
       (await ok(d, d.token, "audit.list", { limit: 50 })).rows as Array<{ action: string; onBehalfOf?: { id: string } }>
     ).filter((r) => r.action === "vault.key_reopened_after_restart");
-    assert.deepEqual(
-      reopened.map((r) => r.onBehalfOf?.id),
-      [rubab.personId],
-      "the reopen is an audit row for her",
+    // Sara: her password session opens again from the wrap with no app open, and her next turn runs on her own Claude
+    assert.equal(
+      (await ask(d, agentId, sara, "after the restart, no app")).reply,
+      `ran for ${sara.personId} on subscription ${saraRef}`,
     );
+    const reopenedNow = (
+      (await ok(d, d.token, "audit.list", { limit: 50 })).rows as Array<{ action: string; onBehalfOf?: { id: string } }>
+    ).filter((r) => r.action === "vault.key_reopened_after_restart");
+    assert.deepEqual(
+      reopenedNow.map((r) => r.onBehalfOf?.id).sort(),
+      [rubab.personId, sara.personId].sort(),
+      "each reopen is an audit row for the person",
+    );
+    assert.ok(reopened.length >= 1);
 
-    // Sara: her app reconnects and hands the kept key back through the Space's https door, with no prompt
+    // she pressed Lock: a restart does not open it again until she unlocks
+    assert.equal((await door(d, sara.token, "lock")).status, 204);
+    await d.stop();
+    d = await start();
+    assert.equal(((await (await door(d, sara.token, "status")).json()) as { held: boolean }).held, false);
+    assert.equal((await door(d, sara.token, "unlock", sara.personKey)).status, 204);
+    await d.stop();
+    d = await start();
+    assert.equal(((await (await door(d, sara.token, "status")).json()) as { held: boolean }).held, true);
+
+    // and if the wrap were gone, her app hands its kept key back through the Space's https door, with no prompt
     const viaDoor: typeof fetch = (url, init) =>
       fetch(String(url).replace(SPACE_URL, d.url), {
         ...init,

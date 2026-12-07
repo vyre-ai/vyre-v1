@@ -62,6 +62,8 @@ export interface DaemonConfig {
   server?: string;
   join?: string;
   dataDir: string;
+  /** Where this machine keeps the secrets that must not travel with a copy of the data folder (the wrap secret, host/src/seams/machine-key.ts): VYRE_KEY_DIR, a folder on the server itself (a Docker volume, in the VM on a Mac). Absent: they stay in the data folder (a person's own computer, tests). */
+  keyDir?: string;
   /** the Space id; read from events.db when absent */
   space: string | null;
   host: string;
@@ -127,6 +129,7 @@ export function loadConfig(
   return {
     roles: parseRoles(flag(argv, "role") ?? env["VYRE_ROLE"] ?? "space"),
     dataDir: path.resolve(untilde(flag(argv, "data-dir") ?? dataHome(env))),
+    ...(env["VYRE_KEY_DIR"] ? { keyDir: path.resolve(untilde(env["VYRE_KEY_DIR"])) } : {}),
     space: flag(argv, "space") ?? env["VYRE_SPACE"] ?? null,
     host: flag(argv, "host") ?? env["VYRE_HOST"] ?? DEFAULTS.host,
     ...((flag(argv, "server") ?? env["VYRE_SERVER"]) ? { server: (flag(argv, "server") ?? env["VYRE_SERVER"])! } : {}),

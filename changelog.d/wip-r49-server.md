@@ -1,0 +1,1 @@
+- A Space server now reopens every signed-in person's Vault key after a restart or an update, owner and password users included: nobody signs in again. The secret that opens those copies lives in the server's own key folder, no longer in the data folder or in a backup.

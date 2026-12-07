@@ -16,6 +16,7 @@ RUN apt-get update \
 
 # The node image ships uid 1000 as `node`. vyred runs as that user and owns /data.
 RUN install -d -o node -g node -m 0700 /data \
+ && install -d -o node -g node -m 0700 /keys \
  && install -d -o node -g node -m 0755 /work
 
 WORKDIR /opt/vyre
