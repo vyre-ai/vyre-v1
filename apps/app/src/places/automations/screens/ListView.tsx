@@ -106,7 +106,7 @@ export function ListView({
       ) : null}
       {v.rows.filter((r) => r.scope !== "Journey").map(row)}
       {/* the shell's title already says Automations: the empty line stands alone under it */}
-      {v.empty ? <Text style={s.quiet}>{v.empty}</Text> : null}
+      {v.empty && q.trim() !== "" ? <Text style={s.quiet}>{v.empty}</Text> : null}
     </View>
   );
 }

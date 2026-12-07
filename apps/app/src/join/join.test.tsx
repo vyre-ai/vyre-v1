@@ -323,6 +323,9 @@ test("step 2: the username at the Space address, the strength meter and the mess
   for (const text of ["Your Vyre account", "Username", "Password", "Confirm"]) assert.ok(ok.includes(text), text);
   assert.match(ok, /data-testid="username-ok"/);
   assert.match(ok, /aria-label="Password strength 3 of 3"/);
+  const empty = html({ stage: "steps", step: 1, ...FILLED, pw: "", pw2: "" });
+  assert.doesNotMatch(empty, /Password strength/, "an empty password shows no meter of grey dashes");
+  assert.match(empty, /data-testid="strength-idle"/);
   const taken = html({ stage: "steps", step: 1, ...FILLED, user: "imran" });
   assert.match(taken, /@imran is taken\./);
   assert.match(taken, /data-testid="suggest-dana.whitfield"/);
@@ -578,11 +581,20 @@ test("late invite metadata cannot replace a resolved destination or reuse anothe
   );
 });
 
+test("sign-in never prints a bare IP address or localhost under the title, but a real host name stays", () => {
+  const at = (host: string): string =>
+    renderToStaticMarkup(<JoinFlow invite={{ ...INVITE, host }} initial={{ stage: "signin" }} hold />);
+  for (const host of ["127.0.0.1", "127.0.0.1:7777", "localhost:3000", "192.168.1.20", "[::1]"])
+    assert.doesNotMatch(at(host), new RegExp(host.replace(/[.[\]]/g, "\\$&")), host);
+  assert.match(at("space.acme.example"), /space\.acme\.example/);
+});
+
 test("a first sign-in or join shows the server's code in plain words, at a typed address and from an invite link alike", () => {
   const withCode = { ...INVITE, fingerprint: "AB12CD34EF567890" };
   const typed = { spaceAddress: "northwind.example" };
   const signin = renderToStaticMarkup(<JoinFlow invite={withCode} initial={{ stage: "signin", ...typed }} hold />);
-  assert.match(signin, /Check this code matches the one your admin sees: ab12 cd34 ef56 7890/);
+  assert.doesNotMatch(signin, /Check this code/, "the sign-in screen keeps the code behind a quiet link");
+  assert.match(signin, /Check this server/);
   const accept = renderToStaticMarkup(<JoinFlow invite={withCode} initial={{ stage: "accept", ...typed }} hold />);
   assert.match(accept, /Check this code matches the one your admin sees: ab12 cd34 ef56 7890/);
   const fromLink = renderToStaticMarkup(<JoinFlow invite={withCode} initial={{ stage: "accept" }} hold />);

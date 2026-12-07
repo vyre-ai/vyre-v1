@@ -1,5 +1,6 @@
 // join/SignIn: for people who already have an account (spec 3.13). The Space is known by now, so this is username and password at that Space, then the second factor when the Space asks for one. Single
 // sign-on providers and GitHub (once the Space is named and the account is linked) sit under the primary. No passkey row: passkeys are not in v1.
+import { useState } from "react";
 import type { Dispatch } from "react";
 import {
   Bar,
@@ -47,6 +48,7 @@ export function SignIn({
   onBack,
 }: SignInProps) {
   const totp = state.si === "totp";
+  const [showCode, setShowCode] = useState(false);
   // a first sign-in at an address the person typed: the code that tells them it is the right server (Console, Space, Key fingerprint shows the same one)
   const code = totp ? null : adminCode(invite, state);
   const go = (): void => {
@@ -63,15 +65,21 @@ export function SignIn({
       cont={<Button testID="next" label={label} busy={!!busy} disabled={!signInValid(state)} onPress={go} />}
     />
   );
-  const help = onRecoveryCode ? (
-    <Links>
-      <TextButton
-        testID={totp ? "recovery-code-link" : "signin-help"}
-        label={totp ? "Use a recovery code" : "Forgot password"}
-        onPress={onRecoveryCode}
-      />
-    </Links>
-  ) : undefined;
+  const help =
+    onRecoveryCode || code ? (
+      <Links>
+        {code && !showCode ? (
+          <TextButton testID="space-code-show" label="Check this server" onPress={() => setShowCode(true)} />
+        ) : null}
+        {onRecoveryCode ? (
+          <TextButton
+            testID={totp ? "recovery-code-link" : "signin-help"}
+            label={totp ? "Use a recovery code" : "Forgot password"}
+            onPress={onRecoveryCode}
+          />
+        ) : null}
+      </Links>
+    ) : undefined;
   const others =
     !totp && (invite.sso.length || invite.github) ? (
       <>
@@ -96,7 +104,7 @@ export function SignIn({
       bar={bar}
       below={
         <>
-          {code ? <Foot testID="space-code" top={4} centre>{`${ADMIN_CODE_LINE} ${code}`}</Foot> : null}
+          {code && showCode ? <Foot testID="space-code" top={4} centre>{`${ADMIN_CODE_LINE} ${code}`}</Foot> : null}
           {help}
           {others}
         </>
@@ -123,7 +131,7 @@ export function SignIn({
         </Step>
       ) : (
         <Step id="sign-in">
-          <Title title={`Sign in to ${invite.space}`} sub={invite.space === invite.host ? undefined : invite.host} />
+          <Title title={`Sign in to ${invite.space}`} sub={showHost(invite) ? invite.host : undefined} />
           <Group>
             <FieldRow
               testID="si-user"
@@ -157,3 +165,7 @@ export function SignIn({
     </Panel>
   );
 }
+
+/** The address under the title helps only when it is a name a person knows; a bare IP address or localhost is noise. */
+const showHost = (invite: { space: string; host: string }): boolean =>
+  invite.space !== invite.host && !/^(localhost|\[?[0-9a-f:.]+\]?)(:\d+)?$/i.test(invite.host);

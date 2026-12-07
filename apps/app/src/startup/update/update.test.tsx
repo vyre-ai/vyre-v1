@@ -84,7 +84,7 @@ test("a newer version with the toggle on shows Updating Vyre with the version an
     );
     assert.ok(find(root, "updating-screen"), "the Updating screen");
     assert.equal(find(root, "lock-screen"), null, "before the lock screen");
-    assert.match(textOf(find(root, "updating-to")), /Updating to 1\.0\.0-rc\.17/);
+    assert.equal(find(root, "updating-to"), null, "no version string on the Updating screen");
     assert.equal(u.installs, 1);
     assert.equal(store.data.get(FROM_KEY), "1.0.0-rc.16", "the next open knows it was an update");
     assert.equal(updateWaiting(updateState()), false, "no dot while it installs");
@@ -251,12 +251,7 @@ test("the Updating screen: the mark, the heading, the target version, a thin bar
       onOpenAnyway={() => undefined}
     />,
   );
-  for (const t of [
-    "Updating Vyre",
-    "Updating to 1.0.0-rc.17",
-    "1.0 MB of 4.0 MB, 25%",
-    "Your chats and files stay just as they are",
-  ])
+  for (const t of ["Updating Vyre", "1.0 MB of 4.0 MB, 25%", "Your chats and files stay as they are"])
     assert.ok(out.includes(t), t);
   assert.match(out, /data-icon="vyre-mark"/);
   assert.match(out, /role="progressbar"/);

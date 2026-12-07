@@ -222,13 +222,46 @@ test("a slot between two steps adds a step there, and can be reached by keyboard
   assert.deepEqual(calls, ["insert:a"]);
 });
 
-test("in the shell's sidebar an empty list says its one line, with no second Automations heading", async () => {
+test("in the shell's sidebar an empty list says nothing (the page beside it is the empty state), and a search with no match says so", async () => {
   const { ListView } = await import("./ListView.tsx");
   const root = await mount(
     createRoot,
     <ListView rows={[]} query="" onOpen={() => undefined} onHome={() => undefined} />,
   );
   const t = textOf(root);
-  assert.ok(t.includes("No automations yet."));
+  assert.ok(!t.includes("No automations yet."), "one empty state, in the page, not a second line in the sidebar");
   assert.ok(!t.includes("Automations"), "the shell's title already says it");
+  const found = await mount(
+    createRoot,
+    <ListView rows={[]} query="zzz" onOpen={() => undefined} onHome={() => undefined} />,
+  );
+  assert.ok(textOf(found).includes("Nothing called"));
+});
+
+test("with no automation at all the first page is one empty state: an icon, a title and one Start from an example button", async () => {
+  const { FirstPageView } = await import("./FirstPageView.tsx");
+  const none = {
+    needs: [],
+    suggestion: null,
+    today: { head: "Today", parts: [{ t: "text" as const, v: "Nothing ran today." }] },
+  };
+  const root = await mount(
+    createRoot,
+    <FirstPageView
+      page={none}
+      blank
+      now={0}
+      onFix={() => {}}
+      onSeeRun={() => {}}
+      onSetUp={() => {}}
+      onNotNow={() => {}}
+      onNew={() => {}}
+      onExamples={() => {}}
+      onAllRuns={() => {}}
+    />,
+  );
+  const t = textOf(root);
+  assert.ok(t.includes("No automations yet"));
+  assert.ok(t.includes("Start from an example"));
+  assert.ok(!t.includes("Nothing ran today."), "no Today line over an empty page");
 });

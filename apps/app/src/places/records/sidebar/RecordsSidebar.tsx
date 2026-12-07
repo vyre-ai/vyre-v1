@@ -360,7 +360,7 @@ function Sidebar({
         key="agents"
         id={`type:${MANAGE_TYPE}`}
         title={agentType.plural}
-        glyph={typeIcon(agentType.icon)}
+        glyph="agent"
         selected={open === MANAGE_TYPE && state.viewId === null}
         {...(data.nav.openAgent
           ? {} /* the Agents view lists agents.list: a count of old rows would be wrong */
@@ -384,7 +384,7 @@ function Sidebar({
         key="types"
         id="manage:types"
         title="Record types"
-        glyph="table"
+        glyph="card"
         selected={data.screen === "records.types"}
         onPress={() => {
           data.nav.openRecordTypes();
@@ -421,7 +421,6 @@ function Sidebar({
         key="bring"
         id="manage:bring"
         title="Bring in from your CRM"
-        note={data.nav.bringInNote}
         glyph="sync"
         selected={false}
         onPress={() => {

@@ -54,6 +54,7 @@ import {
   totalWidth,
 } from "../table/index.ts";
 import type { RecordRow, TableViewState } from "../table/index.ts";
+import type { FieldDef } from "../table/model.ts";
 import { SAMPLE_NOW, client, createSampleRecords, harbor, northwind } from "../table/sample.ts";
 import type { SampleRecords, SampleSpace } from "../table/sample.ts";
 
@@ -400,6 +401,13 @@ test("Colour tints rows by an option field and cells read plainly", () => {
   const names = (id: string): string => northwind.people[id] ?? id;
   const f = (k: string) => northwind.types[0]!.fields.find((x) => x.key === k)!;
   assert.equal(cellText(f("value"), { amount: 12345, currency: "USD" }, names), "$12,345");
+  const num = { key: "n", title: "N", type: "number" } as unknown as FieldDef;
+  assert.equal(cellText(num, 48000, names), "48,000", "a number groups its thousands");
+  assert.equal(cellText(num, 0.25, names), "0.25");
+  assert.equal(
+    cellText({ ...num, type: "currency" } as unknown as FieldDef, { amount: 48000, currency: "USD" }, names),
+    "$48,000",
+  );
   assert.equal(cellText(f("due"), SAMPLE_NOW, names), "Oct 24, 2025");
   assert.equal(cellText(f("owner"), "usr_maya", names), "Maya Chen");
   assert.equal(cellText(f("status"), "paused", names), "Paused");

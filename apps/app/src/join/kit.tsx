@@ -667,7 +667,7 @@ export function Links({ children, top }: { children: ReactNode; top?: number }):
   );
 }
 
-/** The primary action: the accent fill, full width, 44 px. Disabled it is a quiet neutral, so it reads as not yet available rather than as a faded accent. While `busy` the word stays put and the breathing mark comes in beside it. */
+/** The primary action: the accent fill, full width, 44 px. Disabled it is the accent at 40 percent, so it never matches the grey fields above it. While `busy` the word stays put and the breathing mark comes in beside it. */
 export function Button({
   label,
   onPress,
@@ -720,8 +720,8 @@ export function Button({
             justifyContent: "center",
             paddingHorizontal: 18,
             borderRadius: 10,
-            backgroundColor: off && !busy ? p.field : quiet ? (hovered ? p.hover : p.field) : p.accent,
-            opacity: hovered && !off && !quiet ? 0.92 : 1,
+            backgroundColor: quiet ? (off && !busy ? p.field : hovered ? p.hover : p.field) : p.accent,
+            opacity: off && !busy ? (quiet ? 1 : 0.4) : hovered && !off && !quiet ? 0.92 : 1,
             ...(quiet ? shadow(`inset 0 0 0 1px ${p.fieldLine}`) : {}),
           }}
         >
@@ -735,7 +735,7 @@ export function Button({
             numberOfLines={1}
             style={[
               base(p),
-              { color: off && !busy ? p.ink4 : quiet ? p.ink : p.accentInk, fontSize: 15, fontWeight: "600" },
+              { color: off && !busy && quiet ? p.ink4 : quiet ? p.ink : p.accentInk, fontSize: 15, fontWeight: "600" },
               icon ? { fontSize: 13.5, fontWeight: "500" } : null,
             ]}
           >
@@ -1716,6 +1716,8 @@ export function Row(props: { divider?: boolean; testID?: string } & RowProps2): 
 /** A three-segment strength meter, with the word beside the bars so the colour is not the only signal. */
 export function Meter({ level }: { level: 0 | 1 | 2 | 3 }): ReactElement {
   const { p } = useJoin();
+  // nothing typed yet: no row of grey dashes, only the room the meter will take so the form does not jump
+  if (level === 0) return <View testID="strength-idle" accessible={false} style={{ minHeight: 16 }} />;
   const on = [p.danger, p.warn, p.ok][level - 1];
   const word = ["", "Weak", "Fair", "Strong"][level];
   const segments: ReactNode[] = [];

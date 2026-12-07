@@ -1,0 +1,8 @@
+- Sign-in no longer prints a bare IP address under the title. The server check code sits behind a quiet "Check this server" link instead of a line on the first screen. A disabled Sign in button is the accent at 40 percent, so it no longer matches the grey fields above it. An empty password shows no strength meter (it used to show three grey dashes).
+- Console copy in Slack tone: the GitHub rows say "Return link" and "Not available on this server"; built-in roles say "Built in"; the permission grids use real checkboxes instead of text glyphs (one shared CheckMark), and the hand and lock emoji are gone from the permissions grid.
+- Records: numbers group their thousands ("48,000"), the currency type formats as money, "Agents" and "Record types" no longer share one icon, and the long note under "Bring in from your CRM" is gone. The Records New button is the accent colour like every other primary action.
+- One empty state for every place (icon, title, one button): its button is the accent colour; Apps shows "No sites yet" with New site (and the same for forms, templates and domains); Automations shows "No automations yet" with New automation instead of a duplicate line in the sidebar.
+- A new agent's page shows no strip of zeros. The strip appears with the first chat, task, run, spend or memory fact. "Open Console > Computers" buttons read "Open Computers" and "Add a computer".
+- The Settings time zone button shows "UTC" instead of a cut-off "Coordinated Universal Time...", and is a little wider.
+- The Updating screen has three lines: title, progress, and "Your chats and files stay as they are." The version string is gone from it.
+- The type-ahead for kinds of work lists fewer narrow legal specialties, so it is not weighted to one industry.

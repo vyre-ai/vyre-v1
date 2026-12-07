@@ -45,6 +45,7 @@ import {
   spendRatio,
   statusLine,
   stripOf,
+  hasActivity,
 } from "./model.ts";
 import type { TabKey } from "./model.ts";
 import { LoadFailed, failureOf } from "../../../../../../ui/src/States/Loads.tsx";
@@ -323,7 +324,7 @@ function PageView({ tab: controlled, initialTab, onTab, window }: AgentPageProps
             {offlineLine(name)}
           </Text>
         ) : null}
-        {summary ? (
+        {summary && hasActivity(summary) ? (
           <View testID="agent-strip" accessibilityRole="summary" style={st.strip}>
             {collect(stats, (s) => (
               <View key={s.key} testID={`stat-${s.key}`} style={st.stat}>

@@ -56,7 +56,7 @@ export function widthOf(f: FieldDef, primary: boolean): number {
   return primary ? 240 : (WIDTHS[f.type] ?? 140); // a contact's six columns fit a 1440 window beside the sidebar; wider tables scroll sideways
 }
 
-const NUMERIC = new Set(["number", "money", "duration", "autonumber", "rollup", "formula"]);
+const NUMERIC = new Set(["number", "money", "currency", "duration", "autonumber", "rollup", "formula"]);
 export const isNumeric = (f: FieldDef): boolean => NUMERIC.has(f.type);
 
 export interface Column {
@@ -419,7 +419,12 @@ export function cellText(f: FieldDef, v: unknown, names: (id: string) => string)
   if (v === undefined || v === null || v === "") return "";
   switch (f.type) {
     case "money":
+    case "currency":
       return moneyText(v);
+    case "number":
+      return typeof v === "number" && Number.isFinite(v)
+        ? v.toLocaleString("en-US", { maximumFractionDigits: 6 })
+        : String(v);
     case "date":
       return dateText(v);
     case "datetime":
