@@ -320,7 +320,7 @@ test("an update backup also stops a container outside compose that still mounts 
   try {
     fs.mkdirSync(path.join(dir, "data", "space"), { recursive: true });
     fs.writeFileSync(path.join(dir, "data", "space", "events.db"), "x"); // a Space has its event log: a backup refuses a folder with none
-    const fake = `docker(){ echo "docker $*" >>"${dir}/docker.log"; case "$1 $2" in "volume ls") echo vyre-server_vyre-data ;; "volume inspect") printf '%s' "${dir}/data/space" ;; "ps -q") echo abc123 ;; "inspect -f") echo /vyre-site-9-app ;; esac; return 0; }`;
+    const fake = `docker(){ echo "docker $*" >>"${dir}/docker.log"; case "$1 \${2:-}" in "volume ls") echo vyre-server_vyre-data ;; "volume inspect") printf '%s' "${dir}/data/space" ;; "ps -q") echo abc123 ;; "inspect -f") echo /vyre-site-9-app ;; esac; return 0; }`;
     const r = sh(
       SERVER,
       `DATA_DIR="${dir}/data"; dc(){ echo "dc $*" >>"${dir}/docker.log"; }; ${fake}; backup_data pre; resume_strays`,

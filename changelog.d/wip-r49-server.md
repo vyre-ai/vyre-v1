@@ -1,0 +1,7 @@
+- A Space server now reopens every signed-in person's Vault key after a restart or an update, owner and password users included: nobody signs in again. The secret that opens those copies lives in the server's own key folder, no longer in the data folder or in a backup.
+- An update no longer refuses on a large Space: the backup is written database by database straight into one archive (about the size of the data in free room, not twice), older update and scheduled backups are removed before it is refused, and the refusal says how much room is missing. `vyre-server doctor` warns early when an update's backup would not fit.
+- A backup now runs every day at 03:00 (a scheduled backup; the newest two are kept), `vyre-server doctor` warns when the newest backup is more than two days old, and the daily update check is on by default on a Mac whose installer had left it off (a file named auto-update-off in the install folder keeps it off).
+- The Console and `vyre-server doctor` warn when the event log passes 20 GB, with what to keep free for backups.
+- `vyre-server doctor` and every other `vyre-server` command on a Mac now use the Docker the server lives in, not the one in use when the command was typed.
+- `vyre-server logs --errors [--since 24h]` prints the errors the server recorded, read-only.
+- The Space browser no longer asks the runner for an image by its id every 30 seconds and is refused each time (16,485 refusals on one server); Caddy no longer logs the Space's own reads of its admin API (49,000 lines in six days on one server).

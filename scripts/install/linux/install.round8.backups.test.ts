@@ -153,7 +153,7 @@ test("the backups folder is given to uid 1000 on Linux when run as root, and nev
         VYRE_TEST_OS: osName,
       });
       assert.equal(r.status, 0, r.stderr + r.stdout);
-      return fs.readFileSync(path.join(dir, "host.log"), "utf8");
+      return fs.existsSync(path.join(dir, "host.log")) ? fs.readFileSync(path.join(dir, "host.log"), "utf8") : "";
     };
     assert.match(
       take("Linux"),

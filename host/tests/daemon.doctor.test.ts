@@ -466,3 +466,24 @@ test("doctor asks the Space's artifact address for this Space's marker, and says
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("doctor warns when the event log is large: the size, why it matters, and what to keep free", async () => {
+  const dir = deadServerDir();
+  try {
+    const size = fs.statSync(path.join(dir, "events.db")).size;
+    const quiet = await runDoctor({ dataDir: dir, platform: machine(dir), fetch: caddyOk });
+    assert.equal(by(quiet, "kernel.events_db").state, "healthy", "small: no warning");
+    process.env["VYRE_EVENTS_WARN_BYTES"] = String(size - 1);
+    try {
+      const r = await runDoctor({ dataDir: dir, platform: machine(dir), fetch: caddyOk });
+      const f = by(r, "kernel.events_db");
+      assert.equal(f.state, "degraded");
+      assert.match(f.detail, /Chain verifies through event \d+\. The event log is [\d.]+ GB/);
+      assert.match(f.next, /free where backups are written/);
+    } finally {
+      delete process.env["VYRE_EVENTS_WARN_BYTES"];
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
