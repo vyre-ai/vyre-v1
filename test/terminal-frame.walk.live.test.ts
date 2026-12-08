@@ -13,7 +13,7 @@ const DIR = "shots-evidence/terminal-frame";
 async function checkFrame(page: Page, name: string): Promise<void> {
   await page.getByTestId("terminal-popup").waitFor({ timeout: 20_000 });
   await page.getByTestId("terminal-take").click();
-  await page.getByText("You have the keyboard").waitFor({ timeout: 10_000 });
+  await page.getByTestId("terminal-popup-bar").getByText("You have the keyboard").waitFor({ timeout: 10_000 });
   await page.locator('[data-testid="terminal-screen"][data-renderer="xterm"]').waitFor({ timeout: 20_000 });
   await page.keyboard.type("seq 1 300; echo whoami-line", { delay: 0 });
   await page.keyboard.press("Enter");
