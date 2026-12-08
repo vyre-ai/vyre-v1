@@ -426,10 +426,18 @@ test("a field the type has retired, which a grant still hides, is not found by s
   });
   const schema = JSON.stringify(await h.owner.call("schema.types.get", { type }));
   assert.equal(schema.includes('"key":"note"'), false, "the type no longer has the note field");
+  // The Space-wide search is hybrid: a record is also returned for a visible term it shares in meaning with the query ("Retire"), once the re-indexed record is embedded again. So "no hit for the word
+  // and the name" is true only before that, and the property is not that. It is that the answer never depends on what the hidden or retired field held. Wait (bounded) until the re-indexed record
+  // is searchable by its visible name again, so the answers below are the settled ones, then compare.
+  const settledBy = Date.now() + 30_000;
+  while (!(await g(`Retire ${tag}`)).hit) {
+    if (Date.now() > settledBy) assert.fail("the re-indexed record is not searchable by its visible name after 30 s");
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  // (1) the hidden word alone and a fragment of it find nothing, in the typed search and in the Space-wide search
   for (const [label, q] of [
     ["the whole word", SECRET],
     ["a fragment", SECRET.slice(0, 9)],
-    ["the word and the name", `${SECRET} Retire`],
   ] as const) {
     const a = await found(n, q);
     assert.equal(
@@ -448,7 +456,37 @@ test("a field the type has retired, which a grant still hides, is not found by s
       false,
       `after the retire, the Space-wide search for ${label} finds the record as the member: ${w.body.slice(0, 300)}`,
     );
+    assert.equal(w.body.includes(SECRET), false, `the Space-wide answer for ${label} carries the hidden word`);
   }
+  // the typed search (records.search) has no vector leg: it needs every word, so the word and the name finds nothing
+  const typed = await found(n, `${SECRET} Retire`);
+  assert.equal(
+    typed.hit,
+    false,
+    `the typed search for the word and the name finds the record: ${typed.body.slice(0, 300)}`,
+  );
+  assert.equal(
+    typed.body.includes(SECRET),
+    false,
+    "the typed answer for the word and the name carries the hidden word",
+  );
+  // (2) the Space-wide answer for the hidden word plus the name returns only what the visible name returns (never a record the visible words would not find): the retired word adds nothing. Whether the
+  // vector leg returns the record at all for a query with a word the record does not hold depends on the query's own hash (a nonsense word is no fixed control), so the property is the subset.
+  const idsOf = (body: string): string[] =>
+    ((JSON.parse(body) as { hits?: Array<{ kind?: string; id?: string }> }).hits ?? []).map((x) => `${x.kind}:${x.id}`);
+  const withSecret = await g(`${SECRET} Retire`);
+  const byName = new Set(idsOf((await g(`Retire ${tag}`)).body));
+  assert.deepEqual(
+    idsOf(withSecret.body).filter((id) => !byName.has(id)),
+    [],
+    `the Space-wide answer for the hidden word and the name holds a hit the visible name does not return: ${withSecret.body.slice(0, 400)}`,
+  );
+  // (3) no answer carries the hidden word
+  assert.equal(
+    withSecret.body.includes(SECRET),
+    false,
+    "the Space-wide answer for the word and the name carries the hidden word",
+  );
   assert.equal(
     (await found(n, `Retire ${tag}`)).hit,
     true,
