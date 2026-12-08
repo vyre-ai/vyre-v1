@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { act } from "react";
 import { createRoot } from "test-renderer";
-import { find, flush, installDom, press, textOf } from "../../../../../ui/src/testing/dom.ts";
+import { find, flush, installDom, mount, press, textOf } from "../../../../../ui/src/testing/dom.ts";
 import { PhoneNotices } from "./PhoneNotices.tsx";
 import { createNoticeStore } from "./model.ts";
 
@@ -20,8 +20,7 @@ test("a passing notice with Undo shows its line and Undo by itself, and pressing
   installDom();
   let t = 1000;
   const store = createNoticeStore(() => t);
-  const root = createRoot();
-  await act(async () => root.render(<PhoneNotices store={store} />));
+  const root = await mount(createRoot, <PhoneNotices store={store} />);
   let undone = 0;
   await act(async () => void store.pass("Moved Harbor Co to Qualified.", { label: "Undo", run: () => void undone++ }));
   await flush();
@@ -35,15 +34,13 @@ test("a passing notice with Undo shows its line and Undo by itself, and pressing
   await flush();
   assert.equal(undone, 1);
   assert.equal(has(root, "notice-popover"), false, "the row closes when the action is pressed");
-  await act(async () => root.unmount());
 });
 
 test("a passing notice with no action is the dot alone, and an Undo row closes when its time is up", async () => {
   installDom();
   let t = 1000;
   const store = createNoticeStore(() => t);
-  const root = createRoot();
-  await act(async () => root.render(<PhoneNotices store={store} />));
+  const root = await mount(createRoot, <PhoneNotices store={store} />);
   await act(async () => void store.pass("Link copied"));
   await flush();
   assert.equal(has(root, "notice-popover"), false, "no row for a line with nothing to press");
@@ -55,5 +52,4 @@ test("a passing notice with no action is the dot alone, and an Undo row closes w
   await act(async () => store.tick());
   await flush();
   assert.equal(has(root, "notice-popover"), false, "the row closes when its time is up");
-  await act(async () => root.unmount());
 });
