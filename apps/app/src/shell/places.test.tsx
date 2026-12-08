@@ -178,7 +178,10 @@ test("a place whose list is empty says so with the shared empty state", async ()
   (sample.replica as unknown as Loose).resolve("templates.list", () => ({ templates: [] }));
   const out = await mount("sites", rt);
   // Apps opens on Sites (l-sitesready), so the empty state it shows first is the Sites one
-  assert.ok(out.includes("No sites yet."));
+  assert.ok(
+    out.includes("No sites yet") && !out.includes("No sites yet."),
+    "the title ends without a period, like every empty state",
+  );
   assert.ok(!out.includes("Northwind website"));
   assert.deepEqual(listItems({ files: [] }), []);
 });

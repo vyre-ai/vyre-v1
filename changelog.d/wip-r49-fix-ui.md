@@ -1,0 +1,1 @@
+- On a phone, a Space with no automations shows the same "No automations yet" empty state in the list instead of a blank screen under the header.

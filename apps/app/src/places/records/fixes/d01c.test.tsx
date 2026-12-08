@@ -24,12 +24,18 @@ const render = (child: ReactElement, type = "clients"): string => {
 const has = (s: string, needle: string): boolean => s.includes(needle);
 const view: Partial<TableViewState> = { sort: [{ field: "since", dir: "desc" }], hidden: PROTO_CLIENT_HIDDEN };
 
-test("New is a filled button: the ink as its fill and the window as its text", () => {
+test("New is a filled button: the accent as its fill and the accent's own ink as its text", () => {
   const out = render(<RecordViews kind="table" view={view} />);
   const at = out.indexOf('data-testid="records-new"');
   assert.ok(at > 0, "New is there");
   const tag = out.slice(out.lastIndexOf("<", at), out.indexOf(">", at));
-  assert.ok(has(tag, "var(--ink)"), "filled with the ink");
+  assert.ok(has(tag, "background-color:var(--accent)"), "filled with the accent");
+  assert.ok(!has(tag, "background-color:var(--ink)"), "no longer filled with the ink");
+  const end = out.indexOf("</button>", at);
+  assert.ok(
+    has(out.slice(at, end > 0 ? end : undefined), "var(--accent-ink)"),
+    "the glyph and label are drawn in the accent's ink",
+  );
 });
 
 test("one status line says how many records and holds Go to row, and the foot averages a rating under its column", () => {
