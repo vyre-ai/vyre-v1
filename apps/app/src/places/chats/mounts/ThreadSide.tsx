@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { SIDEBAR } from "../../../../../../ui/src/SidePane/layout.ts";
 import { SidePane } from "../../../../../../ui/src/SidePane/index.tsx";
 import { useMenu } from "../../../../../../ui/src/Menu/index.tsx";
 import type { CapMap } from "../../../../../../generated/types.ts";
@@ -19,8 +20,8 @@ type ThreadOut = CapMap["threads.get"]["out"];
 type ThreadsOut = CapMap["threads.list"]["out"];
 
 export const THREAD_SIDE_W = 400;
-/** The Chats sidebar's width (ChatsMounted SIDEBAR_W, not imported: it imports this file). */
-const SIDEBAR_BESIDE = 264;
+/** The Chats sidebar column at its default width (the shared SIDEBAR.def). */
+const SIDEBAR_BESIDE = SIDEBAR.def;
 /** The Thread pane's width when the person has not dragged it: about 40% of the room beside the sidebar, never under 360 nor over 560 px, so the channel stays the main pane and keeps room for its name. */
 export function threadSideWidth(windowWidth: number): number {
   return windowWidth > 0

@@ -58,7 +58,7 @@ export function InboxPhoneShell({
 
 export { CallTitlePill as InboxCallTitlePill };
 
-export const SIDEBAR_W = 264;
+export const SIDEBAR_W = SIDEBAR_DEFAULT;
 
 export function InboxLoading(): ReactElement {
   return (

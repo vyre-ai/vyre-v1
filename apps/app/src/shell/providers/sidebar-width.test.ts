@@ -10,7 +10,9 @@ const SRC = path.join(fileURLToPath(new URL(".", import.meta.url)), "..", "..");
 
 /** A constant named like a sidebar or tree column that is set to a bare number. */
 export function ownSidebarWidths(text: string): string[] {
-  return [...text.matchAll(/\b(?:const|let)\s+((?:SIDEBAR|TREE|SIDE)\w*)\s*(?::\s*number\s*)?=\s*\d+\s*;/g)].map((m) => m[1]!);
+  return [...text.matchAll(/\b(?:const|let)\s+((?:SIDEBAR|TREE|SIDE)\w*)\s*(?::\s*number\s*)?=\s*\d+\s*;/g)].map(
+    (m) => m[1]!,
+  );
 }
 
 test("the scan finds a hard-coded sidebar width and nothing else", () => {
@@ -19,12 +21,20 @@ test("the scan finds a hard-coded sidebar width and nothing else", () => {
 });
 
 test("no place or provider hard-codes a width for the shared sidebar column", () => {
-  const dirs = ["shell/providers", "places/chats", "places/chats/mounts", "places/records", "places/files", "places/inbox"];
+  const dirs = [
+    "shell/providers",
+    "places/chats",
+    "places/chats/mounts",
+    "places/records",
+    "places/files",
+    "places/inbox",
+  ];
   const bad: string[] = [];
   for (const d of dirs)
     for (const e of fs.readdirSync(path.join(SRC, d), { withFileTypes: true })) {
       if (!e.isFile() || !/\.tsx?$/.test(e.name) || /\.test\.tsx?$/.test(e.name)) continue;
-      for (const n of ownSidebarWidths(fs.readFileSync(path.join(SRC, d, e.name), "utf8"))) bad.push(`${d}/${e.name} ${n}`);
+      for (const n of ownSidebarWidths(fs.readFileSync(path.join(SRC, d, e.name), "utf8")))
+        bad.push(`${d}/${e.name} ${n}`);
     }
   assert.deepEqual(bad, [], "use SIDEBAR_DEFAULT (shell/sidebar) or SIDEBAR.def (ui/src/SidePane/layout.ts)");
 });

@@ -3,6 +3,7 @@
 // rules) sit over it. Every door is one `Go` function over the pure `step`: a face's "Open Intake's Page", the helper icon, the channel menu's "Connect an Outside Agent", the Computer
 // chip, a face in the sidebar, a request in Needs you all end in the same place. The data comes from the runtime the shell built for the open Space (live queries over the kept copy
 // and `call`), never from sample data. A link from another place arrives as `hash` and becomes the first thing shown.
+import { SIDEBAR } from "../../../../../../ui/src/SidePane/layout.ts";
 import { shellTarget, useViewer } from "../../../shell/reach/viewer.ts";
 import { useComputersAvailable } from "../../../shell/computers-available.ts";
 import { ImportedSession } from "../imported/ImportedSession.tsx";
@@ -136,7 +137,7 @@ type ComputersOut = CapMap["computers.list"]["out"];
 type ComputerOut = CapMap["computers.get"]["out"];
 type RecordingOut = CapMap["computers.recording.get"]["out"];
 
-export const SIDEBAR_W = 264;
+export const SIDEBAR_W = SIDEBAR.def;
 export const PANE_W = 340;
 export const TERMINAL_W = 480;
 /** Under this width the agent's pane and the terminal fill the window (the sidebar is the shell's slot, which has its own phone view). */

@@ -1,7 +1,7 @@
 // The Files place in the shell (spec 3.5): the list of the open folder, Recent, Starred, Shared with me, Trash or Knowledge, with the Files sidebar in the shared place sidebar slot (P-L9_22).
 // Where the list is, the selection and Quick Look are the place's own state. On a phone the sidebar is the list and the body opens when a row is chosen. Before the Space's runtime exists
 // the place draws its loading frames.
-import { isPhoneWidth } from "../../../../../ui/src/SidePane/layout.ts";
+import { SIDEBAR, isPhoneWidth } from "../../../../../ui/src/SidePane/layout.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import type { MountRow } from "../../places/files/mounts/index.ts";
@@ -43,7 +43,7 @@ import { AgentFileGate, ReviewScreen, reviewKind } from "./files-review-screens.
 import { FileDetail } from "./file-detail.tsx";
 import { FileTrail } from "../../places/files/viewer/FileTrail.tsx";
 
-const TREE_W = 240;
+const TREE_W = SIDEBAR.def;
 
 /** The open folder's list, with the status line of a mount above it when the folder is the root of one. */
 function FolderBody({
