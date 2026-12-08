@@ -56,6 +56,8 @@ import { copyLinkText, itemLink } from "../../../share/rows.ts";
 import type { Person, RecordDone, RecordDraft, TaskDone, TaskDraft } from "./NoteSheets.tsx";
 import { Btn, IconBtn, Keycap, LinkPictures, Swatch, TickBox, dom, pressPoint, web } from "./parts.tsx";
 import { CLOSED, barStep, createInput, fromDataUri, pasteKind, takeStep } from "./take.ts";
+import { ACTION_NOTICE_MS, PASSING_MS } from "../../../shell/noticeslot/model.ts";
+import { useLineNotice } from "../../../shell/noticeslot/use-notice.ts";
 import type { Bar, LinkPreview, Take, TakeAct } from "./take.ts";
 
 /** Under this width the page is the phone's: two columns, Take a note at the foot, a note opens as a page. */
@@ -1381,37 +1383,8 @@ export function NotesPage({
       />
     </View>
   ) : null;
-  const toast = bar ? (
-    <View style={st.toastWrap} pointerEvents="box-none">
-      <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={st.toast} testID="notes-bar">
-        <Text numberOfLines={1} style={st.toastText}>
-          {bar.text}
-        </Text>
-        {bar.undo ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Undo"
-            onPress={undo}
-            style={st.toastBtn}
-            testID="notes-undo"
-          >
-            <Text style={st.toastAct} {...dom({ dataSet: { nbaract: "true" } })}>
-              Undo
-            </Text>
-          </Pressable>
-        ) : null}
-        <IconBtn
-          icon="x"
-          label="Dismiss"
-          iconSize={13}
-          size={24}
-          color="color-mix(in srgb, var(--win) 60%, transparent)"
-          onPress={() => setBar(null)}
-          testID="notes-bar-dismiss"
-        />
-      </View>
-    </View>
-  ) : null;
+  // a line (Pinned, Note deleted with Undo) shows in the title bar (shell/noticeslot), not as a pill over the page
+  useLineNotice(bar, bar?.undo ? { label: "Undo", run: undo } : undefined, bar?.undo ? ACTION_NOTICE_MS : PASSING_MS);
 
   if (phone) {
     return (
@@ -1517,7 +1490,6 @@ export function NotesPage({
           ) : null}
           {askPane}
           {layer}
-          {toast}
           {menu.element}
         </View>
       </LinkPictures.Provider>
@@ -1586,7 +1558,6 @@ export function NotesPage({
                 {body}
               </View>
             </ScrollView>
-            {toast}
           </View>
           {askPane}
         </View>
@@ -1704,22 +1675,6 @@ const st = StyleSheet.create({
   aboutK: { fontSize: 11.5, color: "var(--ink-4)" as string },
   aboutT: { fontSize: 13, fontWeight: "500", color: "var(--ink)" as string, marginTop: 1 },
   aboutS: { fontSize: 12, color: "var(--ink-3)" as string, marginTop: 2 },
-  toastWrap: { position: "absolute", left: 0, right: 0, bottom: 20, alignItems: "center", zIndex: 30 },
-  toast: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    height: 40,
-    paddingLeft: 14,
-    paddingRight: 6,
-    borderRadius: 12,
-    backgroundColor: "var(--ink)" as string,
-    maxWidth: "92%",
-    ...(web ? ({ boxShadow: "var(--sh-pop)" } as object) : null),
-  },
-  toastText: { fontSize: 13, color: "var(--win)" as string, flexShrink: 1 },
-  toastBtn: { height: 28, paddingHorizontal: 10, borderRadius: 8, justifyContent: "center" },
-  toastAct: { fontSize: 13, fontWeight: "600" },
   empty: { alignItems: "center", alignSelf: "center", marginTop: 56, maxWidth: 380, width: "100%" },
   art: {
     width: 88,

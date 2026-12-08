@@ -1,0 +1,1 @@
+- A change on the Records board, in Notes and in Chats now says so in the title bar (with Undo while it can be put back) instead of floating a pill over the page; the test email line in the email editor sits in the page, not over it. A new guard test fails if a toast pill is positioned over the bottom of a screen again.

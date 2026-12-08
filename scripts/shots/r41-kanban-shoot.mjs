@@ -261,10 +261,7 @@ let touchBad = 0;
   const after = await laneOf("cl_0");
   // the drop was taken by the lane under the finger: the card moved, or the stage refused it (reason on the card) or asked for fields
   const handled = await page.evaluate(
-    () =>
-      !!document.querySelector(
-        '[data-testid="card-refused-cl_0"], [data-testid="card-fields-cl_0"], [data-testid="board-toast"]',
-      ),
+    () => !!document.querySelector('[data-testid="card-refused-cl_0"], [data-testid="card-fields-cl_0"]'),
   );
   const dragOk = lifted && scrolledByDrag > 0 && (handled || (after !== null && after !== "lead"));
   if (!swipeOk) touchBad++;

@@ -38,7 +38,6 @@ import { ConnectOutsideAgent } from "./ConnectOutsideAgent.tsx";
 import type { ConnectProps } from "./ConnectOutsideAgent.tsx";
 import { SearchPage } from "../search/SearchPage.tsx";
 import type { SearchData } from "../search/SearchPage.tsx";
-import { TextButton } from "../conversation/parts.tsx";
 import {
   channelThread,
   isChannelId,
@@ -122,6 +121,8 @@ import {
 import { openSkills } from "../install/open.ts";
 import type { Act, Route, Shown } from "./route.ts";
 import { nameOr } from "../names.ts";
+import { ACTION_NOTICE_MS, PASSING_MS } from "../../../shell/noticeslot/model.ts";
+import { useLineNotice } from "../../../shell/noticeslot/use-notice.ts";
 import { viewing } from "../../../shell/noticeslot/viewing.ts";
 import { LoadFailed, onBackToStart } from "../../../../../../ui/src/States/Loads.tsx";
 import type { LoadFailure } from "../../../../../../ui/src/States/Loads.tsx";
@@ -260,6 +261,21 @@ export function ChatsMounted({
     const t = setTimeout(() => setLineState(null), LINE_MS);
     return () => clearTimeout(t);
   }, [line]);
+  // the line (Copied the name, Could not open the Ask, with its one action) shows in the title bar (shell/noticeslot), not as a pill over the chat
+  useLineNotice(
+    line,
+    line?.action
+      ? {
+          label: line.action.label,
+          run: () => {
+            const run = line.action?.run;
+            setLineState(null);
+            run?.();
+          },
+        }
+      : undefined,
+    line?.action ? ACTION_NOTICE_MS : PASSING_MS,
+  );
 
   const routeNow = useRef(shown.route.view);
   routeNow.current = shown.route.view;
@@ -1558,22 +1574,6 @@ export function ChatsMounted({
             terminal={terminal}
             window={window}
           />
-          {line ? (
-            <View testID="chats-line" accessibilityRole="alert" accessibilityLiveRegion="polite" style={st.toast}>
-              <Text style={st.toastText}>{line.text}</Text>
-              {line.action ? (
-                <TextButton
-                  label={line.action.label}
-                  testID="chats-line-action"
-                  onPress={() => {
-                    const run = line.action?.run;
-                    setLineState(null);
-                    run?.();
-                  }}
-                />
-              ) : null}
-            </View>
-          ) : null}
           {/* the agent's desk (rightpane/Desk.tsx): a full view or a small live picture over the chat, opened from the Computer tab */}
           <DeskHost />
         </View>
@@ -1764,19 +1764,4 @@ const st = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   terminal: { minHeight: 0 },
   terminalFull: { flex: 1, minWidth: 0, minHeight: 0 },
-  toast: {
-    position: "absolute",
-    left: 16,
-    bottom: 16,
-    maxWidth: 420,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: "var(--raised)" as string,
-    boxShadow: "var(--sh-pop)" as string,
-  },
-  toastText: { fontSize: 12.5, color: "var(--ink)" as string },
 });

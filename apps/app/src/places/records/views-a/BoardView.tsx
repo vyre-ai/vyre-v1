@@ -36,7 +36,9 @@ import type { CardFace, Clause, FieldDef, Lane, RecordRow } from "./model.ts";
 import { ViewHead, useViewState } from "./view.tsx";
 import type { ViewCtx } from "./view.tsx";
 import { Cell } from "../board/Cell.tsx";
-import { Hints, SelectBar, Toast } from "../board/Chrome.tsx";
+import { Hints, SelectBar } from "../board/Chrome.tsx";
+import { ACTION_NOTICE_MS, PASSING_MS } from "../../../shell/noticeslot/model.ts";
+import { useLineNotice } from "../../../shell/noticeslot/use-notice.ts";
 import type { ToastLine } from "../board/Chrome.tsx";
 import type { Board } from "../board/ctx.ts";
 import { FacePanel } from "../board/FacePanel.tsx";
@@ -435,6 +437,12 @@ export function BoardView({ ctx }: { ctx: ViewCtx }): ReactElement {
       );
     })();
   };
+  // what moved says so in the title bar (shell/noticeslot), with Undo while it can be put back
+  useLineNotice(
+    toast,
+    toast?.undo ? { label: "Undo", run: undoLast } : undefined,
+    toast?.undo ? ACTION_NOTICE_MS : PASSING_MS,
+  );
   /** The fields a card's form saved: write them and move the card, in one step. */
   const fieldsDone = async (entered: Entered): Promise<string | null> => {
     const m = mvRef.current;
@@ -956,7 +964,6 @@ export function BoardView({ ctx }: { ctx: ViewCtx }): ReactElement {
           />
         ) : null}
         {peek ? <RecordPeek board={board} id={peek} onClose={() => setPeek(null)} /> : null}
-        <Toast line={toast} onUndo={undoLast} onClose={() => setToast(null)} />
       </View>
       <Hints open={keysOpen} onToggle={() => setKeysOpen((o) => !o)} />
       {menu.element}
