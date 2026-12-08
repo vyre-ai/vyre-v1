@@ -53,3 +53,22 @@ test("the scheduler probe names a scheduled job that is late and says why", asyn
   ]);
   assert.match(retry.detail ?? "", /it failed \(boom\) and waits to try again/);
 });
+
+test("stop() halts the timer and waits for running jobs, but a stopped scheduler still ticks by hand and starts again; close() is the end", async () => {
+  let t = 1_000;
+  let calls = 0;
+  const s = new Scheduler({ now: () => t });
+  s.add({ name: "j", schedule: { everyMs: 10 }, run: () => void calls++ });
+  await s.stop();
+  t += 10;
+  await s.tick();
+  assert.equal(calls, 1, "a tick after stop() starts the due job");
+  await s.start();
+  await s.stop();
+  s.close();
+  t += 10;
+  await s.tick();
+  const before = calls;
+  await s.start();
+  assert.equal(calls, before, "a closed scheduler starts nothing");
+});

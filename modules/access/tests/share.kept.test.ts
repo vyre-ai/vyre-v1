@@ -365,3 +365,30 @@ test("a folder asked to follow the record it already follows changes nothing: no
   assert.deepEqual(emitted, [], "the same ask again writes nothing");
   assert.equal(storeOf(host()).epoch, epoch, "and the access state is where it was");
 });
+
+test("a write that lands while the rows are read in pages makes the pages be read again, never every row in one stretch", async () => {
+  const { raw } = fresh("primemoved");
+  seed(raw);
+  const whole: string[] = [];
+  const paged: string[] = [];
+  let bumped = 0;
+  const all = raw.all.bind(raw);
+  raw.all = ((sql: string, ...a: unknown[]) => {
+    const rows = all(sql, ...a);
+    if (/FROM access_my_access/.test(sql)) {
+      (/rowid > \?/.test(sql) ? paged : whole).push(sql);
+      // the first read of the pages is followed by a write the counters see (a consumer folding an event on a slow disk)
+      if (/rowid > \?/.test(sql) && bumped === 0) {
+        bumped++;
+        raw.run(`UPDATE access_local_my_state SET "rows" = "rows" + 1 WHERE "id" = 1`);
+      }
+    }
+    return rows;
+  }) as typeof raw.all;
+  const moved = shareKept.primeMoved;
+  assert.deepEqual(await lists(raw, "usr_mia"), ["fld_1"]);
+  assert.equal(bumped, 1, "the write landed during the first read of the pages");
+  assert.equal(shareKept.primeMoved, moved + 1, "what was read was thrown away and read again");
+  assert.equal(whole.length, 0, `no read of every row in one stretch: ${whole.join(" | ")}`);
+  assert.ok(paged.length >= 2, "the pages were read twice");
+});

@@ -191,6 +191,8 @@ export const shareKept = {
   sliced: 0,
   discarded: 0,
   settleSkips: 0,
+  /** primeShare read the my_access rows and the tables moved meanwhile, so it read them again */
+  primeMoved: 0,
   stampShared: 0,
   logCompared: 0,
   baseReused: 0,
@@ -447,33 +449,43 @@ export async function primeShare(ctx: AccessCtx): Promise<void> {
   if (!raw || SHARES.has(ctx.db) || PRIMED.has(raw)) return;
   const kept = KEPT.get(raw);
   if (kept && kept.ss.fresh >= 0) return;
-  const st = stateOf(ctx.db);
-  if (!st) return;
-  const ss = loadShare(ctx, []);
-  ss.byRes = new Map(); // filled with the rows below; folders and placement are read by loadShare; the my_access rows are added a page at a time below, so no step holds the loop for all of them
-  for (let after = 0; ; ) {
-    let page: Record<string, unknown>[];
-    try {
-      page = ctx.db.all(
-        "SELECT rowid AS _rid, * FROM access_my_access WHERE rowid > ? ORDER BY rowid LIMIT 2000",
-        after,
-      ) as Record<string, unknown>[];
-    } catch {
-      return; // a Space from before the table: shareOf reads what there is, as it always did
+  // A write that lands while the pages are read (a consumer folding an event, on a slow disk or a busy loop) moves the counters, and what was read is then thrown away. Read again, in pages: the alternative
+  // is shareOf reading every row in one stretch (about 100 ms on a Space of 38,000 records), which held the loop over its bound in the first requests after a start. Only after PRIME_TRIES does that remain.
+  for (let attempt = 0; attempt < PRIME_TRIES; attempt++) {
+    const st = stateOf(ctx.db);
+    if (!st) return;
+    const ss = loadShare(ctx, []);
+    ss.byRes = new Map(); // filled with the rows below; folders and placement are read by loadShare; the my_access rows are added a page at a time below, so no step holds the loop for all of them
+    for (let after = 0; ; ) {
+      let page: Record<string, unknown>[];
+      try {
+        page = ctx.db.all(
+          "SELECT rowid AS _rid, * FROM access_my_access WHERE rowid > ? ORDER BY rowid LIMIT 2000",
+          after,
+        ) as Record<string, unknown>[];
+      } catch {
+        return; // a Space from before the table: shareOf reads what there is, as it always did
+      }
+      for (const r of page) {
+        after = Number(r["_rid"]);
+        delete r["_rid"];
+      }
+      addAccessRows(ss, page);
+      if (page.length < 2000) break;
+      await loopTurn();
     }
-    for (const r of page) {
-      after = Number(r["_rid"]);
-      delete r["_rid"];
+    await loopYield();
+    const now = stateOf(ctx.db);
+    if (!now || now.rows !== st.rows || now.folders !== st.folders) {
+      shareKept.primeMoved++;
+      continue;
     }
-    addAccessRows(ss, page);
-    if (page.length < 2000) break;
-    await loopTurn();
+    PRIMED.set(raw, { ss, rows: st.rows, folders: st.folders });
+    return;
   }
-  await loopYield();
-  const now = stateOf(ctx.db);
-  if (!now || now.rows !== st.rows || now.folders !== st.folders) return;
-  PRIMED.set(raw, { ss, rows: st.rows, folders: st.folders });
 }
+/** How many times primeShare reads again when the tables moved under it. */
+const PRIME_TRIES = 4;
 
 function persistFolders(ctx: AccessCtx, ss: ShareStore): void {
   const db = ctx.db;

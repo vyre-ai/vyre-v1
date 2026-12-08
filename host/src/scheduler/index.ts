@@ -101,7 +101,7 @@ export class Scheduler {
   private log: Logger | undefined;
   private onRun: NonNullable<SchedulerOptions["onRun"]>;
   private timer: ReturnType<typeof setInterval> | null = null;
-  /** set by close() and stop(): no job starts after it, not even in a tick that was already running */
+  /** set by close() only (the daemon is stopping for good): no job starts after it, not even in a tick that was already running. stop() leaves it alone, so a stopped scheduler can be started again and tick() still runs by hand */
   private closed = false;
   private inflight = new Set<Promise<void>>();
   /** names of the jobs running now (the event-loop lag guard says who was in flight when the loop stalled) */
@@ -184,8 +184,12 @@ export class Scheduler {
     }
   }
 
+  /** Stops the timer and waits for the jobs that run. Does not close the scheduler: start() works again and tick() still starts due jobs (the supervisor restarts the unit this way; tests tick by hand). */
   async stop(): Promise<void> {
-    this.close();
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
     // a job a running tick started a moment ago is in the set by now, and one that ends may have been the last: look again until nothing runs
     while (this.inflight.size > 0) await Promise.allSettled([...this.inflight]);
   }
