@@ -219,6 +219,7 @@ export async function signOut(ctx: IdentityCtx, input: { sessionId?: string }) {
   if (!target) return ok;
   endSessionRow(ctx, a.person_id, target);
   ctx.keyring?.clear(a.person_id); // signing out locks their Mine items on this node (ruling 62)
+  ctx.keyring?.closeWrap?.(a.person_id); // and the server's wrap no longer reopens for a password sign-in that has not unlocked (ruling 87)
   return ok;
 }
 

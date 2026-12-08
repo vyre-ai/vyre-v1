@@ -29,6 +29,9 @@ export interface KeyWraps {
   enforce(): number;
   /** When the person pressed Lock at the Space's door (ms), 0 when never or since unlocked: a restart reopens the key only for a session made after it. */
   lockedAt(personId: string): number;
+  /** The last session that held the person's key ended (signed out everywhere): a password sign-in no longer reopens the wrap until it hands its own key over at the door. A provider's proof still does. */
+  close(personId: string): void;
+  closed(personId: string): boolean;
   lock(personId: string): void;
 }
 
@@ -54,6 +57,7 @@ export function createKeyWraps(w: {
     );
     o.db.run("CREATE TABLE IF NOT EXISTS host_person_wrap_off (person_id TEXT PRIMARY KEY, at INTEGER NOT NULL)");
     o.db.run("CREATE TABLE IF NOT EXISTS host_person_wrap_lock (person_id TEXT PRIMARY KEY, at INTEGER NOT NULL)");
+    o.db.run("CREATE TABLE IF NOT EXISTS host_person_wrap_closed (person_id TEXT PRIMARY KEY, at INTEGER NOT NULL)");
     ready = true;
   };
   const aad = (personId: string): string => `vyre.person-wrap.v1:${o.space()}:${personId}`;
@@ -73,6 +77,7 @@ export function createKeyWraps(w: {
       if (w.db() !== null) {
         table();
         o.db.run("DELETE FROM host_person_wrap_lock WHERE person_id = ?", personId);
+        o.db.run("DELETE FROM host_person_wrap_closed WHERE person_id = ?", personId);
       }
       if (key.length !== 32 || w.db() === null || !o.enabled() || forgotten(personId)) return false;
       const box = aesWrap(o.secret(), key, aad(personId));
@@ -125,6 +130,14 @@ export function createKeyWraps(w: {
       o.db.run("DELETE FROM host_person_wrap_off WHERE person_id = ?", personId);
     },
     forgotten,
+    close(personId) {
+      table();
+      o.db.run("INSERT OR REPLACE INTO host_person_wrap_closed (person_id, at) VALUES (?, ?)", personId, Date.now());
+    },
+    closed(personId) {
+      table();
+      return o.db.all("SELECT 1 AS x FROM host_person_wrap_closed WHERE person_id = ?", personId).length > 0;
+    },
     lockedAt(personId) {
       table();
       return (

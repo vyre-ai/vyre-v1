@@ -1744,7 +1744,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       // a session's age never ends it (identity_sessions.expires_at is enforced nowhere): every live proven session counts
       return (
         (db?.all(
-          `SELECT id FROM identity_sessions WHERE person_id = ? AND revoked_at IS NULL AND created_at > ?`,
+          // After the person signed out everywhere (the wrap is closed) only a provider's proof (SSO, GitHub) reopens it: a password sign-in hands its own key over at the unlock, and is locked until it does (ruling 87).
+          `SELECT id FROM identity_sessions WHERE person_id = ? AND revoked_at IS NULL AND created_at > ?${keyWraps?.closed(p) ? " AND method IN ('sso', 'github')" : ""}`,
           p,
           since,
         ) as Array<{ id: string }>) ?? []

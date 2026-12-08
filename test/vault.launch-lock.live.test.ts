@@ -2,7 +2,7 @@
 // has a real key bundle, her own Claude sign-in in Mine and the Space AI key standing by. The app side is the real client code (remoteGateState, serverKeyState, passwordKeyState, unlockWithPassword)
 // talking to the daemon through the Space's https key door. Three moments:
 //   1. the key is held on the server: her turn runs on her Mine sign-in, and the launch check goes straight in;
-//   2. the app is relaunched after the server restarted (no device holds the key): the launch check says "locked"; with Not now her chat is answered by the Space key under the one line that says why;
+//   2. the server restarts and the wrap reopens the key, so the launch check goes straight in (ruling 87); after she presses Lock and a restart no device holds the key: the launch check says "locked"; with Not now her chat is answered by the Space key under the one line that says why;
 //   3. she unlocks with her password: the key is held, her next turn runs on her Mine sign-in, and the launch check goes straight in.
 import { MINE_CLOSED } from "../modules/vault/handlers/items.ts";
 import test from "node:test";
@@ -77,7 +77,15 @@ test("launch lock on a Space server: held, goes straight in; relaunched with the
     assert.equal((await ask(d, agentId, sara, "held")).reply, mine);
     assert.equal(await gate(sara.token), "open", "the server holds the key: nothing to ask");
 
-    // 2. the server restarts and the app is relaunched: no device holds the key
+    // 2. the server restarts and the app is relaunched: ruling 87 (8 Dec 2026), the machine-sealed wrap reopens her key for her live session and the launch check goes straight in
+    await d.stop();
+    d = await start();
+    through();
+    forgetKey();
+    assert.equal(await gate(sara.token), "open", "the restart did not lock her: the wrap reopened the key");
+    assert.equal((await ask(d, agentId, sara, "after the update")).reply, mine);
+    // she presses Lock and the server restarts again: nobody holds the key
+    assert.equal((await door(d, sara.token, "lock")).status, 204);
     await d.stop();
     d = await start();
     through();
@@ -85,7 +93,7 @@ test("launch lock on a Space server: held, goes straight in; relaunched with the
     assert.equal(
       await gate(sara.token),
       "locked",
-      "relaunched, the server lost it, nobody holds it, she has a password: the lock shows",
+      "she pressed Lock before the restart, nobody holds the key, she has a password: the lock shows",
     );
     // Not now: her Mine sign-in stays closed and the chat is answered by the Space AI key, under the one line that says why
     const closed = await ask(d, agentId, sara, "not now");
