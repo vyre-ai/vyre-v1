@@ -1,0 +1,1 @@
+- Allow and Deny cards on the Automations first page: a card you have answered stays gone even if a slower read of the waiting list finishes after your answer.
