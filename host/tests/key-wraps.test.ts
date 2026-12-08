@@ -102,3 +102,15 @@ test("Lock is remembered across a restart until the next unlock", () => {
   assert.equal(w.make("usr_a", KEY), false);
   assert.equal(w.lockedAt("usr_a"), 0);
 });
+
+test("signing out closes the wrap to password sign-ins until the next unlock (ruling 87)", () => {
+  const { w } = rig();
+  assert.equal(w.closed("usr_a"), false);
+  w.make("usr_a", KEY);
+  w.close("usr_a");
+  assert.equal(w.closed("usr_a"), true);
+  assert.equal(w.closed("usr_b"), false, "one person closes only their own wrap");
+  assert.ok(w.open("usr_a"), "the wrap itself stays: a provider proof still opens it");
+  w.make("usr_a", KEY);
+  assert.equal(w.closed("usr_a"), false, "a key handed over at the door is an unlock");
+});

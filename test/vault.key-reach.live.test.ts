@@ -1,7 +1,7 @@
 // The person's key reaches the Space server so their own Mine sign-in answers their server turns (owner, 4 Nov: "everything in my Vault must be accessible to me, from any device"). A Team server, a member
 // with two devices, a Space AI key standing by so a locked key shows as a turn on it:
 //   1. a device that was resumed (a stored session, never unlocked here) runs its server turn on the member's Mine sign-in, because another device of theirs handed the key over;
-//   2. the server restarts with the unlocked device's app still open: that app hands the kept key back when its link is live again, and the resumed device's next turn runs on the Mine sign-in too;
+//   2. the server restarts (ruling 87): the wrap reopens her key for her live sessions at once, and the open app can still hand the kept key back when its link is live again; the resumed device's next turn runs on the Mine sign-in too;
 //   3. after the person signs out everywhere the key is gone: the next sign-in, with nothing handed over, is locked and the Space AI key answers instead.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -75,10 +75,11 @@ test("a resumed device's server turn runs on the member's Mine sign-in; after a 
       Parameters<typeof boot>[3]
     >);
     try {
+      // ruling 87 (8 Dec 2026): the server's machine-sealed wrap reopens her key for her live sessions after a restart, with no app open and nothing typed
       assert.equal(
         ((await (await door(d2, sara.token, "status")).json()) as { held: boolean }).held,
-        false,
-        "the restart took the key out of memory",
+        true,
+        "the restart did not take her key: the wrap reopened it for her live session",
       );
       const viaDoor: typeof fetch = (url, init) =>
         fetch(String(url).replace(SPACE_URL, d2.url), {

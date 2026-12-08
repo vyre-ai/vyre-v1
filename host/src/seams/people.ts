@@ -501,6 +501,7 @@ export function createPeopleExtras(
                       }
                     },
                     dropWrap: (personId: string) => d.wraps!.drop(personId),
+                    closeWrap: (personId: string) => d.wraps!.close(personId),
                   }
                 : {}),
             },
