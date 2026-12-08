@@ -90,7 +90,7 @@ export function ChartsView({ ctx }: { ctx: ViewCtx }): ReactElement {
     return (
       <View style={k.main} testID="records-charts">
         {head}
-        <States kind="empty" title={`${def.plural} have no field to group a chart by.`} icon="records" />
+        <States kind="empty" title={`${def.plural} have no field to group a chart by`} icon="records" />
         {menu.element}
       </View>
     );
@@ -113,7 +113,7 @@ export function ChartsView({ ctx }: { ctx: ViewCtx }): ReactElement {
             kind="empty"
             title={
               st.v.clauses.length > 0 || st.v.find
-                ? "Nothing matches these filters."
+                ? "Nothing matches these filters"
                 : `No ${def.plural.toLowerCase()} yet`
             }
             icon="records"

@@ -43,6 +43,6 @@ export function listView(
   return {
     head: { title: "Automations", count: rows.filter((r) => r.state === "needs").length },
     rows: shown,
-    empty: shown.length > 0 ? null : q !== "" ? `Nothing called “${query.trim()}”.` : "No automations yet.",
+    empty: shown.length > 0 ? null : q !== "" ? `Nothing called “${query.trim()}”` : "No automations yet",
   };
 }

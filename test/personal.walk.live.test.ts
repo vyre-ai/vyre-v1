@@ -447,7 +447,7 @@ test("a fresh Personal Space: the first hour works end to end in the real app", 
         .filter({ hasText: "Weekly digest" })
         .first()
         .waitFor({ timeout: 15_000 });
-      assert.equal(await page.getByText("No automations yet.").count(), 0, "the empty line is gone");
+      assert.equal(await page.getByText("No automations yet").count(), 0, "the empty line is gone");
     });
 
     await step("Settings: change the theme", async () => {

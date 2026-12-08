@@ -11,6 +11,15 @@ const tabNames = (page: Pg): Promise<string[]> =>
     ),
   );
 
+// the strip's tabs with the one that is selected: the Console is one tab, so Open in New Tab on its rows must focus that tab, not add a second
+const tabStates = (page: Pg): Promise<{ label: string; selected: boolean }[]> =>
+  page.evaluate(() =>
+    [...(document.querySelector('[data-testid="tab-strip"]')?.querySelectorAll('[role="tab"]') ?? [])].map((e) => ({
+      label: e.getAttribute("aria-label") ?? "",
+      selected: e.getAttribute("aria-selected") === "true",
+    })),
+  );
+
 export async function rowMenuWalk(t: TestContext, places: readonly string[], tag: string): Promise<void> {
   const k = await bootNav({ width: 1440, height: 900, scheme: "dark", tag });
   if (!k) {
@@ -92,7 +101,14 @@ export async function rowMenuWalk(t: TestContext, places: readonly string[], tag
       await page.waitForTimeout(1500);
       const after = await tabNames(page);
       say(`${name}: tabs ${before} -> ${after.length} (${after.join(" | ")})`);
-      assert.equal(after.length, before + 1, `${name}: Open in New Tab made a tab`);
+      if (name === "console") {
+        // one Console tab by design (rc.49): the row's Open in New Tab shows its page in the Console tab, which is already open, and makes no second one
+        const states = await tabStates(page);
+        const consoleTabs = states.filter((x) => /^Console\b/.test(x.label));
+        assert.equal(after.length, before, `${name}: Open in New Tab made no second tab`);
+        assert.equal(consoleTabs.length, 1, `${name}: exactly one Console tab (${after.join(" | ")})`);
+        assert.equal(consoleTabs[0]!.selected, true, `${name}: the one Console tab is the selected tab`);
+      } else assert.equal(after.length, before + 1, `${name}: Open in New Tab made a tab`);
       // the keyboard reaches the same menu
       await place(name);
       const r2 = row();

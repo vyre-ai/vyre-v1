@@ -76,7 +76,7 @@ export function CalendarView({ ctx }: { ctx: ViewCtx }): ReactElement {
     return (
       <View style={c.main} testID="records-calendar">
         {head}
-        <States kind="empty" title={`${def.plural} have no date field to place on a calendar.`} icon="records" />
+        <States kind="empty" title={`${def.plural} have no date field to place on a calendar`} icon="records" />
       </View>
     );
   }

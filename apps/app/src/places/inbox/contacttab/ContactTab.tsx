@@ -815,7 +815,7 @@ function Tab({ conversationId, contactId, ...props }: ContactTabProps): ReactEle
         onContentSizeChange={keepEnd}
         onLayout={keepEnd}
       >
-        {feed.length === 0 && cards.length === 0 ? <States kind="empty" title="No messages yet." icon="chat" /> : null}
+        {feed.length === 0 && cards.length === 0 ? <States kind="empty" title="No messages yet" icon="chat" /> : null}
         {each(feed, (f): ReactElement => {
           switch (f.kind) {
             case "day":

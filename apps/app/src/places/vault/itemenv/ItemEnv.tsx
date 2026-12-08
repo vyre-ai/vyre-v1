@@ -488,7 +488,7 @@ export function ItemEnv({
             ) : null}
             {fields.length === 0 ? (
               <Text style={s.empty} testID="env-empty">
-                No fields yet.
+                No fields yet
               </Text>
             ) : null}
             {fieldLines}

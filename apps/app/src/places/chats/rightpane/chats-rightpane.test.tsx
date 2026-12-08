@@ -1037,7 +1037,7 @@ test("Computer tab of an agent with no old desktop: one plain pane, nothing to s
     assert.ok(
       has(out, 'data-testid="computer-none"') &&
         has(out, "They appear here once this Space can run them") &&
-        has(out, "Docker on the computer this Space runs on") &&
+        has(out, "That needs a computer with Docker") &&
         !has(out, "desktop"),
       "it says what would give this Space a terminal and a browser, and never mentions a desktop",
     );
@@ -1052,8 +1052,13 @@ test("Computer tab of an agent with no old desktop: one plain pane, nothing to s
   // without the Console link (a member), the words do not send them there (review F4)
   const member = clean(renderToStaticMarkup(<ComputerNone name="Dex" />));
   assert.ok(!has(member, "Console") && has(member, "which an owner or admin adds"), member);
+  const admin = clean(renderToStaticMarkup(<ComputerNone name="Dex" onOpenConsole={() => undefined} />));
   assert.ok(
-    has(clean(renderToStaticMarkup(<ComputerNone name="Dex" onOpenConsole={() => undefined} />)), "added in Console"),
+    has(admin, "That needs a computer with Docker.") &&
+      has(admin, 'data-testid="computer-none-console"') &&
+      has(admin, "Add a computer") &&
+      !has(admin, "which an owner or admin adds"),
+    admin,
   );
 });
 

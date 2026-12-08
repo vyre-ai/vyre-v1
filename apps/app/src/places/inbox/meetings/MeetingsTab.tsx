@@ -143,7 +143,7 @@ function MeetingList({ onOpen }: { onOpen: (id: string) => void }): ReactElement
       {q.status !== "ready" ? (
         <ListSkeleton />
       ) : rows.length === 0 ? (
-        <States kind="empty" title="No meetings to close yet." icon="inbox" />
+        <States kind="empty" title="No meetings to close yet" icon="inbox" />
       ) : (
         <View style={st.listBox} {...({ onKeyDown } as object)}>
           <VirtualList data={rows} rowHeight={62} keyOf={(m) => m.meetingId} renderItem={renderLine} />

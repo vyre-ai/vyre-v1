@@ -1,9 +1,11 @@
 // The left side as one list (design 2.6), from listView(): the head returns to the first page and carries the count of what needs him; one search; one list of shared ui/Row.
 import { useState } from "react";
 import type { ReactElement } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { Row } from "../../../../../../ui/src/Row/index.tsx";
 import { menuTrigger } from "../../../../../../ui/src/Menu/index.tsx";
+import { isPhoneWidth } from "../../../../../../ui/src/SidePane/layout.ts";
+import { States } from "../../../../../../ui/src/States/index.tsx";
 import { listView } from "../list/model.ts";
 import type { ListRowIn } from "../list/model.ts";
 
@@ -35,6 +37,8 @@ export function ListView({
   const q = query ?? own;
   const setQ = setOwn;
   const v = listView(rows, q);
+  // beside a page the page is the one empty state; on a phone this list is the whole screen, so it says so itself
+  const phone = isPhoneWidth(useWindowDimensions().width);
   const row = (r: (typeof v.rows)[number]): ReactElement => (
     // ui-rows-lint: not a list (each item is a ui/Row; the View only carries the row's menu trigger)
     <View key={r.id} {...(onMenu ? menuTrigger((x, y) => onMenu(r.id, x, y)) : {})}>
@@ -107,11 +111,17 @@ export function ListView({
       {v.rows.filter((r) => r.scope !== "Journey").map(row)}
       {/* the shell's title already says Automations: the empty line stands alone under it */}
       {v.empty && q.trim() !== "" ? <Text style={s.quiet}>{v.empty}</Text> : null}
+      {v.empty && q.trim() === "" && phone ? (
+        <View testID="auto-list-empty" style={s.blank}>
+          <States kind="empty" title="No automations yet" icon="bolt" />
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const s = StyleSheet.create({
+  blank: { alignItems: "center", justifyContent: "center", paddingVertical: 48 },
   group: { gap: 2, paddingBottom: 6 },
   groupCap: {
     fontSize: 11,

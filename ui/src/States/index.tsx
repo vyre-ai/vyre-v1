@@ -272,13 +272,16 @@ export function ErrorState({ props, startOpen = false }: { props: ErrorProps; st
   );
 }
 
+/** An empty state's title is a title, not a sentence: one trailing full stop is dropped wherever the title came from. */
+export const emptyTitle = (t: string): string => t.replace(/(?<![.\s])\.\s*$/, "");
+
 export function States(props: StateProps) {
   if (props.kind === "error") return <ErrorState props={props} />;
   const icon: StateIcon = props.icon ?? (props.kind === "offline" ? "offline" : "search");
   return (
     <View accessibilityRole="summary" testID={`state-${props.kind}`} style={styles.box}>
       <Icon name={icon} />
-      <Text style={styles.title}>{props.title}</Text>
+      <Text style={styles.title}>{props.kind === "empty" ? emptyTitle(props.title) : props.title}</Text>
       {props.action ? (
         <Button
           label={props.action.label}

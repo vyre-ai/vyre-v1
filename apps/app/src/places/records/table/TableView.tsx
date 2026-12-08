@@ -1727,9 +1727,9 @@ function Grid({
             kind="empty"
             title={
               sharedOnly
-                ? "Nothing is shared with you here."
+                ? "Nothing is shared with you here"
                 : v.clauses.length > 0 || v.find
-                  ? "Nothing matches these filters."
+                  ? "Nothing matches these filters"
                   : `No ${def.plural.toLowerCase()} yet`
             }
             icon="records"
@@ -2038,7 +2038,7 @@ function Open({ type, view, headerExtra, startNew, onStarted }: TableViewProps):
   const types = useScreenQuery<TypesOut>(SCREENS.types, "types");
   if (types.status !== "ready") return <TableLoading />;
   const open = type ?? effectiveType(state, typeGroups(types.data.types));
-  if (!open) return <States kind="empty" title="No record types yet." icon="records" />;
+  if (!open) return <States kind="empty" title="No record types yet" icon="records" />;
   return (
     <TypeTable type={open} view={view} headerExtra={headerExtra} startNew={startNew === true} onStarted={onStarted} />
   );

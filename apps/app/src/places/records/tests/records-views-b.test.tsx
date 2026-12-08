@@ -166,7 +166,7 @@ test("screen: a calendar draws the month, today lit, and a draggable chip on the
 
 test("a calendar of a type with no date field says so", () => {
   const out = views("calendar", "companies");
-  assert.ok(has(out, "have no date field to place on a calendar."));
+  assert.ok(has(out, "have no date field to place on a calendar"));
 });
 
 test("dropping a chip on another day writes the date field: one records.update with the card's version", async () => {
@@ -300,8 +300,8 @@ test("screen: a timeline draws a bar per task in bands by status, today as a lin
 });
 
 test("a timeline of a type with no dates says so, and a filter that matches nothing says so", () => {
-  assert.ok(has(views("timeline", "companies"), "have no date field to draw bars from."));
-  assert.ok(has(views("timeline", "tasks", createBSample(), { find: "zzzz" }), "Nothing matches these filters."));
+  assert.ok(has(views("timeline", "companies"), "have no date field to draw bars from"));
+  assert.ok(has(views("timeline", "tasks", createBSample(), { find: "zzzz" }), "Nothing matches these filters"));
 });
 
 test("timeline drag moves dates and shows the cascade: the plan reschedules the task and proposes the later tasks that would move", async () => {
@@ -457,7 +457,7 @@ test("screen: a map draws a pin per place on a plain grid and the same places in
 
 test("a map of records with no place says how to give them one", () => {
   const out = views("map", "clients");
-  assert.ok(has(out, "have a place yet. Add latitude and longitude fields to see them here."));
+  assert.ok(has(out, "have a place yet. Add latitude and longitude fields to see them here"));
   assert.ok(!has(out, 'data-testid="map-canvas"'));
 });
 
@@ -553,7 +553,7 @@ test("a saved chart view keeps its group and measure, and a filter charts just w
   });
   assert.ok(has(done, "3 in total, from 3 of 3 projects") && !has(done, 'data-testid="slice-active"'));
   assert.ok(has(views("charts", "companies"), ">Number of companies by industry<"));
-  assert.ok(has(views("charts", "orders"), "have no field to group a chart by."));
+  assert.ok(has(views("charts", "orders"), "have no field to group a chart by"));
 });
 
 // ---------------------------------------------------------------- all views

@@ -586,9 +586,7 @@ function List(): ReactElement {
           ) : entries.length === 0 ? (
             <States
               kind="empty"
-              title={
-                filtered ? "Nothing matches these filters." : view === "calls" ? "No calls yet." : "No messages yet."
-              }
+              title={filtered ? "Nothing matches these filters" : view === "calls" ? "No calls yet" : "No messages yet"}
               icon="inbox"
               {...(filtered
                 ? { action: { label: "Show all", onPress: () => dispatch({ type: "showAll" }) } }

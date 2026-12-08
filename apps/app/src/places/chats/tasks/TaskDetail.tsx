@@ -1941,7 +1941,7 @@ function Rail({
     }
     menu.show(
       rows.length === 0
-        ? [{ head: "No projects yet." }]
+        ? [{ head: "No projects yet" }]
         : rows.map((p) => ({ label: p.title, onSelect: () => void run("tasks.links.add", { recordId: p.recordId }) })),
       at.x,
       at.y,
