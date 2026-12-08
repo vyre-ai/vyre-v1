@@ -63,6 +63,11 @@ test("a browser at the Space's address: Your Spaces after Sign Out, and a server
           { timeout: 30_000 },
         );
         const remembered = await page.evaluate(() => localStorage.getItem("vyre.spaces.v1"));
+        // the app's worker registers after the page is usable (up to 5 s after load) and its install opens the page cache: take the server down only once the cache is there, or on a slow
+        // machine there is nothing yet for Clear old data to remove and the count stays at 0
+        await page.waitForFunction(async () => (await caches.keys()).some((k) => /^vyre/i.test(k)), null, {
+          timeout: 30_000,
+        });
         up = false;
         await page.reload();
         await page.getByTestId("join-status").waitFor({ timeout: 15_000 });
