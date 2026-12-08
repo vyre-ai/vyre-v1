@@ -2,3 +2,4 @@
 - "Uploaded 2 files" in Files, "Starred" on a project and the notes after a change in the file viewer now show in the title bar too, instead of a pill over the page.
 - The loading frame for Records, Files, Chats and Inbox is as wide as the sidebar (272 px), so switching place no longer jumps.
 - Health no longer says Docker is down on a Linux server where it is up: when the server has no Docker socket of its own, it asks the sites runner, which holds it. If the runner does not answer, the line says so by name (issue 951).
+- The Confidential label in Console, AI, "What AI can see" now reads "Named people and records only". A new test fails if law-office wording returns to product copy.
