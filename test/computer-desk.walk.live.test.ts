@@ -177,7 +177,7 @@ test(
       await page.getByTestId("desk").getByText("Terminal 1", { exact: true }).click();
       await page.getByTestId("terminal-popup").waitFor({ timeout: 20_000 });
       await page.getByTestId("terminal-take").click();
-      await page.getByText("You have the keyboard").waitFor({ timeout: 10_000 });
+      await page.getByTestId("terminal-popup-bar").getByText("You have the keyboard").waitFor({ timeout: 10_000 });
       await page.locator('[data-testid="terminal-screen"][data-renderer="xterm"]').waitFor({ timeout: 20_000 });
       await page.keyboard.type('echo "hello from xterm"; ls --color=always /', { delay: 0 });
       await page.keyboard.press("Enter");
