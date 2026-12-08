@@ -339,9 +339,39 @@ export function hostOwnedMarks(
   events: readonly { seq: number; id: string; type: string; actor: string; payload: unknown }[],
   space: string,
 ): { id: string; type: string }[] {
+  const steps = hostOwnedMarkSteps(events, space);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** How many events one stretch of the owner-marks scan reads before the loop is given back. */
+const MARK_STEP = 500;
+
+/** `hostOwnedMarks` with a turn of the loop between its stretches: at a Meier-sized Space the one stretch was 40 to 195 ms of a start, before the server listened. */
+export async function hostOwnedMarksSliced(
+  events: readonly { seq: number; id: string; type: string; actor: string; payload: unknown }[],
+  space: string,
+  turn: () => Promise<void>,
+): Promise<{ id: string; type: string }[]> {
+  const steps = hostOwnedMarkSteps(events, space);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+    await turn();
+  }
+}
+
+function* hostOwnedMarkSteps(
+  events: readonly { seq: number; id: string; type: string; actor: string; payload: unknown }[],
+  space: string,
+): Generator<void, { id: string; type: string }[], void> {
   let owner: string | null = null;
   const last = new Map<string, { type: string; marked: boolean }>();
+  let n = 0;
   for (const e of [...events].sort((a, b) => a.seq - b.seq)) {
+    if (++n % MARK_STEP === 0) yield;
     const p = body<Record<string, unknown>>(e);
     if (e.type === "space.ownership_transferred") {
       if (p["from"] === owner && typeof p["to"] === "string") owner = p["to"];

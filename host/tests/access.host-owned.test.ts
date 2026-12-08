@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { accessBatch, createLogReader, hostOwnedMarks } from "../src/daemon/access.ts";
+import { accessBatch, createLogReader, hostOwnedMarks, hostOwnedMarksSliced } from "../src/daemon/access.ts";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 const files = (dir: string): string[] =>
@@ -157,4 +157,45 @@ test("4 a catch-up of many pages lets the event loop run between pages", async (
   assert.equal(b.upTo, N);
   assert.equal(pages, N / 2000 + 1, "fifty full pages and the empty one that ends it");
   assert.equal(between, N / 2000, `the event loop ran after every full page (${between} of ${N / 2000})`);
+});
+
+test("2b the owner-marks scan gives the loop back every few hundred events and finds the same marks", async () => {
+  const SPACE = "spc_x";
+  const enc = (o: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(o));
+  const made = (seq: number, id: string, actor: string, payload: unknown) => ({
+    seq,
+    id,
+    type: "resource.created",
+    actor,
+    payload: enc(payload),
+  });
+  const res = (id: string, type: string, parent: string | null = SPACE) => ({
+    id,
+    type,
+    parent_id: parent,
+    label: 0,
+    owner_id: "usr_ana",
+    holds: 0,
+  });
+  const events = [
+    made(1, "evt_boot_1", "svc_host", res(SPACE, "space", null)),
+    made(2, "evt_res_connector_google", "svc_host", res("google", "connector")),
+  ];
+  for (let i = 0; i < 40_000; i++) events.push(made(i + 3, `evt_${i}`, "usr_ana", res(`rec_${i}`, "contact")));
+  let turns = 0;
+  let worst = 0;
+  let from = performance.now();
+  const marks = await hostOwnedMarksSliced(events, SPACE, async () => {
+    worst = Math.max(worst, performance.now() - from);
+    turns++;
+    await new Promise<void>((r) => setImmediate(r));
+    from = performance.now();
+  });
+  assert.deepEqual(
+    marks.map((m) => m.id),
+    ["google"],
+  );
+  assert.deepEqual(marks, hostOwnedMarks(events, SPACE));
+  assert.ok(turns >= 40_000 / 500 - 1, `the loop was given back ${turns} times`);
+  console.log(`owner-marks scan: ${turns} turns, longest stretch ${worst.toFixed(1)} ms`);
 });

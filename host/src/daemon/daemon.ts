@@ -341,7 +341,7 @@ import {
   createAccessRun,
   createLogReader,
   hostOwned,
-  hostOwnedMarks,
+  hostOwnedMarksSliced,
   isAccessEvent,
   spaceOwned,
   isMemberOrGuest,
@@ -2223,7 +2223,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       // registrations in the Space owner's name from before the mark: marked at every start (only the mark: an existing resource keeps everything else)
       // a Vault folder is the Space's only when its row names no owner (one a person made, the Space owner included, stays theirs)
       await loopTurn(); // each scan over the folded events is one step: the loop serves a request between them
-      const marks = hostOwnedMarks(ownedScan, space)
+      const marks = (await hostOwnedMarksSliced(ownedScan, space, loopTurn))
         .filter((m) => {
           if (m.type !== "vault_folder") return true;
           try {

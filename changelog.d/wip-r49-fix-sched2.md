@@ -1,0 +1,1 @@
+- A start no longer reads the whole log of a big Space for the Space owner's own resources in one stretch: it gives the server back to waiting requests every few hundred events.
