@@ -3,3 +3,4 @@
 - The loading frame for Records, Files, Chats and Inbox is as wide as the sidebar (272 px), so switching place no longer jumps.
 - Health no longer says Docker is down on a Linux server where it is up: when the server has no Docker socket of its own, it asks the sites runner, which holds it. If the runner does not answer, the line says so by name (issue 951).
 - The Confidential label in Console, AI, "What AI can see" now reads "Named people and records only". A new test fails if law-office wording returns to product copy.
+- On a phone, a passing notice that carries Undo (a card moved, a note deleted) opens its own row under the top bar with the line and Undo, so Undo is there without a tap on the bell; the row closes when its time is up, when Undo is pressed, or on a tap elsewhere.

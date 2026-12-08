@@ -1,6 +1,6 @@
 // The top bar's notifications slot (model.ts): right of the search field. A quiet line with the top notice and its one action, "+N" when there are more, a small popover with all of them and the recent
 // ones below. On a phone it is a bell with a dot. A persisting notice has no dismiss: it goes when it is resolved.
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ShellIcon } from "../rail/icons.tsx";
@@ -8,7 +8,7 @@ import { PASSING_MS, notices as shared, slotView } from "./model.ts";
 import type { Notice, NoticeStore } from "./model.ts";
 import { RADIUS } from "../../../../../ui/src/tokens/radius.ts";
 
-function ActionButton({ n, testID }: { n: Notice; testID?: string }): ReactElement | null {
+function ActionButton({ n, testID, onDone }: { n: Notice; testID?: string; onDone?: () => void }): ReactElement | null {
   if (!n.action) return null;
   const a = n.action;
   return (
@@ -19,6 +19,7 @@ function ActionButton({ n, testID }: { n: Notice; testID?: string }): ReactEleme
       onPress={(e: { stopPropagation?: () => void }) => {
         e?.stopPropagation?.();
         a.run();
+        onDone?.();
       }}
       style={st.act}
     >
@@ -42,6 +43,29 @@ export function NoticeSlot({
     return () => clearInterval(t);
   }, [store]);
   const v = slotView(snap);
+  // on a phone there is no title bar to say it: a passing notice that carries an action (Undo, Open, Retry) opens its own row under the top bar, the same row the bell's list draws, for its life.
+  // It closes when its time is up, when the action is pressed, or on a tap elsewhere, and it stays in the bell's list. A passing notice with no action is the dot alone.
+  const [auto, setAuto] = useState<string | null>(null);
+  const shown = useRef<Set<string>>(new Set());
+  const wanted = compact
+    ? snap.live.find((n) => n.kind === "passing" && n.action && !shown.current.has(n.id))
+    : undefined;
+  useEffect(() => {
+    if (!wanted) return;
+    shown.current.add(wanted.id);
+    setAuto(wanted.id);
+    setOpen(true);
+  }, [wanted?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- one open per notice
+  useEffect(() => {
+    if (auto !== null && !snap.live.some((n) => n.id === auto)) {
+      setAuto(null);
+      setOpen(false);
+    }
+  }, [snap, auto]);
+  const close = (): void => {
+    setAuto(null);
+    setOpen(false);
+  };
   const hasAny = v.top !== null || v.recent.length > 0;
   if (!hasAny && !open)
     return compact ? (
@@ -58,7 +82,12 @@ export function NoticeSlot({
       <View testID="notice-slot-empty" style={st.empty} />
     );
   const popover = open ? (
-    <View testID="notice-popover" style={[st.popover, compact ? st.popoverCompact : null]} accessibilityRole="menu">
+    <View
+      testID="notice-popover"
+      style={[st.popover, compact ? st.popoverCompact : null]}
+      accessibilityRole="menu"
+      {...(auto !== null ? { accessibilityLiveRegion: "polite" as const } : {})}
+    >
       {v.live.length === 0 ? <Text style={st.quiet}>Nothing needs you.</Text> : null}
       {/* ui-rows-lint: not a list (notices, each a line with its own action button; nothing to hover or select) */}
       {v.live.map((n) => (
@@ -71,12 +100,12 @@ export function NoticeSlot({
           <Text style={st.rowText} numberOfLines={2}>
             {n.text}
           </Text>
-          <ActionButton n={n} testID={`notice-row-action-${n.id}`} />
+          <ActionButton n={n} testID={`notice-row-action-${n.id}`} {...(auto !== null ? { onDone: close } : {})} />
         </View>
       ))}
-      {v.recent.length > 0 ? <Text style={st.head}>Recent</Text> : null}
+      {v.recent.length > 0 && auto === null ? <Text style={st.head}>Recent</Text> : null}
       {/* ui-rows-lint: not a list (the recent notices as plain lines of text) */}
-      {v.recent.map((n) => (
+      {(auto === null ? v.recent : []).map((n) => (
         <Text key={`r-${n.id}`} testID={`notice-recent-${n.id}`} style={st.recent} numberOfLines={1}>
           {n.text}
         </Text>
@@ -107,7 +136,7 @@ export function NoticeSlot({
           ) : null}
           {v.top && v.top.kind !== "offline" ? <View testID="notice-dot" style={st.dot} /> : null}
         </Pressable>
-        {open ? <Pressable accessible={false} style={st.backdrop} onPress={() => setOpen(false)} /> : null}
+        {open ? <Pressable accessible={false} style={st.backdrop} onPress={close} /> : null}
         {popover}
       </View>
     );

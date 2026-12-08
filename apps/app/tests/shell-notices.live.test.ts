@@ -113,7 +113,7 @@ test("the title bar says what changed and Undo undoes it: Records board, Notes, 
       }
       assert.deepEqual(now, ["lead", "lead", "lead"], "Undo moved the card back");
     };
-    const shoot = async (p: typeof page, screen: string, size: "desk" | "phone"): Promise<void> => {
+    const shoot = async (p: typeof page, screen: string, size: string): Promise<void> => {
       if (!shots) return;
       for (const [skin, scheme] of [
         ["paper", "light"],
@@ -207,28 +207,54 @@ test("the title bar says what changed and Undo undoes it: Records board, Notes, 
       await shoot(page, "files", "desk");
     });
 
-    // the phone: no title bar. The bell shows a dot; the bell opens the list; Undo is in the list.
+    // the phone: no title bar. A notice that carries Undo opens its own row under the top bar, with the line and Undo, without a tap on the bell.
     const phone = await browser.newContext({
       viewport: { width: 390, height: 844 },
       colorScheme: "light",
       storageState: await context.storageState(),
     });
     const pp = await phone.newPage();
-    const viaBell = async (words: RegExp): Promise<void> => {
-      await pp.getByTestId("notice-dot").waitFor({ timeout: 8000 });
-      await shoot(pp, "phone-bell", "phone");
-      await pp.getByTestId("notice-bell").click();
-      await pp.getByText(words).first().waitFor({ timeout: 5000 });
+    /** The row that opens by itself: the line, and Undo beside it, visible with no tap. */
+    const autoRow = async (words: RegExp): Promise<void> => {
+      const row = pp.getByTestId("notice-popover");
+      await row.waitFor({ timeout: 8000 });
+      await row.getByText(words).waitFor({ timeout: 2000 });
+      assert.ok(
+        await pp.locator("[data-testid^='notice-row-action-']").first().isVisible(),
+        "Undo is there with no tap",
+      );
+      assert.equal(await row.getAttribute("aria-live"), "polite", "a screen reader hears the line");
     };
-    await t.test("Records board, phone: the bell holds the line and its Undo", async () => {
+    await t.test("Records board, phone: the line and Undo show by themselves and Undo puts the card back", async () => {
       await openBoard(pp);
       await moveOne(pp);
-      await viaBell(/Moved .* to Qualified/);
-      await shoot(pp, "board", "phone");
+      await autoRow(/Moved .* to Qualified/);
+      await shoot(pp, "board", "phone-auto");
       await movedOnServer(pp);
       await pp.locator("[data-testid^='notice-row-action-']").first().click();
       await backInLead();
+      await pp.getByTestId("notice-popover").waitFor({ state: "detached", timeout: 3000 });
     });
+    await t.test(
+      "Notes, phone: a delete shows the line and Undo by themselves and Undo brings the note back",
+      async () => {
+        await pp.goto(web.origin + "/chats", { waitUntil: "load" });
+        await pp.getByTestId("mobile-shell").waitFor({ timeout: 30_000 });
+        await pp.getByText("Notes & artifacts").first().click({ timeout: 30_000 });
+        await pp.locator("[data-testid^='note-n']").first().click({ timeout: 30_000 });
+        await pp.getByTestId("note-phone-more").click({ timeout: 10_000 });
+        await pp.getByText("Delete", { exact: true }).first().click({ timeout: 10_000 });
+        await autoRow(/Note deleted/);
+        await shoot(pp, "notes", "phone-auto");
+        await pp.locator("[data-testid^='notice-row-action-']").first().click();
+        for (let i = 0; i < 40; i++) {
+          const left = (await api("notes.list", {})) as { notes: unknown[] };
+          if (left.notes.length === 1) return;
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        assert.fail("the note is not back");
+      },
+    );
     await phone.close();
   } finally {
     await browser.close();
