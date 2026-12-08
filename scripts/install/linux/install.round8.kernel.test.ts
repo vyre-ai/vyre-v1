@@ -40,15 +40,15 @@ test("the kernel is told by its boot id, not its version: a VM with the same ker
     );
     // (the boot id is not asked here: the streamed backup reads through the container on every machine; the questions below still ask it where a decision depends on it)
     // vyred is down: the boot id is read in a one-shot container of the server image (trusted here: nothing in the Space has a -wal or -shm open)
-    fs.rmSync(path.join(dir, "docker.log"));
+    fs.rmSync(path.join(dir, "docker.log"), { force: true });
     assert.equal(ask(world(dir, { running: false, ...SAME })), "same");
     assert.match(
       read(path.join(dir, "docker.log")),
       /^docker run --rm --network none --entrypoint cat ghcr\.io\/vyre-ai\/vyred@sha256:b+ \/proc\/sys\/kernel\/random\/boot_id$/m,
     );
     // a VM with the same kernel version string (Colima, Lima or Multipass on the same Ubuntu kernel): another boot id, so the VM reads it
-    fs.rmSync(path.join(dir, "host.log"));
-    fs.rmSync(path.join(dir, "docker.log"));
+    fs.rmSync(path.join(dir, "host.log"), { force: true });
+    fs.rmSync(path.join(dir, "docker.log"), { force: true });
     const vm = sh(
       SERVER,
       `DATA_DIR="${dir}/data"; dc(){ :; }; backup_data manual live`,
