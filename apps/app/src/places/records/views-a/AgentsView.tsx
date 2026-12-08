@@ -123,7 +123,7 @@ export function AgentsView({ def }: { def: Pick<TypeDef, "key" | "plural" | "tit
         ) : agents === null ? (
           <States kind="empty" title="Reading agents…" icon="records" />
         ) : rows.length === 0 ? (
-          <States kind="empty" title="No agents yet." icon="records" />
+          <States kind="empty" title="No agents yet" icon="records" />
         ) : (
           <VirtualList<AgentsRow>
             data={rows}

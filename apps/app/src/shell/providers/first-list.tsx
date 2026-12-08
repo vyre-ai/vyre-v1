@@ -22,32 +22,32 @@ export interface FirstList {
 
 /** The main list of each place, by the place's id in the app routes (src/startup/places.ts). Each is a live query of a generated screen. */
 export const FIRST_LISTS: Readonly<Record<string, FirstList>> = {
-  chat: { screen: "chats.sidebar", query: "recent", title: "Chats", empty: "No chats yet.", icon: "chat" },
-  mail: { screen: "inbox.contact-list", query: "rows", title: "Inbox", empty: "Nothing in your inbox.", icon: "inbox" },
+  chat: { screen: "chats.sidebar", query: "recent", title: "Chats", empty: "No chats yet", icon: "chat" },
+  mail: { screen: "inbox.contact-list", query: "rows", title: "Inbox", empty: "Nothing in your inbox", icon: "inbox" },
   records: {
     screen: "records.saved-views",
     query: "views",
     title: "Records",
-    empty: "No saved views yet.",
+    empty: "No saved views yet",
     icon: "records",
   },
-  files: { screen: "files.list", query: "items", title: "Files", empty: "No files here yet.", icon: "files" },
-  sites: { screen: "apps.sites", query: "sites", title: "Apps", empty: "No sites or apps yet.", icon: "search" },
+  files: { screen: "files.list", query: "items", title: "Files", empty: "No files here yet", icon: "files" },
+  sites: { screen: "apps.sites", query: "sites", title: "Apps", empty: "No sites or apps yet", icon: "search" },
   automations: {
     screen: "automations.sidebar",
     query: "automations",
     title: "Automations",
-    empty: "No automations yet.",
+    empty: "No automations yet",
     icon: "done",
   },
   vault: {
     screen: "vault.layout",
     query: "items",
     title: "Vault",
-    empty: "Nothing in your Vault yet.",
+    empty: "Nothing in your Vault yet",
     icon: "search",
   },
-  settings: { screen: "settings.page", query: "pages", title: "Settings", empty: "No settings pages.", icon: "search" },
+  settings: { screen: "settings.page", query: "pages", title: "Settings", empty: "No settings pages", icon: "search" },
 };
 
 export interface ListItem {
@@ -147,7 +147,7 @@ export default function FirstListPlace({ place }: { place: string }): ReactEleme
           {title}
         </Text>
         {e.code === "internal.unavailable" ? (
-          <States kind="empty" title="This is not in this version yet." icon={cfg?.icon ?? "search"} />
+          <States kind="empty" title="This is not in this version yet" icon={cfg?.icon ?? "search"} />
         ) : (
           <States
             kind="error"
@@ -173,7 +173,7 @@ export default function FirstListPlace({ place }: { place: string }): ReactEleme
         </Text>
       )}
       {items.length === 0 ? (
-        <States kind="empty" title={cfg?.empty ?? "Nothing here yet."} icon={cfg?.icon ?? "inbox"} />
+        <States kind="empty" title={cfg?.empty ?? "Nothing here yet"} icon={cfg?.icon ?? "inbox"} />
       ) : (
         <VirtualList
           data={items}

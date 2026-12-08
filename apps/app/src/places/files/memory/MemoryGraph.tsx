@@ -729,7 +729,7 @@ function GraphBody(props: MemoryGraphProps): ReactElement {
         ) : empty ? (
           <States
             kind="empty"
-            title={b.nodes.length > 0 ? "Every node is filtered out." : "Nothing to draw yet"}
+            title={b.nodes.length > 0 ? "Every node is filtered out" : "Nothing to draw yet"}
             icon="files"
             {...(b.nodes.length > 0 ? { action: { label: "Show everything", onPress: reset } } : {})}
           />

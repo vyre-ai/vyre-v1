@@ -225,7 +225,7 @@ test("screen: the tab lists each meeting as a row with its time, who was there a
 
 test("screen: no meetings yet says so", () => {
   const { data } = sample({ ready: 0, meetings: [] });
-  assert.ok(html(tab(data, null)).includes("No meetings to close yet."));
+  assert.ok(html(tab(data, null)).includes("No meetings to close yet"));
 });
 
 test("screen: an open meeting shows the summary, decisions, open questions and each section, with Approve all and Approve, Edit and Skip on each waiting item", () => {

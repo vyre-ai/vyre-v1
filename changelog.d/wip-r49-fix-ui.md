@@ -1,1 +1,2 @@
 - On a phone, a Space with no automations shows the same "No automations yet" empty state in the list instead of a blank screen under the header.
+- Every empty-state title now ends without a full stop, in every place (Inbox, Records, Files, Vault, Chats, Console lists and the rest). The shared empty state drops it wherever the title came from.

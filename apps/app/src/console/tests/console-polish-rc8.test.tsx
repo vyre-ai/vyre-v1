@@ -209,7 +209,9 @@ test("Agent computers lists the old desktops and offers no way to make a new one
   const { AgentComputers } = await import("../pages/Agents.tsx");
   const page = draw(<AgentComputers />, rows);
   assert.ok(
-    page.includes("console-agent-computers") && page.includes("No agent computers."),
+    page.includes("console-agent-computers") &&
+      page.includes("No agent computers") &&
+      !page.includes("No agent computers."),
     "the page is there and says it is empty",
   );
   assert.ok(

@@ -4,6 +4,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-na
 import { menuTrigger, useMenu } from "../../../../../ui/src/Menu/index.tsx";
 import type { MenuEntry } from "../../../../../ui/src/Menu/index.tsx";
 import { Row } from "../../../../../ui/src/Row/index.tsx";
+import { emptyTitle } from "../../../../../ui/src/States/index.tsx";
 import { Glyph } from "../shell/glyphs.tsx";
 import { Empty, pointer } from "../shell/ui.tsx";
 
@@ -46,9 +47,9 @@ export interface ObjectListProps<T = unknown> {
   testID?: string;
 }
 
-/** An empty list's words: "No webhooks match." is for a search or a filter that found nothing; with nothing typed or picked the list is simply empty, "No webhooks yet." (owner walk, 12 Nov). */
+/** An empty list's words: "No webhooks match" is for a search or a filter that found nothing; with nothing typed or picked the list is simply empty, "No webhooks yet" (no full stop: it is a title) (owner walk, 12 Nov). */
 export function emptyWords(empty: string, narrowed: boolean): string {
-  return narrowed ? empty : empty.replace(/ match\.$/, " yet.");
+  return emptyTitle(narrowed ? empty : empty.replace(/ match\.$/, " yet"));
 }
 
 export function filterObjectRows<T>(

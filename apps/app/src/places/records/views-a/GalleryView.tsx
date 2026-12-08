@@ -163,8 +163,8 @@ export function GalleryView({ ctx }: { ctx: ViewCtx }): ReactElement {
             kind="empty"
             title={
               st.v.clauses.length > 0 || st.v.find
-                ? "Nothing matches these filters."
-                : `No ${def.plural.toLowerCase()} yet.`
+                ? "Nothing matches these filters"
+                : `No ${def.plural.toLowerCase()} yet`
             }
             icon="records"
           />

@@ -302,7 +302,7 @@ export function TasksPage({ rt, openTask, openAgent, openChat, window }: TasksPa
     (ids: readonly string[], at: { x: number; y: number }): void => {
       menu.show(
         projects.length === 0
-          ? [{ head: "No projects yet." }]
+          ? [{ head: "No projects yet" }]
           : projects.map((p) => ({ label: p.title, onSelect: () => void bulkMove(act, ids, p.recordId, p.title) })),
         at.x,
         at.y,

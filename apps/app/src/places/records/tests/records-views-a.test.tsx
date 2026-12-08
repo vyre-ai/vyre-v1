@@ -489,8 +489,8 @@ test("a list sorts and filters like the others, and says so when nothing matches
   const done = views("list", { type: "projects" }, s, { clauses: [{ field: "status", op: "eq", value: "done" }] });
   assert.ok(has(done, "3 projects") && !has(done, "row-rec-projects_0"));
   const none = views("list", { type: "projects" }, s, { find: "zzzz" });
-  assert.ok(has(none, "Nothing matches these filters."));
-  assert.ok(has(views("gallery", { type: "projects" }, s, { find: "zzzz" }), "Nothing matches these filters."));
+  assert.ok(has(none, "Nothing matches these filters"));
+  assert.ok(has(views("gallery", { type: "projects" }, s, { find: "zzzz" }), "Nothing matches these filters"));
 });
 
 // ---------------------------------------------------------------- all views
@@ -516,7 +516,7 @@ test("harbor studio draws its own three projects in the same views", () => {
 test("a type with no status or choice field says why a board cannot be drawn", () => {
   const s = createViewsSample();
   const out = views("board", { type: "meetings" }, s);
-  assert.ok(has(out, "have no status or choice field to make lanes from."));
+  assert.ok(has(out, "have no status or choice field to make lanes from"));
 });
 
 test("before data arrives the views draw a frame, never a blank page", () => {

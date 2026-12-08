@@ -582,7 +582,7 @@ export function FileViewer({ fileId, pane = "main" }: FileViewerProps): ReactEle
       );
       accessMenu.show(
         rows.length === 0 && there.length === 0
-          ? [{ head: "No earlier versions yet." }]
+          ? [{ head: "No earlier versions yet" }]
           : [
               ...(there.length > 0
                 ? [

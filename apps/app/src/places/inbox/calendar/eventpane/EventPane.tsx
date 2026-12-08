@@ -887,7 +887,7 @@ export function EventPane(p: EventPaneProps): ReactElement {
                   </Text>
                 ))
               ) : (
-                <Text style={st.quiet}>No words in it yet.</Text>
+                <Text style={st.quiet}>No words in it yet</Text>
               )}
             </View>
           ) : null}

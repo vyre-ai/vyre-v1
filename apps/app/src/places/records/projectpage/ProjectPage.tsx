@@ -715,7 +715,7 @@ export function OverviewTab({ o, now }: { o: Overview; now: number }): ReactElem
         </View>
       ) : null}
       <Section title="Next milestones" count={next.length} id="project-next">
-        {next.length ? rows(next, "next") : <Text style={s.dim}>No milestones yet.</Text>}
+        {next.length ? rows(next, "next") : <Text style={s.dim}>No milestones yet</Text>}
       </Section>
       {o.late.length ? (
         <Section title="Late" count={o.late.length} id="project-late-list">
@@ -783,7 +783,7 @@ export function FilesTab({ o }: { o: Overview }): ReactElement {
 
 /** The list under "This project has one chat" is the threads started under that chat's messages. The app calls those threads (the Thread sheet, "Reply in thread", "Agents reply in threads"), never a second set of chats. */
 export const THREADS_HEAD = "Threads";
-export const NO_THREADS = "No threads yet.";
+export const NO_THREADS = "No threads yet";
 
 export function ChatTab({
   o,
