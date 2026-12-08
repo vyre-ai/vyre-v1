@@ -976,12 +976,15 @@ export async function hold(ctx: GoalsCtx, g: Goal, w: Wake, code: string, resets
     taskId: old?.taskId,
     toldAt: old?.toldAt,
   }) as Block;
+  putBlock(ctx.db, b);
+  // The owner is told before the wake-up reads as held: whoever sees the row "waiting" (the goal's page, a test, the clock) finds the Needs-you item already there, never a held goal nobody was told about.
+  const plain = heldWords(why, b, plainAt(g));
+  await tellOwner(ctx, g, b, plain);
   ctx.db.run(
     "UPDATE goals_wake SET state = 'waiting', due_at = ?, reason = CASE WHEN (',' || reason || ',') LIKE '%,retry,%' THEN reason ELSE reason || ',retry' END WHERE id = ?",
     until ?? Number.MAX_SAFE_INTEGER,
     w.id,
   );
-  putBlock(ctx.db, b);
   const lead = whoToken(g.leadAgentId);
   const words = heldWords(why, b, atToken);
   // the row keeps the code for an admin; the sentence never has it
@@ -991,10 +994,8 @@ export async function hold(ctx: GoalsCtx, g: Goal, w: Wake, code: string, resets
     attempt: w.attempt,
     ...(until !== undefined ? { until } : {}),
   });
-  const plain = heldWords(why, b, plainAt(g));
   if (LIVE.has(g.status) && !(g.status === "waiting" && waits(ctx, g.id).length > 0))
     setStatus(ctx, g, "waiting", `Not being worked: ${lower(plain.what)} ${plain.fix}`);
-  await tellOwner(ctx, g, b, plain);
 }
 
 /** The owner hears once per hold, in the place Needs you already holds (an unblock item, which also reaches them as a notification when they have those on). */
