@@ -1,0 +1,1 @@
+- The first sharing request after a start no longer holds the server up for 100 ms or more when a write lands while the access rows are read: the rows are read again in pages instead of all at once.
