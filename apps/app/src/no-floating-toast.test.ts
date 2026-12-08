@@ -20,15 +20,24 @@ function files(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** Style entries named like a toast or snackbar that are absolutely positioned with a bottom offset. */
+/** Styles that are a toast pill: named like a toast or snackbar, or a text line on a raised card; absolutely positioned with a bottom offset. */
 export function floatingToasts(text: string): { line: number; code: string }[] {
   const found: { line: number; code: string }[] = [];
+  const hit = (body: string): boolean => /position:\s*"absolute"/.test(body) && /\bbottom:\s*-?\d/.test(body);
   const entry = /\b(\w*(?:toast|snack)\w*)\s*:\s*\{([^{}]*)\}/gi;
-  for (let m = entry.exec(text); m !== null; m = entry.exec(text)) {
-    const body = m[2]!;
-    if (/position:\s*"absolute"/.test(body) && /\bbottom:\s*-?\d/.test(body))
-      found.push({ line: text.slice(0, m.index).split("\n").length, code: m[1]! });
-  }
+  for (let m = entry.exec(text); m !== null; m = entry.exec(text))
+    if (hit(m[2]!)) found.push({ line: text.slice(0, m.index).split("\n").length, code: m[1]! });
+  // a plain text line given a raised card and placed at the bottom is the same pill under another name (Files' "Uploaded 2 files")
+  const block = /(?:\b(\w+)\s*:\s*)?\{([^{}]*)\}/g;
+  for (let m = block.exec(text); m !== null; m = block.exec(text))
+    if (
+      m[1] !== "hint" && // a standing label over a file ("Sheet 1 of 3") is not a message
+      hit(m[2]!) &&
+      /fontSize:/.test(m[2]!) &&
+      /backgroundColor:\s*"var\(--raised\)"/.test(m[2]!) &&
+      !/toast|snack/i.test(m[2]!)
+    )
+      found.push({ line: text.slice(0, m.index).split("\n").length, code: "text on a raised card" });
   return found;
 }
 
@@ -39,6 +48,8 @@ test("the scan catches a bottom toast pill and nothing else", () => {
   assert.deepEqual(floatingToasts(bad), [{ line: 2, code: "toast" }]);
   assert.equal(floatingToasts(wrap).length, 1);
   assert.deepEqual(floatingToasts(ok), []);
+  const files = `<Text style={{ position: "absolute", left: 16, bottom: 14, fontSize: 12.5, backgroundColor: "var(--raised)" as string }}>`;
+  assert.deepEqual(floatingToasts(files), [{ line: 1, code: "text on a raised card" }]);
 });
 
 test("no toast pill floats at the bottom of a screen", () => {
