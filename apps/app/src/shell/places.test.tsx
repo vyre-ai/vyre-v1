@@ -218,7 +218,10 @@ test("a first-list read that fails ends the loading frame: not in this version i
       </ShellRuntimeProvider>,
     );
   const calm = first(failing({ code: "internal.unavailable", message: "Not in this version yet", traceId: "t1" }));
-  assert.ok(calm.includes("This is not in this version yet."));
+  assert.ok(
+    calm.includes("This is not in this version yet") && !calm.includes("This is not in this version yet."),
+    "the calm line is an empty-state title: no full stop",
+  );
   assert.ok(
     !calm.includes('data-testid="state-error"') && !calm.includes("Not in this version yet</"),
     "no raw error text",
