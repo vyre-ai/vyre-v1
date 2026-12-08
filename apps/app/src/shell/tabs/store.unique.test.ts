@@ -357,3 +357,25 @@ test("a chat a person named like a screen (Notes, Tasks) keeps its name when its
   assert.equal(notes.tabs[0]!.title, "Notes");
   assert.equal(moveTab(notes, "chats", undefined).tabs[0]!.title, "New chat");
 });
+
+test("the Console is one tab: a link to any of its pages shares the Console tab's key, so no second tab called Console opens", () => {
+  const key = tabKey("console", undefined);
+  assert.equal(key, "console");
+  for (const hash of [
+    "screen=console.page&page=machines~srv_1",
+    "screen=console.page&page=people",
+    "screen=console.page&page=space",
+  ])
+    assert.equal(tabKey("console", hash), "console", hash);
+  // Settings pages opened beside are still tabs of their own
+  assert.notEqual(tabKey("settings", "screen=settings.page&page=ai"), "settings");
+  const s0 = openTab(EMPTY_TABS, { key: "console", place: "console", title: "Console", at: 1 } as never);
+  const s1 = openTab(s0, {
+    key: tabKey("console", "screen=console.page&page=machines~srv_1"),
+    place: "console",
+    hash: "screen=console.page&page=machines~srv_1",
+    title: "Console",
+    at: 2,
+  } as never);
+  assert.equal(s1.tabs.filter((t) => t.place === "console").length, 1, "one Console tab after a deep link");
+});

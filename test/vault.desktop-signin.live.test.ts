@@ -91,7 +91,18 @@ test("desktop path: sign in, unlock at launch writes the wrap; after a server re
     const mine = `ran for ${member.personId} on subscription ${ref}`;
     assert.equal((await ask(d, agentId, { token }, "before")).reply, mine);
 
-    // the server restarts for an update; the app is relaunched (it holds no key now)
+    // the server restarts for an update; the app is relaunched (it holds no key now). Ruling 87 (8 Dec 2026): the machine-sealed wrap reopens her key for her live session, so nothing is asked
+    await d.stop();
+    d = await start();
+    through();
+    forgetKey();
+    const kept = await serverKeyState(SPACE_URL, token);
+    assert.deepEqual([kept?.held, kept?.remembered], [true, true], "the key survived the restart through the wrap");
+    assert.equal(await gate(token), "open", "the relaunched app goes straight in, no unlock");
+    assert.equal((await ask(d, agentId, { token }, "after the update")).reply, mine);
+
+    // she presses Lock, and the server restarts again: now the wrap stays shut until she unlocks (ruling 87)
+    assert.equal((await door(d, token, "lock")).status, 204);
     await d.stop();
     d = await start();
     through();
@@ -100,7 +111,7 @@ test("desktop path: sign in, unlock at launch writes the wrap; after a server re
     assert.deepEqual(
       [lost?.held, lost?.remembered],
       [false, true],
-      "the key went with the restart; the wrap is still there",
+      "Lock holds across the restart; the wrap is still there",
     );
     assert.equal(await gate(token), "locked", "the relaunched app shows the unlock");
     // not unlocked yet: her own sign-in stays closed, and the chat is answered by the Space key with its one line, never silently

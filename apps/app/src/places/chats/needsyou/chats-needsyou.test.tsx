@@ -170,7 +170,7 @@ test("every row is a ui/Row with a face, a second line and a time; a quick actio
 test("nothing waiting says so, with the Space's name", () => {
   const out = html(createSample("harbor", { empty: true }));
   assert.ok(
-    has(out, 'data-testid="needs-empty"') && has(out, "All caught up. Nothing in Harbor Studio is waiting on you."),
+    has(out, 'data-testid="needs-empty"') && has(out, "All caught up. Nothing in Harbor Studio is waiting on you"),
   );
   assert.ok(has(out, 'data-testid="needs-nothing"') && has(out, "Nothing selected"));
 });

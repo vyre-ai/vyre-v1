@@ -1,0 +1,1 @@
+- The server's scheduler can be stopped and started again without closing for good: only a server that is shutting down closes it, so a restart of the scheduler unit runs its jobs again.

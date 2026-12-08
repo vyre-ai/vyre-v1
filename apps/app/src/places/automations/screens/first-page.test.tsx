@@ -44,14 +44,39 @@ const page = (data: AutomationsData, hits: string[] = []) =>
   );
 
 test("each way in does its own thing: New automation makes a blank one and opens it, the others only ask the place", async () => {
-  const { data, calls, opened } = wired();
+  const { data, calls, opened } = wired({ ...northwind });
   const hits: string[] = [];
   const root = await page(data, hits);
   await flush();
+  assert.equal(
+    find(root, "first-page-empty"),
+    null,
+    "a Space with automations draws the full page, not the empty state",
+  );
   await press(find(root, "fp-examples"));
   await press(find(root, "fp-allruns"));
   await press(find(root, "fp-ask"));
   assert.deepEqual(hits, ["examples", "runs", "ask"]);
+  assert.equal(calls.filter((c) => c.cap === "automations.create").length, 0);
+  await press(find(root, "fp-new"));
+  await flush();
+  assert.deepEqual(
+    calls.filter((c) => c.cap === "automations.create").map((c) => c.input),
+    [{ name: "New automation" }],
+  );
+  assert.deepEqual(opened, ["aut_new"]);
+});
+
+test("with no automation at all the page is one empty state: Start from an example is its one button, All runs is not drawn, New and Ask Vyre still work", async () => {
+  const { data, calls, opened } = wired();
+  const hits: string[] = [];
+  const root = await page(data, hits);
+  await flush();
+  assert.ok(find(root, "first-page-empty"), "the one empty state");
+  assert.equal(find(root, "fp-allruns"), null, "nothing has run, so there is no list of runs to open");
+  await press(find(root, "fp-examples"));
+  await press(find(root, "fp-ask"));
+  assert.deepEqual(hits, ["examples", "ask"]);
   assert.equal(calls.filter((c) => c.cap === "automations.create").length, 0);
   await press(find(root, "fp-new"));
   await flush();

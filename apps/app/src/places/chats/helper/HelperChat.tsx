@@ -314,7 +314,7 @@ function HelperView(): ReactElement {
       <ScrollView testID="helper-feed" style={{ flex: 1 }} contentContainerStyle={st.feed}>
         <Text style={st.daysep}>{`Helper of ${owner}${parent ? ` · from “${parent.title}”` : ""}`}</Text>
         {messages.length === 0 ? (
-          <States kind="empty" icon="chat" title="Nothing yet. The helper has not started." />
+          <States kind="empty" icon="chat" title="Nothing yet. The helper has not started" />
         ) : (
           feed
         )}

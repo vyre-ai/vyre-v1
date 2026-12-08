@@ -1,4 +1,4 @@
-// "Updating Vyre": the one full-window screen while the app updates itself on start, before the lock screen. The Vyre mark, the version it is going to, one thin bar with the real bytes and
+// "Updating Vyre": the one full-window screen while the app updates itself on start, before the lock screen. The Vyre mark, one thin bar with the real bytes and
 // percent, and calm words. If the install fails it says so in one line and offers "Open Vyre anyway"; the next start tries again.
 import { useState } from "react";
 import type { ReactElement } from "react";
@@ -69,7 +69,7 @@ function Bar({ value }: { value: number | null }): ReactElement {
   );
 }
 
-function UpdatingBody({ version, progress, failure, onOpenAnyway, onStopNow, onLater }: UpdatingProps): ReactElement {
+function UpdatingBody({ progress, failure, onOpenAnyway, onStopNow, onLater }: UpdatingProps): ReactElement {
   const [pressed, setPressed] = useState(false);
   const { p, phone } = useJoin();
   const text = { fontFamily: FONT, color: p.ink };
@@ -87,10 +87,6 @@ function UpdatingBody({ version, progress, failure, onOpenAnyway, onStopNow, onL
       >
         Updating Vyre
       </Text>
-      <Text
-        testID="updating-to"
-        style={[text, { textAlign: "center", marginTop: 6, fontSize: 14, lineHeight: 20, color: p.ink3 }]}
-      >{`Updating to ${version}`}</Text>
       <Bar value={failure ? 0 : fraction(progress)} />
       {failure ? (
         <View style={{ marginTop: 14 }}>
@@ -158,7 +154,7 @@ function UpdatingBody({ version, progress, failure, onOpenAnyway, onStopNow, onL
             testID="updating-calm"
             style={[text, { marginTop: 28, fontSize: 13, lineHeight: 19, color: p.ink3, textAlign: "center" }]}
           >
-            Your chats and files stay just as they are. Vyre opens by itself when it is done.
+            Your chats and files stay as they are.
           </Text>
         </>
       )}

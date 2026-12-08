@@ -15,6 +15,7 @@ export const STATE_ICONS = [
   "trash",
   "lock",
   "apps",
+  "bolt",
 ] as const;
 
 export type StateIcon = (typeof STATE_ICONS)[number];
@@ -22,6 +23,8 @@ export type StateIcon = (typeof STATE_ICONS)[number];
 export interface StateAction {
   label: string;
   onPress: () => void;
+  /** Overrides the default "state-action" id, for a page whose tests already name its one button. */
+  testID?: string;
 }
 
 export interface EmptyProps {

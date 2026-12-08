@@ -424,6 +424,10 @@ jobs:
           for f in test/memory.recall.live.test.ts test/chat-ecosystem.live.test.ts test/cli-skills-connections.live.test.ts test/terminal.workspace.live.test.ts modules/terminal/tests/workspace.live.test.ts modules/terminal/tests/workspace.heal.live.test.ts host/tests/workspace.node.live.test.ts host/tests/onboarding.assistant.live.test.ts host/tests/computers.runner.live.test.ts host/tests/goals.asked-by.cli.live.test.ts test/goals.resume.cli.live.test.ts; do
             node scripts/test-run.ts --slow --no-cache --no-skip --jobs 1 --files "$f"
           done
+      - name: A computer linked to a Space on the staging relay runs a turn (needs the network; claims a throwaway staging name and releases it), none skipped
+        env:
+          VYRE_STAGING_RELAY: "1"
+        run: node scripts/test-run.ts --slow --no-cache --no-skip --jobs 1 --files test/relay.run-on.staging.live.test.ts
       - name: Agent workspaces and sites at scale on real Docker (100 workspaces, isolation, Trash volumes, 60 sites), none skipped
         env:
           VYRE_HEAVY_DOCKER: "1"
@@ -506,7 +510,7 @@ jobs:
           VYRE_REQUIRE_CHROME: "1"
         run: |
           set -o pipefail
-          node scripts/test-run.ts --no-cache --files test/public-path.heavy.test.ts 2>&1 | tee public-path.out
+          node scripts/test-run.ts --no-cache --slow --files test/public-path.heavy.test.ts 2>&1 | tee public-path.out
           grep -q '^ok .*test/public-path.heavy.test.ts' public-path.out
       - name: A row lays out in Chromium when the page drops style text (owner-model.test.ts)
         # The Mac app's CSP (a style nonce) drops <style> text a script adds. WebKit, the Mac app's engine, needs system libraries this Linux runner lacks: its half runs in the desktop job on macOS.

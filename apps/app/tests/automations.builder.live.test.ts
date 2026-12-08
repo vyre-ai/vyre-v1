@@ -59,7 +59,9 @@ for (const look of LOOKS) {
       await shot("a-first-page");
       // phones: the place opens on its list (the shell no longer sends a phone to "open on a computer"); the builder itself is walked on the computer sizes
       if (look.tag === "p") {
-        assert.match(await page.locator("body").innerText(), /No automations yet\.|Automations/);
+        // a new Space has no automation: the list is the whole phone screen, so it draws the one empty state itself
+        await page.getByTestId("auto-list-empty").waitFor({ timeout: 10_000 });
+        assert.match(await page.locator("body").innerText(), /No automations yet/);
         return;
       }
       const made = await api("automations.create", { name: "Welcome new leads" });

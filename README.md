@@ -14,12 +14,12 @@ Your computer starts as a **Personal Space** with no server and no account. A **
 4. Add Vyre for Chrome.
 5. Invite your team.
 
-Downloads are on the [releases page](https://github.com/vyre-ai/vyre-v1/releases). Release candidates are marked pre-release.
+Downloads are on the [releases page](https://github.com/vyre-ai/vyre-v1/releases). Release candidates are marked pre-release; the final release is the one named Latest.
 
-The short version, on a Linux server (every release is a release candidate for now, so this is the beta channel; the getting-started guide says how to reach a server by your own name or through the relay, and what to do about disk encryption):
+The short version, on a Linux server (the getting-started guide says how to reach a server by your own name or through the relay, and what to do about disk encryption):
 
 ```sh
-curl -fsSL https://github.com/vyre-ai/vyre-v1/releases/download/channel-beta/install.sh | sudo sh -s -- --channel beta --domain vyre.example.com
+curl -fsSL https://github.com/vyre-ai/vyre-v1/releases/latest/download/install.sh | sudo sh -s -- --domain vyre.example.com
 ```
 
 The installer checks the release against Vyre's signature before it installs anything.

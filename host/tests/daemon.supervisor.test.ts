@@ -498,3 +498,60 @@ test("a service named once that fails its first start ends failed at once, with 
   await slow.startAll();
   assert.ok(n > 1 && waits.length > 0);
 });
+
+test("a stop that comes while a service is still starting waits for the start and then stops what it made, so nothing the unit began runs on after stop() returns", async () => {
+  const order: string[] = [];
+  let finish!: () => void;
+  const sup = new Supervisor({ sleep: () => Promise.resolve() });
+  sup.add({
+    name: "slow",
+    start: async () => {
+      order.push("start");
+      await new Promise<void>((r) => {
+        finish = r;
+      });
+      order.push("started");
+      return {
+        exited: new Promise<UnitExit>(() => undefined),
+        stop: () => Promise.resolve(void order.push("unit stopped")),
+      };
+    },
+  });
+  const starting = sup.start("slow");
+  await Promise.resolve();
+  const stopping = sup.stop("slow").then(() => order.push("stop returned"));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(order, ["start"], "stop() has not returned while the start goes on");
+  finish();
+  await Promise.all([starting, stopping]);
+  assert.deepEqual(order, ["start", "started", "unit stopped", "stop returned"]);
+  assert.equal(sup.status("slow")[0]?.phase, "stopped");
+});
+
+test("a scheduler that is closed while a tick is between two jobs starts no further job, and stop() waits for the one that runs", async () => {
+  const ran: string[] = [];
+  let end!: () => void;
+  const s = new Scheduler({ tickMs: 3_600_000 });
+  s.add({
+    name: "a",
+    schedule: { everyMs: 1000, immediate: true },
+    run: async () => {
+      ran.push("a");
+      await new Promise<void>((r) => {
+        end = r;
+      });
+      ran.push("a ended");
+    },
+  });
+  s.add({ name: "b", schedule: { everyMs: 1000, immediate: true }, run: () => void ran.push("b") });
+  s.add({ name: "c", schedule: { everyMs: 1000, immediate: true }, run: () => void ran.push("c") });
+  const first = s.tick();
+  s.close(); // the tick has started a and is waiting for the loop's turn before b
+  const stopped = s.stop().then(() => ran.push("stopped"));
+  end();
+  await Promise.all([first, stopped]);
+  assert.ok(!ran.includes("b") && !ran.includes("c"), `no job started after the close: ${ran.join(", ")}`);
+  assert.deepEqual(ran.slice(-2), ["a ended", "stopped"], "stop() returned after the running job ended");
+  await s.start();
+  assert.ok(!ran.includes("b"), "a closed scheduler does not start again");
+});

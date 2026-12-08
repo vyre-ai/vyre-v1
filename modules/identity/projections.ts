@@ -78,6 +78,8 @@ export interface Keyring {
   openWrap?(personId: string, sessionId: string): boolean;
   /** Drop that wrap (a password change, a reset, a recovery). */
   dropWrap?(personId: string): void;
+  /** A sign-out ended a session: the wrap stays, but only a provider's proof opens it again until a password sign-in hands its own key over (ruling 87: signing out locks the key again). */
+  closeWrap?(personId: string): void;
 }
 
 export interface Invite {

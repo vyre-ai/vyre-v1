@@ -178,7 +178,10 @@ test("a place whose list is empty says so with the shared empty state", async ()
   (sample.replica as unknown as Loose).resolve("templates.list", () => ({ templates: [] }));
   const out = await mount("sites", rt);
   // Apps opens on Sites (l-sitesready), so the empty state it shows first is the Sites one
-  assert.ok(out.includes("No sites yet."));
+  assert.ok(
+    out.includes("No sites yet") && !out.includes("No sites yet."),
+    "the title ends without a period, like every empty state",
+  );
   assert.ok(!out.includes("Northwind website"));
   assert.deepEqual(listItems({ files: [] }), []);
 });
@@ -215,7 +218,10 @@ test("a first-list read that fails ends the loading frame: not in this version i
       </ShellRuntimeProvider>,
     );
   const calm = first(failing({ code: "internal.unavailable", message: "Not in this version yet", traceId: "t1" }));
-  assert.ok(calm.includes("This is not in this version yet."));
+  assert.ok(
+    calm.includes("This is not in this version yet") && !calm.includes("This is not in this version yet."),
+    "the calm line is an empty-state title: no full stop",
+  );
   assert.ok(
     !calm.includes('data-testid="state-error"') && !calm.includes("Not in this version yet</"),
     "no raw error text",

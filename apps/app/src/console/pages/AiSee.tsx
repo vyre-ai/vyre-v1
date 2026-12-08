@@ -14,6 +14,7 @@ import { useConsoleData } from "../shell/data.tsx";
 import { Switch } from "../../places/settings/ui.tsx";
 import { Note, ReadState, useAction, useRead } from "./shared.tsx";
 import { policyMatches } from "./ai-data-values.ts";
+import { CheckMark } from "./CheckMark.tsx";
 
 type Policy = CapMap["engine.policy.get"]["out"];
 type Provider = CapMap["engine.providers.list"]["out"]["providers"][number];
@@ -112,20 +113,7 @@ function Box({
       onPress={() => onChange(!checked)}
       style={{ width: 32, minHeight: 32, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.5 : 1 }}
     >
-      <View
-        style={{
-          width: 15,
-          height: 15,
-          borderWidth: 1,
-          borderColor: (checked ? "var(--accent)" : "var(--line-2)") as string,
-          backgroundColor: (checked ? "var(--accent)" : "transparent") as string,
-          borderRadius: 3,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Text style={{ fontSize: 11, color: "#fff" }}>{checked ? "✓" : ""}</Text>
-      </View>
+      <CheckMark checked={checked} />
     </Pressable>
   );
 }

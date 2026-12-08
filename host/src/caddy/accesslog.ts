@@ -41,7 +41,13 @@ export function accessLogConfig(port: number): { log: Json; server: Json } {
   };
 }
 
-/** Make Caddy write access lines to `port`. Reads first and writes only what differs, so calling it every minute costs one read; a Caddy that restarted, or a new port after this process restarted, is put right. */
+/** Caddy logs every request to its admin API at info level ("admin.api received request"): the Space reads it a few times a minute (the health probe, this check), so an unquiet Caddy fills its log with them (49,000 lines in six days on one server). The default logger leaves that one logger out. */
+export const QUIET_LOGGER = "admin.api";
+
+/**
+ * Make Caddy write access lines to `port`, and stop it logging the Space's own admin reads. Reads first and writes only what differs, so calling it every minute costs two reads (the logging section, and the server's
+ * log switch), never one read per part; a Caddy that restarted, or a new port after this process restarted, is put right.
+ */
 export async function ensureAccessLog(admin: CaddyAdmin, port: number): Promise<"set" | "same"> {
   const want = accessLogConfig(port);
   let changed = false;
@@ -57,24 +63,30 @@ export async function ensureAccessLog(admin: CaddyAdmin, port: number): Promise<
         : JSON.stringify(h[k]) === JSON.stringify(v),
     );
   };
-  const put = async (path: string, value: Json): Promise<void> => {
-    const have = await read(admin, path);
-    if (have !== undefined && same(have, value)) return;
-    await admin.call(have === undefined ? "PUT" : "PATCH", path, value);
-    changed = true;
-  };
   // the log must exist before the server names it
-  await ensureLogging(admin);
-  await put(logPath, want.log);
-  await put(serverPath, want.server);
-  return changed ? "set" : "same";
-}
-
-async function ensureLogging(admin: CaddyAdmin): Promise<void> {
-  if ((await read(admin, "/config/logging/logs")) === undefined) {
-    if ((await read(admin, "/config/logging")) === undefined) await admin.call("PUT", "/config/logging", { logs: {} });
-    else await admin.call("PUT", "/config/logging/logs", {});
+  const logging = (await read(admin, "/config/logging")) as { logs?: Json } | undefined;
+  if (logging === undefined) await admin.call("PUT", "/config/logging", { logs: {} });
+  else if (logging.logs === undefined) await admin.call("PUT", "/config/logging/logs", {});
+  const logs = logging?.logs ?? {};
+  const haveLog = logs[ACCESS_LOG];
+  if (haveLog === undefined || !same(haveLog, want.log)) {
+    await admin.call(haveLog === undefined ? "PUT" : "PATCH", logPath, want.log);
+    changed = true;
   }
+  // the default logger keeps what it has and also leaves out the admin API's request lines
+  const dflt = logs["default"] as { exclude?: string[] } | undefined;
+  if (dflt === undefined) await admin.call("PUT", "/config/logging/logs/default", { exclude: [QUIET_LOGGER] });
+  else if (!(dflt.exclude ?? []).includes(QUIET_LOGGER))
+    await admin.call("PATCH", "/config/logging/logs/default", {
+      ...dflt,
+      exclude: [...(dflt.exclude ?? []), QUIET_LOGGER],
+    });
+  const haveServer = await read(admin, serverPath);
+  if (haveServer === undefined || !same(haveServer, want.server)) {
+    await admin.call(haveServer === undefined ? "PUT" : "PATCH", serverPath, want.server);
+    changed = true;
+  }
+  return changed ? "set" : "same";
 }
 
 export interface AccessSink {

@@ -28,6 +28,7 @@ export interface LocalKeyDeps {
     forgotten(personId: string): boolean;
     forget(personId: string): void;
     remember(personId: string): void;
+    lock(personId: string): void;
   };
 }
 
@@ -132,6 +133,13 @@ export function createLocalKeyRoute(deps: LocalKeyDeps): {
     }
     if (op === "lock") {
       deps.keyring.lock(person);
+      if (!local) {
+        try {
+          deps.wraps?.lock(person);
+        } catch {
+          /* the in-memory lock stands */
+        }
+      }
       deps.log?.("vault.key_dropped", { person, door: local ? "local" : "space" });
       return send(res, 204);
     }

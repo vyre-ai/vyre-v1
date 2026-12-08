@@ -32,6 +32,7 @@ export const ICON_PATHS: Record<StateIcon, string[]> = {
   ],
   done: ["M13.5 8a5.5 5.5 0 11-11 0 5.5 5.5 0 0111 0z", "M5.6 8.2l1.7 1.7 3.2-3.4"],
   lock: ["M5 7V5a3 3 0 016 0v2", "M4 7h8a1 1 0 011 1v5a1 1 0 01-1 1H4a1 1 0 01-1-1V8a1 1 0 011-1z"],
+  bolt: ["M9 2L3.5 9h4L7 14l5.5-7h-4z"],
   apps: ["M3 3h4v4H3z", "M9 3h4v4H9z", "M3 9h4v4H3z", "M9 9h4v4H9z"],
 };
 
@@ -218,7 +219,12 @@ export function ErrorState({ props, startOpen = false }: { props: ErrorProps; st
       ) : null}
       {props.action && !props.retryable ? (
         <View style={styles.actions}>
-          <Button label={props.action.label} onPress={props.action.onPress} primary testID="state-action" />
+          <Button
+            label={props.action.label}
+            onPress={props.action.onPress}
+            primary
+            testID={props.action.testID ?? "state-action"}
+          />
         </View>
       ) : null}
       {props.second ? (
@@ -266,15 +272,23 @@ export function ErrorState({ props, startOpen = false }: { props: ErrorProps; st
   );
 }
 
+/** An empty state's title is a title, not a sentence: one trailing full stop is dropped wherever the title came from. */
+export const emptyTitle = (t: string): string => t.replace(/(?<![.\s])\.\s*$/, "");
+
 export function States(props: StateProps) {
   if (props.kind === "error") return <ErrorState props={props} />;
   const icon: StateIcon = props.icon ?? (props.kind === "offline" ? "offline" : "search");
   return (
     <View accessibilityRole="summary" testID={`state-${props.kind}`} style={styles.box}>
       <Icon name={icon} />
-      <Text style={styles.title}>{props.title}</Text>
+      <Text style={styles.title}>{props.kind === "empty" ? emptyTitle(props.title) : props.title}</Text>
       {props.action ? (
-        <Button label={props.action.label} onPress={props.action.onPress} primary testID="state-action" />
+        <Button
+          label={props.action.label}
+          onPress={props.action.onPress}
+          primary
+          testID={props.action.testID ?? "state-action"}
+        />
       ) : null}
     </View>
   );
@@ -328,9 +342,9 @@ const styles = StyleSheet.create({
   trace: { color: "var(--ink-4)" as string, fontSize: 11.5, textAlign: "center" },
   actions: { flexDirection: "row", gap: 8, marginTop: 6, flexWrap: "wrap", justifyContent: "center" },
   btn: { height: 32, paddingHorizontal: 14, borderRadius: 8, justifyContent: "center", marginTop: 4 },
-  primary: { backgroundColor: "var(--ink)" as string },
+  primary: { backgroundColor: "var(--accent)" as string },
   quiet: { backgroundColor: "transparent" },
   btnHover: { opacity: 0.88 },
-  primaryText: { color: "var(--win)" as string, fontSize: 13, fontWeight: "500" },
+  primaryText: { color: "var(--accent-ink)" as string, fontSize: 13, fontWeight: "500" },
   quietText: { color: "var(--ink-2)" as string, fontSize: 13, fontWeight: "500" },
 });

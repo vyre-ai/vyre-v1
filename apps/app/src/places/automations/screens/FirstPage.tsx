@@ -1,5 +1,5 @@
 // The first page of Automations wired to the place: the one list of Automations (what needs him, what ran today), the connector offer the server judged finishable, and what each press does.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { SIDEBAR, useAutomationsData, useScreenQuery } from "../canvas/data.tsx";
 import { firstPage } from "../first/model.ts";
@@ -53,6 +53,8 @@ export function FirstPage({
   }, [data, signature]);
   // an Automation whose last run waits for an approval and the person may give it: its card, read when the list changes
   const [waiting, setWaiting] = useState<{ id: string; name: string; card: Card }[]>([]);
+  // a card the person has answered stays gone: a read that started before the answer and ends after it must not draw the card again (it would stay until the list next changes)
+  const answered = useRef<Set<string>>(new Set());
   const waitingRows = rows.filter((a) => a.lastRun?.status === "waiting");
   const waitingKey = waitingRows.map((a) => `${a.id}:${a.lastRun?.runId}`).join("|");
   useEffect(() => {
@@ -67,7 +69,15 @@ export function FirstPage({
         }).catch(() => null);
         return card ? { id: a.id, name: a.name, card } : null;
       }),
-    ).then((all) => live && setWaiting(all.filter((x): x is { id: string; name: string; card: Card } => x !== null)));
+    ).then(
+      (all) =>
+        live &&
+        setWaiting(
+          all.filter(
+            (x): x is { id: string; name: string; card: Card } => x !== null && !answered.current.has(x.card.taskId),
+          ),
+        ),
+    );
     return () => {
       live = false;
     };
@@ -111,6 +121,7 @@ export function FirstPage({
   return (
     <FirstPageView
       page={page}
+      blank={home !== null && home.counts.total === 0}
       now={now}
       summary={
         home && home.counts.total > 0
@@ -163,7 +174,10 @@ export function FirstPage({
                     key={w.card.taskId}
                     card={w.card}
                     automation={w.name}
-                    onAnswered={() => setWaiting((all) => all.filter((x) => x.card.taskId !== w.card.taskId))}
+                    onAnswered={() => {
+                      answered.current.add(w.card.taskId);
+                      setWaiting((all) => all.filter((x) => x.card.taskId !== w.card.taskId));
+                    }}
                   />
                 ))}
               </>

@@ -89,7 +89,7 @@ test("with sync live, a committed record and a real agent turn's reply each reac
     );
 
     await page.getByText("Live contacts", { exact: true }).first().click();
-    await page.getByText("No live contacts yet.").first().waitFor({ timeout: 10000 });
+    await page.getByText("No live contacts yet").first().waitFor({ timeout: 10000 });
     const name = `Pushed ${Date.now()}`;
     const started = Date.now();
     await api("records.create", { idempotencyKey: "live-update-row", type: "live_contact", fields: { name } });

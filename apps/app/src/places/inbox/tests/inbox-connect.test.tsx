@@ -43,7 +43,7 @@ test("no channel connected: the empty Inbox says Connect a channel with four til
     has(out, 'data-appicon="gmail"') && has(out, 'data-appicon="microsoft"') && has(out, 'data-appicon="twilio"'),
     "real brand marks",
   );
-  assert.ok(!has(out, "New message") && !has(out, "No messages yet."));
+  assert.ok(!has(out, "New message") && !has(out, "No messages yet"));
   // the page is the choice alone: no view menu, filter or dial that could not do anything yet
   assert.ok(
     !has(out, 'data-testid="inbox-view"') &&
@@ -54,7 +54,7 @@ test("no channel connected: the empty Inbox says Connect a channel with four til
 
 test("with a mailbox connected the empty Inbox is the normal one, with New message", () => {
   const out = html(connected, <ContactList />);
-  assert.ok(has(out, "No messages yet.") && has(out, "New message"));
+  assert.ok(has(out, "No messages yet") && has(out, "New message"));
   assert.ok(!has(out, "inbox-connect-channel"));
   assert.ok(
     has(out, 'data-testid="inbox-view"') &&
@@ -66,7 +66,7 @@ test("with a mailbox connected the empty Inbox is the normal one, with New messa
 
 test("a claimed number alone also counts as a channel", () => {
   const out = html(numberOnly, <ContactList />);
-  assert.ok(has(out, "No messages yet.") && !has(out, "inbox-connect-channel"));
+  assert.ok(has(out, "No messages yet") && !has(out, "inbox-connect-channel"));
 });
 
 test("each tile opens its own flow", async () => {

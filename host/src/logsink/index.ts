@@ -563,6 +563,12 @@ export class LogSink implements SpanSink {
     if (this.rows.length || this.spans.length || more) this.scheduleSoon();
   }
 
+  /** Every row and span accepted so far, in batches, before a read looks at the file. */
+  private flushQueued(): void {
+    do this.flush();
+    while ((this.rows.length || this.spans.length) && !this.closed);
+  }
+
   /** Native persistence is finite; a failed observer stays recoverable in logs.db. */
   drain(): void {
     while (this.rows.length || this.spans.length) this.flush();
@@ -622,7 +628,8 @@ export class LogSink implements SpanSink {
     logs: StoredLog[];
     spans: { span_id: string; parent: string | null; name: string; at: number; dur_us: number }[];
   } {
-    this.flush();
+    // one flush writes only FLUSH_BATCH rows: a read that follows a busy moment (a start logging a hundred rows) must see every row accepted before it, not the first batch
+    this.flushQueued();
     const raw = this.db
       .prepare(
         "SELECT l.*, (SELECT 1 FROM log_tombstones t WHERE t.actor = l.actor) AS erased FROM logs l WHERE trace_id = ? ORDER BY id",
@@ -644,7 +651,7 @@ export class LogSink implements SpanSink {
 
   /** Erase a person: rows keep ids only, and reads blank the actor. */
   erase(actor: string): void {
-    this.flush();
+    this.flushQueued();
     this.db.prepare("INSERT OR REPLACE INTO log_tombstones (actor, at) VALUES (?, ?)").run(actor, this.now());
   }
 

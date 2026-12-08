@@ -29,8 +29,8 @@ test("search filters the one list by name; nothing found says so", () => {
     ["Weekly report"],
   );
   assert.deepEqual(listView(rows, "zzz").rows, []);
-  assert.equal(listView(rows, "zzz").empty, "Nothing called “zzz”.");
-  assert.equal(listView([], "").empty, "No automations yet.");
+  assert.equal(listView(rows, "zzz").empty, "Nothing called “zzz”");
+  assert.equal(listView([], "").empty, "No automations yet");
 });
 
 test("there are no places in the list: no Failed runs, Templates, Watching, Analytics or Packages", () => {

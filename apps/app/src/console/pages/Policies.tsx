@@ -223,13 +223,13 @@ export function GithubAppView({
       <Group>
         <Row title="Client ID" note={github.clientId ?? "Not set"} />
         <Row title="Client secret" note={github.secretSet ? "Set, kept in the Vault" : "Not set"} />
-        <Row title="Callback address" note={github.callbackUrl} />
+        <Row title="Return link" note={github.callbackUrl} />
       </Group>
       {github.source === "env" ? (
         <Help>The server's environment sets the GitHub app and takes priority over what is saved here.</Help>
       ) : null}
       <Actions>
-        <Button label={copied ? "Copied" : "Copy callback address"} testID="github-copy-callback" onPress={copy} />
+        <Button label={copied ? "Copied" : "Copy return link"} testID="github-copy-callback" onPress={copy} />
         <Button label="Create the GitHub app" testID="github-create-app" onPress={create} />
       </Actions>
       <Help>Register this callback at GitHub, then paste the Client ID and a new secret.</Help>
@@ -321,14 +321,12 @@ function SignInPolicy({ editing = false, onSaved }: { editing?: boolean; onSaved
               ? out.policy.allowGithub
                 ? "Configured and allowed"
                 : "Configured, disabled by policy"
-              : "Unavailable: this server has no GitHub authorization integration"
+              : "Not available on this server"
           }
         />
         <Row
           title="Single sign-on"
-          note={
-            methods?.sso.length ? methods.sso.join(", ") : "Unavailable: this server has no supported SSO sign-in flow"
-          }
+          note={methods?.sso.length ? methods.sso.join(", ") : "Not available on this server"}
         />
         <Row
           title="Authenticator requirement"

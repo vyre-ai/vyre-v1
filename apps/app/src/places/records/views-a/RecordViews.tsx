@@ -124,7 +124,7 @@ function Open(props: RecordViewsProps): ReactElement {
   const types = useScreenQuery<TypesOut>(SCREENS.types, "types");
   if (types.status !== "ready") return <TableLoading />;
   const open = props.type ?? effectiveType(state, typeGroups(types.data.types));
-  if (!open) return <States kind="empty" title="No record types yet." icon="records" />;
+  if (!open) return <States kind="empty" title="No record types yet" icon="records" />;
   return <TypeViews {...props} type={open} />;
 }
 

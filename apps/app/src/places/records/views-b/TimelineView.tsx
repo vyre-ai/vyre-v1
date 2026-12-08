@@ -251,7 +251,7 @@ export function TimelineView({ ctx }: { ctx: ViewCtx }): ReactElement {
     return (
       <View style={c.main} testID="records-timeline">
         {head}
-        <States kind="empty" title={`${def.plural} have no date field to draw bars from.`} icon="records" />
+        <States kind="empty" title={`${def.plural} have no date field to draw bars from`} icon="records" />
       </View>
     );
 
@@ -358,8 +358,8 @@ export function TimelineView({ ctx }: { ctx: ViewCtx }): ReactElement {
           kind="empty"
           title={
             st.v.clauses.length > 0 || st.v.find
-              ? "Nothing matches these filters."
-              : `No ${def.plural.toLowerCase()} with a ${range.start.title.toLowerCase()} yet.`
+              ? "Nothing matches these filters"
+              : `No ${def.plural.toLowerCase()} with a ${range.start.title.toLowerCase()} yet`
           }
           icon="records"
         />

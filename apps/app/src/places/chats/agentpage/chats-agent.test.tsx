@@ -39,6 +39,7 @@ import {
   spendRatio,
   statusLine,
   stripOf,
+  hasActivity,
   suggestionTitle,
   OUTCOME_WORDS,
   OUTSIDE_LINE,
@@ -155,6 +156,23 @@ test("the strip: chats this week, open tasks, runs today, spend against the limi
       .join("|"),
     "chat this week|open task|run today|of $5 today|memory fact|proposed fact",
   );
+});
+
+test("a new agent shows no strip of zeros; the strip comes with the first activity", () => {
+  const s = createSample("owner");
+  const zero: Summary = {
+    ...summaryOf(s),
+    chatsThisWeek: 0,
+    openTasks: 0,
+    runsToday: 0,
+    spendTodayMicros: 0,
+    memoryFacts: 0,
+    proposedFacts: 0,
+  };
+  assert.equal(hasActivity(zero), false);
+  assert.equal(hasActivity({ ...zero, runsToday: 1 }), true);
+  assert.equal(hasActivity({ ...zero, spendTodayMicros: 10 }), true);
+  assert.equal(hasActivity(summaryOf(s)), true);
 });
 
 test("Chats tab: what it is working on, its chats newest first, what it is linked to", () => {

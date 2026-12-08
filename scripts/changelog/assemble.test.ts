@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { feedNotes } from "../release/updater.ts";
 import { WHATS_NEW_FILE, assemble, splitFragment, whatsNewProblems } from "./assemble.ts";
 
 test("fragments move to the top of changelog.md in order and are deleted; README stays", () => {
@@ -68,6 +69,23 @@ test("a fragment's What's new lines become the release's whats-new.json, not cha
     [],
     "last release's lines never show again",
   );
+});
+
+test("a stable version gets its own What's new and changelog entries, the same as an rc does", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "changelog-"));
+  fs.mkdirSync(path.join(root, "changelog.d"));
+  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ version: "1.0.0" }));
+  fs.writeFileSync(path.join(root, "changelog.md"), "# Changelog\n\n- Older entry.\n");
+  fs.writeFileSync(path.join(root, "changelog.d", "a.md"), "- Entry.\n## What's new\n- Vyre 1.0 is here.\n");
+  assert.deepEqual(assemble(root), { added: 1, whatsNew: 1 });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, WHATS_NEW_FILE), "utf8")), {
+    version: "1.0.0",
+    lines: ["Vyre 1.0 is here."],
+  });
+  assert.equal(fs.readFileSync(path.join(root, "changelog.md"), "utf8"), "# Changelog\n\n- Entry.\n- Older entry.\n");
+  // the desktop feed's notes name the version only for the lines of that version
+  assert.equal(feedNotes("1.0.0", { version: "1.0.0", lines: ["Vyre 1.0 is here."] }), "Vyre 1.0 is here.");
+  assert.equal(feedNotes("1.0.0", { version: "1.0.0-rc.48", lines: ["old"] }), "Vyre 1.0.0");
 });
 
 test("What's new is refused with more than six lines, an em dash or a very long line, and nothing moves", () => {

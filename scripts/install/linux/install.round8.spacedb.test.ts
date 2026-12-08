@@ -31,7 +31,7 @@ test("on a Mac the backup reads the live databases from inside the virtual machi
     assert.deepEqual(hostTouches(dir), [], "no host tool opened a live database");
     assert.match(
       read(path.join(dir, "docker.log")),
-      /^docker exec cid1 node --no-warnings -e .* \/data\/events\.db$/m,
+      /^docker exec cid1 node --no-warnings -e [\s\S]*? \/data space$/m,
       "the writer's own container read it",
     );
     const file = r.stdout.trim().split("\n").pop()!;
@@ -58,7 +58,7 @@ test("on a Mac with the server stopped the backup reads through the server image
     assert.match(
       read(path.join(dir, "docker.log")),
       new RegExp(
-        `^docker run --rm --network none --user 1000:1000 -v ${esc(path.join(dir, "data", "space"))}:/data --entrypoint node ghcr\\.io/vyre-ai/vyred@sha256:b+ --no-warnings -e .* /data/events\\.db$`,
+        `^docker run --rm --network none --user 1000:1000 -v ${esc(path.join(dir, "data", "space"))}:/data --entrypoint node ghcr\\.io/vyre-ai/vyred@sha256:b+ --no-warnings -e [\\s\\S]*? /data space$`,
         "m",
       ),
     );

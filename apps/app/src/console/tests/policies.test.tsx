@@ -62,7 +62,7 @@ test("Sign-in policy shows actual unavailable methods and authenticator enrollme
     "Overview",
     "Access",
     "Activity",
-    "Unavailable: this server",
+    "Not available on this server",
     "owner must set up",
     "Set up your authenticator",
   ])

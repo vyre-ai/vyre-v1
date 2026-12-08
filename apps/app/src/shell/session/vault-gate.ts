@@ -35,6 +35,9 @@ export function registerVaultPrompt(a: Asker | null): void {
   asker = a;
 }
 
+/** Whether the page has its one prompt mounted: a caller that is early (the launch gate) waits for it instead of reading no prompt as Cancel. */
+export const vaultPromptMounted = (): boolean => asker !== null;
+
 /** Ask once, however many calls are waiting: they all share the one prompt and its answer. False when no prompt is mounted. */
 export function askVaultUnlock(unlock: Unlock, words?: PromptWords): Promise<boolean> {
   if (!asker) return Promise.resolve(false);

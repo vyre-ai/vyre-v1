@@ -162,6 +162,23 @@ export function writeStored(s: StoredSession, store: KeyValueStore | undefined =
   }
 }
 
+/**
+ * Saves what an open page learned about its own session (the Space's card, a name) without bringing back a session that was removed meanwhile: signed out in another tab, or cleared from the
+ * browser while this page's request was still on its way. `heldAtStart` is whether this device held that session when the page began; a session the page is saving for the first time
+ * (it was never held) is written as before.
+ */
+export function rewriteStored(
+  next: StoredSession,
+  heldAtStart: boolean,
+  store: KeyValueStore | undefined = browserStore(),
+): void {
+  if (heldAtStart) {
+    const now = readStored(store, next.baseUrl);
+    if (!now || now.token !== next.token) return;
+  }
+  writeStored(next, store);
+}
+
 export function clearStored(store: KeyValueStore | undefined = browserStore(), baseUrl?: string): void {
   forgetNotesTab(); // the next person to sign in starts on Notes, not on this person's tab
   clearRecordNames(); // and sees none of the record names this person had open

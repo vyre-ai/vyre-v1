@@ -1,0 +1,1 @@
+- A session you removed from this browser (signed out in another tab, or cleared) is no longer written back by a page that was still finishing a request, so the join link opens its invite instead of "You are in" the Space.

@@ -1,6 +1,6 @@
 {
   "name": "vyre-v1",
-  "version": "1.0.0-rc.48",
+  "version": "1.0.0-rc.49",
   "private": true,
   "type": "module",
   "engines": {
@@ -53,6 +53,7 @@
     "expo-linking": "~58.0.14",
     "expo-router": "~58.0.26",
     "expo-status-bar": "~58.0.4",
+    "js-yaml": "4.3.2",
     "onnxruntime-node": "1.30.0",
     "onnxruntime-web": "1.30.0",
     "playwright-core": "1.64.1",

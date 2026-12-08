@@ -178,6 +178,8 @@ export async function recomputeRecord(
   type: string,
   id: string,
   rec?: StoredRecord | null,
+  /** Written in the same transaction as the record's values (the fill's cursor for a record it did alone). */
+  alongside?: () => void,
 ): Promise<string[]> {
   ensureComputedTables(env.tx);
   const defs = await env.defsOf(type);
@@ -197,6 +199,9 @@ export async function recomputeRecord(
   const shapes = await env.shapes();
   const values: Record<string, unknown> = { ...row.data };
   const changed: string[] = [];
+  // The writes are kept until every value is known and then made in ONE transaction: each statement outside one is a commit of its own (a disk sync), and a record of a firm's size ended with four to
+  // seven of them in a row with the loop not given back between them (the longest stretch of computed.meier.test.ts was these, not the reads).
+  const writes: Array<() => void> = [];
   for (const d of inOrder(type, defs, shapes)) {
     const inputs = inputsOf(shapes, type, { key: d.key, type: d.type, options: d.options });
     let v: unknown = null;
@@ -244,14 +249,28 @@ export async function recomputeRecord(
     values[d.key] = v;
     const text = v === null || v === undefined ? null : canonical(v);
     if (was.get(d.key) !== text || !was.has(d.key)) changed.push(d.key);
-    write(env, type, id, d.key, v, inputs, links, d.type, d.type === "formula" ? null : readIds);
+    writes.push(() => write(env, type, id, d.key, v, inputs, links, d.type, d.type === "formula" ? null : readIds));
   }
-  env.tx.run(
-    `DELETE FROM records_computed WHERE type = ? AND id = ? AND field NOT IN (${defs.map(() => "?").join(",")})`,
-    type,
-    id,
-    ...defs.map((d) => d.key),
-  );
+  // inside a backfill slice the slice's savepoint already holds the writes; anywhere else this record gets one of its own
+  const own = !inSavepoint;
+  if (own) env.tx.exec("SAVEPOINT computed_record");
+  try {
+    for (const w of writes) w();
+    env.tx.run(
+      `DELETE FROM records_computed WHERE type = ? AND id = ? AND field NOT IN (${defs.map(() => "?").join(",")})`,
+      type,
+      id,
+      ...defs.map((d) => d.key),
+    );
+    alongside?.();
+    if (own) env.tx.exec("RELEASE computed_record");
+  } catch (e) {
+    if (own) {
+      env.tx.exec("ROLLBACK TO computed_record");
+      env.tx.exec("RELEASE computed_record");
+    }
+    throw e;
+  }
   return changed;
 }
 
@@ -402,17 +421,22 @@ export async function backfillType(env: ComputedEnv, type: string): Promise<{ do
       if (page[at]!.data.length > HEAVY_DATA) {
         const r = page[at++]!;
         sliceStart = performance.now();
-        await recomputeRecord(pass, type, r.id, {
+        await recomputeRecord(
+          pass,
           type,
-          id: r.id,
-          version: 0,
-          data: JSON.parse(r.data) as Record<string, never>,
-          created_at: 0,
-          updated_at: 0,
-        });
+          r.id,
+          {
+            type,
+            id: r.id,
+            version: 0,
+            data: JSON.parse(r.data) as Record<string, never>,
+            created_at: 0,
+            updated_at: 0,
+          },
+          () => progress(r.id, doneRows + 1, "running"), // the cursor moves in the same commit as the record's values
+        );
         last = r.id;
         doneRows++;
-        progress(last, doneRows, "running");
         await yieldLoop();
         continue;
       }

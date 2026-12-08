@@ -43,7 +43,7 @@ export default function Mount(): ReactNode {
   const w = computerWords({ message: raw }, admin, "Dex");
   const again = w.server
     ? admin
-      ? { onAgain: () => undefined, againLabel: "Open Console > Computers" }
+      ? { onAgain: () => undefined, againLabel: "Open Computers" }
       : {}
     : { onAgain: () => undefined };
   return card(

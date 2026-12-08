@@ -312,8 +312,8 @@ function NeedsView({ window, initialSelected }: { window?: VirtualWindow; initia
             icon="done"
             title={
               filter === "all"
-                ? `All caught up. Nothing in ${data.space.name} is waiting on you.`
-                : "Nothing here. Try another filter."
+                ? `All caught up. Nothing in ${data.space.name} is waiting on you`
+                : "Nothing here. Try another filter"
             }
           />
         </View>

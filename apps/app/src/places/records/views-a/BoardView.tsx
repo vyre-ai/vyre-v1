@@ -742,8 +742,8 @@ export function BoardView({ ctx }: { ctx: ViewCtx }): ReactElement {
           kind="empty"
           title={
             choices.length > 0
-              ? "Pick a field to group by."
-              : `${ctx.def.plural} have no status or choice field to make lanes from.`
+              ? "Pick a field to group by"
+              : `${ctx.def.plural} have no status or choice field to make lanes from`
           }
           icon="records"
           {...(choices[0]

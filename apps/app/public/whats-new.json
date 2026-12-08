@@ -1,10 +1,10 @@
 {
-  "version": "1.0.0-rc.48",
+  "version": "1.0.0-rc.49",
   "lines": [
-    "Open an app that runs on your server, like a document tool, at its own short address, signed in by Vyre.",
-    "Admins choose which services on the server agents and apps may use.",
-    "Agents answer on a server whose data folder is shared from a Mac.",
-    "A large Space no longer pauses for several seconds a few minutes after the server starts.",
-    "Search shows its first results much sooner on a large Space."
+    "You stay signed in when the server restarts or updates.",
+    "Updates work on large Spaces, and backups now run every night.",
+    "A computer linked to a Space through its vyre.run address runs agents and their tools.",
+    "Sign-in, Records, Automations and the Console look cleaner.",
+    "Removed members' usernames are free to invite again."
   ]
 }

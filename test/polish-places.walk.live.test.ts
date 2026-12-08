@@ -26,7 +26,7 @@ test("empty Records, Vault, Apps, a first Cmd-K and Settings look finished", asy
     await shoot(me.page, OUT, "records-empty");
     // Automations: no stray Home word, no second heading over the empty line
     await open(me, s, "/automations");
-    await me.page.getByText("No automations yet.").first().waitFor({ timeout: 20_000 });
+    await me.page.getByText("No automations yet", { exact: true }).first().waitFor({ timeout: 20_000 });
     assert.equal(await me.page.getByText("Home", { exact: true }).count(), 0, "no stray Home word");
     assert.match(
       await me.page.getByTestId("al-new").innerText(),

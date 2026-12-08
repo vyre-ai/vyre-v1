@@ -25,37 +25,30 @@ test("the kernel is told by its boot id, not its version: a VM with the same ker
     mkSpace(dir, "K");
     const ask = (env: Record<string, string>): string =>
       sh(SERVER, `DATA_DIR="${dir}/data"; engine_same_kernel && echo same || echo vm`, env).stdout.trim();
-    // the same boot id: this kernel; the backup uses the host's own tools, as before
+    // the same boot id: this kernel. Since rc.49 the backup is streamed from inside the server's own container here too (one path for every machine, no staged copy), so the host's sqlite3 is not asked
     const same = sh(
       SERVER,
       `DATA_DIR="${dir}/data"; dc(){ :; }; backup_data manual live`,
       world(dir, { running: true, ...SAME }),
     );
     assert.equal(same.status, 0, same.stderr);
-    assert.ok(
-      hostTouches(dir).some((l) => /^(sqlite3 .*|node --no-warnings -e .*)VACUUM INTO/.test(l)),
-      "this kernel: the host's own sqlite3 (or node) takes the snapshot, as before",
-    );
-    assert.doesNotMatch(
-      read(path.join(dir, "docker.log")),
-      /docker (exec \S+ node|run .*--entrypoint node)/,
-      "no container reads a database",
-    );
+    assert.deepEqual(hostTouches(dir), [], "this kernel: no host sqlite3 or node opens a database");
     assert.match(
       read(path.join(dir, "docker.log")),
-      /^docker exec cid1 cat \/proc\/sys\/kernel\/random\/boot_id$/m,
-      "the boot id was read in the running vyred",
+      /docker exec \S+ node/,
+      "the databases are read inside the container, one at a time, into the archive",
     );
+    // (the boot id is not asked here: the streamed backup reads through the container on every machine; the questions below still ask it where a decision depends on it)
     // vyred is down: the boot id is read in a one-shot container of the server image (trusted here: nothing in the Space has a -wal or -shm open)
-    fs.rmSync(path.join(dir, "docker.log"));
+    fs.rmSync(path.join(dir, "docker.log"), { force: true });
     assert.equal(ask(world(dir, { running: false, ...SAME })), "same");
     assert.match(
       read(path.join(dir, "docker.log")),
       /^docker run --rm --network none --entrypoint cat ghcr\.io\/vyre-ai\/vyred@sha256:b+ \/proc\/sys\/kernel\/random\/boot_id$/m,
     );
     // a VM with the same kernel version string (Colima, Lima or Multipass on the same Ubuntu kernel): another boot id, so the VM reads it
-    fs.rmSync(path.join(dir, "host.log"));
-    fs.rmSync(path.join(dir, "docker.log"));
+    fs.rmSync(path.join(dir, "host.log"), { force: true });
+    fs.rmSync(path.join(dir, "docker.log"), { force: true });
     const vm = sh(
       SERVER,
       `DATA_DIR="${dir}/data"; dc(){ :; }; backup_data manual live`,

@@ -46,7 +46,7 @@ const isZero = (b: Uint8Array): boolean => b.every((x) => x === 0);
 
 const B32 = "abcdefghijklmnopqrstuvwxyz234567";
 
-function base32(buf: Uint8Array): string {
+export function base32(buf: Uint8Array): string {
   let out = "",
     value = 0,
     bits = 0;

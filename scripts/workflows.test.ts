@@ -515,8 +515,13 @@ test("the app's own updates: the build writes digests, only the digests go throu
     const job = rel.jobs.find((j) => j.name === n)!;
     assert.match(
       job.text,
-      /cli\.ts updater dist "\$VERSION" "\$CHANNEL" "\$TAG" /,
+      /cli\.ts updater dist "\$VERSION" "\$chans" "\$TAG" /,
       `${n} signs the update digests with the same key`,
+    );
+    assert.match(
+      job.text,
+      /chans="\$CHANNEL"; \[ "\$CHANNEL" = stable \] && chans="stable,beta"/,
+      `${n} signs a stable release for beta as well`,
     );
     assert.doesNotMatch(job.text, /desktop-macOS-update,/);
   }

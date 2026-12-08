@@ -151,7 +151,7 @@ test("owner walk fixes: one Settings tab, Add a Space alone, the composer's word
       // the request is spent: the sidebar can switch to Contacts, and a reload starts no second row (review O2)
       await w.go("records", "records-place");
       await page.getByText("Contacts", { exact: true }).first().click({ timeout: 15_000 });
-      await page.getByText("No contacts yet.").first().waitFor({ timeout: 15_000 });
+      await page.getByText("No contacts yet").first().waitFor({ timeout: 15_000 });
       assert.equal(await page.getByTestId("records-adding-input").count(), 0, "no new row on Contacts");
       await page.reload({ waitUntil: "load" });
       await page.getByTestId("records-place").waitFor({ timeout: 25_000 });

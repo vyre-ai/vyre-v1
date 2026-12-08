@@ -303,6 +303,7 @@ import { errorLine, guardRequest, guardUpgrade, installRejectionBackstop } from 
 import type { OnError } from "./safe-request.ts";
 import type { McpRuntime } from "../routes/mcp.ts";
 import { createKeyring } from "../seams/keyring.ts";
+import { machineKey } from "../seams/machine-key.ts";
 import { privateKeyOf, publicKeyOf } from "../seams/person-keys.ts";
 import { WRAP_POLICY, createKeyWraps } from "../seams/key-wraps.ts";
 import { createCarryDoor } from "../routes/carry-door.ts";
@@ -653,6 +654,9 @@ export interface DaemonOptions {
     name?: string;
     socket?: (url: string, headers: Record<string, string>) => import("../compute/node.ts").NodeSocket;
     retryMs?: number;
+    /** Tests: the fetch that reads a relay name's info.json, and the WebSocket its channel dials the relay with (default: the platform's). */
+    fetch?: typeof fetch;
+    WebSocket?: typeof WebSocket;
     homes?: import("../compute/device-link.ts").OwnHomes;
     /** how often the computer reports its load (tests); default 30 s */ reportMs?: number;
   };
@@ -1404,83 +1408,99 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     // the CLI engines: Vyre installs a missing one the first time a turn needs it, so what decides is whether this computer can sandbox an engine at all (Windows waits for lane l-winengine)
     const engines =
       o.deviceLink?.engines ?? (engine?.nodeCliReport?.().sandbox.ok === true ? ["claude_code", "codex", "grok"] : []);
-    await runDeviceLink({
-      server: l.address,
-      token: l.token,
-      dataDir: paths.root,
-      name: o.deviceLink?.name ?? platform.hostname,
-      engines,
-      launcher,
-      chrome: {
-        // the Space's questions about this computer's Chrome, answered with the same port a local turn uses (the person signed in to the extension, the Space they picked, opened to agents)
-        answer: async (kind, input) => {
-          const i = (input ?? {}) as Record<string, any>;
-          switch (kind) {
-            case "chrome.available":
-              return chromePort.port.available({ space: String(i["space"]), person: String(i["person"]) });
-            case "chrome.call":
-              if (!(await chromePort.port.available({ space: String(i["space"]), person: String(i["person"]) })))
-                throw new Error("This Chrome is not open to agents for you here.");
-              return chromePort.port.call({
-                tool: String(i["tool"]),
-                args: (i["args"] ?? {}) as Record<string, unknown>,
-                agent: i["agent"] as { id: string; name: string },
-                space: String(i["space"]),
-                ...(i["thread"] ? { thread: String(i["thread"]) } : {}),
-                timeoutMs: Number(i["timeoutMs"]) || 30_000,
-              });
-            case "chrome.drop":
-              chromePort.port.drop(String(i["heldId"]));
-              return true;
-            case "chrome.takeover":
-              chromePort.port.takeOver(String(i["agentId"]));
-              return true;
-            case "chrome.watch":
-              chromePort.port.watch(String(i["agentId"]));
-              return true;
-            default:
-              throw new Error("Not a Chrome question.");
-          }
+    // A Space on Vyre's relay (meier.vyre.run) answers a plain WebSocket or request with its shell page: this computer reaches it through a loopback address that carries both over the box's channel
+    const relayed = await (async () => {
+      const { relaySpaceOf, serveRelaySpace } = await import("../peers/relay-space.ts");
+      const t = await relaySpaceOf(l.address, o.deviceLink?.fetch ? { fetch: o.deviceLink.fetch } : {});
+      return t
+        ? serveRelaySpace(t, {
+            ...(o.deviceLink?.WebSocket ? { WebSocket: o.deviceLink.WebSocket } : {}),
+            log: (line) =>
+              sink.log({ space: l.id, level: 20, msg: "team.link", place: "relay-proxy", attrs: { line } }),
+          })
+        : null;
+    })().catch(() => null);
+    try {
+      await runDeviceLink({
+        server: relayed?.origin ?? l.address,
+        token: l.token,
+        dataDir: paths.root,
+        name: o.deviceLink?.name ?? platform.hostname,
+        engines,
+        launcher,
+        chrome: {
+          // the Space's questions about this computer's Chrome, answered with the same port a local turn uses (the person signed in to the extension, the Space they picked, opened to agents)
+          answer: async (kind, input) => {
+            const i = (input ?? {}) as Record<string, any>;
+            switch (kind) {
+              case "chrome.available":
+                return chromePort.port.available({ space: String(i["space"]), person: String(i["person"]) });
+              case "chrome.call":
+                if (!(await chromePort.port.available({ space: String(i["space"]), person: String(i["person"]) })))
+                  throw new Error("This Chrome is not open to agents for you here.");
+                return chromePort.port.call({
+                  tool: String(i["tool"]),
+                  args: (i["args"] ?? {}) as Record<string, unknown>,
+                  agent: i["agent"] as { id: string; name: string },
+                  space: String(i["space"]),
+                  ...(i["thread"] ? { thread: String(i["thread"]) } : {}),
+                  timeoutMs: Number(i["timeoutMs"]) || 30_000,
+                });
+              case "chrome.drop":
+                chromePort.port.drop(String(i["heldId"]));
+                return true;
+              case "chrome.takeover":
+                chromePort.port.takeOver(String(i["agentId"]));
+                return true;
+              case "chrome.watch":
+                chromePort.port.watch(String(i["agentId"]));
+                return true;
+              default:
+                throw new Error("Not a Chrome question.");
+            }
+          },
+          onEvent: (f) => {
+            chromeEventListeners.add(f as never);
+            return () => {
+              chromeEventListeners.delete(f as never);
+            };
+          },
         },
-        onEvent: (f) => {
-          chromeEventListeners.add(f as never);
-          return () => {
-            chromeEventListeners.delete(f as never);
-          };
-        },
-      },
-      fix: (fix, service) =>
-        isFix(fix) ? runFix(fix, service, { dataDir: paths.root, now }) : Promise.reject(new Error("unknown fix")),
-      ...(o.deviceLink?.reportMs !== undefined ? { reportMs: o.deviceLink.reportMs } : {}),
-      report: (now) =>
-        (o.machineReport ?? ((r: Report) => r))(
-          (deviceReporter ??= createReporter({
-            dataDir: paths.root,
-            version: cfg.version,
-            runs: () => ({ turns: 0, agentComputers: 0, sites: 0, automations: 0 }),
-            engines: () => engines,
-            chrome: () => chromeBridge.connected > 0,
-          })).report({ turns: now.turns }),
-        ),
-      socket: o.deviceLink?.socket ?? platformSocket,
-      signal,
-      ...(o.deviceLink?.retryMs !== undefined ? { retryMs: o.deviceLink.retryMs } : {}),
-      ...(o.deviceLink?.homes ? { homes: o.deviceLink.homes } : {}),
-      sleep: (ms, sig) =>
-        new Promise<void>((resolve, reject) => {
-          const t = setTimeout(resolve, ms);
-          t.unref?.();
-          sig.addEventListener(
-            "abort",
-            () => {
-              clearTimeout(t);
-              reject(new Error("stopped"));
-            },
-            { once: true },
-          );
-        }),
-      log: (line) => sink.log({ space: l.id, level: 20, msg: "team.link", place: "device-link", attrs: { line } }),
-    });
+        fix: (fix, service) =>
+          isFix(fix) ? runFix(fix, service, { dataDir: paths.root, now }) : Promise.reject(new Error("unknown fix")),
+        ...(o.deviceLink?.reportMs !== undefined ? { reportMs: o.deviceLink.reportMs } : {}),
+        report: (now) =>
+          (o.machineReport ?? ((r: Report) => r))(
+            (deviceReporter ??= createReporter({
+              dataDir: paths.root,
+              version: cfg.version,
+              runs: () => ({ turns: 0, agentComputers: 0, sites: 0, automations: 0 }),
+              engines: () => engines,
+              chrome: () => chromeBridge.connected > 0,
+            })).report({ turns: now.turns }),
+          ),
+        socket: o.deviceLink?.socket ?? platformSocket,
+        signal,
+        ...(o.deviceLink?.retryMs !== undefined ? { retryMs: o.deviceLink.retryMs } : {}),
+        ...(o.deviceLink?.homes ? { homes: o.deviceLink.homes } : {}),
+        sleep: (ms, sig) =>
+          new Promise<void>((resolve, reject) => {
+            const t = setTimeout(resolve, ms);
+            t.unref?.();
+            sig.addEventListener(
+              "abort",
+              () => {
+                clearTimeout(t);
+                reject(new Error("stopped"));
+              },
+              { once: true },
+            );
+          }),
+        log: (line) => sink.log({ space: l.id, level: 20, msg: "team.link", place: "device-link", attrs: { line } }),
+      });
+    } finally {
+      relayed?.stop();
+    }
   };
   const teamLinks = createTeamLinksRoute({
     token,
@@ -1714,16 +1734,18 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     : createKeyWraps({
         db: () => db,
         space: () => space ?? "-",
-        secret: () => Buffer.from(sealKeyFile(path.join(paths.root, "person-wrap.key")), "hex"),
+        secret: () =>
+          Buffer.from(machineKey({ dataDir: paths.root, keyDir: cfg.keyDir, name: "person-wrap.key" }), "hex"),
         enabled: wrapsOn,
       });
-  // a person's live sessions that a provider proved (SSO or GitHub sign-in): the ones the wrap may open for, as at a fresh provider sign-in (modules/identity/projections.ts)
+  // a person's live sessions, whatever signed them in (password, SSO or GitHub): the ones the wrap may open for after a restart (rc.49, ruling 87: every Space stays signed in across an update). Only a session made after the person pressed Lock counts.
   const provenSessions = (p: string, since = 0): string[] => {
     try {
       // a session's age never ends it (identity_sessions.expires_at is enforced nowhere): every live proven session counts
       return (
         (db?.all(
-          `SELECT id FROM identity_sessions WHERE person_id = ? AND method IN ('sso', 'github') AND revoked_at IS NULL AND created_at > ?`,
+          // After the person signed out everywhere (the wrap is closed) only a provider's proof (SSO, GitHub) reopens it: a password sign-in hands its own key over at the unlock, and is locked until it does (ruling 87).
+          `SELECT id FROM identity_sessions WHERE person_id = ? AND revoked_at IS NULL AND created_at > ?${keyWraps?.closed(p) ? " AND method IN ('sso', 'github')" : ""}`,
           p,
           since,
         ) as Array<{ id: string }>) ?? []
@@ -1737,8 +1759,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   let auditReopen: (p: string, sessions: string[]) => void = () => undefined;
   if (keyWraps)
     reopenWrap = (p, since) => {
-      if (ownNode(p)) return null;
-      const sessions = provenSessions(p, since);
+      const sessions = provenSessions(p, Math.max(since ?? 0, keyWraps.lockedAt(p)));
       if (sessions.length === 0) return null;
       const key = keyWraps.open(p);
       if (!key) return null;
@@ -8671,6 +8692,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const stop = (): Promise<void> => {
     stopping ??= (async () => {
       sink.log({ space: space ?? "-", level: 20, msg: "daemon.stopping", place: "boot" });
+      // the scheduler first, before anything else closes: its periodic jobs read the databases, and one that starts after they close fails with "database is not open". Nothing new starts from here;
+      // supervisor.stopAll below waits for what runs (including the first pass of a start that is still going on).
+      scheduler.close();
       // first the hooks: no consumer is handed another event while the services close under it (what commits from here on is delivered by the next start, from the stored cursor), and the
       // pass in flight ends before the engine and the seams go. Bounded: a consumer still running at HOOKS_STOP_MS is let go (its answer is dropped and its cursor stays, so the next start runs it
       // again on the same event), and nothing waits for it after that, so one slow consumer never holds an update. Its earlier writes stay and its later ones are refused once the databases

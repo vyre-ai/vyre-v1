@@ -80,7 +80,7 @@ export function ThreadsTab({ deps, window }: { deps: PaneDeps; window?: VirtualW
   }
   entries.push({ key: "l-chats", type: "label", text: "Its chats" });
   if (g.chats.length === 0)
-    entries.push({ key: "no-chats", type: "empty", text: "No chats yet.", testID: "chats-empty" });
+    entries.push({ key: "no-chats", type: "empty", text: "No chats yet", testID: "chats-empty" });
   for (const t of g.chats)
     entries.push({
       key: `c-${t.threadId}`,

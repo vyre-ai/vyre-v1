@@ -201,6 +201,8 @@ export async function bootDevice(
     name?: string;
     reportMs?: number;
     machineReport?: NonNullable<Parameters<typeof startDaemon>[0]["machineReport"]>;
+    /** Tests of a Space on a relay name: the fetch that reads the name's info.json (deviceLink.fetch). */
+    linkFetch?: typeof fetch;
   } = {},
 ): Promise<DeviceRig> {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-runson-mac-")));
@@ -256,6 +258,7 @@ export async function bootDevice(
       engines: ["claude_code"],
       name: o.name ?? "Olivia's Mac",
       retryMs: 100,
+      ...(o.linkFetch ? { fetch: o.linkFetch } : {}),
       ...(o.reportMs !== undefined ? { reportMs: o.reportMs } : {}),
       homes: { home, env: {}, platform: "linux", exists: (p) => fs.existsSync(p) },
     },

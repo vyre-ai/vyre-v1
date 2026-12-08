@@ -129,3 +129,24 @@ test("a Caddy with no logging at all answers 400 for the missing parent, not 404
   assert.equal(w.fake.config?.["logging"], undefined);
   assert.equal(await ensureAccessLog(w.admin, 4000), "set");
 });
+
+test("the Space's own reads of the admin API are left out of Caddy's log, an older default logger keeps what it has, and a check that finds nothing to change costs two reads", async () => {
+  const w = world();
+  assert.equal(await ensureAccessLog(w.admin, 4000), "set");
+  const logs = (w.fake.config?.["logging"] as { logs: Record<string, { exclude?: string[] }> }).logs;
+  assert.deepEqual(logs["default"]?.exclude, ["admin.api"]);
+  const before = w.fake.calls.length;
+  assert.equal(await ensureAccessLog(w.admin, 4000), "same");
+  const calls = w.fake.calls.slice(before);
+  assert.equal(calls.length, 2, `two reads and no write: ${JSON.stringify(calls.map((c) => `${c.method} ${c.path}`))}`);
+  assert.ok(calls.every((c) => c.method === "GET"));
+  // a default logger that is there with its own settings keeps them
+  const old = world();
+  (old.fake.config as Record<string, unknown>)["logging"] = { logs: { default: { level: "WARN", exclude: ["x.y"] } } };
+  await ensureAccessLog(old.admin, 4000);
+  const d = (old.fake.config?.["logging"] as { logs: Record<string, { level?: string; exclude?: string[] }> }).logs[
+    "default"
+  ];
+  assert.equal(d?.level, "WARN");
+  assert.deepEqual(d?.exclude, ["x.y", "admin.api"]);
+});

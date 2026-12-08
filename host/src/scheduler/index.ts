@@ -101,6 +101,8 @@ export class Scheduler {
   private log: Logger | undefined;
   private onRun: NonNullable<SchedulerOptions["onRun"]>;
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** set by close() only (the daemon is stopping for good): no job starts after it, not even in a tick that was already running. stop() leaves it alone, so a stopped scheduler can be started again and tick() still runs by hand */
+  private closed = false;
   private inflight = new Set<Promise<void>>();
   /** names of the jobs running now (the event-loop lag guard says who was in flight when the loop stalled) */
   runningNames(): string[] {
@@ -164,7 +166,7 @@ export class Scheduler {
   }
 
   async start(): Promise<void> {
-    if (this.timer) return;
+    if (this.timer || this.closed) return;
     this.lastTickAt = this.now();
     this.timer = setInterval(() => {
       void this.tick();
@@ -173,12 +175,23 @@ export class Scheduler {
     await this.tick();
   }
 
+  /** No job starts from now on (a tick that is running starts no further one). Synchronous, so the daemon calls it the moment it begins to stop; stop() then waits for what is still running. */
+  close(): void {
+    this.closed = true;
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+
+  /** Stops the timer and waits for the jobs that run. Does not close the scheduler: start() works again and tick() still starts due jobs (the supervisor restarts the unit this way; tests tick by hand). */
   async stop(): Promise<void> {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }
-    await Promise.allSettled([...this.inflight]);
+    // a job a running tick started a moment ago is in the set by now, and one that ends may have been the last: look again until nothing runs
+    while (this.inflight.size > 0) await Promise.allSettled([...this.inflight]);
   }
 
   /** Run every job that is due. Resolves when those runs have finished. Tests call this directly with a fake clock. */
@@ -187,6 +200,7 @@ export class Scheduler {
     this.lastTickAt = t;
     const started: Promise<void>[] = [];
     for (const j of this.jobs.values()) {
+      if (this.closed) break; // stopped meanwhile: the databases are about to close, so no job starts
       if (t < j.nextAt) continue;
       const s = j.spec.schedule;
       if (j.running) {
@@ -197,6 +211,7 @@ export class Scheduler {
       j.nextAt = "everyMs" in s ? t + s.everyMs : nextDaily(t, s.daily.hour, s.daily.minute, s.utc ?? false);
       // a turn of the event loop between two jobs that start in the same tick: a request that arrived meanwhile is answered between them, not after all of them
       if (started.length) await loopTurn(); // the server's shared turn: the pumps and the sweeps count their work from the same one
+      if (this.closed) break; // the turn above is where a stop arrives: a job started after it would run on closed databases
       started.push(this.runJob(j));
     }
     await Promise.all(started);

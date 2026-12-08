@@ -239,6 +239,8 @@ test("the real app on a booted daemon: sign-in screen, then Home, Chats, Records
       );
       assert.ok(surface.height < 624, "the sign-in form sizes to its content");
       fs.mkdirSync("shots-evidence/auth-forms", { recursive: true });
+      // the launch's first frame fades out over the sign-in sheet for a fifth of a second: shoot after it has gone, so the picture never carries a faint mark over the Username field
+      await page.getByTestId("first-frame").waitFor({ state: "detached", timeout: 5_000 });
       await page.screenshot({ path: "shots-evidence/auth-forms/signin-light.png" });
       await page.evaluate(() => document.documentElement.setAttribute("data-mode", "dark"));
       await page.screenshot({ path: "shots-evidence/auth-forms/signin-dark.png" });

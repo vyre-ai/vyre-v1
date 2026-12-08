@@ -44,7 +44,7 @@ test("a used team Space (1 of 9): Records views draw and look finished", async (
         assert.equal(await group.count(), 1, "the empty board has a Group by button");
         await group.click();
         await me.page.waitForTimeout(1000);
-        assert.equal(await me.page.getByText("Pick a field to group by.").count(), 0, "lanes drawn after the press");
+        assert.equal(await me.page.getByText("Pick a field to group by").count(), 0, "lanes drawn after the press");
         await shoot(me.page, OUT, "records-board-grouped");
       }
     }

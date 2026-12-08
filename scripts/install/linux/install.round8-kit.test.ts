@@ -85,7 +85,7 @@ case "$1" in
 esac
 n=$#
 for a do
-  case "$a" in /data/*) a="$MAP_DATA/\${a#/data/}" ;; /in/*) a="$MAP_IN/\${a#/in/}" ;; esac
+  case "$a" in /data) a="$MAP_DATA" ;; /data/*) a="$MAP_DATA/\${a#/data/}" ;; /in/*) a="$MAP_IN/\${a#/in/}" ;; esac
   set -- "$@" "$a"
 done
 shift "$n"

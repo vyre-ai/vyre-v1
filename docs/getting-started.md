@@ -2,7 +2,7 @@
 
 This guide takes a team of five from nothing to working. You will set up a server for your team's Space, put the app on each person's computer and phone, and invite everyone. It takes about an hour, most of it waiting for downloads.
 
-Every command below installs the current release. Releases live at https://github.com/vyre-ai/vyre-v1/releases. Right now every release is a release candidate (names like `v1.0.0-rc.24`, marked "pre-release" there), and those come on the **beta** channel, so the install lines below name it (`channel-beta` in the address and `--channel beta` at the end). When a final release is out, use `releases/latest/download/` in the address and leave `--channel beta` off.
+Every command below installs the current release. Releases live at https://github.com/vyre-ai/vyre-v1/releases, and the address `releases/latest/download/` always names the newest final release. A server or app that was installed from a release candidate (names like `v1.0.0-rc.48`, marked "pre-release" there) is on the **beta** channel and moves to the final release by itself.
 
 You can start with the app alone. Your computer is a **Personal Space** from the first launch, with no server and no account. The server is for the **Team Space** that your team shares.
 
@@ -45,13 +45,13 @@ On a Mac the same question is answered by FileVault (section 2), with the same `
 Run this as root, on the server. With your own name:
 
 ```sh
-curl -fsSL https://github.com/vyre-ai/vyre-v1/releases/download/channel-beta/install.sh | sudo sh -s -- --channel beta --domain vyre.example.com
+curl -fsSL https://github.com/vyre-ai/vyre-v1/releases/latest/download/install.sh | sudo sh -s -- --domain vyre.example.com
 ```
 
 Or, for a server only the Vyre app will use (copy the exact line from the app, which adds its one-time code):
 
 ```sh
-curl -fsSL https://github.com/vyre-ai/vyre-v1/releases/download/channel-beta/install.sh | sudo sh -s -- --channel beta --relay
+curl -fsSL https://github.com/vyre-ai/vyre-v1/releases/latest/download/install.sh | sudo sh -s -- --relay
 ```
 
 Add one of the two disk options above (`--provider-encrypted` or `--allow-plain-disk`) if the installer asks for one.
@@ -79,9 +79,9 @@ Run the installer again with the other choice, for example `--domain vyre.exampl
 ### Day to day
 
 - `sudo vyre-server claim-link` prints the one-time link that makes you the owner. A server with a name prints a real `https` address. A server with only the relay prints a link that opens on the server itself; the command says what to do.
-- `vyre-server logs` follows the log until you press Ctrl-C. `vyre-server logs --no-follow` prints the last lines and exits.
+- `vyre-server logs` follows the log until you press Ctrl-C. `vyre-server logs --no-follow` prints the last lines and exits. `vyre-server logs --errors --since 24h` prints the errors the server recorded (30m, 24h, 7d or a date), read-only.
 - The server updates itself once a day. It backs up first, with the server still running, then stops it only for the switch, checks that the new version is healthy, and goes back to the old version if it is not. `vyre-server update --check` shows what is available, and `vyre-server rollback` goes back one version.
-- `vyre-server backup` writes a backup while the server runs, and says where. **A backup on the same disk as the data is not protection:** if the server or its disk is lost, the backup goes with it. The command prints the one `scp` line that copies it to your own computer. Keep a copy somewhere else.
+- `vyre-server backup` writes a backup while the server runs, and says where. A backup runs by itself every day at 03:00 (the newest two are kept; `vyre-server doctor` warns when the newest is more than two days old), and an update takes its own first. Backups are written straight into one archive, so one needs about the size of the data in free room, never twice; if the room is short, older update and scheduled backups are removed first and manual ones never are. **A backup on the same disk as the data is not protection:** if the server or its disk is lost, the backup goes with it. The command prints the one `scp` line that copies it to your own computer. Keep a copy somewhere else.
 - To remove the server, run the same line with `--uninstall` in place of the other options. Your data and backups stay unless you add `--purge`. From a pipe the installer cannot ask you to confirm a purge, so add `--yes`: `... | sudo sh -s -- --uninstall --purge --yes`. A purge says what it removed (the containers and volumes, the data, the backups, the install folder) and what it did not (the Docker images, Docker itself, your DNS records, certificates, copies you made elsewhere). If the data folder is a separate volume's mount point, its contents go and the empty folder stays.
 
 ## 2. Install the server on a Mac
@@ -95,7 +95,7 @@ A Mac works as a server if it stays on and awake. You need:
 Run this as yourself, not with sudo:
 
 ```sh
-curl -fsSL https://github.com/vyre-ai/vyre-v1/releases/download/channel-beta/install-mac.sh | sh -s -- --channel beta --relay
+curl -fsSL https://github.com/vyre-ai/vyre-v1/releases/latest/download/install-mac.sh | sh -s -- --relay
 ```
 
 The server starts when you log in, and it updates itself every night at 4. Docker has to be open. A Mac that goes to sleep stops serving, so set it to stay awake when plugged in (System Settings, Battery).

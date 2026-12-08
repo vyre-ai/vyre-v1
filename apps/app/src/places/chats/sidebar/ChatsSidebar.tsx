@@ -844,7 +844,7 @@ function LegacySidebar({
     const rows = chatRowsAll.slice(0, 12);
     menu.show(
       rows.length === 0
-        ? [{ head: "No chats yet." }]
+        ? [{ head: "No chats yet" }]
         : [{ head: title }, ...rows.map((r) => ({ label: r.title, onSelect: () => again(run(r.threadId)) }))],
       x,
       y,
@@ -904,7 +904,7 @@ function LegacySidebar({
           (ps) =>
             menu.show(
               ps.length === 0
-                ? [{ head: "No projects yet." }]
+                ? [{ head: "No projects yet" }]
                 : [
                     { head: `Move ${r.title} to` },
                     ...ps.map((p) => ({
