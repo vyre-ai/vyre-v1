@@ -50,7 +50,7 @@ import { loadPlace } from "../../startup/places.ts";
 import { OnboardingHost } from "../../onboarding/OnboardingHost.tsx";
 import { revokeToken } from "./revoke-token.ts";
 import type { OpenSessionOptions, RealSession } from "./session.ts";
-import { readStored, verifyStoredSession, writeStored } from "./stored.ts";
+import { readStored, rewriteStored, verifyStoredSession, writeStored } from "./stored.ts";
 import { kept as keeper } from "./kept.ts";
 import type { StoredSession } from "./stored.ts";
 import { VaultUnlockHost } from "./VaultUnlockHost.tsx";
@@ -271,6 +271,8 @@ export function ShellHost({
       },
     };
     const whose = { baseUrl: stored.baseUrl, personId: stored.personId, spaceId: stored.def.spaceId };
+    // whether this device held this session when the page began: a later write of what the page learned must not bring back a session removed meanwhile (rewriteStored)
+    const heldAtStart = readStored(undefined, stored.baseUrl)?.token === stored.token;
     const failedOpen = (e: unknown): void => {
       if (off) return;
       if ((e instanceof CapError && e.status === 401) || (e instanceof Error && /no longer matches/i.test(e.message))) {
@@ -309,7 +311,10 @@ export function ShellHost({
           }
           opened = s;
           autoTries.current = 0;
-          writeStored({ ...stored, def: s.def, personId: s.me.id, ...(s.me.name ? { displayName: s.me.name } : {}) });
+          rewriteStored(
+            { ...stored, def: s.def, personId: s.me.id, ...(s.me.name ? { displayName: s.me.name } : {}) },
+            heldAtStart,
+          );
           setSession(s);
         })
         .catch(failedOpen);
@@ -359,12 +364,15 @@ export function ShellHost({
                 signedOutRef.current();
                 return;
               }
-              writeStored({
-                ...stored,
-                def: s.def,
-                personId: s.me.id,
-                ...(s.me.name ? { displayName: s.me.name } : {}),
-              });
+              rewriteStored(
+                {
+                  ...stored,
+                  def: s.def,
+                  personId: s.me.id,
+                  ...(s.me.name ? { displayName: s.me.name } : {}),
+                },
+                heldAtStart,
+              );
             },
             (e: unknown) => {
               if (off) return;
