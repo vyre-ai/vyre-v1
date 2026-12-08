@@ -4,6 +4,7 @@
 // The file to open comes from the tab hash (`subject=file:<id>`); this screen never reads the hash itself.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
+import { useLineNotice } from "../../../shell/noticeslot/use-notice.ts";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { isPhoneWidth } from "../../../../../../ui/src/SidePane/layout.ts";
 import { States } from "../../../../../../ui/src/States/index.tsx";
@@ -244,6 +245,9 @@ export function FileViewer({ fileId, pane = "main" }: FileViewerProps): ReactEle
     const t = setTimeout(() => setNote(null), 4500);
     return () => clearTimeout(t);
   }, [note]);
+  // what a change did ("Saved a redacted copy", "Restored v2") shows in the title bar (shell/noticeslot), not as a pill over the file
+  const noteLine = useMemo(() => (note ? { text: note } : null), [note]);
+  useLineNotice(noteLine, undefined, 4500);
 
   const reload = useCallback(async (): Promise<void> => {
     try {
@@ -1027,19 +1031,14 @@ export function FileViewer({ fileId, pane = "main" }: FileViewerProps): ReactEle
       />
       {accessMenu.element}
       {firstOfMany && !note ? (
-        <Text style={[s.note, s.noteHigh]} testID="file-viewer-sheets">
+        <Text style={[s.hint, s.hintHigh]} testID="file-viewer-sheets">
           {`Showing the first of ${sheetCount} sheets. ${link ? openInWords(link.openIn) : "Open it in its own app"} for the rest.`}
         </Text>
       ) : null}
 
       {cutShort && !note ? (
-        <Text style={s.note} testID="file-viewer-cutshort">
+        <Text style={s.hint} testID="file-viewer-cutshort">
           Showing the first rows of a large file.
-        </Text>
-      ) : null}
-      {note ? (
-        <Text style={s.note} accessibilityLiveRegion="polite" testID="file-viewer-note">
-          {note}
         </Text>
       ) : null}
     </View>
@@ -1122,8 +1121,9 @@ const s = StyleSheet.create({
   failedBox: { height: 190, width: "100%" },
   failedOpen: { alignSelf: "center", paddingHorizontal: 12, paddingVertical: 8, marginTop: -6 },
   failedOpenText: { fontSize: 13, color: "var(--accent)" as string, fontWeight: "600" },
-  noteHigh: { bottom: 48 },
-  note: {
+  hintHigh: { bottom: 48 },
+  // a standing label over the file (which sheet, why it stops), not a message: it stays while it is true
+  hint: {
     position: "absolute",
     left: 16,
     bottom: 14,

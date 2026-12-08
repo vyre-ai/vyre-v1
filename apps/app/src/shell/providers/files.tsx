@@ -1,7 +1,7 @@
 // The Files place in the shell (spec 3.5): the list of the open folder, Recent, Starred, Shared with me, Trash or Knowledge, with the Files sidebar in the shared place sidebar slot (P-L9_22).
 // Where the list is, the selection and Quick Look are the place's own state. On a phone the sidebar is the list and the body opens when a row is chosen. Before the Space's runtime exists
 // the place draws its loading frames.
-import { isPhoneWidth } from "../../../../../ui/src/SidePane/layout.ts";
+import { SIDEBAR, isPhoneWidth } from "../../../../../ui/src/SidePane/layout.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import type { MountRow } from "../../places/files/mounts/index.ts";
@@ -21,6 +21,7 @@ import { SignDataProvider } from "../../places/files/sign/data.tsx";
 import type { SignData } from "../../places/files/sign/data.tsx";
 import { SignSheet } from "../../places/files/sign/SignSheet.tsx";
 import { notices } from "../noticeslot/model.ts";
+import { useLineNotice } from "../noticeslot/use-notice.ts";
 import { newFolderIn, renameEntry, storeInto, uploadInto } from "./files-actions.ts";
 import { NamePrompt } from "./files-prompt.tsx";
 import type { Ask } from "./files-prompt.tsx";
@@ -42,7 +43,7 @@ import { AgentFileGate, ReviewScreen, reviewKind } from "./files-review-screens.
 import { FileDetail } from "./file-detail.tsx";
 import { FileTrail } from "../../places/files/viewer/FileTrail.tsx";
 
-const TREE_W = 240;
+const TREE_W = SIDEBAR.def;
 
 /** The open folder's list, with the status line of a mount above it when the folder is the root of one. */
 function FolderBody({
@@ -182,6 +183,9 @@ export default function FilesPlace(_props: { place: string }): ReactElement {
     const t = setTimeout(() => setSaid(null), 5000);
     return () => clearTimeout(t);
   }, [said]);
+  // and it shows in the title bar (shell/noticeslot), not as a pill over the list
+  const saidLine = useMemo(() => (said === null ? null : { text: said }), [said]);
+  useLineNotice(saidLine, undefined, 5000);
   const [sharing, setSharing] = useState<{ id: string; file?: string } | null>(null);
   const [signing, setSigning] = useState<{ id: string; name: string } | null>(null);
   const signData = useMemo<SignData | null>(
@@ -297,26 +301,6 @@ export default function FilesPlace(_props: { place: string }): ReactElement {
                     : renameEntry(rt!.call, ask.entry, ask.id, name).then(() => "Renamed")
                 }
               />
-            ) : null}
-            {said ? (
-              <Text
-                testID="files-said"
-                accessibilityLiveRegion="polite"
-                onPress={() => setSaid(null)}
-                style={{
-                  position: "absolute",
-                  left: TREE_W + 16,
-                  bottom: 14,
-                  fontSize: 12.5,
-                  color: "var(--ink-2)" as string,
-                  backgroundColor: "var(--raised)" as string,
-                  paddingHorizontal: 10,
-                  paddingVertical: 6,
-                  borderRadius: 8,
-                }}
-              >
-                {said}
-              </Text>
             ) : null}
             {sharing ? (
               <FolderShareSheet

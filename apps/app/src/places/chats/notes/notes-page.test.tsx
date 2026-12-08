@@ -1,6 +1,7 @@
 // The Notes page drawn over a scripted runtime: Pinned above Others, a pin and a delete reach the notes capabilities (the delete with Undo), Take a note saves what was typed and drops an
 // empty one, the search narrows the grid, and the opened note offers its three actions.
 import test from "node:test";
+import { act } from "react";
 import assert from "node:assert/strict";
 import { createRoot } from "test-renderer";
 import { installDom, mount, press, find, flush, textOf, typeInto } from "../../../onboarding/test-dom.ts";
@@ -8,6 +9,7 @@ import type { Node } from "../../../onboarding/test-dom.ts";
 import { NotesPage } from "./NotesPage.tsx";
 import { createNotesStore } from "./data.ts";
 import type { Note } from "./model.ts";
+import { notices } from "../../../shell/noticeslot/model.ts";
 import type { ShellRuntime } from "../../../shell/providers/runtime.tsx";
 
 const T0 = Date.UTC(2026, 10, 3, 4, 0);
@@ -122,8 +124,10 @@ test("the grid: Pinned above Others, a pin and a delete with Undo reach the note
   await flush();
   assert.ok(calls.some((c) => c.cap === "notes.delete" && c.input.noteId === "n3"));
   assert.deepEqual(cardsIn(root, "notes-others"), [], "the note leaves the grid");
-  assert.match(textOf(find(root, "notes-bar")), /Note deleted/);
-  await press(find(root, "notes-undo"));
+  const line = notices.getSnapshot().live.find((n) => n.kind === "passing");
+  assert.match(line?.text ?? "", /Note deleted/, "the line is said in the title bar");
+  assert.equal(line?.action?.label, "Undo");
+  await act(async () => line?.action?.run());
   await flush();
   assert.ok(calls.some((c) => c.cap === "notes.restore" && c.input.noteId === "n3"));
   assert.deepEqual(cardsIn(root, "notes-others"), ["note-n3"], "Undo brings it back");

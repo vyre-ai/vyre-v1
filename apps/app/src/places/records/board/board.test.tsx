@@ -14,6 +14,20 @@ import { createSampleRecords } from "../table/sample.ts";
 import type { SampleSpace } from "../table/sample.ts";
 import type { FieldDef, RecordRow, TypeDef } from "../table/model.ts";
 import { wipOf } from "./stages.ts";
+import { notices } from "../../../shell/noticeslot/model.ts";
+
+/** What the board said in the title bar (the shell notice slot): the passing lines still showing, and a way to press the action on one. */
+const said = (): string =>
+  notices
+    .getSnapshot()
+    .live.filter((n) => n.kind === "passing")
+    .map((n) => n.text)
+    .join(" | ");
+const pressUndo = (): void => {
+  const n = notices.getSnapshot().live.find((x) => x.kind === "passing" && x.action?.label === "Undo");
+  assert.ok(n, "the title bar offers Undo");
+  n.action!.run();
+};
 
 const NOW = Date.now();
 const DAY = 86_400_000;
@@ -278,8 +292,8 @@ test("a drag lights the lane it is over with a placeholder, and dropping moves t
       "the move carries the version the card was drawn at",
     );
     assert.equal(count(b.root, "stage2"), "2");
-    assert.match(textOf(find(b.root, "board-toast-text")), /Moved Onboarding 2 to In review\./);
-    await press(find(b.root, "board-undo"));
+    assert.match(said(), /Moved Onboarding 2 to In review\./);
+    pressUndo();
     await flush();
     await flush();
     assert.equal(count(b.root, "stage1"), "2", "Undo put it back");
@@ -334,7 +348,7 @@ test("two people on one card: someone moved it while it was held, so the drop ne
     await drop(b.root, "stage2");
     await flush();
     assert.deepEqual(s.calls, [], "no move was asked for");
-    assert.match(textOf(find(b.root, "board-toast-text")), /Omar moved it to Done first\. It stays there\./);
+    assert.match(said(), /Omar moved it to Done first\. It stays there\./);
   } finally {
     await b.stop();
     restore();
@@ -356,7 +370,7 @@ test("an Automation moves the card during the drag: the same rule, said with an 
     await drop(b.root, "stage2");
     await flush();
     assert.deepEqual(s.calls, []);
-    assert.match(textOf(find(b.root, "board-toast-text")), /An Automation moved it to Done first\./);
+    assert.match(said(), /An Automation moved it to Done first\./);
   } finally {
     await b.stop();
     restore();
@@ -384,7 +398,7 @@ test("a group from the bar: select two, Move to a stage, one move each, one toas
       ],
     );
     assert.equal(find(b.root, "board-select-bar"), null, "the selection clears");
-    assert.match(textOf(find(b.root, "board-toast-text")), /Moved 2 onboarding to In review\./);
+    assert.match(said(), /Moved 2 onboarding to In review\./);
   } finally {
     await b.stop();
     restore();
@@ -585,7 +599,7 @@ test("quick add: New at the foot of a column opens a name field; Enter makes the
       "planning",
       "in the column it was typed in",
     );
-    assert.match(textOf(find(b.root, "board-toast-text")), /Added Orchard rollout to/);
+    assert.match(said(), /Added Orchard rollout to/);
   } finally {
     await b.stop();
     restore();

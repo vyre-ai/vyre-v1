@@ -2181,12 +2181,12 @@ export function EmailBuilder(props: EmailBuilderViewProps): ReactElement {
       ) : null}
       {menu.element}
       {sendError ? (
-        <Text accessibilityRole="alert" style={s.toast} testID="em-send-error">
+        <Text accessibilityRole="alert" style={s.sendLine} testID="em-send-error">
           {sendError}
         </Text>
       ) : null}
       {sent ? (
-        <Text style={s.toast} testID="em-sent">
+        <Text style={s.sendLine} testID="em-sent">
           {props.testSendLabel === undefined ? "Test email sent to you." : "Preview ready below."}
         </Text>
       ) : null}
@@ -2553,15 +2553,12 @@ const s = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: "var(--raised)" as string,
   },
-  toast: {
-    position: "absolute",
-    bottom: 16,
+  // a quiet centred line under the editor (what the last send did), in the flow: nothing floats over the page
+  sendLine: {
     alignSelf: "center",
-    color: "var(--ink)" as string,
+    color: "var(--ink-2)" as string,
     fontSize: 12.5,
+    paddingVertical: 6,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    backgroundColor: "var(--raised)" as string,
   },
 });

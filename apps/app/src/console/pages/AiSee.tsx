@@ -25,7 +25,7 @@ const KEEPS_LABEL = "This account keeps nothing (zero data retention)";
 export const SEE_LABELS = [
   { id: "public", name: "Public", where: "Anything anyone may read" },
   { id: "internal", name: "Internal", where: "Fine inside the Space" },
-  { id: "confidential", name: "Confidential", where: "Named people and matters only" },
+  { id: "confidential", name: "Confidential", where: "Named people and records only" },
   { id: "restricted", name: "Restricted", where: "The most sensitive data" },
 ] as const;
 

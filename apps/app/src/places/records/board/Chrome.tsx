@@ -1,4 +1,4 @@
-// The board's small chrome: the bar that appears when cards are selected (Move to, Assign), the toast that says what moved and offers Undo, and the keyboard hints behind the ? button.
+// The board's small chrome: the bar that appears when cards are selected (Move to, Assign), the line (in the title bar) that says what moved and offers Undo, and the keyboard hints behind the ? button.
 import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { isPhoneWidth } from "../../../../../../ui/src/SidePane/layout.ts";
@@ -83,33 +83,6 @@ export function SelectBar({
   );
 }
 
-export function Toast({
-  line,
-  onUndo,
-  onClose,
-}: {
-  line: ToastLine | null;
-  onUndo: () => void;
-  onClose: () => void;
-}): ReactElement | null {
-  if (!line) return null;
-  return (
-    <View style={b.toast} accessibilityRole="alert" testID="board-toast" pointerEvents="box-none">
-      <Text style={b.toastText} testID="board-toast-text">
-        {line.text}
-      </Text>
-      {line.undo ? (
-        <Pressable accessibilityRole="button" testID="board-undo" onPress={onUndo}>
-          <Text style={b.undo}>Undo</Text>
-        </Pressable>
-      ) : null}
-      <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" testID="board-toast-close" onPress={onClose}>
-        <Glyph name="cross" size={11} color="var(--ink-3)" />
-      </Pressable>
-    </View>
-  );
-}
-
 const KEYS: { what: string; keys: string[] }[] = [
   { what: "Move between cards", keys: ["↑", "↓", "←", "→"] },
   { what: "Change stage", keys: ["Alt", "←", "→"] },
@@ -176,22 +149,6 @@ const b = StyleSheet.create({
   btnText: { fontSize: 12.5, fontWeight: "600", color: "var(--ink)" as string },
   sp: { flex: 1 },
   hint: { fontSize: 12, color: "var(--ink-3)" as string },
-  toast: {
-    position: "absolute",
-    alignSelf: "center",
-    bottom: 36,
-    zIndex: 30,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    backgroundColor: "var(--raised)" as string,
-    boxShadow: "var(--sh-pop), inset 0 0 0 1px var(--line)",
-  } as object,
-  toastText: { fontSize: 13, color: "var(--ink)" as string, maxWidth: 520 },
-  undo: { fontSize: 13, fontWeight: "600", color: "var(--accent)" as string },
   foot: { flexDirection: "row", alignItems: "center", gap: 16, paddingHorizontal: 16, paddingBottom: 8, paddingTop: 2 },
   q: { width: 22, height: 22, borderRadius: 7, alignItems: "center", justifyContent: "center" },
   qOver: { backgroundColor: "var(--hover)" as string },

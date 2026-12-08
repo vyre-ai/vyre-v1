@@ -3,6 +3,7 @@
 // rules) sit over it. Every door is one `Go` function over the pure `step`: a face's "Open Intake's Page", the helper icon, the channel menu's "Connect an Outside Agent", the Computer
 // chip, a face in the sidebar, a request in Needs you all end in the same place. The data comes from the runtime the shell built for the open Space (live queries over the kept copy
 // and `call`), never from sample data. A link from another place arrives as `hash` and becomes the first thing shown.
+import { SIDEBAR } from "../../../../../../ui/src/SidePane/layout.ts";
 import { shellTarget, useViewer } from "../../../shell/reach/viewer.ts";
 import { useComputersAvailable } from "../../../shell/computers-available.ts";
 import { ImportedSession } from "../imported/ImportedSession.tsx";
@@ -38,7 +39,6 @@ import { ConnectOutsideAgent } from "./ConnectOutsideAgent.tsx";
 import type { ConnectProps } from "./ConnectOutsideAgent.tsx";
 import { SearchPage } from "../search/SearchPage.tsx";
 import type { SearchData } from "../search/SearchPage.tsx";
-import { TextButton } from "../conversation/parts.tsx";
 import {
   channelThread,
   isChannelId,
@@ -122,6 +122,8 @@ import {
 import { openSkills } from "../install/open.ts";
 import type { Act, Route, Shown } from "./route.ts";
 import { nameOr } from "../names.ts";
+import { ACTION_NOTICE_MS, PASSING_MS } from "../../../shell/noticeslot/model.ts";
+import { useLineNotice } from "../../../shell/noticeslot/use-notice.ts";
 import { viewing } from "../../../shell/noticeslot/viewing.ts";
 import { LoadFailed, onBackToStart } from "../../../../../../ui/src/States/Loads.tsx";
 import type { LoadFailure } from "../../../../../../ui/src/States/Loads.tsx";
@@ -135,7 +137,7 @@ type ComputersOut = CapMap["computers.list"]["out"];
 type ComputerOut = CapMap["computers.get"]["out"];
 type RecordingOut = CapMap["computers.recording.get"]["out"];
 
-export const SIDEBAR_W = 264;
+export const SIDEBAR_W = SIDEBAR.def;
 export const PANE_W = 340;
 export const TERMINAL_W = 480;
 /** Under this width the agent's pane and the terminal fill the window (the sidebar is the shell's slot, which has its own phone view). */
@@ -260,6 +262,21 @@ export function ChatsMounted({
     const t = setTimeout(() => setLineState(null), LINE_MS);
     return () => clearTimeout(t);
   }, [line]);
+  // the line (Copied the name, Could not open the Ask, with its one action) shows in the title bar (shell/noticeslot), not as a pill over the chat
+  useLineNotice(
+    line,
+    line?.action
+      ? {
+          label: line.action.label,
+          run: () => {
+            const run = line.action?.run;
+            setLineState(null);
+            run?.();
+          },
+        }
+      : undefined,
+    line?.action ? ACTION_NOTICE_MS : PASSING_MS,
+  );
 
   const routeNow = useRef(shown.route.view);
   routeNow.current = shown.route.view;
@@ -1558,22 +1575,6 @@ export function ChatsMounted({
             terminal={terminal}
             window={window}
           />
-          {line ? (
-            <View testID="chats-line" accessibilityRole="alert" accessibilityLiveRegion="polite" style={st.toast}>
-              <Text style={st.toastText}>{line.text}</Text>
-              {line.action ? (
-                <TextButton
-                  label={line.action.label}
-                  testID="chats-line-action"
-                  onPress={() => {
-                    const run = line.action?.run;
-                    setLineState(null);
-                    run?.();
-                  }}
-                />
-              ) : null}
-            </View>
-          ) : null}
           {/* the agent's desk (rightpane/Desk.tsx): a full view or a small live picture over the chat, opened from the Computer tab */}
           <DeskHost />
         </View>
@@ -1764,19 +1765,4 @@ const st = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   terminal: { minHeight: 0 },
   terminalFull: { flex: 1, minWidth: 0, minHeight: 0 },
-  toast: {
-    position: "absolute",
-    left: 16,
-    bottom: 16,
-    maxWidth: 420,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: "var(--raised)" as string,
-    boxShadow: "var(--sh-pop)" as string,
-  },
-  toastText: { fontSize: 12.5, color: "var(--ink)" as string },
 });

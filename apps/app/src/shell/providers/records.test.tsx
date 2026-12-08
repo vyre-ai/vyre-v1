@@ -11,7 +11,7 @@ import { createSampleSchema } from "../../places/records/schemamap/sample.ts";
 import FilesPlace from "./files.tsx";
 import { folderNodes } from "./files-data.ts";
 import { RecordsDataProvider, RecordsSidebarSlot, RecordsStateProvider } from "../../places/records/sidebar/index.ts";
-import { SidebarContent } from "../sidebar/index.ts";
+import { SIDEBAR_DEFAULT, SidebarContent } from "../sidebar/index.ts";
 import type { SidebarSlotApi } from "../sidebar/index.ts";
 import RecordsPlace from "./records.tsx";
 import { recordsData } from "./records-data.ts";
@@ -105,6 +105,10 @@ test("Records without a runtime draws the sidebar and table loading frames", () 
       out.includes("records-sidebar-loading") &&
       out.includes("records-table-loading"),
   );
+  assert.ok(
+    out.includes(`width:${SIDEBAR_DEFAULT}px`),
+    "the loading column is as wide as the shared sidebar, so the switch to Records does not jump",
+  );
 });
 
 test("Files draws the folders in the tree and the top of Files in the list", () => {
@@ -124,6 +128,7 @@ test("Files without a runtime draws the tree and list loading frames", () => {
   assert.ok(
     out.includes("files-place-loading") && out.includes("files-tree-loading") && out.includes("files-list-loading"),
   );
+  assert.ok(out.includes(`width:${SIDEBAR_DEFAULT}px`), "the loading tree is as wide as the shared sidebar");
 });
 
 test("the tree's folders come from the list's folder rows, personal and Space apart", () => {

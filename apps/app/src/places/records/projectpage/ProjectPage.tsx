@@ -4,6 +4,7 @@
 // under the name; the channel and the folder are icon buttons. Each action is one capability call; a refusal shows as a quiet line.
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ReactElement } from "react";
+import { useLineNotice } from "../../../shell/noticeslot/use-notice.ts";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Avatar } from "../../../../../../ui/src/Avatar/index.tsx";
 import { DeferredPlan as Plan } from "../../../../../../ui/src/Plan/DeferredPlan.tsx";
@@ -148,6 +149,9 @@ export function ProjectPage({
     const t = setTimeout(() => setNote(null), 4500);
     return () => clearTimeout(t);
   }, [note]);
+  // what a change did ("Starred", "Link copied") shows in the title bar (shell/noticeslot), not as a pill over the page
+  const noteLine = useMemo(() => (note ? { text: note } : null), [note]);
+  useLineNotice(noteLine, undefined, 4500);
 
   const tasks = useMemo(() => (load.status === "ready" ? planTasks(load.plan, d.nameOf) : []), [load, d]);
   if (load.status === "loading")
@@ -505,11 +509,6 @@ export function ProjectPage({
             admin={d.admin === true}
           />
         </View>
-      ) : null}
-      {note ? (
-        <Text style={s.note} accessibilityLiveRegion="polite" testID="project-note">
-          {note}
-        </Text>
       ) : null}
       {add.element}
       {people ? (
@@ -929,17 +928,6 @@ const s = StyleSheet.create({
   openText: { fontSize: 12.5, fontWeight: "500", color: "var(--accent)" as string },
   chatSlot: { flex: 1, minHeight: 0 },
   planBody: { flex: 1, minHeight: 0, paddingHorizontal: 12, paddingTop: 8 },
-  note: {
-    position: "absolute",
-    left: 16,
-    bottom: 14,
-    fontSize: 12.5,
-    color: "var(--ink-2)" as string,
-    backgroundColor: "var(--raised)" as string,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
   skHead: { height: 60, margin: 18, borderRadius: 9, backgroundColor: "var(--sunk)" as string },
   skBody: { flex: 1, margin: 18, borderRadius: 12, backgroundColor: "var(--sunk)" as string },
   gone: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
