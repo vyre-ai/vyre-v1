@@ -79,8 +79,12 @@ test("a browser at the Space's address: Your Spaces after Sign Out, and a server
         await page.getByTestId("not-answering-clear").waitFor({ timeout: 10_000 });
         assert.equal(await page.getByTestId("not-answering-browser").count(), 0, "a browser is not offered a browser");
         await shoot(page, "22-web-not-answering");
+        // The press removes the worker, then the cached pages (each awaited), and only then reloads the page (SessionGate clearOld: await clearOldData(), then reload). The old page already shows
+        // step-not-answering and the counters are bumped when each removal is called, so waiting on either can pass on the old page while the reload is still to come. Wait for the load itself, armed before the press.
+        const reloaded = page.waitForEvent("load", { timeout: 30_000 });
         await page.getByTestId("not-answering-clear").click();
-        // the worker and the cached pages go and the page loads again; the server is still down, so the same screen comes back
+        await reloaded;
+        // the worker and the cached pages went and the page loaded again; the server is still down, so the same screen comes back
         await page.waitForFunction(() => Number(sessionStorage.getItem("walk:workers-removed") ?? 0) >= 1, null, {
           timeout: 20_000,
         });

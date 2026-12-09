@@ -2,7 +2,7 @@
 // a guest gets only the channel they were added to (no goals, team or agents), a chat the caller may not open is absent from the engine's states, and nobody reads another person's mentions.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { bootHour, invite, join } from "./support/member-hour.ts";
+import { assistantReady, bootHour, invite, join } from "./support/member-hour.ts";
 import type { Hour, Person } from "./support/member-hour.ts";
 
 let h: Hour;
@@ -25,8 +25,10 @@ before(async () => {
   h = await bootHour("sidebar-asker");
   m = h.person("Aina", "aina", "aina@firm.test", "aina horse battery staple 9");
   await join(h, m, await invite(h, m.email), { device: "web" });
+  await assistantReady(m);
   b = h.person("Ben", "ben", "ben@firm.test", "ben horse battery staple 9");
   await join(h, b, await invite(h, b.email), { device: "web" });
+  await assistantReady(b);
   const roles = (await h.owner.call("access.roles.list")).roles as { id: string; name: string }[];
   const inv = await h.owner.call("members.invites.create", {
     role: roles.find((r) => r.name === "Guest")!.id,

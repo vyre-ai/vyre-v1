@@ -72,6 +72,7 @@ test("passes of several types on one connection never report it missing while a 
     // the same on a fast runner and a slow one and its time does not scale with the load. Each batch's start and commit time is kept to check that a batch was in flight during every pass.
     const EARLY_STOP = process.env["STALE_WRITERS_STOP_EARLY"] === "1"; // the red proof: writers that stop after one batch each must fail the overlap check
     const WRITER_PAUSE_MS = 1000; // a writer that never pauses starves the passes on the one loop: this is a firm bulk-loading beside a sync, not a flood
+    const COVER_MS = 3 * WRITER_PAUSE_MS; // writers do not pause before this long after the passes were asked for
     const BURST = 3; // batches each writer makes with no pause: the early pressure of the 17 Nov defect
     const MAX_BATCHES = 400; // a guard against a runaway writer; the wait below fails the walk long before it
     let writing = true;
@@ -97,13 +98,22 @@ test("passes of several types on one connection never report it missing while a 
           assert.equal(r.status, 200, JSON.stringify(r.data).slice(0, 300));
           written += 100;
           batches.push({ start, end: Date.now() });
-          if (b >= BURST) await new Promise<void>((done) => setTimeout(done, WRITER_PAUSE_MS)); // the first batches go back to back, as the old walk did, then one a second
+          // the first batches go back to back, as the old walk did, then one a second. The pause waits until COVER_MS after the passes were asked for: a pass that ends before then (the person pass takes
+          // under 2 s on an idle runner) has been written beside the whole way, and a pass that ends later has a second half longer than one pause, so a batch is in flight in it (never lucky)
+          if (b >= BURST && Date.now() - passStart > COVER_MS)
+            await new Promise<void>((done) => setTimeout(done, WRITER_PAUSE_MS));
         }
       })(),
     );
     const missing = new Set<string>();
     const passEnd = new Map<string, number>();
     let pumping: Promise<void> | null = null;
+    // the last status read of each type, for the message when the wait runs out
+    const lastSeen = new Map<string, string>();
+    const dump = (): string =>
+      Object.entries(TYPES)
+        .map(([type, total]) => `${type}: ${lastSeen.get(type) ?? "never read"} (total ${total})`)
+        .join("; ");
     try {
       await waitFor(
         async () => {
@@ -113,6 +123,12 @@ test("passes of several types on one connection never report it missing while a 
           log(`polled, written ${written}`);
           for (const [type, total] of Object.entries(TYPES)) {
             const st = (await call(w.d, "sync_types.status", { type })).data;
+            lastSeen.set(
+              type,
+              `records ${st.records}, state ${st.state}, catchingUp ${st.catchingUp === true}, next poll ${
+                st.nextPollAt === undefined ? "none" : new Date(st.nextPollAt).toISOString().slice(11, 23)
+              }, failures ${JSON.stringify((st.failures ?? []).map((f: unknown) => JSON.stringify(f).slice(0, 300)))}`,
+            );
             for (const f of st.failures ?? [])
               if (/no such connection/i.test(JSON.stringify(f)))
                 missing.add(`${type}: ${JSON.stringify(f).slice(0, 160)}`);
@@ -122,7 +138,8 @@ test("passes of several types on one connection never report it missing while a 
           return passEnd.size === Object.keys(TYPES).length ? true : null;
         },
         100_000,
-        () => `${hostLog(w.d)} written ${written}; finished ${[...passEnd.keys()].join(",")}`,
+        () =>
+          `${hostLog(w.d)} written ${written}; finished ${[...passEnd.keys()].join(",")}; at ${new Date().toISOString().slice(11, 23)}; ${dump()}`,
       );
     } finally {
       writing = false;
