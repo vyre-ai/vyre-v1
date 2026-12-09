@@ -1,6 +1,7 @@
 // The Chats place (spec 3.2): the sidebar (Needs you, Agents, Channels, Chats) in the shell's slot on the left, the open chat in the middle, the agent's pane on the right. It only composes what exists: ChatsSidebar,
 // Conversation and ChatRightPane (which draws its tabs in the shared TabStrip inside the shared SidePane). The shell gives it the three data bags; the pane toggle's state lives here because
 // it also drives the chat header's button. The sidebar is drawn by the shell in its shared place sidebar slot (collapse, search, and on a phone the list before the chat); under 640 px the pane is left out.
+import { SIDEBAR } from "../../../../../ui/src/SidePane/layout.ts";
 import { useMemo, useState } from "react";
 import type { ReactElement } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
@@ -16,7 +17,7 @@ import type { ChatsSidebarData } from "./sidebar/data.tsx";
 import type { VirtualWindow } from "../../../../../ui/src/VirtualList/index.tsx";
 import type { PaneKind } from "./rightpane/model.ts";
 
-export const SIDEBAR_W = 272;
+export const SIDEBAR_W = SIDEBAR.def;
 export const WIDE = 640;
 
 export interface ChatsPlaceProps {

@@ -83,7 +83,7 @@ import type { AuditRow, Handler, Invoke, InvokeDeps } from "../invoke.ts";
 import { fileExportsImporter, fileImporter, fileSeamImporter, loadHost, readModuleList } from "../loader.ts";
 import type { RegistryLike } from "../loader.ts";
 import { LogSink, invokeLogs, jobRanLog } from "../logsink/index.ts";
-import { nodePlatform } from "../platform/index.ts";
+import { dockerVersionViaRunner, nodePlatform } from "../platform/index.ts";
 
 /** The chat capabilities that end a membership: their access.unshare of a chat: grant runs as the host (see the handler wrapper). */
 /** The channel calls a project's role changes make on its own channel, and the read that tells whether it is gone; they run as the host (see the projects wrapper). */
@@ -7898,7 +7898,18 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           }
         })(),
       ),
-    docker: async () => unusedRuntime(await probes.docker(platform)),
+    // on a Linux server vyred holds no Docker socket (the sites runner does): the runner is asked when there is no socket here
+    docker: async () => {
+      const runnerSocket = computersRunnerSocket();
+      return unusedRuntime(
+        await probes.docker(
+          platform,
+          runnerSocket === undefined
+            ? undefined
+            : (ms) => dockerVersionViaRunner({ socketPath: runnerSocket, token: computersRunnerToken }, ms),
+        ),
+      );
+    },
     caddy: async () =>
       unusedRuntime(
         fetchFn

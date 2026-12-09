@@ -63,9 +63,9 @@ test("a Word file is drawn as its page, a word is edited and saved back, and eve
     await page.keyboard.type("coming");
     await s.shot("docx-edit");
     const nt = await page
-      .getByTestId("file-viewer-note")
+      .getByTestId("notice-word")
       .waitFor({ timeout: 4000 })
-      .then(() => page.getByTestId("file-viewer-note").innerText())
+      .then(() => page.getByTestId("notice-word").innerText())
       .catch(() => "(no note)");
     console.log("NOTE-AFTER-EDIT", nt);
     console.log(
@@ -88,7 +88,7 @@ test("a Word file is drawn as its page, a word is edited and saved back, and eve
         console.log(
           "NOTE",
           await page
-            .getByTestId("file-viewer-note")
+            .getByTestId("notice-word")
             .innerText()
             .catch(() => "(none)"),
           "SAVED",

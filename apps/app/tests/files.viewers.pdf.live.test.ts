@@ -118,7 +118,7 @@ test("a 30 page PDF is drawn as pages: find steps through, a comment pins to pag
         console.log(
           "NOTE",
           await page
-            .getByTestId("file-viewer-note")
+            .getByTestId("notice-word")
             .innerText()
             .catch(() => "(none)"),
         );

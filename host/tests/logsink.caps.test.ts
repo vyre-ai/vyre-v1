@@ -25,6 +25,18 @@ const rows = (sink: LogSink): Row[] => {
     .prepare("SELECT msg, level, result, dur_ms, actor, cap, attrs FROM logs ORDER BY id")
     .all() as unknown as Row[];
 };
+/**
+ * Move the write-ahead log into the file and truncate it, then say so only when it happened. The sink's own checkpoint worker (every 50 ms, its own connection) can hold the file at that moment: the
+ * pragma then answers busy = 1 and moves nothing (a loaded runner measured the file at 4096 bytes with the whole fill still in the log), so it is asked again until it answers busy = 0.
+ */
+function checkpoint(sink: LogSink): void {
+  for (let i = 0; i < 200; i++) {
+    const r = sink.db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
+    if (Number(r?.["busy"]) === 0) return;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  }
+  throw new Error("the log could not be checkpointed: the file stayed busy for two seconds");
+}
 const n = (sink: LogSink, sql: string): number => Number(sink.db.prepare(sql).get()?.["n"]);
 
 test("a routine job run is counted, and its window ends in one job.ran row with the count, the total time and the slowest", () => {
@@ -224,18 +236,18 @@ test("a file over the size cap loses its oldest rows until it takes three quarte
     now += 5;
   }
   sink.drain();
-  sink.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  checkpoint(sink);
   const before = fs.statSync(file).size;
   assert.ok(before > 2 * maxBytes, `filled past the cap: ${before}`);
   now += 61_000;
   sink.log({ space: "-", level: 20, msg: "newest" });
   sink.flush();
-  sink.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  checkpoint(sink);
   for (let i = 0; i < 20 && fs.statSync(file).size > maxBytes; i++) {
     now += 61_000;
     sink.log({ space: "-", level: 20, msg: "newest" });
     sink.flush();
-    sink.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    checkpoint(sink);
   }
   const size = fs.statSync(file).size;
   assert.ok(size <= maxBytes, `the file shrank under the cap: ${before} -> ${size}`);

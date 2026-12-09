@@ -138,16 +138,34 @@ export function diskSpace(p: Platform, dataDir: string): ProbeResult {
 
 // ---- docker and caddy
 
-export async function docker(p: Platform): Promise<ProbeResult> {
+/** Where Docker's version can be had when this process holds no socket of its own: the sites runner on a Linux server (platform/index.ts dockerVersionViaRunner). */
+export type DockerViaRunner = (timeoutMs: number) => Promise<{ version: string } | { error: "down" | "timeout" }>;
+
+export async function docker(p: Platform, viaRunner?: DockerViaRunner): Promise<ProbeResult> {
   const t0 = p.now();
   // one request on Docker's socket where there is one: no process is started from the daemon
   const viaSocket = p.dockerVersion ? await p.dockerVersion(4000) : null;
   // a socket that says yes is the answer; one that does not (or none) is confirmed by the CLI, which knows which Docker this machine means
   if (viaSocket !== null && "version" in viaSocket)
     return result("healthy", `Docker ${viaSocket.version} answers.`, { latencyMs: p.now() - t0 });
+  // no socket here: on a Linux server the sites runner holds it, and says what Docker answers
+  let runnerSaid: { error: "down" | "timeout" } | null = null;
+  if (viaSocket === null && viaRunner) {
+    const r = await viaRunner(4000);
+    if ("version" in r) return result("healthy", `Docker ${r.version} answers.`, { latencyMs: p.now() - t0 });
+    runnerSaid = r;
+  }
   const r = await p.run("docker", ["info", "--format", "{{.ServerVersion}}"], { timeoutMs: 4000 });
   const latencyMs = p.now() - t0;
   if (r.code === 0) return result("healthy", `Docker ${r.stdout.trim()} answers.`, { latencyMs });
+  if (runnerSaid !== null)
+    return result(
+      "down",
+      runnerSaid.error === "timeout"
+        ? "The sites runner did not answer within 4 seconds, so Docker could not be checked."
+        : "The sites runner did not say Docker is up. Check that the sites runner is running.",
+      { latencyMs },
+    );
   if (r.code === 127) return result("down", "Docker is not installed. Run vyre-server install.", { latencyMs });
   if (r.code === 124) return result("down", "Docker did not answer within 4 seconds.", { latencyMs });
   return result("down", "Docker is installed but not running. Start Docker or Colima.", { latencyMs });

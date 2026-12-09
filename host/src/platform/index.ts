@@ -101,6 +101,47 @@ export function dockerVersionOverSocket(
   });
 }
 
+/**
+ * Docker's version as the sites runner reports it. On a Linux server only the runner holds Docker's socket (compose.server.yml); vyred reaches it over the runner's own Unix socket with the
+ * token the runner writes beside it, and the runner passes GET /version through. The token is new at each runner start, so `token` is read on every call.
+ */
+export function dockerVersionViaRunner(
+  link: { socketPath: string; token(): string },
+  timeoutMs: number,
+): Promise<{ version: string } | { error: "down" | "timeout" }> {
+  return new Promise((resolve) => {
+    const req = http.request(
+      {
+        socketPath: link.socketPath,
+        path: "/version",
+        method: "GET",
+        timeout: timeoutMs,
+        headers: { authorization: `Bearer ${link.token()}` },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => chunks.push(c));
+        res.on("end", () => {
+          try {
+            const v = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { Version?: unknown };
+            resolve(
+              res.statusCode === 200 && typeof v.Version === "string" ? { version: v.Version } : { error: "down" },
+            );
+          } catch {
+            resolve({ error: "down" });
+          }
+        });
+      },
+    );
+    req.on("timeout", () => {
+      resolve({ error: "timeout" });
+      req.destroy();
+    });
+    req.on("error", () => resolve({ error: "down" }));
+    req.end();
+  });
+}
+
 const osName = (p: string): OsName => (p === "darwin" || p === "linux" || p === "win32" ? p : "other");
 
 export function nodePlatform(): Platform {

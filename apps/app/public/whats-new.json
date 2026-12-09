@@ -1,10 +1,11 @@
 {
-  "version": "1.0.0-rc.49",
+  "version": "1.0.0-rc.50",
   "lines": [
     "You stay signed in when the server restarts or updates.",
     "Updates work on large Spaces, and backups now run every night.",
     "A computer linked to a Space through its vyre.run address runs agents and their tools.",
     "Sign-in, Records, Automations and the Console look cleaner.",
-    "Removed members' usernames are free to invite again."
+    "Removed members' usernames are free to invite again.",
+    "What you just did shows in the title bar with Undo, and on a phone under the top bar."
   ]
 }
