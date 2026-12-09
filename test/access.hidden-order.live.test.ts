@@ -3,6 +3,7 @@
 // field) shows the probe can see something. Real server-role daemon, real access and records modules.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { hashEmbed } from "../modules/search/projections.ts";
 import { bootHour, join } from "./support/member-hour.ts";
 import type { Hour, Person } from "./support/member-hour.ts";
 
@@ -375,7 +376,25 @@ test("the history, versions, as-of and activity of a record carry no hidden valu
 test("a field the type has retired, which a grant still hides, is not found by search or shown in the member's answers", async () => {
   const tag = `rt${++seq}x${Math.random().toString(36).slice(2, 6)}`;
   const type = `dossier${tag}`;
-  const SECRET = `zqsecret${tag}`;
+  // The hidden word and a control word are each made of their own random letters: they share nothing with any visible text (no tag inside), and a word is used only when its vector is not near the
+  // text the index embeds once the note is gone. The test stand-in embedder hashes words and prefixes into 384 buckets, so a made-up word can land on a bucket of the visible text by chance (a cosine of
+  // 0.26 for one tag in CI, 4 Dec: a hit that holds nothing of the note). Chosen this way, "the answer for the hidden word equals the answer for the control" is a fact about the record, not about luck.
+  const visibleText = `Retire ${tag}\na visible memo ${tag}`;
+  const nearVisible = (w: string): number => {
+    const a = hashEmbed(w),
+      b = hashEmbed(visibleText);
+    let d = 0;
+    for (let i = 0; i < a.length; i++) d += a[i]! * b[i]!;
+    return d;
+  };
+  const madeUp = (): string => {
+    for (;;) {
+      const w = `zq${Array.from({ length: 10 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join("")}`;
+      if (nearVisible(w) < 0.05 && nearVisible(w.slice(0, 9)) < 0.05) return w;
+    }
+  };
+  const SECRET = madeUp();
+  const CONTROL = madeUp();
   const ops = [
     {
       op: "type.create",
@@ -407,12 +426,48 @@ test("a field the type has retired, which a grant still hides, is not found by s
     const body = r.ok ? JSON.stringify(r.data) : "refused";
     return { hit: body.includes(rid), body };
   };
+  const idsOf = (body: string): string[] =>
+    ((JSON.parse(body) as { hits?: Array<{ kind?: string; id?: string }> }).hits ?? []).map((x) => `${x.kind}:${x.id}`);
   const own = h.owner as unknown as Pick<Person, "attempt">;
   // controls: the owner finds the record by the secret word; the member finds it by the visible name and memo, and not by the hidden note
   assert.equal((await found(own, SECRET)).hit, true, "the owner finds the dossier by the note");
   assert.equal((await found(n, `Retire ${tag}`)).hit, true, "the member finds it by the visible name");
   assert.equal((await found(n, `a visible memo`)).hit, true, "the member finds it by the visible memo");
   assert.equal((await found(n, SECRET)).hit, false, "before the retire: the hidden note does not find it");
+  // before the retire, while the grant hides the note: the record's vector still holds the note (the index embeds the record once, for every viewer), so the member's Space-wide search for the hidden word
+  // is a near match by meaning. It must still answer exactly as it does for a word that is in no field: nothing of the note decides what the member is shown.
+  {
+    const settledBy = Date.now() + 30_000;
+    while (!(await g(`Retire ${tag}`)).hit) {
+      if (Date.now() > settledBy) assert.fail("the record is not searchable by its visible name after 30 s");
+      await h.owner.call("search.embed.run", {});
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    await h.owner.call("search.embed.run", {});
+    for (const [label, hidden, control] of [
+      ["the whole word", SECRET, CONTROL],
+      ["a fragment", SECRET.slice(0, 9), CONTROL.slice(0, 9)],
+    ] as const) {
+      const a = await g(hidden);
+      const c = await g(control);
+      assert.equal(
+        a.hit,
+        false,
+        `before the retire, the Space-wide search for ${label} finds the record as the member: ${a.body.slice(0, 300)}`,
+      );
+      assert.equal(
+        a.body.includes(SECRET),
+        false,
+        `before the retire, the Space-wide answer for ${label} carries the hidden word`,
+      );
+      // the record's presence in the answer is the same for the hidden word and for a word in no field (another record of the shared Space may answer a made-up word by chance; that is not this record)
+      assert.equal(
+        a.hit,
+        c.hit,
+        `before the retire, the answer for ${label} differs from the answer for a word in no field`,
+      );
+    }
+  }
   // the owner retires the field; the grant still names it
   const diff = (await h.owner.call("schema.diff", { ops: [{ op: "field.drop", type, field: "note" }] })) as {
     previewToken: string;
@@ -457,6 +512,12 @@ test("a field the type has retired, which a grant still hides, is not found by s
       `after the retire, the Space-wide search for ${label} finds the record as the member: ${w.body.slice(0, 300)}`,
     );
     assert.equal(w.body.includes(SECRET), false, `the Space-wide answer for ${label} carries the hidden word`);
+    const control = await g(q === SECRET ? CONTROL : CONTROL.slice(0, 9));
+    assert.equal(
+      w.hit,
+      control.hit,
+      `after the retire, the answer for ${label} differs from the answer for a word in no field`,
+    );
   }
   // the typed search (records.search) has no vector leg: it needs every word, so the word and the name finds nothing
   const typed = await found(n, `${SECRET} Retire`);
@@ -472,8 +533,6 @@ test("a field the type has retired, which a grant still hides, is not found by s
   );
   // (2) the Space-wide answer for the hidden word plus the name returns only what the visible name returns (never a record the visible words would not find): the retired word adds nothing. Whether the
   // vector leg returns the record at all for a query with a word the record does not hold depends on the query's own hash (a nonsense word is no fixed control), so the property is the subset.
-  const idsOf = (body: string): string[] =>
-    ((JSON.parse(body) as { hits?: Array<{ kind?: string; id?: string }> }).hits ?? []).map((x) => `${x.kind}:${x.id}`);
   const withSecret = await g(`${SECRET} Retire`);
   const byName = new Set(idsOf((await g(`Retire ${tag}`)).body));
   assert.deepEqual(
