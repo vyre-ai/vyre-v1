@@ -734,6 +734,29 @@ export async function join(
   return { preview };
 }
 
+/**
+ * A person's private Assistant is made by a consumer of principal.created, after the join has answered (agents.ensure_assistant, modules/agents/impl.ts), so a read taken the moment a join returns can come before it.
+ * A test that compares one read of agents with another waits here first: it polls agents.list until the person's own Assistant is in it, and throws after 15 s saying so.
+ */
+export async function assistantReady(p: Person, ceilingMs = 15_000): Promise<void> {
+  const until = Date.now() + ceilingMs;
+  for (;;) {
+    const out = await p.attempt("agents.list", { section: "personal", limit: 100 });
+    if (
+      out.ok &&
+      (out.data.agents as Array<{ ownerId: string; role?: string }>).some(
+        (a) => a.ownerId === p.personId && a.role === "assistant",
+      )
+    )
+      return;
+    if (Date.now() > until)
+      throw new Error(
+        `${p.label} has no Assistant in agents.list ${ceilingMs} ms after joining: the join is not finished`,
+      );
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
 export async function signOut(p: Person): Promise<void> {
   await p.call("identity.sign_out", {});
   p.token = null;

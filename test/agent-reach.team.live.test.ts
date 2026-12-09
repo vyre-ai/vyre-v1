@@ -3,7 +3,7 @@
 // people; and every door says the same sentence ("That agent does not exist.") to someone who may not see an agent.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { bootHour, invite, join } from "./support/member-hour.ts";
+import { assistantReady, bootHour, invite, join } from "./support/member-hour.ts";
 import type { Hour, Person } from "./support/member-hour.ts";
 
 let h: Hour;
@@ -15,7 +15,10 @@ before(async () => {
   bea = h.person("Bea", "bea", "bea@firm.test", "bea horse battery staple 9");
   cal = h.person("Cal", "cal", "cal@firm.test", "cal horse battery staple 9");
   dan = h.person("Dan", "dan", "dan@firm.test", "dan horse battery staple 9");
-  for (const p of [bea, cal, dan]) await join(h, p, await invite(h, p.email), { device: "web" });
+  for (const p of [bea, cal, dan]) {
+    await join(h, p, await invite(h, p.email), { device: "web" });
+    await assistantReady(p);
+  }
 });
 after(async () => {
   await h?.stop();
