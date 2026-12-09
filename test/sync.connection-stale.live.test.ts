@@ -100,7 +100,8 @@ test("passes of several types on one connection never report it missing while a 
           batches.push({ start, end: Date.now() });
           // the first batches go back to back, as the old walk did, then one a second. The pause waits until COVER_MS after the passes were asked for: a pass that ends before then (the person pass takes
           // under 2 s on an idle runner) has been written beside the whole way, and a pass that ends later has a second half longer than one pause, so a batch is in flight in it (never lucky)
-          if (b >= BURST && Date.now() - passStart > COVER_MS) await new Promise<void>((done) => setTimeout(done, WRITER_PAUSE_MS));
+          if (b >= BURST && Date.now() - passStart > COVER_MS)
+            await new Promise<void>((done) => setTimeout(done, WRITER_PAUSE_MS));
         }
       })(),
     );
@@ -137,7 +138,8 @@ test("passes of several types on one connection never report it missing while a 
           return passEnd.size === Object.keys(TYPES).length ? true : null;
         },
         100_000,
-        () => `${hostLog(w.d)} written ${written}; finished ${[...passEnd.keys()].join(",")}; at ${new Date().toISOString().slice(11, 23)}; ${dump()}`,
+        () =>
+          `${hostLog(w.d)} written ${written}; finished ${[...passEnd.keys()].join(",")}; at ${new Date().toISOString().slice(11, 23)}; ${dump()}`,
       );
     } finally {
       writing = false;
