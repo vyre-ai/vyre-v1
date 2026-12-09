@@ -4,7 +4,7 @@
 // with them. identity.whoami carries each person's permissions, which the app uses to hide what they cannot do.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { bootHour, invite, join, unexpectedRefusals } from "./support/member-hour.ts";
+import { assistantReady, bootHour, invite, join, unexpectedRefusals } from "./support/member-hour.ts";
 import type { Hour, Person } from "./support/member-hour.ts";
 
 let h: Hour;
@@ -14,6 +14,7 @@ before(async () => {
   h = await bootHour("perms");
   m = h.person("Aina", "aina", "aina@firm.test", "aina horse battery staple 9");
   await join(h, m, await invite(h, m.email), { device: "web" });
+  await assistantReady(m);
   const roles = (await h.owner.call("access.roles.list")).roles as { id: string; name: string }[];
   const inv = await h.owner.call("members.invites.create", {
     role: roles.find((r) => r.name === "Guest")!.id,

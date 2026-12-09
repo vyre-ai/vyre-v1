@@ -5,7 +5,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { bootHour, invite, join } from "./support/member-hour.ts";
+import { assistantReady, bootHour, invite, join } from "./support/member-hour.ts";
 import type { Hour, Person } from "./support/member-hour.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -76,12 +76,14 @@ before(async () => {
   h = await bootHour("private-births");
   aina = h.person("Aina", "aina", "aina@firm.test", "aina horse battery staple 9");
   await join(h, aina, await invite(h, aina.email), { device: "web" });
+  await assistantReady(aina);
   const roles = (await h.owner.call("access.roles.list")).roles as { id: string; name: string }[];
   const roleNamed = (n: string): string => roles.find((r) => r.name === n)!.id;
   const make = async (label: string, user: string, role: string): Promise<void> => {
     const p = h.person(label, user, `${user}@firm.test`, `${user} horse battery staple 9`);
     const inv = await h.owner.call("members.invites.create", { role: roleNamed(role), email: p.email });
     await join(h, p, decodeURIComponent(new URL(inv.link).pathname.split("/").pop()!), { device: "web" });
+    await assistantReady(p);
     watchers[label] = p;
   };
   await make("Ben", "ben", "Member");
