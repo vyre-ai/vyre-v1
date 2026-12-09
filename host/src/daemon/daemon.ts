@@ -3966,7 +3966,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 message:
                   "The event log failed verification, so this server is not accepting changes. Run vyre-server doctor.",
               });
-            const stored = await Promise.all(b.events.map((e) => log!.append(toNew(e))));
+            const stored = await log!.appendAll(b.events.map((e) => toNew(e))); // one unit: a call's events are all in the log or none is
             const out = stored.map((s, i) => fromStored(s, b.events[i]!));
             for (const s of stored) {
               access.fold(s);

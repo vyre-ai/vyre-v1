@@ -128,29 +128,57 @@ export class LogStore {
   /**
    * Append events as ONE transaction (the group commit). Each item gets its own result: a malformed event is refused alone, an id already in the log returns the stored event
    * with `duplicate: true` and writes nothing. If the transaction itself fails every item fails and the head is restored from disk.
+   * `groups` (same length as the batch, items of one group next to each other) makes the items that share a number ONE unit: they are written under a savepoint, and if any of them
+   * is refused or fails, none of them is written and each says why (a call's events are all in the log or none is, never the half that a refusal in the middle left).
    */
-  appendBatch(batch: NewEvent[]): AppendResult[] {
+  appendBatch(batch: NewEvent[], groups?: readonly (number | undefined)[]): AppendResult[] {
     const out: AppendResult[] = new Array(batch.length);
     const now = this.clock();
     const savedHead = { seq: this.headSeq, hash: this.headHash, hlc: this.lastHlc };
     this.db.exec("BEGIN IMMEDIATE");
     try {
-      batch.forEach((ev, i) => {
-        try {
-          validate(ev);
-          if (ev.id !== undefined) {
-            const dup = this.stmts.byId.get(ev.id) as { event: string; payload: Uint8Array } | undefined;
-            if (dup) {
-              out[i] = { ok: true, event: this.stored(dup), duplicate: true };
-              return;
-            }
+      const one = (i: number): void => {
+        const ev = batch[i]!;
+        validate(ev);
+        if (ev.id !== undefined) {
+          const dup = this.stmts.byId.get(ev.id) as { event: string; payload: Uint8Array } | undefined;
+          if (dup) {
+            out[i] = { ok: true, event: this.stored(dup), duplicate: true };
+            return;
           }
-          out[i] = { ok: true, event: this.write(ev, now), duplicate: false };
-        } catch (e) {
-          if (e instanceof LogError) out[i] = { ok: false, code: e.code, message: e.message };
-          else throw e;
         }
-      });
+        out[i] = { ok: true, event: this.write(ev, now), duplicate: false };
+      };
+      for (let i = 0; i < batch.length; ) {
+        const g = groups?.[i];
+        let end = i + 1;
+        if (g !== undefined) while (end < batch.length && groups![end] === g) end++;
+        if (g === undefined || end - i === 1) {
+          try {
+            one(i);
+          } catch (e) {
+            if (e instanceof LogError) out[i] = { ok: false, code: e.code, message: e.message };
+            else throw e;
+          }
+        } else {
+          const mark = { seq: this.headSeq, hash: this.headHash, hlc: this.lastHlc };
+          this.db.exec("SAVEPOINT call_group");
+          try {
+            for (let k = i; k < end; k++) one(k);
+            this.db.exec("RELEASE call_group");
+          } catch (e) {
+            this.db.exec("ROLLBACK TO call_group");
+            this.db.exec("RELEASE call_group");
+            this.headSeq = mark.seq;
+            this.headHash = mark.hash;
+            this.lastHlc = mark.hlc;
+            const code = e instanceof LogError ? e.code : "internal";
+            const message = e instanceof Error ? e.message : String(e);
+            for (let k = i; k < end; k++) out[k] = { ok: false, code, message };
+          }
+        }
+        i = end;
+      }
       this.stmts.meta.run("head_seq", String(this.headSeq));
       this.stmts.meta.run("head_hash", this.headHash);
       this.db.exec("COMMIT");
