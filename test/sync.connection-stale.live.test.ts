@@ -72,6 +72,7 @@ test("passes of several types on one connection never report it missing while a 
     // the same on a fast runner and a slow one and its time does not scale with the load. Each batch's start and commit time is kept to check that a batch was in flight during every pass.
     const EARLY_STOP = process.env["STALE_WRITERS_STOP_EARLY"] === "1"; // the red proof: writers that stop after one batch each must fail the overlap check
     const WRITER_PAUSE_MS = 1000; // a writer that never pauses starves the passes on the one loop: this is a firm bulk-loading beside a sync, not a flood
+    const COVER_MS = 3 * WRITER_PAUSE_MS; // writers do not pause before this long after the passes were asked for
     const BURST = 3; // batches each writer makes with no pause: the early pressure of the 17 Nov defect
     const MAX_BATCHES = 400; // a guard against a runaway writer; the wait below fails the walk long before it
     let writing = true;
@@ -97,7 +98,9 @@ test("passes of several types on one connection never report it missing while a 
           assert.equal(r.status, 200, JSON.stringify(r.data).slice(0, 300));
           written += 100;
           batches.push({ start, end: Date.now() });
-          if (b >= BURST) await new Promise<void>((done) => setTimeout(done, WRITER_PAUSE_MS)); // the first batches go back to back, as the old walk did, then one a second
+          // the first batches go back to back, as the old walk did, then one a second. The pause waits until COVER_MS after the passes were asked for: a pass that ends before then (the person pass takes
+          // under 2 s on an idle runner) has been written beside the whole way, and a pass that ends later has a second half longer than one pause, so a batch is in flight in it (never lucky)
+          if (b >= BURST && Date.now() - passStart > COVER_MS) await new Promise<void>((done) => setTimeout(done, WRITER_PAUSE_MS));
         }
       })(),
     );
