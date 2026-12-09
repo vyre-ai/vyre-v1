@@ -104,6 +104,12 @@ test("passes of several types on one connection never report it missing while a 
     const missing = new Set<string>();
     const passEnd = new Map<string, number>();
     let pumping: Promise<void> | null = null;
+    // the last status read of each type, for the message when the wait runs out
+    const lastSeen = new Map<string, string>();
+    const dump = (): string =>
+      Object.entries(TYPES)
+        .map(([type, total]) => `${type}: ${lastSeen.get(type) ?? "never read"} (total ${total})`)
+        .join("; ");
     try {
       await waitFor(
         async () => {
@@ -113,6 +119,12 @@ test("passes of several types on one connection never report it missing while a 
           log(`polled, written ${written}`);
           for (const [type, total] of Object.entries(TYPES)) {
             const st = (await call(w.d, "sync_types.status", { type })).data;
+            lastSeen.set(
+              type,
+              `records ${st.records}, state ${st.state}, catchingUp ${st.catchingUp === true}, next poll ${
+                st.nextPollAt === undefined ? "none" : new Date(st.nextPollAt).toISOString().slice(11, 23)
+              }, failures ${JSON.stringify((st.failures ?? []).map((f: unknown) => JSON.stringify(f).slice(0, 300)))}`,
+            );
             for (const f of st.failures ?? [])
               if (/no such connection/i.test(JSON.stringify(f)))
                 missing.add(`${type}: ${JSON.stringify(f).slice(0, 160)}`);
@@ -122,7 +134,7 @@ test("passes of several types on one connection never report it missing while a 
           return passEnd.size === Object.keys(TYPES).length ? true : null;
         },
         100_000,
-        () => `${hostLog(w.d)} written ${written}; finished ${[...passEnd.keys()].join(",")}`,
+        () => `${hostLog(w.d)} written ${written}; finished ${[...passEnd.keys()].join(",")}; at ${new Date().toISOString().slice(11, 23)}; ${dump()}`,
       );
     } finally {
       writing = false;
