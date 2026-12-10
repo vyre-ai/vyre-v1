@@ -94,6 +94,14 @@ export function rememberSession(
   now: number = Date.now(),
 ): void {
   const image = s.def.image && s.def.image.length <= IMAGE_MAX ? s.def.image : undefined;
+  // the same Space now entered at an address of its own: the row that opened it in the browser under its relay name (it holds no Space id) is that same Space, so it is not listed twice
+  if (!/\.vyre\.run$/i.test(new URL(s.baseUrl).hostname))
+    write(
+      readKnown(store).filter(
+        (k) => !(k.via === "browser" && /\.vyre\.run$/i.test(new URL(k.address).hostname) && k.name === s.def.name),
+      ),
+      store,
+    );
   put(
     {
       address: s.baseUrl,

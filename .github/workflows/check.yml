@@ -512,6 +512,14 @@ jobs:
           set -o pipefail
           node scripts/test-run.ts --no-cache --slow --files test/public-path.heavy.test.ts 2>&1 | tee public-path.out
           grep -q '^ok .*test/public-path.heavy.test.ts' public-path.out
+      - name: A Space behind a real proxy container (proxy-trust.proxy.test.ts)
+        # The trusted-proxy proof: a real Caddy container in front of a booted daemon. Without Docker the test skips by name; here VYRE_REQUIRE_DOCKER_TESTS=1 makes that a failure, and the grep needs the file to pass.
+        env:
+          VYRE_REQUIRE_DOCKER_TESTS: "1"
+        run: |
+          set -o pipefail
+          node scripts/test-run.ts --no-cache --slow --files host/tests/proxy-trust.proxy.test.ts 2>&1 | tee proxy-trust.out
+          grep -q '^ok .*host/tests/proxy-trust.proxy.test.ts' proxy-trust.out
       - name: A row lays out in Chromium when the page drops style text (owner-model.test.ts)
         # The Mac app's CSP (a style nonce) drops <style> text a script adds. WebKit, the Mac app's engine, needs system libraries this Linux runner lacks: its half runs in the desktop job on macOS.
         # VYRE_REQUIRE_BROWSERS=chromium makes a missing Chromium a failure here, and the grep below needs the file to pass.

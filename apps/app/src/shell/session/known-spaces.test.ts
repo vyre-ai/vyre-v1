@@ -180,3 +180,15 @@ test("the other saved sign-ins of one Space id are found, and never deleted", ()
   assert.deepEqual(siblingSessions(c, store), []);
   assert.equal(readStoredSessions(store).length, 3);
 });
+
+test("a Space opened in the browser under its relay name and then entered in the app at its own address is one row", () => {
+  const store = memory();
+  rememberBrowserSpace({ address: "https://meier.vyre.run", name: "Meier" }, store, 500);
+  const s = session({ baseUrl: "https://vyre.meierfirm.com", def: { ...team, spaceId: "spc_meier", name: "Meier" } });
+  writeStored(s, store);
+  rememberSession(s, store, 900);
+  assert.deepEqual(
+    yourSpaces(store).map((r) => [r.name, r.state, r.address]),
+    [["Meier", "in", "https://vyre.meierfirm.com"]],
+  );
+});

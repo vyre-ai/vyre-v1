@@ -394,6 +394,7 @@ import type { DaemonConfig, DaemonPaths, Role } from "./config.ts";
 import { migrate } from "./hosttables.ts";
 import { requestListener } from "./http.ts";
 import { NO_TRUST, noteForwarded, parseTrust, setTrust, strayForwarders } from "./proxy-trust.ts";
+import { matchAddress, reachedAt, runReachedAt } from "./own-addresses.ts";
 import { desktopCors } from "./desktop-cors.ts";
 import { createLiveTicketRoute, createLiveTickets } from "../routes/live-ticket.ts";
 import { createChromeBridge } from "../bridge/chrome.ts";
@@ -6934,6 +6935,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             system,
             headSeq: () => headSeq,
             address: () => {
+              // a person who came in at one of the Space's other listed addresses is told, and handed links on, that address (own-addresses.ts); the first address is unchanged for everyone else
+              const via = reachedAt();
+              if (via) return { mode: "own_domain" as const, host: new URL(via).host };
               const value = db!.all("SELECT mode, address FROM network_config WHERE id = 1")[0] as
                 | { mode?: string; address?: string }
                 | undefined;
@@ -8396,6 +8400,15 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         ),
       );
     server.removeAllListeners("request");
+    /** The listed address this request came in at when it is not the first one (own-addresses.ts): the links the Space writes for this person use it. Never the raw Host, only a lookup in the Space's own list. */
+    const reachedFor = (req: http.IncomingMessage): string | null => {
+      const first = publicOrigin()?.origin ?? "";
+      const at = matchAddress(
+        req,
+        [first, ...(cfg.alsoAddresses ?? [])].filter((x) => x !== ""),
+      );
+      return at !== null && at !== first ? at : null;
+    };
     // a site's container reaches this machine only through its own network; a connection on that network's address is a site trying the Space's API, and is closed at once
     server.on("connection", (sock) => {
       if (siteGuard(sock.localAddress, sock.remoteAddress)) sock.destroy();
@@ -8443,100 +8456,106 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     server.once("close", detachBackstop);
     server.on(
       "request",
-      guardRequest((req, res) => {
-        noteForwarded(req);
-        // the visitor the relay vouched for is read once, here, and the two headers that carried it are removed: they exist only on the relay-to-daemon hop (seams/visitor-proof.ts)
-        takeVisitor(req);
-        // r40 (a scanner's `//` ended a client's daemon): a request address that is not an origin-form path is answered 400 before any route reads it
-        if (!requestTargetOk(req.url)) {
-          res.writeHead(400, {
-            "content-type": "application/json; charset=utf-8",
-            "cache-control": "no-store",
-            connection: "close",
-          });
-          res.end(
-            JSON.stringify({ error: { code: "validation.bad_input", message: "That request address is not valid." } }),
-          );
-          return;
-        }
-        // an agent computer reaches this daemon only on its own network, and there only the Vault channel agentd posts to: nothing else of the Space's API
-        // decided by where the request comes from (review 12 Nov): a page in an agent's browser may call any address of this host, so the address it arrived on proves nothing
-        const onComputerNet = agentCaller(req.socket.localAddress, req.socket.remoteAddress, computerSubnetsOf());
-        if (onComputerNet && !(req.method === "POST" && (req.url ?? "").split("?")[0] === FILL_PATH)) {
-          res.writeHead(403, { "content-type": "application/json" });
-          res.end(JSON.stringify({ code: "refused", message: "A computer reaches only the Vault channel." }));
-          return;
-        }
-        if (carryDoor.handle(req, res)) return;
-        if (relayWorkerRoute.handle(req, res)) return;
-        if (desktopCors(req, res)) return;
-        if (bearer(req.headers.authorization)?.startsWith("vas_")) {
-          // Do not hand a preview to public share/forms, MCP, sync, uploads,
-          // exports or local credential routes, including one-time upload slots.
-          if ((req.url ?? "").startsWith("/v1/")) listener(req, res);
-          else {
-            res.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
-            res.end(
-              JSON.stringify({
-                error: {
-                  code: "auth.unauthenticated",
-                  message: "This route is unavailable in a shared record preview.",
-                },
-              }),
-            );
-          }
-          return;
-        }
-        const stop = req.method === "POST" && req.url === "/local/daemon/stop";
-        if (stop) {
-          if (!loopback(req.socket.remoteAddress) || !sameToken(bearer(req.headers.authorization) ?? "", token)) {
-            res.writeHead(401, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-            res.end(
-              JSON.stringify({ error: { code: "auth.unauthenticated", message: "Authentication is required." } }),
-            );
-            return;
-          }
-          res.writeHead(202, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-          res.end(JSON.stringify({ data: { stopping: true } }));
-          res.once("finish", () => {
-            setImmediate(requestStop);
-          });
-          return;
-        }
-        if (artifactHostRoute.handle(req, res)) return;
-        if (serviceHostRoute.handle(req, res)) return;
-        if (siteHostRoute.handle(req, res)) return;
-        if (peerService?.handle(req, res)) return;
-        if (
-          liveTicketRoute.handle(req, res) ||
-          browserStream.handle(req, res) ||
-          publicPath.handle(req, res) ||
-          siteSigninPage.handle(req, res) ||
-          mcpRoute.handle(req, res) ||
-          (gitProxy?.handle(req, res) ?? false) ||
-          chromeBridge.handle(req, res) ||
-          chromeAgentsRoute.handle(req, res) ||
-          githubSignInRoute.handle(req, res) ||
-          githubConnectRoute.handle(req, res) ||
-          ssoSignInRoute.handle(req, res) ||
-          blobRoute?.handle(req, res) ||
-          formsPageRoute?.handle(req, res) ||
-          unsubscribeRoute.handle(req, res) ||
-          shareRoute?.handle(req, res) ||
-          portalLinkRoute?.handle(req, res) ||
-          exportRoute.handle(req, res) ||
-          webhookRoute.handle(req, res) ||
-          computeRoute.handle(req, res) ||
-          computeStream.handle(req, res) ||
-          localWorkRoute.handle(req, res) ||
-          teamLinks.handle(req, res) ||
-          fillRoute.handle(req, res) ||
-          localKeyRoute.handle(req, res) ||
-          appFiles.handle(req, res)
-        )
-          return;
-        return listener(req, res);
-      }, onHttpError),
+      guardRequest(
+        (req, res) =>
+          runReachedAt(reachedFor(req), () => {
+            noteForwarded(req);
+            // the visitor the relay vouched for is read once, here, and the two headers that carried it are removed: they exist only on the relay-to-daemon hop (seams/visitor-proof.ts)
+            takeVisitor(req);
+            // r40 (a scanner's `//` ended a client's daemon): a request address that is not an origin-form path is answered 400 before any route reads it
+            if (!requestTargetOk(req.url)) {
+              res.writeHead(400, {
+                "content-type": "application/json; charset=utf-8",
+                "cache-control": "no-store",
+                connection: "close",
+              });
+              res.end(
+                JSON.stringify({
+                  error: { code: "validation.bad_input", message: "That request address is not valid." },
+                }),
+              );
+              return;
+            }
+            // an agent computer reaches this daemon only on its own network, and there only the Vault channel agentd posts to: nothing else of the Space's API
+            // decided by where the request comes from (review 12 Nov): a page in an agent's browser may call any address of this host, so the address it arrived on proves nothing
+            const onComputerNet = agentCaller(req.socket.localAddress, req.socket.remoteAddress, computerSubnetsOf());
+            if (onComputerNet && !(req.method === "POST" && (req.url ?? "").split("?")[0] === FILL_PATH)) {
+              res.writeHead(403, { "content-type": "application/json" });
+              res.end(JSON.stringify({ code: "refused", message: "A computer reaches only the Vault channel." }));
+              return;
+            }
+            if (carryDoor.handle(req, res)) return;
+            if (relayWorkerRoute.handle(req, res)) return;
+            if (desktopCors(req, res)) return;
+            if (bearer(req.headers.authorization)?.startsWith("vas_")) {
+              // Do not hand a preview to public share/forms, MCP, sync, uploads,
+              // exports or local credential routes, including one-time upload slots.
+              if ((req.url ?? "").startsWith("/v1/")) listener(req, res);
+              else {
+                res.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
+                res.end(
+                  JSON.stringify({
+                    error: {
+                      code: "auth.unauthenticated",
+                      message: "This route is unavailable in a shared record preview.",
+                    },
+                  }),
+                );
+              }
+              return;
+            }
+            const stop = req.method === "POST" && req.url === "/local/daemon/stop";
+            if (stop) {
+              if (!loopback(req.socket.remoteAddress) || !sameToken(bearer(req.headers.authorization) ?? "", token)) {
+                res.writeHead(401, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+                res.end(
+                  JSON.stringify({ error: { code: "auth.unauthenticated", message: "Authentication is required." } }),
+                );
+                return;
+              }
+              res.writeHead(202, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+              res.end(JSON.stringify({ data: { stopping: true } }));
+              res.once("finish", () => {
+                setImmediate(requestStop);
+              });
+              return;
+            }
+            if (artifactHostRoute.handle(req, res)) return;
+            if (serviceHostRoute.handle(req, res)) return;
+            if (siteHostRoute.handle(req, res)) return;
+            if (peerService?.handle(req, res)) return;
+            if (
+              liveTicketRoute.handle(req, res) ||
+              browserStream.handle(req, res) ||
+              publicPath.handle(req, res) ||
+              siteSigninPage.handle(req, res) ||
+              mcpRoute.handle(req, res) ||
+              (gitProxy?.handle(req, res) ?? false) ||
+              chromeBridge.handle(req, res) ||
+              chromeAgentsRoute.handle(req, res) ||
+              githubSignInRoute.handle(req, res) ||
+              githubConnectRoute.handle(req, res) ||
+              ssoSignInRoute.handle(req, res) ||
+              blobRoute?.handle(req, res) ||
+              formsPageRoute?.handle(req, res) ||
+              unsubscribeRoute.handle(req, res) ||
+              shareRoute?.handle(req, res) ||
+              portalLinkRoute?.handle(req, res) ||
+              exportRoute.handle(req, res) ||
+              webhookRoute.handle(req, res) ||
+              computeRoute.handle(req, res) ||
+              computeStream.handle(req, res) ||
+              localWorkRoute.handle(req, res) ||
+              teamLinks.handle(req, res) ||
+              fillRoute.handle(req, res) ||
+              localKeyRoute.handle(req, res) ||
+              appFiles.handle(req, res)
+            )
+              return;
+            return listener(req, res);
+          }),
+        onHttpError,
+      ),
     );
     // the agent workspaces' subnets are read before the first call, so the guard refuses one left running by the process before this one at once (third look T5); a Docker that does not answer
     // within 5 s does not hold the start, and they are read again at the first sweep
