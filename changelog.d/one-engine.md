@@ -1,0 +1,1 @@
+- The engine's turn loop and the call to the AI provider are now two pieces: one loop for every key account, with Anthropic, OpenAI and Google behind it as model ports. Nothing a person sees changes; this is the first step to one engine for every kind of AI account.
