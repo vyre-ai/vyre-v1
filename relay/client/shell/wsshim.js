@@ -53,6 +53,7 @@ export function installShim(patterns) {
     this.onopen = this.onmessage = this.onclose = this.onerror = null;
     this._l = {};
     this._id = next++;
+    this._at = Date.now();
     socks[this._id] = this;
     post({ t: "open", id: this._id, url: this.url, protocols: protocols });
   }
@@ -100,6 +101,15 @@ export function installShim(patterns) {
     }, this);
   };
   window.__vyreWs = function (m) {
+    if (m.t === "worker-start") {
+      // a worker started after these sockets were opened: it holds none of them (the old one, and the channel it carried, were stopped by the browser)
+      Object.keys(socks).forEach(function (id) {
+        var d = socks[id];
+        if (d && d._at < m.at - 1000)
+          window.__vyreWs({ t: "close", id: Number(id), code: 1006, reason: "connection lost", wasClean: false });
+      });
+      return;
+    }
     var s = socks[m.id];
     if (!s) return;
     if (m.t === "open") {
@@ -129,6 +139,20 @@ export function installShim(patterns) {
   Chooser.prototype = Native.prototype;
   window.__NativeWebSocket = Native;
   window.WebSocket = Chooser;
+  // A tab that stays open keeps the worker it started with: the browser looks for a new one on a page load and at most once a day. When the tab comes to the front, and not more than once an hour,
+  // ask now, so a fix to the worker reaches an open tab without a reload (the new worker takes over at once and tells this page, which redials its sockets).
+  var checkedAt = Date.now();
+  if (typeof document !== "undefined" && document.addEventListener)
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState !== "visible" || Date.now() - checkedAt < 3600000) return;
+      checkedAt = Date.now();
+      sw.getRegistration().then(
+        function (r) {
+          if (r) r.update().catch(function () {});
+        },
+        function () {},
+      );
+    });
 }
 
 /** The shim as a script the page can load: the function above, self-contained, called once. */
