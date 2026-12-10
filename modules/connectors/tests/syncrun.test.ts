@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { isRunning, markRunning } from "../handlers/cadence.ts";
 import { world } from "../fixtures/crm-world.ts";
+import { SYNC_CONTINUE_MS } from "../handlers/sync.ts";
 import type { RunReport, SyncEngine } from "../handlers/sync.ts";
 import { SYNC_PASS_TOKEN } from "../projections.ts";
 import type { ConnectorsCtx } from "../projections.ts";
@@ -16,7 +17,9 @@ async function setup() {
   const w = world();
   w.k.tx.exec(SOURCES_SQL);
   const passes: { type: string; mode: string }[] = [];
-  const state: { fail?: string; noConn?: number; summary: string } = { summary: "Will create 4 records here." };
+  const state: { fail?: string; noConn?: number; more?: boolean; summary: string } = {
+    summary: "Will create 4 records here.",
+  };
   const engine = {
     run: async (_c, b, o): Promise<RunReport> => {
       passes.push({ type: b.type, mode: o.mode });
@@ -25,7 +28,15 @@ async function setup() {
         throw { error: { code: "validation.not_found", message: "There is no such connection." } };
       }
       if (state.fail) throw { error: { code: "provider.unavailable", message: state.fail } };
-      return { summary: state.summary, pulled: 4, pushed: 0, skipped: 0, conflicts: 0, dryRun: o.mode === "dry_run" };
+      return {
+        summary: state.summary,
+        pulled: 4,
+        pushed: 0,
+        skipped: 0,
+        conflicts: 0,
+        dryRun: o.mode === "dry_run",
+        ...(state.more ? { more: true } : {}),
+      };
     },
   } as unknown as SyncEngine;
   w.k.deps.engine = engine;
@@ -59,6 +70,35 @@ test("sync_now schedules the pass; sync_run runs every type and finishes the Run
     [["run_2", "succeeded"]],
   );
   assert.match(finishes(w.calls)[0].summary, /person: Will create 4 records here\./);
+});
+
+test("a large pull schedules its next group after the bounded continuation delay", async () => {
+  const w = await setup();
+  w.state.more = true;
+  const before = w.scheduled.length;
+  const now = w.k.clock.t;
+  await w.k.hs["connectors.sync_run"](w.ctx, { runId: "run_2" });
+  const continuation = w.scheduled
+    .slice(before)
+    .find((s) => s.cap === "connectors.sync_run" && s.input.runId === "run_2");
+  assert.ok(continuation);
+  assert.ok(Number(continuation.at) - now >= SYNC_CONTINUE_MS);
+  assert.ok(Number(continuation.at) - now < SYNC_CONTINUE_MS + 10_000);
+  assert.equal(SYNC_CONTINUE_MS, 5_000, "a large pull cannot call its connector more than once every five seconds");
+});
+
+test("a scheduled connector poll that still has pages waits before reading the next group", async () => {
+  const w = await setup();
+  w.state.more = true;
+  w.k.tx.run("DELETE FROM cn_sync_running");
+  const before = w.scheduled.length;
+  const now = w.k.clock.t;
+  await w.k.hs["connectors.sync_poll"](w.ctx, { type: "person" });
+  const continuation = w.scheduled.slice(before).find((s) => s.cap === "connectors.sync_poll");
+  assert.ok(continuation);
+  const wait = Number(continuation.at) - now;
+  assert.ok(wait >= SYNC_CONTINUE_MS, `poll continuation wait was ${wait} ms`);
+  assert.ok(wait < SYNC_CONTINUE_MS + 10_000, `poll continuation wait was ${wait} ms`);
 });
 
 test("a failing app fails the Run, says why in the log, and the poll goes on", async () => {
