@@ -37,7 +37,7 @@ test(
   async (t) => {
     const required = process.env["VYRE_REQUIRE_CHROME"] === "1";
     const skip = (why: string): void => {
-      if (required) assert.fail(`${why} (VYRE_REQUIRE_CHROME=1)`);
+      if (required) assert.fail(`${why} (VYRE_REQUIRE_CHROME is set)`);
       t.skip(why);
     };
     if (!fs.existsSync(WRANGLER)) return skip("tools/wrangler is not installed (npm ci --prefix tools/wrangler)");

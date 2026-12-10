@@ -22,6 +22,8 @@ export const PENDING: Readonly<Record<string, string>> = {
     "pictures and the no-dead-buttons click-through of the Chats sidebar: needs the exported app and a Chrome, run by hand on a box before ready (lane b-side); the lead may name it in a job",
   "apps/app/tests/chats-sidebar-reach.live.test.ts":
     "the walk that an archived chat and a chat past the first page are found and opened from the Chats sidebar, in a Team and a Personal Space: needs the exported app and a Chrome, run by hand on a box before ready (lane b-side); the lead may name it in a job",
+  "test/relay-live-link.live.test.ts":
+    "the ten-minute walk of a Space's live link through the relay shell and a local relay Worker: needs the exported app, a Chromium and tools/wrangler installed (npm ci --prefix tools/wrangler) and runs ten minutes; run by hand on a box before a relay deploy (RELAY_WALK_S=600); the lead may name it in a job with that install step",
   "test/cut-proof.heavy.test.ts":
     "needs a running server from compose.server.yml, its claim link and VYRE_HEAVY_DOCKER; run by hand at the cut",
 };
