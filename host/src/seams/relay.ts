@@ -326,6 +326,29 @@ export class Initiator {
 // ---- the channel
 
 const FRAME = { head: 1, data: 2, end: 3, reset: 4, ping: 5, pong: 6 } as const;
+
+/** A WebSocket close that an application may send: 1000, or 3000 to 4999. Anything else (1005, 1006, 1009 ...) is the platform's own and travels as a plain end. */
+const appCloseCode = (n: unknown): n is number => typeof n === "number" && (n === 1000 || (n >= 3000 && n <= 4999));
+/** The end frame's payload for a socket that closed with this code and reason: empty when there is nothing an application chose. */
+export function closePayload(code: number, reason: string): Uint8Array | undefined {
+  if (!appCloseCode(code)) return undefined;
+  const r = Buffer.from(String(reason ?? ""), "utf8")
+    .subarray(0, 100)
+    .toString("utf8");
+  return utf8(JSON.stringify({ code, reason: r }));
+}
+/** What an end frame says about the close, or null for a plain end. */
+export function readClosePayload(p: Uint8Array | undefined): { code: number; reason: string } | null {
+  if (!p || p.length === 0 || p.length > 200) return null;
+  try {
+    const j = JSON.parse(fromUtf8(p)) as { code?: unknown; reason?: unknown };
+    if (!appCloseCode(j.code)) return null;
+    const reason = typeof j.reason === "string" ? Buffer.from(j.reason, "utf8").subarray(0, 100).toString("utf8") : "";
+    return { code: j.code, reason };
+  } catch {
+    return null;
+  }
+}
 const CHUNK = 64 * 1024;
 const REKEY_EVERY = 2 ** 20;
 const MAX_AGE = 24 * 60 * 60 * 1000;
@@ -340,7 +363,7 @@ export interface Stream {
   bodyBytes: number;
   ended: boolean;
   onData?: (c: Uint8Array) => void;
-  onEnd?: () => void;
+  onEnd?: (payload: Uint8Array) => void;
   onReset?: () => void;
   abort?: AbortController;
   ws?: WebSocket;
@@ -449,7 +472,7 @@ export class Channel {
       }
     } else if (type === FRAME.end) {
       s.ended = true;
-      s.onEnd?.();
+      s.onEnd?.(payload.slice());
     } else if (type === FRAME.reset) {
       this.streams.delete(id);
       s.abort?.abort();
@@ -463,8 +486,8 @@ export class Channel {
   write(s: Stream, bytes: Uint8Array): void {
     for (let i = 0; i < bytes.length; i += CHUNK) this.frame(FRAME.data, s.id, bytes.subarray(i, i + CHUNK));
   }
-  end(s: Stream): void {
-    this.frame(FRAME.end, s.id);
+  end(s: Stream, payload?: Uint8Array): void {
+    this.frame(FRAME.end, s.id, payload);
     this.streams.delete(s.id);
   }
   reset(s: Stream, reason: string): void {
@@ -887,18 +910,23 @@ export function serveStream(s: Stream, ch: Channel, localPort: number, scope: In
         ch.end(s);
       }
     };
-    ws.onclose = () => {
-      if (ch.streams.has(s.id)) ch.end(s);
+    // The close the box's own socket ended with goes over the end frame ({ code, reason }), so the page sees what a direct socket shows it ("replaced by a newer connection from this device" is a
+    // takeover, not a cut). A device or box that does not read the payload sees the plain end it always did.
+    ws.onclose = (e: CloseEvent) => {
+      if (ch.streams.has(s.id)) ch.end(s, closePayload(e.code, e.reason));
     };
     s.onData = (c) => {
       if (c.length < 1 || c.length > MAX_WS_MESSAGE || ws.readyState !== 1) return;
       ws.send(c[0] === 1 ? fromUtf8(c.subarray(1)) : c.subarray(1));
     };
-    s.onEnd = () => {
+    s.onEnd = (p) => {
+      // the device closed with a code and a reason (a page closing its socket, the worker saying why): the box's socket closes the same way, so its log says who ended it and why
+      const c = readClosePayload(p);
       try {
-        ws.close(1000);
+        if (c) ws.close(c.code, c.reason);
+        else ws.close(1000);
       } catch {
-        /* closed */
+        /* closed, or a code the platform refuses */
       }
     };
     s.onReset = () => {
