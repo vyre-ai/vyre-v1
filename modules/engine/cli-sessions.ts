@@ -7,7 +7,9 @@
 //   engine_session_rows   the engine loop's own log of a chat for one agent and person (agent/src/engine/store.ts), append-only: one row per entry (a chat message, an assistant step, a tool
 //                         result) and a `mark` row per compaction. A step's save is the insert of its rows; a load reads from the newest mark on, and a mark removes the rows before it. So a
 //                         key session goes on after a restart instead of being rebuilt from the chat. An edit or a delete in the chat changes or removes the row that holds the message
-//                         (followEdit, followDelete); a message only a mark covers erases that log instead, since a summary cannot be edited. Forgotten with the engine session ids.
+//                         (followEdit, followDelete); a message a summary was made from erases that log instead, since a summary cannot be edited. Forgotten with the engine session ids.
+//   engine_session_covered  which chat messages a log's compaction summary was made from (written when a mark removes their rows): an edit, a delete or a retention purge of one of
+//                         them erases that log, even when the chat and the engine no longer know where the message was.
 //   engine_session_blobs  a tool result over 32 KB, kept once by its hash; its row holds the hash. Pictures are never in a row: a user row names its files by id.
 // The tables are created here with CREATE TABLE IF NOT EXISTS, the way the other engine_* helper tables are (handlers/usage.ts), so no migration list changes. No value here is a secret.
 import type { Db } from "./projections.ts";
@@ -36,6 +38,10 @@ function ensure(db: Db): void {
     "CREATE INDEX IF NOT EXISTS engine_session_rows_message ON engine_session_rows (message_id) WHERE message_id IS NOT NULL",
   );
   db.run("CREATE INDEX IF NOT EXISTS engine_session_rows_blob ON engine_session_rows (blob) WHERE blob IS NOT NULL");
+  db.run(
+    "CREATE TABLE IF NOT EXISTS engine_session_covered (thread_id TEXT NOT NULL, agent_id TEXT NOT NULL, person TEXT NOT NULL, message_id TEXT NOT NULL, PRIMARY KEY (thread_id, agent_id, person, message_id))",
+  );
+  db.run("CREATE INDEX IF NOT EXISTS engine_session_covered_message ON engine_session_covered (message_id)");
   db.run(
     "CREATE TABLE IF NOT EXISTS engine_session_blobs (hash TEXT PRIMARY KEY, body TEXT NOT NULL, at INTEGER NOT NULL)",
   );
@@ -97,6 +103,7 @@ export function forgetSessions(db: Db, threadId: string, agentId: string): numbe
   ensure(db);
   const ids = db.run("DELETE FROM engine_cli_sessions WHERE thread_id = ? AND agent_id = ?", threadId, agentId).changes;
   const logs = db.run("DELETE FROM engine_session_rows WHERE thread_id = ? AND agent_id = ?", threadId, agentId).changes;
+  db.run("DELETE FROM engine_session_covered WHERE thread_id = ? AND agent_id = ?", threadId, agentId);
   if (logs > 0) dropLooseBlobs(db);
   return ids + logs;
 }
@@ -157,6 +164,16 @@ export function appendRows(db: Db, k: LogKey, rows: readonly LogRow[], now: numb
       now,
     );
     if (row.kind === "mark") {
+      // the messages whose rows this mark removes: its summary was made from them (a mark with nothing in it only makes an old log unread, and what it covered goes)
+      if (row.base.length === 0) db.run(`DELETE FROM engine_session_covered WHERE ${KEY}`, ...keyArgs(k));
+      else
+        db.run(
+          `INSERT OR IGNORE INTO engine_session_covered (thread_id, agent_id, person, message_id)
+           SELECT thread_id, agent_id, person, message_id FROM engine_session_rows
+           WHERE ${KEY} AND message_id IS NOT NULL AND n < (SELECT MAX(n) FROM engine_session_rows WHERE ${KEY} AND kind = 'mark')`,
+          ...keyArgs(k),
+          ...keyArgs(k),
+        );
       db.run(
         `DELETE FROM engine_session_rows WHERE ${KEY} AND n < (SELECT MAX(n) FROM engine_session_rows WHERE ${KEY} AND kind = 'mark')`,
         ...keyArgs(k),
@@ -173,38 +190,26 @@ function dropLooseBlobs(db: Db): void {
   );
 }
 
-/** Logs in a chat that only a mark covers this message in: a summary cannot be edited, so those logs are erased and their next send builds from the chat. */
-function eraseCovered(db: Db, threadId: string, messageId: string, seq: number | null): number {
+/** Every log whose summary was made from this message is erased (rows and what they covered): a summary cannot be edited, so the next send builds from the chat. */
+function eraseCovered(db: Db, messageId: string): number {
   const keys = db.all(
-    `SELECT DISTINCT agent_id, person FROM engine_session_rows WHERE thread_id = ? AND kind = 'mark' AND chat_seq >= ?`,
-    threadId,
-    seq ?? 1, // unknown: any mark that covers a chat message at all (a mark at 0 only made an old log unread)
-  ) as Array<{ agent_id: string; person: string }>;
+    "SELECT thread_id, agent_id, person FROM engine_session_covered WHERE message_id = ?",
+    messageId,
+  ) as Array<{ thread_id: string; agent_id: string; person: string }>;
   let n = 0;
-  for (const key of keys) {
-    const holds = db.all(
-      "SELECT 1 FROM engine_session_rows WHERE thread_id = ? AND agent_id = ? AND person = ? AND message_id = ? LIMIT 1",
-      threadId,
-      key.agent_id,
-      key.person,
-      messageId,
-    );
-    if (holds.length > 0) continue;
-    n += db.run(
-      "DELETE FROM engine_session_rows WHERE thread_id = ? AND agent_id = ? AND person = ?",
-      threadId,
-      key.agent_id,
-      key.person,
-    ).changes;
+  for (const k of keys) {
+    const args = [k.thread_id, k.agent_id, k.person];
+    n += db.run(`DELETE FROM engine_session_rows WHERE ${KEY}`, ...args).changes;
+    db.run(`DELETE FROM engine_session_covered WHERE ${KEY}`, ...args);
   }
   return n;
 }
 
 /**
- * A chat message was edited: every log row that holds it reads the new words (the words in front of it, "Ana: ", stay). `seq` is the message's place in the chat when known.
+ * A chat message was edited: every log row that holds it reads the new words (the words in front of it, "Ana: ", stay), and a log whose summary was made from it is erased.
  * Returns how many rows changed or went.
  */
-export function followEdit(db: Db, threadId: string, messageId: string, body: string, seq: number | null): number {
+export function followEdit(db: Db, threadId: string, messageId: string, body: string): number {
   ensure(db);
   const rows = db.all(
     "SELECT thread_id, agent_id, person, n, body FROM engine_session_rows WHERE thread_id = ? AND message_id = ?",
@@ -226,27 +231,24 @@ export function followEdit(db: Db, threadId: string, messageId: string, body: st
       r.n,
     ).changes;
   }
-  return changed + eraseCovered(db, threadId, messageId, seq);
+  return changed + eraseCovered(db, messageId);
 }
 
 /**
- * Chat messages were deleted, or a whole chat was erased: the rows that hold them go, and so does every log of the chat in which only a mark covers one of them. A message's chat
- * and place are given when known (message.deleted names its chat; a retention purge does not); with the chat known and the place unknown, every log of the chat with a mark is
- * erased, since nothing deleted may stay in a summary. Returns how many rows went.
+ * Chat messages were deleted or purged, or a whole chat was erased: the rows that hold them go, and so does every log whose summary was made from one of them. Nothing needs the
+ * message's chat or place: engine_session_covered names the logs, so a retention purge of a message the engine has already let go of erases what it must. Returns how many rows went.
  */
-export function followDelete(
-  db: Db,
-  what:
-    | { threadId: string }
-    | { messages: ReadonlyArray<{ id: string; threadId: string | null; seq: number | null }> },
-): number {
+export function followDelete(db: Db, what: { threadId: string } | { messageIds: readonly string[] }): number {
   ensure(db);
   let n = 0;
-  if ("threadId" in what) n = db.run("DELETE FROM engine_session_rows WHERE thread_id = ?", what.threadId).changes;
-  else
-    for (const m of what.messages) {
-      n += db.run("DELETE FROM engine_session_rows WHERE message_id = ?", m.id).changes;
-      if (m.threadId !== null) n += eraseCovered(db, m.threadId, m.id, m.seq);
+  if ("threadId" in what) {
+    n = db.run("DELETE FROM engine_session_rows WHERE thread_id = ?", what.threadId).changes;
+    db.run("DELETE FROM engine_session_covered WHERE thread_id = ?", what.threadId);
+  } else
+    for (const id of what.messageIds) {
+      n += db.run("DELETE FROM engine_session_rows WHERE message_id = ?", id).changes;
+      n += eraseCovered(db, id);
+      db.run("DELETE FROM engine_session_covered WHERE message_id = ?", id);
     }
   if (n > 0) dropLooseBlobs(db);
   return n;

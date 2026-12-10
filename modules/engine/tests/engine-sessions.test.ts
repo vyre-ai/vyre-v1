@@ -145,7 +145,7 @@ test("an edited chat message reads as edited in every log that holds it, the wor
   const h = harness();
   appendRows(h.db, key, [{ ...ask("Ana: Email Rivera."), prefix: "Ana: " } as LogRow, ...step(1)], NOW);
   appendRows(h.db, { ...key, person: "usr_ben" }, [{ ...ask("Ana: Email Rivera."), prefix: "Ana: " } as LogRow], NOW);
-  assert.equal(followEdit(h.db, "thr_1", "msg_1", "Email Acme.", 1), 2);
+  assert.equal(followEdit(h.db, "thr_1", "msg_1", "Email Acme."), 2);
   for (const person of ["usr_olivia", "usr_ben"])
     assert.deepEqual((loadRows(h.db, { ...key, person })![0] as { msg: unknown }).msg, {
       role: "user",
@@ -159,17 +159,49 @@ test("a message only a summary covers: an edit or a delete of it erases that log
   appendRows(h.db, key, [{ kind: "mark", base: [{ role: "user", text: "(summary) card 4242" }], chatSeq: 1 }], NOW);
   appendRows(h.db, key, [ask("Thanks.", "msg_2", 2)], NOW);
   // a message after the mark, held in a row of its own: only that row changes
-  followEdit(h.db, "thr_1", "msg_2", "Thank you.", 2);
+  followEdit(h.db, "thr_1", "msg_2", "Thank you.");
   assert.equal(loadRows(h.db, key)?.length, 2);
-  followDelete(h.db, { messages: [{ id: "msg_1", threadId: "thr_1", seq: 1 }] });
+  followDelete(h.db, { messageIds: ["msg_1"] });
   assert.equal(loadRows(h.db, key), null, "the summary that held the deleted message is not read again");
+});
+
+test("a retention purge names only message ids: a log whose summary was made from one is erased, others keep theirs, and nothing is left to find", () => {
+  const h = harness();
+  const ben = { ...key, person: "usr_ben" };
+  // Olivia's log folds the message in and then compacts it into a summary; Ben's log never held it
+  appendRows(h.db, key, [ask("My card is 4242.", "msg_1", 1), ...step(1)], NOW);
+  appendRows(h.db, key, [{ kind: "mark", base: [{ role: "user", text: "(summary) card 4242" }], chatSeq: 1 }], NOW);
+  appendRows(h.db, ben, [ask("Hello.", "msg_7", 7)], NOW);
+  assert.equal((h.db.all("SELECT COUNT(*) AS n FROM engine_session_covered") as Array<{ n: number }>)[0]!.n, 1);
+  // the purge says neither the chat nor the place, and the engine has no copy of the message
+  followDelete(h.db, { messageIds: ["msg_1"] });
+  assert.equal(loadRows(h.db, key), null, "the summary made from the purged message is gone");
+  assert.notEqual(loadRows(h.db, ben), null, "a log that never held it is kept");
+  const left = h.db.all("SELECT body FROM engine_session_rows") as Array<{ body: string }>;
+  assert.ok(!left.some((r) => r.body.includes("4242")), "no row anywhere holds the purged words");
+  assert.equal((h.db.all("SELECT COUNT(*) AS n FROM engine_session_covered") as Array<{ n: number }>)[0]!.n, 0);
+});
+
+test("a later summary still counts what an earlier one was made from; a mark with nothing in it lets that go", () => {
+  const h = harness();
+  appendRows(h.db, key, [ask("first", "msg_1", 1)], NOW);
+  appendRows(h.db, key, [{ kind: "mark", base: [{ role: "user", text: "(summary) first" }], chatSeq: 1 }], NOW);
+  appendRows(h.db, key, [ask("second", "msg_2", 2)], NOW);
+  appendRows(h.db, key, [{ kind: "mark", base: [{ role: "user", text: "(summary) first, second" }], chatSeq: 2 }], NOW);
+  followEdit(h.db, "thr_1", "msg_1", "first, edited");
+  assert.equal(loadRows(h.db, key), null, "the second summary holds the first message too");
+  appendRows(h.db, key, [ask("third", "msg_3", 3)], NOW);
+  appendRows(h.db, key, [{ kind: "mark", base: [{ role: "user", text: "(summary) third" }], chatSeq: 3 }], NOW);
+  appendRows(h.db, key, [{ kind: "mark", base: [], chatSeq: 0 }, ask("fourth", "msg_4", 4)], NOW);
+  followDelete(h.db, { messageIds: ["msg_3"] });
+  assert.equal(loadRows(h.db, key)?.length, 2, "the log after the empty mark holds nothing of msg_3 and stays");
 });
 
 test("deleted messages leave every log, and an erased chat leaves none", () => {
   const h = harness();
   appendRows(h.db, key, [ask("one", "msg_1", 1), ask("two", "msg_2", 2)], NOW);
   appendRows(h.db, { ...key, threadId: "thr_2" }, [ask("other chat", "msg_9", 1)], NOW);
-  assert.equal(followDelete(h.db, { messages: [{ id: "msg_1", threadId: null, seq: null }] }), 1);
+  assert.equal(followDelete(h.db, { messageIds: ["msg_1"] }), 1);
   assert.deepEqual(
     loadRows(h.db, key)!.map((r) => (r.kind === "msg" ? r.msg.role === "user" && r.msg.text : "")),
     ["two"],
@@ -195,7 +227,7 @@ test("the next turn reads the chat as edited: the old words do not reach the mod
   for await (const e of first.session.send(turnInput(MODELS.anthropic, [ask1])))
     if (e.type === "tool_wait") first.session.sendToolResult("call_1", { ok: true, content: "Rivera Holdings, Acme Ltd" });
   // Dana edits her message in the chat
-  followEdit(h.db, ask1.threadId, ask1.id, "Email Acme Ltd.", 1);
+  followEdit(h.db, ask1.threadId, ask1.id, "Email Acme Ltd.");
   const edited = { ...ask1, body: "Email Acme Ltd." };
   const reply = msg(2, "intake", "Let me look.Done.", "agent");
   const second = open(() => keyWire("anthropic", done));
