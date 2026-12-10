@@ -364,3 +364,62 @@ test("a fresh worker told of a page's heartbeat or close for a socket it never o
   live.message(p, { vyreWs: { t: "close", id: 4, code: 1000 } });
   assert.deepEqual(p.got.pop(), { t: "close", id: 4, code: 1000, reason: "", wasClean: true });
 });
+
+test("a tab that comes to the front asks for a new worker, at most once an hour", () => {
+  /** @type {any} */ let onVisible = null;
+  let updates = 0;
+  let nowMs = 1_000_000;
+  class FakeDate {
+    static now() {
+      return nowMs;
+    }
+  }
+  const sandbox = /** @type {any} */ ({
+    navigator: {
+      serviceWorker: {
+        controller: { postMessage: () => undefined },
+        addEventListener: () => undefined,
+        getRegistration: () => Promise.resolve({ update: () => (updates++, Promise.resolve()) }),
+      },
+    },
+    document: {
+      visibilityState: "hidden",
+      addEventListener: (/** @type {string} */ t, /** @type {any} */ f) => {
+        if (t === "visibilitychange") onVisible = f;
+      },
+    },
+    location: { href: "https://alex.vyre.run/home", protocol: "https:", host: "alex.vyre.run" },
+    URL,
+    Uint8Array,
+    ArrayBuffer,
+    btoa,
+    atob,
+    String,
+    Object,
+    Number,
+    Date: FakeDate,
+  });
+  sandbox.window = sandbox;
+  sandbox.WebSocket = class {};
+  vm.runInNewContext(SHIM_SOURCE, sandbox);
+  const front = async () => {
+    sandbox.document.visibilityState = "visible";
+    onVisible();
+    await Promise.resolve();
+    await Promise.resolve();
+    sandbox.document.visibilityState = "hidden";
+  };
+  return (async () => {
+    await front();
+    assert.equal(updates, 0, "just loaded: the page load itself looked");
+    nowMs += 30 * 60_000;
+    await front();
+    assert.equal(updates, 0, "half an hour: not yet");
+    nowMs += 31 * 60_000;
+    await front();
+    assert.equal(updates, 1, "an hour on: asks");
+    nowMs += 5 * 60_000;
+    await front();
+    assert.equal(updates, 1, "and not again for an hour");
+  })();
+});

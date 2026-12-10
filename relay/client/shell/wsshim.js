@@ -139,6 +139,20 @@ export function installShim(patterns) {
   Chooser.prototype = Native.prototype;
   window.__NativeWebSocket = Native;
   window.WebSocket = Chooser;
+  // A tab that stays open keeps the worker it started with: the browser looks for a new one on a page load and at most once a day. When the tab comes to the front, and not more than once an hour,
+  // ask now, so a fix to the worker reaches an open tab without a reload (the new worker takes over at once and tells this page, which redials its sockets).
+  var checkedAt = Date.now();
+  if (typeof document !== "undefined" && document.addEventListener)
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState !== "visible" || Date.now() - checkedAt < 3600000) return;
+      checkedAt = Date.now();
+      sw.getRegistration().then(
+        function (r) {
+          if (r) r.update().catch(function () {});
+        },
+        function () {},
+      );
+    });
 }
 
 /** The shim as a script the page can load: the function above, self-contained, called once. */
