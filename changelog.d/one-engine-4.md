@@ -1,0 +1,1 @@
+- A message sent while an agent is working reaches it the same way on every kind of AI account, once and in order. An account that can read in the middle of a step reads it there.
