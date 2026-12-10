@@ -165,7 +165,7 @@ async function connect(port: number, query = "token=dana&device=dev1") {
         if (closed) resolve(closed);
         else onClose.push(resolve);
       }),
-    close: () => ws.close(),
+    close: (code?: number, reason?: string) => (code === undefined ? ws.close() : ws.close(code, reason)),
   };
 }
 
@@ -511,7 +511,11 @@ test("a socket's close is logged with its reason and the time hello_ok was writt
     answered.close();
     const mute = await connect(port, "token=dana&device=dev_mute");
     mute.close(); // never said hello: nothing was sent to it
-    await Promise.all([answered.closed(), mute.closed()]);
+    const coded = await connect(port, "token=dana&device=dev_coded");
+    coded.send({ t: "hello", cursor: 0 });
+    assert.equal((await coded.next())["t"], "hello_ok");
+    coded.close(4001, "request limit <b>\u0000 and a very long tail that goes on and on and on"); // a page's own code and reason
+    await Promise.all([answered.closed(), mute.closed(), coded.closed()]);
     await new Promise((resolve) => setTimeout(resolve, 100));
     r.sink.drain();
     const rows = (
@@ -519,12 +523,32 @@ test("a socket's close is logged with its reason and the time hello_ok was writt
     ).db
       .prepare("SELECT device, result, attrs FROM logs WHERE msg = 'live.closed' ORDER BY id")
       .all();
-    const of = (device: string): { reason: string; openMs: number; helloOkMs?: number; helloOk?: boolean } =>
-      JSON.parse(String(rows.find((x) => x["device"] === device)?.["attrs"]));
+    const of = (
+      device: string,
+    ): {
+      reason: string;
+      openMs: number;
+      helloOkMs?: number;
+      helloOk?: boolean;
+      peerCode?: number;
+      peerReason?: string;
+    } => JSON.parse(String(rows.find((x) => x["device"] === device)?.["attrs"]));
     const a = of("dev_answered");
     assert.equal(a.reason, "bye", "the peer's close frame");
     assert.equal(typeof a.helloOkMs, "number", "hello_ok was written, and when");
     assert.ok(a.helloOkMs! <= a.openMs);
+    // the peer's own code and reason are in the row: short, and only letters, digits and a few marks
+    assert.equal(a.peerCode, 1005, "a close frame with no code");
+    const k = of("dev_coded");
+    assert.equal(k.reason, "bye");
+    assert.equal(k.peerCode, 4001);
+    assert.equal(
+      k.peerReason,
+      "request limit b and a very long tail tha",
+      "marks that could carry anything are dropped and it is cut to 40",
+    );
+    assert.ok((k.peerReason ?? "").length <= 40);
+    assert.doesNotMatch(k.peerReason ?? "", /[<>\u0000]/);
     const m = of("dev_mute");
     assert.equal(m.helloOk, false, "no hello_ok was ever sent to this one");
     assert.equal(m.helloOkMs, undefined);
