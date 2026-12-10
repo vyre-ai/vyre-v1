@@ -6,6 +6,7 @@
 import { createBackgroundPort } from "./background-jobs.ts";
 import { readFileSync } from "node:fs";
 import { createApiTools } from "../../agent/src/drivers/open/api-tools.ts";
+import { readImage } from "./images.ts";
 import type { ApiTools } from "../../agent/src/drivers/open/api-tools.ts";
 import { agentRefusedNeedsYou } from "../../lib/needs-you.ts";
 import { createToolSession } from "../../agent/src/tools/call.ts";
@@ -252,6 +253,8 @@ export function createEngineApiTools(d: EngineApiToolsDeps): ApiTools {
         }
       : {}),
     ...(d.plugins ? { extra: d.plugins.extra } : {}),
+    // a picture the asker attached reaches the model as a picture, read as the asker (issue #976)
+    ...(d.call ? { image: (who: { asker: string }, fileId: string) => readImage(d.call!, who.asker, fileId) } : {}),
   });
   return { ...tools, toolClass, toolSafety };
 }

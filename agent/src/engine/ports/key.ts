@@ -54,7 +54,7 @@ export interface KeyPortDeps {
 
 const IDLE_MS = 60_000;
 
-/** A key streams, keeps nothing upstream, and is steered at the step boundary. Pictures arrive with slice 3 of the one engine. */
+/** A key streams, keeps nothing upstream, and is steered at the step boundary. Whether it takes pictures is the provider's (ProviderAdapter.images). */
 export const KEY_CAPS: PortCaps = Object.freeze({
   streams: true,
   holdsUpstream: false,
@@ -288,7 +288,7 @@ export function createKeyPort(deps: KeyPortDeps): ModelPort {
   return {
     kind: "key",
     id: deps.adapter.id,
-    caps: KEY_CAPS,
+    caps: deps.adapter.images === true ? { ...KEY_CAPS, images: true } : KEY_CAPS,
     defaultMaxOutput: deps.adapter.defaultMaxOutput,
     inputIncludesCache: deps.adapter.inputIncludesCache,
     ...(deps.adapter.defaultsModel !== undefined ? { defaultsModel: deps.adapter.defaultsModel } : {}),

@@ -7,6 +7,7 @@
 // One source of truth: chat_message holds the conversation. engine_messages is a mirror keyed by the SAME id (a person's message is stored under the id chat gave it, an agent reply is posted
 // to chat with the id the engine gave it as clientId), written only by the engine's own store, so the two cannot drift (a later edit is copied by the same consumer).
 // No echo: a message.received for a message the engine already holds, or one the bridge posted itself (id prefix BRIDGE_PREFIX), is never fed back to engine.receive.
+import { attachedLine } from "../../../agent/src/turn-engine/attached.ts";
 import { askedIn, isGoAhead, proposedIn } from "../../../lib/asked.ts";
 import { fileBase, stepWords, testCounts } from "../../../lib/plain-words.ts";
 import { handleOf } from "../../../lib/person-handle.ts";
@@ -1159,7 +1160,7 @@ export function createBridge(o: BridgeOptions): Bridge {
       } catch {
         /* listed by id */
       }
-      lines.push(name === "" ? `[Attached: file ${id}]` : `[Attached: ${name} (file ${id})]`);
+      lines.push(attachedLine(id, name)); // the engine reads the ids back from these lines (agent/src/turn-engine/attached.ts)
     }
     for (const b of m.blocks ?? []) {
       if (b.type !== "refs" || typeof b.data !== "object" || b.data === null) continue;

@@ -8,7 +8,7 @@ import type { ToolOutcomeLike } from "../../turn-engine/tools.ts";
 import type { ToolRunner } from "../../turn-engine/engine.ts";
 import type { SessionSpec, TurnInput } from "../../turn-engine/types.ts";
 import type { SessionContext } from "../api/session.ts";
-import type { ApiTool, SystemBlock } from "../api/types.ts";
+import type { ApiTool, ImagePart, SystemBlock } from "../api/types.ts";
 
 export interface ApiToolsDeps {
   session: ToolSession;
@@ -25,6 +25,8 @@ export interface ApiToolsDeps {
   used?(agentId: string, tool: string): void;
   /** Is this tool an independent read? tool_batch runs only those. */
   isRead?(name: string): boolean;
+  /** A file attached to the asker's own message, read as the asker for the model: the picture, or null when it is none (modules/engine/images.ts). Absent: pictures stay attachment lines. */
+  image?(who: { asker: string; agentId: string; threadId: string }, fileId: string): Promise<ImagePart | null>;
   /** What the thread is (kind, Ask scope, plan mode). Default: a plain chat. */
   thread?(threadId: string): Omit<ThreadFacts, "threadId">;
 }
@@ -176,7 +178,18 @@ export function createApiTools(d: ApiToolsDeps): ApiTools {
         const have = d.session.loaded(input.threadId);
         return [...now.listed, ...now.searchable.filter((t) => have.has(t.name)), ...extra].map(view).concat(batch);
       };
-      return { system, tools, reload };
+      const image = d.image;
+      return {
+        system,
+        tools,
+        reload,
+        ...(image
+          ? {
+              readImage: (fileId: string) =>
+                image({ asker: input.asker, agentId: input.agent.id, threadId: input.threadId }, fileId),
+            }
+          : {}),
+      };
     },
     runner: toolRunnerFrom(async (call, ctx) => {
       await d.prepare?.(ctx);

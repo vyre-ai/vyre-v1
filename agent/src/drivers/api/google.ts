@@ -42,8 +42,10 @@ function wireContents(req: CallRequest): unknown[] {
     else out.push({ role, parts: [part] });
   };
   for (const m of req.messages) {
-    if (m.role === "user") push("user", { text: m.text });
-    else if (m.role === "tool")
+    if (m.role === "user") {
+      for (const i of m.images ?? []) push("user", { inlineData: { mimeType: i.mediaType, data: i.data } });
+      push("user", { text: m.text });
+    } else if (m.role === "tool")
       push("user", {
         functionResponse: { name: m.name, response: m.ok ? { result: m.content } : { error: m.content } },
       });
@@ -132,6 +134,7 @@ export const google: ProviderAdapter = {
   defaultBase: "https://generativelanguage.googleapis.com",
   defaultMaxOutput: 16_384,
   inputIncludesCache: true,
+  images: true,
   modelName: (m) =>
     m.startsWith("google/") ? m.slice("google/".length) : m.startsWith("models/") ? m.slice("models/".length) : m,
   request(req: CallRequest): WireRequest {

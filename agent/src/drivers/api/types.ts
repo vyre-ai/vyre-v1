@@ -32,9 +32,22 @@ export interface ToolCall {
 
 /** The conversation a provider call is built from. Rebuilt from the thread on every send; the only state kept between sends is the connection. */
 export type Msg =
-  | { role: "user"; text: string }
+  | {
+      role: "user";
+      text: string;
+      /** Files the person attached to their own message (attachment lines, agent/src/turn-engine/attached.ts): kept in the session's log as ids. */
+      files?: string[];
+      /** The pictures among them, read for this send only and never stored (agent/src/engine/loop.ts). Sent by a port whose caps say it takes images. */
+      images?: ImagePart[];
+    }
   | { role: "assistant"; text: string; calls: ToolCall[] }
   | { role: "tool"; callId: string; name: string; content: string; ok: boolean };
+
+/** A picture as a provider takes it inline: its type and its bytes in base64. */
+export interface ImagePart {
+  mediaType: string;
+  data: string;
+}
 
 export interface CallRequest {
   model: string;
@@ -114,6 +127,8 @@ export interface ProviderAdapter {
   readonly chatModels?: RegExp;
   /** True when the provider's input token count already includes cached tokens (OpenAI style). Anthropic reports them apart, so the session adds them. */
   readonly inputIncludesCache: boolean;
+  /** The provider takes pictures inline in a user message. A local or custom OpenAI-compatible server is not assumed to. */
+  readonly images?: boolean;
   request(req: CallRequest): WireRequest;
   /** A request the provider refused and said how to fix (a 4xx before any output): the corrected request, which the session sends once. Undefined when the refusal is not one it knows. */
   amend?(req: CallRequest, wire: WireRequest, status: number, text: string): WireRequest | undefined;

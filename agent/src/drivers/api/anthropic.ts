@@ -41,7 +41,18 @@ function wireMessages(req: CallRequest): unknown[] {
       continue;
     }
     flushResults();
-    if (m.role === "user") out.push({ role: "user", content: [{ type: "text", text: m.text }] });
+    // pictures first, then the words that ask about them (Anthropic's own advice for image prompts)
+    if (m.role === "user")
+      out.push({
+        role: "user",
+        content: [
+          ...(m.images ?? []).map((i) => ({
+            type: "image",
+            source: { type: "base64", media_type: i.mediaType, data: i.data },
+          })),
+          { type: "text", text: m.text },
+        ],
+      });
     else {
       const content: Block[] = [];
       if (m.text) content.push({ type: "text", text: m.text });
@@ -216,6 +227,7 @@ export const anthropic: ProviderAdapter = {
   defaultBase: "https://api.anthropic.com",
   defaultMaxOutput: 16_384,
   inputIncludesCache: false,
+  images: true,
   modelName: (m) => (m.startsWith("anthropic/") ? m.slice("anthropic/".length) : m),
   request,
   decoder,

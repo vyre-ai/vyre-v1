@@ -1,0 +1,209 @@
+// A picture attached to a chat reaches the model as a picture on every key port that takes one (issue #976, team/v1/DESIGN-one-engine.md slice 3): the bytes the file holds are in
+// the request in each provider's own form. Only the asker's own attachments are read, a port that takes no pictures is sent words only, the session's log keeps file ids and never bytes,
+// and a picture is read once per send however many steps the turn takes.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createLoopSession, MAX_IMAGES } from "../src/engine/loop.ts";
+import type { SessionContext } from "../src/engine/loop.ts";
+import { createKeyPort } from "../src/engine/ports/key.ts";
+import { createMemoryStore } from "../src/engine/store.ts";
+import type { SessionStore } from "../src/engine/store.ts";
+import { keyWire } from "../src/engine/fake-model.ts";
+import type { FakeStep, KeyWire } from "../src/engine/fake-model.ts";
+import { attachedFiles, attachedLine } from "../src/turn-engine/attached.ts";
+import { anthropic } from "../src/drivers/api/anthropic.ts";
+import { google } from "../src/drivers/api/google.ts";
+import { custom, local, openai, openrouter, opencodeGo, xai } from "../src/drivers/api/openai.ts";
+import { authorize, ctx, fakeClock, fakeFetch, msg, spec, turnInput, MODELS } from "../src/drivers/api/testing.ts";
+import type { Recorded, Script } from "../src/drivers/api/testing.ts";
+import type { ImagePart, ProviderAdapter } from "../src/drivers/api/types.ts";
+import type { StoredMessage } from "../src/turn-engine/types.ts";
+
+/** The first bytes of a PNG file and a few more: what the provider must receive, byte for byte. */
+const PNG = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 7, 7, 7,
+]);
+const B64 = Buffer.from(PNG).toString("base64");
+
+const PORTS: ReadonlyArray<{ wire: KeyWire; adapter: ProviderAdapter; model: string }> = [
+  { wire: "anthropic", adapter: anthropic, model: MODELS.anthropic },
+  { wire: "openai", adapter: openai, model: MODELS.openai },
+  { wire: "google", adapter: google, model: MODELS.google },
+];
+
+const ANSWER: FakeStep = { text: ["A chart."], inputTokens: 1800, outputTokens: 3 };
+
+function open(
+  adapter: ProviderAdapter,
+  model: string,
+  answer: (req: Recorded, n: number) => Script,
+  o: { store?: SessionStore; images?: Record<string, ImagePart | null> } = {},
+): { session: ReturnType<typeof createLoopSession>; requests: Recorded[]; reads: string[] } {
+  const f = fakeFetch(answer);
+  const clock = fakeClock();
+  const reads: string[] = [];
+  const pictures = o.images ?? { fil_1: { mediaType: "image/png", data: B64 } };
+  const context = (): SessionContext => ({
+    ...ctx(),
+    readImage: async (id) => {
+      reads.push(id);
+      return pictures[id] ?? null;
+    },
+  });
+  const port = createKeyPort({
+    adapter,
+    account: { ref: "#Team_Key" },
+    base: adapter.defaultBase,
+    fetch: f.fetch,
+    authorize,
+    clock,
+  });
+  const session = createLoopSession(
+    port,
+    { context, now: () => clock.now(), ...(o.store ? { store: o.store } : {}) },
+    spec(model),
+  );
+  return { session, requests: f.requests, reads };
+}
+
+async function run(
+  s: ReturnType<typeof createLoopSession>,
+  model: string,
+  history: StoredMessage[],
+  onWait?: () => void,
+): Promise<void> {
+  for await (const e of s.send(turnInput(model, history)))
+    if (e.type === "tool_wait") {
+      onWait?.();
+      s.sendToolResult("call_1", { ok: true, content: "done" });
+    }
+}
+
+const ASK = msg(1, "dana", `What is in this?\n${attachedLine("fil_1", "chart.png")}`);
+
+/** The pictures of a request, decoded to bytes, in each provider's own form. */
+function picturesIn(wire: KeyWire, body: any): Array<{ type: string; bytes: number[] }> {
+  const out: Array<{ type: string; bytes: number[] }> = [];
+  const bytes = (b64: string): number[] => [...Buffer.from(b64, "base64")];
+  if (wire === "anthropic")
+    for (const m of body.messages)
+      for (const c of Array.isArray(m.content) ? m.content : [])
+        if (c.type === "image") out.push({ type: c.source.media_type, bytes: bytes(c.source.data) });
+  if (wire === "openai")
+    for (const m of body.messages)
+      for (const c of Array.isArray(m.content) ? m.content : [])
+        if (c.type === "image_url") {
+          const [, type, data] = /^data:([^;]+);base64,(.*)$/.exec(c.image_url.url) ?? [];
+          out.push({ type: type ?? "", bytes: bytes(data ?? "") });
+        }
+  if (wire === "google")
+    for (const m of body.contents)
+      for (const p of m.parts)
+        if (p.inlineData) out.push({ type: p.inlineData.mimeType, bytes: bytes(p.inlineData.data) });
+  return out;
+}
+
+test("a picture the person attached reaches the model as its own bytes, on every key port", async () => {
+  for (const p of PORTS) {
+    const { session, requests, reads } = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER));
+    await run(session, p.model, [ASK]);
+    assert.deepEqual(reads, ["fil_1"], p.wire);
+    assert.deepEqual(picturesIn(p.wire, requests[0]?.body), [{ type: "image/png", bytes: [...PNG] }], p.wire);
+    assert.ok(JSON.stringify(requests[0]?.body).includes("What is in this?"), `${p.wire}: the words go with it`);
+  }
+});
+
+test("OpenRouter and xAI take pictures too; a local, custom or OpenCode Go endpoint is sent words only and nothing is read", async () => {
+  for (const adapter of [openrouter, xai]) {
+    const { session, requests } = open(adapter, "m-1", () => keyWire("openai", ANSWER));
+    await run(session, "m-1", [ASK]);
+    assert.deepEqual(picturesIn("openai", requests[0]?.body), [{ type: "image/png", bytes: [...PNG] }], adapter.id);
+  }
+  for (const adapter of [local, custom, opencodeGo]) {
+    const { session, requests, reads } = open(adapter, "m-1", () => keyWire("openai", ANSWER));
+    await run(session, "m-1", [ASK]);
+    assert.deepEqual(reads, [], adapter.id);
+    assert.deepEqual(picturesIn("openai", requests[0]?.body), [], adapter.id);
+    assert.ok(
+      JSON.stringify(requests[0]?.body).includes("[Attached: chart.png (file fil_1)]"),
+      `${adapter.id}: the line stays`,
+    );
+  }
+});
+
+test("only the asker's own attachments are read: a line in someone else's message opens nothing", async () => {
+  for (const p of PORTS) {
+    const other = msg(1, "ben", `Look\n${attachedLine("fil_9", "private.png")}`);
+    const { session, requests, reads } = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER), {
+      images: { fil_9: { mediaType: "image/png", data: B64 } },
+    });
+    await run(session, p.model, [other, msg(2, "dana", "What did Ben send?")]);
+    assert.deepEqual(reads, [], p.wire);
+    assert.deepEqual(picturesIn(p.wire, requests[0]?.body), [], p.wire);
+  }
+});
+
+test("a file that is not a picture stays a line, and a picture is read once for a turn of several steps", async () => {
+  for (const p of PORTS) {
+    const look: FakeStep = {
+      calls: [{ id: "call_1", name: "records_list", input: { type: "chart" } }],
+      inputTokens: 1800,
+      outputTokens: 5,
+    };
+    const both = msg(
+      1,
+      "dana",
+      `Compare\n${attachedLine("fil_1", "chart.png")}\n${attachedLine("fil_2", "notes.pdf")}`,
+    );
+    const { session, requests, reads } = open(p.adapter, p.model, (_r, n) => keyWire(p.wire, n === 0 ? look : ANSWER), {
+      images: { fil_1: { mediaType: "image/png", data: B64 }, fil_2: null },
+    });
+    await run(session, p.model, [both]);
+    assert.equal(requests.length, 2, p.wire);
+    assert.deepEqual(reads, ["fil_1", "fil_2"], `${p.wire}: each file read once`);
+    for (const r of requests)
+      assert.deepEqual(picturesIn(p.wire, r.body), [{ type: "image/png", bytes: [...PNG] }], p.wire);
+  }
+});
+
+test("the session's log keeps the file id, never the bytes, and the picture is read again after a restart", async () => {
+  for (const p of PORTS) {
+    const store = createMemoryStore();
+    const first = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER), { store });
+    await run(first.session, p.model, [ASK]);
+    const row = [...store.rows.values()][0] ?? "";
+    assert.ok(row.includes("fil_1"), p.wire);
+    assert.ok(!row.includes(B64), `${p.wire}: no bytes in the log`);
+    const second = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER), { store });
+    await run(second.session, p.model, [
+      ASK,
+      msg(2, "intake", "A chart.", "agent"),
+      msg(3, "dana", "What colour is it?"),
+    ]);
+    assert.deepEqual(second.reads, ["fil_1"], p.wire);
+    assert.deepEqual(picturesIn(p.wire, second.requests[0]?.body), [{ type: "image/png", bytes: [...PNG] }], p.wire);
+  }
+});
+
+test(`one request carries at most ${MAX_IMAGES} pictures; the rest stay as their lines`, async () => {
+  const many = Array.from({ length: MAX_IMAGES + 3 }, (_, i) => `fil_${i + 1}`);
+  const images = Object.fromEntries(many.map((id) => [id, { mediaType: "image/png", data: B64 }]));
+  const body = ["All of these", ...many.map((id) => attachedLine(id, `${id}.png`))].join("\n");
+  const { session, requests, reads } = open(anthropic, MODELS.anthropic, () => keyWire("anthropic", ANSWER), {
+    images,
+  });
+  await run(session, MODELS.anthropic, [msg(1, "dana", body)]);
+  assert.equal(picturesIn("anthropic", requests[0]?.body).length, MAX_IMAGES);
+  assert.deepEqual(reads, many.slice(0, MAX_IMAGES));
+});
+
+test("attachment lines read back to their file ids", () => {
+  assert.deepEqual(
+    attachedFiles(
+      `hi\n${attachedLine("fil_1", "a (draft).png")}\n${attachedLine("fil_2", "")}\n[Linked: x (record rec_1)]`,
+    ),
+    ["fil_1", "fil_2"],
+  );
+  assert.deepEqual(attachedFiles(`${attachedLine("fil_1", "a.png")}\n${attachedLine("fil_1", "a.png")}`), ["fil_1"]);
+  assert.deepEqual(attachedFiles("[Attached: no id here]"), []);
+});

@@ -1,0 +1,1 @@
+- A picture attached to a chat now reaches an agent on an Anthropic, OpenAI, Google, OpenRouter or xAI key as the picture itself, read with the access of the person the agent is working for, instead of only a line naming the file.

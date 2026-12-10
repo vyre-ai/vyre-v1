@@ -6,6 +6,7 @@
 //   cancel     aborts the step in flight and releases any wait for a tool result; the generator ends without an error event
 //   log        with a store, the session keeps its own log of every step (tool calls and results included) and saves it after each one, so the next send, in this process or
 //              after a restart, goes on from it and adds only the chat messages that came after; without one it builds the conversation from the chat on every send
+//   pictures   a port that takes images gets the pictures attached to the asker's own messages, read for this send and sent inline; the log keeps only their file ids
 //   caching    the stable system blocks and the sorted tool list are hashed (drivers/api/prefix.ts); each step notes whether the prefix matched the one before
 // Moved from drivers/api/session.ts, where it was the key route's own loop with the HTTP call inside it; the call is now the key port (ports/key.ts).
 import { invalidateReads } from "../tools/reads-epoch.ts";
@@ -24,7 +25,8 @@ import { cap, compact, fixedTokens, pushMerged, threadMessages } from "../driver
 import type { Summarize } from "../drivers/api/messages.ts";
 import { createPrefixTracker, orderSystem, prefixHash } from "../drivers/api/prefix.ts";
 import type { PrefixStats } from "../drivers/api/prefix.ts";
-import type { ApiTool, Msg, SystemBlock, ToolCall, Usage } from "../drivers/api/types.ts";
+import type { ApiTool, ImagePart, Msg, SystemBlock, ToolCall, Usage } from "../drivers/api/types.ts";
+import { attachedFiles } from "../turn-engine/attached.ts";
 import type { ModelPort, PortEvent, StepRequest } from "./port.ts";
 import { keepsLog, logKey, settle } from "./store.ts";
 import type { SessionLog, SessionStore } from "./store.ts";
@@ -35,6 +37,8 @@ export interface SessionContext {
   maxOutputTokens?: number;
   /** The tool set as it stands now. Read again after a step that ran tool_search: what the search loaded is callable in the next step of the same turn. */
   reload?(): Promise<readonly ApiTool[]>;
+  /** A file attached to the asker's own message, read as the asker: the picture, or null when it is not a picture the model can take (or cannot be read). */
+  readImage?(fileId: string): Promise<ImagePart | null>;
 }
 
 export interface LoopDeps {
@@ -60,6 +64,37 @@ export interface LoopSession extends EngineSession {
 }
 
 const MAX_STEPS = 40;
+/** The most pictures one request carries: the newest ones. Older ones stay as their attachment lines, which the model can open with the files tool. */
+export const MAX_IMAGES = 20;
+
+/**
+ * The log with its pictures put in, for one request: the newest MAX_IMAGES files that read back as pictures. `seen` keeps what was read this send, so a picture is read once however
+ * many steps the turn takes.
+ */
+async function withImages(
+  messages: readonly Msg[],
+  read: (fileId: string) => Promise<ImagePart | null>,
+  seen: Map<string, ImagePart | null>,
+): Promise<Msg[]> {
+  const out = [...messages];
+  let left = MAX_IMAGES;
+  for (let i = out.length - 1; i >= 0 && left > 0; i--) {
+    const m = out[i];
+    if (!m || m.role !== "user" || !m.files || m.files.length === 0) continue;
+    const images: ImagePart[] = [];
+    for (const id of m.files) {
+      if (left === 0) break;
+      if (!seen.has(id)) seen.set(id, await read(id).catch(() => null));
+      const img = seen.get(id);
+      if (img) {
+        images.push(img);
+        left -= 1;
+      }
+    }
+    if (images.length > 0) out[i] = { ...m, images };
+  }
+  return out;
+}
 
 /** Without any whitespace: a chat message and the words that made it are compared this way, since the reply may be put together with other spacing. */
 const bare = (s: string): string => s.replace(/\s+/g, "");
@@ -165,6 +200,9 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
       const kept = stored ? fromLog(stored, input) : null;
       if (stored && kept) upToSeq = Math.max(upToSeq, stored.upToSeq);
       messages = kept ?? threadMessages(input);
+      const read = ctx.readImage;
+      const pictures = port.caps.images && read ? (id: string) => read(id) : undefined;
+      const seen = new Map<string, ImagePart | null>();
       const maxSteps = deps.maxSteps ?? MAX_STEPS;
       for (let step = 0; step < maxSteps; step++) {
         if (ac.signal.aborted || closed) return;
@@ -178,7 +216,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
           model,
           system,
           tools: ctx.tools,
-          messages,
+          messages: pictures ? await withImages(messages, pictures, seen) : messages,
           maxOutputTokens: ctx.maxOutputTokens ?? port.defaultMaxOutput,
           prefixHash: hash,
           conversation,
@@ -287,9 +325,12 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
         const steer = injected.splice(0, injected.length);
         for (const m of steer) {
           if (m.threadSeq > upToSeq) upToSeq = m.threadSeq;
+          const own = m.author.kind === "person" && m.author.id === input.asker;
+          const files = own ? attachedFiles(m.body) : [];
           messages.push({
             role: "user",
             text: m.author.kind === "agent" || m.author.id !== input.asker ? `${m.author.id}: ${m.body}` : m.body,
+            ...(files.length > 0 ? { files } : {}),
           });
         }
         await persist();
