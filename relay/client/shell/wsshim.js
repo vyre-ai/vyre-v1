@@ -53,6 +53,7 @@ export function installShim(patterns) {
     this.onopen = this.onmessage = this.onclose = this.onerror = null;
     this._l = {};
     this._id = next++;
+    this._at = Date.now();
     socks[this._id] = this;
     post({ t: "open", id: this._id, url: this.url, protocols: protocols });
   }
@@ -100,6 +101,14 @@ export function installShim(patterns) {
     }, this);
   };
   window.__vyreWs = function (m) {
+    if (m.t === "worker-start") {
+      // a worker started after these sockets were opened: it holds none of them (the old one, and the channel it carried, were stopped by the browser)
+      Object.keys(socks).forEach(function (id) {
+        var d = socks[id];
+        if (d && d._at < m.at - 1000) window.__vyreWs({ t: "close", id: Number(id), code: 1006, reason: "connection lost", wasClean: false });
+      });
+      return;
+    }
     var s = socks[m.id];
     if (!s) return;
     if (m.t === "open") {

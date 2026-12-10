@@ -206,3 +206,87 @@ test("the computer the phone dialled sleeps: the worker is told first, and a pag
     ["/v1/x", false],
   ]);
 });
+
+// ---- one request never closes the connection (Meier, 10 Dec 2026) ------------------------------------------------------------------------------------------------------------------------------
+// A request the box did not answer in time, or that failed, while the connection is up was taken for "the computer is asleep": the worker closed the shared connection, which ended the page's live
+// socket and every other request, and the next slow request did it again. The connection is closed only when it is down.
+
+/** A box whose connection is `state`; its fetch never answers until aborted (`hang`) or throws `err`. */
+function boxIn(state, o = {}) {
+  /** @type {any} */ const b = {
+    state,
+    lastError: o.lastError ?? null,
+    closed: 0,
+    fetch: (_p, init) =>
+      o.err
+        ? Promise.reject(o.err)
+        : new Promise((_r, rej) =>
+            init.signal?.addEventListener("abort", () => rej(Object.assign(new Error("aborted"), { name: "AbortError" }))),
+          ),
+    close() {
+      this.closed++;
+    },
+  };
+  return b;
+}
+
+test("a request over the limit on an open connection fails alone: 504, the connection is not touched and asleep is not asked", async () => {
+  const box = boxIn("open");
+  /** @type {any[]} */ const told = [];
+  const bridge = createBridge({
+    label: () => "Home laptop",
+    waitMs: 20,
+    box: async () => box,
+    asleep: async (...a) => {
+      told.push(a);
+      return null;
+    },
+  });
+  const api = await bridge.handle(new Request("https://alex.vyre.run/v1/x", { headers: { accept: "application/json" } }));
+  assert.equal(api?.status, 504);
+  assert.deepEqual(await api?.json(), { error: "The computer did not answer in time" });
+  const nav = await bridge.handle(new Request("https://alex.vyre.run/chat", { headers: { accept: "text/html" } }));
+  assert.equal(nav?.status, 504);
+  assert.match((await nav?.text()) || "", /Home laptop is slow to answer/);
+  assert.deepEqual(told, [], "the worker was never told the computer sleeps");
+  assert.equal(box.closed, 0);
+});
+
+test("a request that fails with the connection up (a reset stream) is that request's own failure; so is a request waiting on a dial that has not failed", async () => {
+  /** @type {any[]} */ const told = [];
+  for (const box of [
+    boxIn("open", { err: Object.assign(new Error("request reset: cancelled"), { lost: false }) }),
+    boxIn("connecting"),
+  ]) {
+    const bridge = createBridge({
+      label: () => "Home laptop",
+      waitMs: 20,
+      box: async () => box,
+      asleep: async (...a) => {
+        told.push(a);
+        return null;
+      },
+    });
+    const res = await bridge.handle(new Request("https://alex.vyre.run/v1/x", { headers: { accept: "application/json" } }));
+    assert.ok(res?.status === 502 || res?.status === 504, String(res?.status));
+    assert.equal(box.closed, 0);
+  }
+  assert.deepEqual(told, []);
+});
+
+test("a connection that is down (a dial that failed) is a sleeping computer: the worker is told, with the connection that failed", async () => {
+  const box = boxIn("offline", { lastError: new Error("box offline") });
+  /** @type {any[]} */ const told = [];
+  const bridge = createBridge({
+    label: () => "Home laptop",
+    waitMs: 20,
+    box: async () => box,
+    asleep: async (req, navigation, failed) => {
+      told.push([new URL(req.url).pathname, navigation, failed === box]);
+      return null;
+    },
+  });
+  const api = await bridge.handle(new Request("https://alex.vyre.run/v1/x", { headers: { accept: "application/json" } }));
+  assert.equal(api?.status, 503);
+  assert.deepEqual(told, [["/v1/x", false, true]]);
+});

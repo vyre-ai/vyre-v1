@@ -51,6 +51,8 @@ export const inviteGonePage = (label) =>
     `It was used, taken back or it expired. Ask the person who invited you to ${label} for a new link.`,
     410,
   );
+/** The page for a connection that is up where the box did not answer this one request in time: the page reloads itself, the connection is not touched. @param {string} label */
+export const slowPage = (label) => page(`${label} is slow to answer`, "This page tries again by itself.", 504);
 /** The page for a phone the box no longer lists. @param {string} label */
 export const removedPage = (label) =>
   page(
@@ -133,7 +135,7 @@ export function toResponse(res) {
 
 /**
  * @typedef {{ fetch(path: string, init: { method?: string, headers?: Record<string, string>, body?: Uint8Array | null, signal?: AbortSignal }): Promise<any>, state?: string, lastError?: Error | null }} Box
- * @param {{ box: () => Promise<Box | null>, label: () => string, waitMs?: number, invite?: () => boolean, asleep?: (request: Request, navigation: boolean) => Promise<Response | null> }} o
+ * @param {{ box: () => Promise<Box | null>, label: () => string, waitMs?: number, invite?: () => boolean, asleep?: (request: Request, navigation: boolean, failed?: unknown) => Promise<Response | null> }} o
  *   `box` gives the connection (null when the phone has no pin yet); `waitMs` is how long a request waits for the box before the page says it is asleep; `invite` is true while the connection is an
  *   invite link's, so a box that is up but will not open it reads as an ended invite rather than a sleeping computer. `asleep` is asked before the asleep page: the service worker forgets
  *   which computer it dialled and, for a page, lets the gateway answer (the shell from another computer of the Space that is awake, or the page that lists them all asleep).
@@ -172,8 +174,21 @@ export function createBridge(o) {
                 headers: { "content-type": "application/json" },
               });
         }
+        // One request that the box did not answer, or that failed, while the connection itself is up (or is being dialled) is that request's own failure. It never closes the shared connection:
+        // that would end every other request and the page's live socket with it (the Meier loop of 10 Dec 2026: a request over the 8 s limit closed the connection, the live link redialled, the
+        // next request was slow again). Only a connection that is down (a dial that failed, or a state we do not know) means the computer is asleep.
+        const up = box.state === "open" || (box.state === "connecting" && !box.lastError);
+        if (up) {
+          const timedOut = ac.signal.aborted;
+          return navigation
+            ? slowPage(o.label())
+            : new Response(JSON.stringify({ error: timedOut ? "The computer did not answer in time" : "The request failed" }), {
+                status: timedOut ? 504 : 502,
+                headers: { "content-type": "application/json", "retry-after": "2" },
+              });
+        }
         // the computer this phone was talking to went to sleep: another computer of the same Space may be awake (lane l-multidevice), so the worker asks the gateway again
-        const other = o.asleep ? await o.asleep(request, navigation).catch(() => null) : null;
+        const other = o.asleep ? await o.asleep(request, navigation, box).catch(() => null) : null;
         if (other) return other;
         return navigation
           ? asleepPage(o.label())
