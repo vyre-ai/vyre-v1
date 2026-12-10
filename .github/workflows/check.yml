@@ -518,10 +518,10 @@ jobs:
           VYRE_REQUIRE_DOCKER_TESTS: "1"
         run: |
           set -o pipefail
-          # the Caddy the server ships, by digest, from the compose file: the runner never pulls a moving tag
+          # the Caddy the server ships, by digest, from the compose file: prewarm pulls it (ci/fleet/images.txt), this job only uses it
           CADDY=$(sed -n 's/^ *image: *\(caddy:[^ ]*@sha256:[0-9a-f]*\) *$/\1/p' images/vyred/compose.server.yml | head -n 1)
           [ -n "$CADDY" ] || { echo "no pinned caddy image in compose.server.yml"; exit 1; }
-          docker image inspect "$CADDY" >/dev/null 2>&1 || docker pull "$CADDY"
+          docker image inspect "$CADDY" >/dev/null 2>&1 || { echo "$CADDY is not on this runner: prewarm (ci/fleet/images.txt) pulls it"; exit 1; }
           node scripts/test-run.ts --no-cache --slow --files host/tests/proxy-trust.proxy.test.ts 2>&1 | tee proxy-trust.out
           grep -q '^ok .*host/tests/proxy-trust.proxy.test.ts' proxy-trust.out
       - name: A row lays out in Chromium when the page drops style text (owner-model.test.ts)
