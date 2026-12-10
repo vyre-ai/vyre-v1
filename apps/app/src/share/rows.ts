@@ -184,6 +184,26 @@ export function copyItemLink(type: string, id: string, forOthers = false): void 
 }
 
 /**
+ * A Space can answer at more than one public address (its first, a relay name, and any added with VYRE_ALSO_ADDRESS), and the server writes an invite from its first. A person who signed in at another
+ * of its addresses is handed an invite on THAT address: it is by definition one this Space answers at (the session is open there, so no visitor chose it), and it is what lets the desktop app open
+ * the link (vyre://join takes an https Space address, never a relay name). The invite of a relay Space carries the relay's key in the fragment (/join#c=<code>&k=<key>&fp=); a direct address has
+ * no relay shell to pin that key, so the link goes back to the plain form (/join/<code>#fp=). Only an invite or join link is touched.
+ */
+function onAddressSignedIn(link: URL, signedInAt: string | null): string | null {
+  const at = webOrigin(signedInAt);
+  if (!at || at.protocol !== "https:" || isLocalHost(at.hostname.toLowerCase())) return null;
+  if (at.host.toLowerCase() === link.host.toLowerCase() || !/^\/join(\/|$)/.test(link.pathname)) return null;
+  const frag = new URLSearchParams(link.hash.replace(/^#/, ""));
+  const code = frag.get("c");
+  const fp = frag.get("fp");
+  if (code !== null && frag.has("k")) {
+    const kind = frag.get("m") === "request" ? "join/request" : "join";
+    return `${at.origin}/${kind}/${encodeURIComponent(code)}${fp ? `#fp=${fp}` : ""}`;
+  }
+  return `${at.origin}${link.pathname}${link.search}${link.hash}`;
+}
+
+/**
  * An invite or join link as the Space is actually reached. The Space writes the link from its own address and always says https: for a Space reached over plain http (127.0.0.1, a LAN address) that link opens
  * nothing. When the link's host is this page's own host (or a loopback or local name, which can only mean this page's Space), the scheme is the page's; the host and port stay the Space's own address.
  * A public host, and a page that is not a web page (the desktop app), keep the link as made.
@@ -191,15 +211,18 @@ export function copyItemLink(type: string, id: string, forOthers = false): void 
 export function reachedLink(
   link: string,
   page: string | undefined = (globalThis as { location?: { origin?: string } }).location?.origin,
+  signedInAt: string | null = spaceAddress,
 ): string {
-  const here = webOrigin(page);
-  if (!here || here.hostname.toLowerCase() === "tauri.localhost") return link;
   let u: URL;
   try {
     u = new URL(link);
   } catch {
     return link;
   }
+  const own = onAddressSignedIn(u, signedInAt);
+  if (own) return own;
+  const here = webOrigin(page);
+  if (!here || here.hostname.toLowerCase() === "tauri.localhost") return link;
   const host = u.hostname.toLowerCase();
   if (host !== here.hostname.toLowerCase() && !(isLocalHost(host) && isLocalHost(here.hostname.toLowerCase())))
     return link;

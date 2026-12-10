@@ -7,6 +7,7 @@ import {
   itemLink,
   linkOrigin,
   messageLink,
+  reachedLink,
   setLinkOrigin,
   shareRows,
   withNotify,
@@ -217,4 +218,41 @@ test("shareRows marks the rows whose grant source says an agent made the thing, 
     rows.map((r) => r.madeBy === true),
     [true, true, false],
   );
+});
+
+test("a person signed in at the Space's second address is handed invites and share links on that address", () => {
+  const first = "https://meier.vyre.run";
+  const second = "https://vyre.meierfirm.com";
+  try {
+    setLinkOrigin(second);
+    // share links are made from the address the session is open on
+    assert.equal(itemLink("task", "tsk_1"), `${second}/open/task/tsk_1`);
+    assert.equal(itemLink("site", "sit_1"), `${second}/a/sit_1`);
+    // an invite the server wrote from its first address moves to the address the person is on, from the desktop app (page tauri://localhost) and from the web alike
+    const plain = `${first}/join/CODE1#fp=ab12`;
+    assert.equal(reachedLink(plain, "tauri://localhost"), `${second}/join/CODE1#fp=ab12`);
+    assert.equal(reachedLink(plain, second), `${second}/join/CODE1#fp=ab12`);
+    // the relay's form (the relay key rides in the fragment) goes back to the plain form on a direct address, where there is no relay shell to pin it
+    assert.equal(
+      reachedLink(`${first}/join#c=CODE2&k=${"A".repeat(43)}&fp=cd34`, "tauri://localhost"),
+      `${second}/join/CODE2#fp=cd34`,
+    );
+    assert.equal(
+      reachedLink(`${first}/join#m=request&c=CODE3&k=${"B".repeat(43)}&fp=ef56`, "tauri://localhost"),
+      `${second}/join/request/CODE3#fp=ef56`,
+    );
+    // only an invite or join link is rewritten
+    assert.equal(reachedLink(`${first}/open/task/tsk_1`, "tauri://localhost"), `${first}/open/task/tsk_1`);
+    // a link already on this address stays as it is
+    assert.equal(reachedLink(`${second}/join/CODE4#fp=ab12`, "tauri://localhost"), `${second}/join/CODE4#fp=ab12`);
+    // signed in at the first (relay) address, nothing changes: the relay form keeps its key
+    setLinkOrigin(first);
+    const relayForm = `${first}/join#c=CODE5&k=${"C".repeat(43)}&fp=aa11`;
+    assert.equal(reachedLink(relayForm, "tauri://localhost"), relayForm);
+    // a Space on this computer or a plain-http address is never given an invite on another host
+    setLinkOrigin("http://127.0.0.1:8420");
+    assert.equal(reachedLink(plain, "tauri://localhost"), plain);
+  } finally {
+    setLinkOrigin(null);
+  }
 });
