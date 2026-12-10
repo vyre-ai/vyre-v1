@@ -1,8 +1,8 @@
 // The scripted fake model of the parity suite (team/v1/DESIGN-one-engine.md part 7). A script is the steps a model takes: words in pieces, thoughts, tool calls, token counts and
 // how the step ends. Each port has an encoder that writes the same script in that port's own wire, so one script run through every port must give the engine the same events.
 // No network, no key: the key ports read the encoded stream through the fake fetch of drivers/api/testing.ts.
-import { chunked } from "../drivers/api/testing.ts";
-import type { Script } from "../drivers/api/testing.ts";
+import { chunked } from "../../drivers/api/testing.ts";
+import type { Script } from "../../drivers/api/testing.ts";
 
 export interface FakeCall {
   id: string;
