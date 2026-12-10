@@ -1,0 +1,1 @@
+The relay live-link walk now runs in CI: 120 s in the `chrome-real` job of check.yml and 600 s in the release gate (`release-evidence-walks-c` in shots.yml), with the pinned wrangler installed from its lockfile. It is no longer listed as pending in the walk-coverage guard. Refs #963.
