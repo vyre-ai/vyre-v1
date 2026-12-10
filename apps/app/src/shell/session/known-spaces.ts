@@ -19,6 +19,8 @@ export interface KnownSpace {
   /** The person's name as they wrote it, and the username they sign in with. */
   person?: string;
   username?: string;
+  /** The other addresses the Space told this app it answers on when the person signed in (its own list, from the signed-in Space only). */
+  addresses?: string[];
   /** Where it opens: in this app, or in the browser (a Space on Vyre's relay opened from the desktop app). */
   via: "app" | "browser";
   usedAt: number;
@@ -59,6 +61,9 @@ export function readKnown(store: KeyValueStore | undefined = browserStore()): Kn
         ...(image && image.startsWith("data:image/") ? { image } : {}),
         ...(text(c["person"]) ? { person: text(c["person"])! } : {}),
         ...(text(c["username"]) ? { username: text(c["username"])! } : {}),
+        ...(Array.isArray(c["addresses"])
+          ? { addresses: c["addresses"].filter((x): x is string => typeof x === "string" && spaceEndpoint(x) === x) }
+          : {}),
         via: c["via"] === "browser" ? "browser" : "app",
         usedAt: typeof c["usedAt"] === "number" && Number.isFinite(c["usedAt"]) ? c["usedAt"] : 0,
       });
@@ -92,14 +97,14 @@ export function rememberSession(
   s: StoredSession,
   store: KeyValueStore | undefined = browserStore(),
   now: number = Date.now(),
+  addresses: readonly string[] = [],
 ): void {
   const image = s.def.image && s.def.image.length <= IMAGE_MAX ? s.def.image : undefined;
-  // the same Space now entered at an address of its own: the row that opened it in the browser under its relay name (it holds no Space id) is that same Space, so it is not listed twice
-  if (!/\.vyre\.run$/i.test(new URL(s.baseUrl).hostname))
+  // what the signed-in Space itself said it answers on (spaces.get, behind the session): the same Space under another of its own addresses is one row, never two. Only exact addresses from that answer count.
+  const own = ownAddresses(addresses, s.baseUrl);
+  if (own.length > 0)
     write(
-      readKnown(store).filter(
-        (k) => !(k.via === "browser" && /\.vyre\.run$/i.test(new URL(k.address).hostname) && k.name === s.def.name),
-      ),
+      readKnown(store).filter((k) => !(k.via === "browser" && !k.spaceId && own.includes(k.address))),
       store,
     );
   put(
@@ -111,11 +116,22 @@ export function rememberSession(
       ...(image ? { image } : {}),
       ...(s.displayName ? { person: s.displayName } : {}),
       ...(s.username ? { username: s.username } : {}),
+      ...(own.length > 0 ? { addresses: own } : {}),
       via: "app",
       usedAt: now,
     },
     store,
   );
+}
+
+/** The origins a signed-in Space listed for itself, as this app keeps addresses; the one it is signed in at is not repeated. */
+function ownAddresses(list: readonly string[], at: string): string[] {
+  const out = new Set<string>();
+  for (const a of list) {
+    const o = typeof a === "string" ? spaceEndpoint(a) : null;
+    if (o && o !== at) out.add(o);
+  }
+  return [...out];
 }
 
 /** A Space on Vyre's relay that the desktop app opened in the browser. What is already known about it (whose it is, its picture) stays. */
@@ -124,7 +140,10 @@ export function rememberBrowserSpace(
   store: KeyValueStore | undefined = browserStore(),
   now: number = Date.now(),
 ): void {
-  const had = readKnown(store).find((k) => k.address === o.address);
+  const known = readKnown(store);
+  // a Space the person is already in under another of its own addresses (it told the app so when they signed in) is not listed again
+  if (known.some((k) => k.via === "app" && k.spaceId && k.addresses?.includes(o.address))) return;
+  const had = known.find((k) => k.address === o.address);
   put(
     {
       ...(had ?? {}),

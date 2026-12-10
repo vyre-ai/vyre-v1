@@ -49,6 +49,7 @@ type Out = {
       host?: string;
     };
     hostedOn?: string;
+    addresses?: Array<string>;
     defaults: Record<string, unknown>;
     createdAt: number;
     timezone?: string;
@@ -82,6 +83,9 @@ type Out = {
         "host": "example",
         "mode": "relay"
       },
+      "addresses": [
+        "example"
+      ],
       "createdAt": 1760000000000,
       "defaults": {},
       "deletionAt": 1760000000000,

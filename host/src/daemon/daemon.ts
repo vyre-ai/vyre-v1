@@ -6934,6 +6934,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             db: db!,
             system,
             headSeq: () => headSeq,
+            // what this Space answers on: its first public address and the allow-listed ones, from its own settings (never from a request)
+            addresses: () => [publicOrigin()?.origin ?? "", ...(cfg.alsoAddresses ?? [])].filter((x) => x !== ""),
             address: () => {
               // a person who came in at one of the Space's other listed addresses is told, and handed links on, that address (own-addresses.ts); the first address is unchanged for everyone else
               const via = reachedAt();

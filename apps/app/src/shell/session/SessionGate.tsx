@@ -1315,7 +1315,22 @@ export function SessionGate(props: SessionGateProps): ReactElement {
   phaseNow.current = phase;
   // a Space the person is in is remembered for Your Spaces, with the newest use first
   useEffect(() => {
-    if (phase.kind === "shell") rememberSession(phase.stored);
+    if (phase.kind !== "shell") return;
+    const stored = phase.stored;
+    rememberSession(stored);
+    // the Space says which addresses are its own (behind the session); the list row then merges the same Space seen under another of them
+    void Promise.resolve(createCapCaller({ baseUrl: stored.baseUrl, token: () => stored.token })("spaces.get", {}))
+      .then((r) => {
+        const list = (r as { space?: { addresses?: unknown } }).space?.addresses;
+        if (Array.isArray(list) && list.length > 0)
+          rememberSession(
+            stored,
+            undefined,
+            undefined,
+            list.filter((x): x is string => typeof x === "string"),
+          );
+      })
+      .catch(() => undefined);
   }, [phase]);
   const activateAddress = (stored: StoredSession, restoreTabs: boolean): boolean => {
     const loc = (

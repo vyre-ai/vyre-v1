@@ -181,14 +181,34 @@ test("the other saved sign-ins of one Space id are found, and never deleted", ()
   assert.equal(readStoredSessions(store).length, 3);
 });
 
-test("a Space opened in the browser under its relay name and then entered in the app at its own address is one row", () => {
+test("a Space opened in the browser under one of the addresses the signed-in Space listed is one row; the same name at an unlisted address stays its own", () => {
   const store = memory();
-  rememberBrowserSpace({ address: "https://meier.vyre.run", name: "Meier" }, store, 500);
+  rememberBrowserSpace({ address: "https://meier.vyre.run", name: "Meier" }, store, 400);
+  rememberBrowserSpace({ address: "https://other.vyre.run", name: "Meier" }, store, 500);
+  const s = session({ baseUrl: "https://vyre.meierfirm.com", def: { ...team, spaceId: "spc_meier", name: "Meier" } });
+  writeStored(s, store);
+  rememberSession(s, store, 900, ["https://vyre.meierfirm.com", "https://meier.vyre.run"]);
+  assert.deepEqual(
+    yourSpaces(store)
+      .map((r) => [r.name, r.state, r.address, r.spaceId ?? null])
+      .sort(),
+    [
+      ["Meier", "browser", "https://other.vyre.run", null],
+      ["Meier", "in", "https://vyre.meierfirm.com", "spc_meier"],
+    ],
+  );
+  assert.deepEqual(readKnown(store).find((k) => k.spaceId === "spc_meier")?.addresses, ["https://meier.vyre.run"]);
+  // opening the relay name in the browser again does not bring the second row back
+  rememberBrowserSpace({ address: "https://meier.vyre.run", name: "Meier" }, store, 1000);
+  assert.equal(yourSpaces(store).filter((r) => r.address === "https://meier.vyre.run").length, 0);
+});
+
+test("without a list from the signed-in Space nothing is merged, and a malformed list is ignored", () => {
+  const store = memory();
+  rememberBrowserSpace({ address: "https://meier.vyre.run", name: "Meier" }, store, 400);
   const s = session({ baseUrl: "https://vyre.meierfirm.com", def: { ...team, spaceId: "spc_meier", name: "Meier" } });
   writeStored(s, store);
   rememberSession(s, store, 900);
-  assert.deepEqual(
-    yourSpaces(store).map((r) => [r.name, r.state, r.address]),
-    [["Meier", "in", "https://vyre.meierfirm.com"]],
-  );
+  rememberSession(s, store, 901, ["not a url", "http://meier.vyre.run", "javascript:1"]);
+  assert.equal(yourSpaces(store).length, 2);
 });

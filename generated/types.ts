@@ -41914,6 +41914,7 @@ export type SpacesGetOut = {
       host?: string;
     };
     hostedOn?: string;
+    addresses?: Array<string>;
     defaults: Record<string, unknown>;
     createdAt: number;
     timezone?: string;
@@ -42004,6 +42005,7 @@ export type SpacesSwitchAddressOut = {
       host?: string;
     };
     hostedOn?: string;
+    addresses?: Array<string>;
     defaults: Record<string, unknown>;
     createdAt: number;
     timezone?: string;
@@ -42036,6 +42038,7 @@ export type SpacesTimezoneSetOut = {
       host?: string;
     };
     hostedOn?: string;
+    addresses?: Array<string>;
     defaults: Record<string, unknown>;
     createdAt: number;
     timezone?: string;
@@ -42068,6 +42071,7 @@ export type SpacesUpdateOut = {
       host?: string;
     };
     hostedOn?: string;
+    addresses?: Array<string>;
     defaults: Record<string, unknown>;
     createdAt: number;
     timezone?: string;

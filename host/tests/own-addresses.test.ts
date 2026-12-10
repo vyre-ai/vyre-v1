@@ -161,6 +161,19 @@ test("a booted Space writes an invite on the address the person is on, and on th
     assert.equal(where.body.data?.space?.address?.host, "direct.example.com");
     const first = await post("/v1/spaces/get", {}, { host: "team.example.com" });
     assert.equal(first.body.data?.space?.address?.host, "team.example.com");
+    // the list a signed-in app is given is the Space's own, whatever Host or forwarded header asked
+    for (const h of [
+      { host: "direct.example.com" },
+      { host: "team.example.com" },
+      { host: "evil.example.com", "x-forwarded-host": "evil.example.com" },
+    ]) {
+      const r = await post("/v1/spaces/get", {}, h);
+      assert.deepEqual(r.body.data?.space?.addresses, [FIRST, SECOND], JSON.stringify(h));
+    }
+    // behind no session the list is not given
+    const anon = await post("/v1/spaces/get", {}, { host: "direct.example.com", authorization: "" });
+    assert.notEqual(anon.status, 200);
+    assert.equal(anon.body.data?.space?.addresses, undefined);
   } finally {
     setTrust(NO_TRUST);
     await d.stop();

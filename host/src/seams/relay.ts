@@ -510,12 +510,20 @@ const HOP = new Set([
 ]);
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
 
+/**
+ * Headers that say who is calling or how they arrived, or that this server itself vouches with. A visitor on a relay name writes their own request head, so none of these may come from it: the daemon
+ * believes them on the loopback hop this request arrives on (proxy-trust.ts, visitor-proof.ts, the relay marker), and a forged one would pick the visitor's own sign-in bucket or claim https. The seam adds
+ * only what it knows itself, after this.
+ */
+const VOUCHED =
+  /^(x-forwarded-|x-vyre-(?:remote|visitor|via|box|user|public-)|x-original-|x-cluster-|cf-|fastly-|x-real-ip$|forwarded$|true-client-ip$|x-client-ip$|client-ip$|via$)/;
+
 function cleanHeaders(h: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (typeof h !== "object" || h === null) return out;
   for (const [k, v] of Object.entries(h as Record<string, unknown>)) {
     const name = k.toLowerCase();
-    if (typeof v === "string" && !HOP.has(name) && /^[a-z0-9-]{1,64}$/.test(name)) out[name] = v;
+    if (typeof v === "string" && !HOP.has(name) && !VOUCHED.test(name) && /^[a-z0-9-]{1,64}$/.test(name)) out[name] = v;
   }
   out["x-vyre-via"] = "relay";
   return out;

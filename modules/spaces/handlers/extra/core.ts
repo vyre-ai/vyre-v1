@@ -83,6 +83,8 @@ export interface SpaceAdminDrivers {
   applyAddress(mode: "relay" | "own_domain", host: string | null): Promise<void>;
   /** Current host-observed ingress, when running on a server with a network driver. */
   address?(): Promise<{ mode: "relay" | "own_domain"; host?: string } | undefined>;
+  /** Every public address the Space answers on, as origins: the server's own list, never a request's word. */
+  addresses?(): Promise<string[]>;
   /** Remove the Space's data and stop serving it. Called once, after the name was typed correctly. */
   deleteSpace(): Promise<void>;
   /** Where the Space runs ("Vyre Server on a Mac mini", "Railway"), when the host knows. */
@@ -253,12 +255,13 @@ async function settleZone(ctx: ExtraCtx, p: Profile): Promise<string> {
 async function spaceRow(ctx: ExtraCtx, p: Profile) {
   const d = need(ctx);
   const timezone = await settleZone(ctx, p);
-  const [owner, fingerprint, hostedOn, madeAt, observedAddress] = await Promise.all([
+  const [owner, fingerprint, hostedOn, madeAt, observedAddress, addresses] = await Promise.all([
     d.owner(),
     d.fingerprint(),
     d.hostedOn?.(),
     d.createdAt?.(),
     p.kind === "personal" ? undefined : d.address?.(),
+    p.kind === "personal" ? undefined : d.addresses?.(),
   ]);
   return {
     id: p.id,
@@ -270,6 +273,7 @@ async function spaceRow(ctx: ExtraCtx, p: Profile) {
     fingerprint,
     address: observedAddress ?? p.address,
     ...(hostedOn ? { hostedOn } : {}),
+    ...(addresses && addresses.length > 0 ? { addresses } : {}),
     defaults: p.defaults,
     timezone,
     createdAt: madeAt ?? p.createdAt,
