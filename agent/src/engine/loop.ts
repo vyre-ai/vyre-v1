@@ -307,7 +307,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
           invalidateReads(input.turnId); // what the turn read earlier may be gone from the model's view (agent/src/tools/reads-epoch.ts)
           messages = c.messages;
           // the compaction is a mark in the log: the rows before it are not read again
-          log.push({ kind: "mark", base: c.messages, chatSeq: foldedSeq(log), askers: askersOf(log, input.asker) });
+          log.push({ kind: "mark", base: c.messages, chatSeq: foldedSeq(log), askers: askersOf(log, input.asker), said: saidSince(log) });
         }
         const req: StepRequest = {
           model,
