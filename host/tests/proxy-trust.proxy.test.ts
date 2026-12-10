@@ -3,7 +3,7 @@
 //   - not told to trust that hop (the state of a Space behind a tunnel before VYRE_TRUSTED_PROXIES): the Space's key door refuses ("over https only"), and every visitor shares one sign-in bucket;
 //   - told to trust it: the key door answers (status 200, unlock 204) over forwarded https, two client addresses get two sign-in buckets, and the right-most untrusted address is the caller;
 //   - a request from a peer outside the trusted block, carrying the same headers, is still refused and still shares one bucket.
-// Needs Docker and the caddy:2-alpine image. Without Docker it says so and skips; set VYRE_REQUIRE_DOCKER_TESTS=1 (CI does) to make that a failure instead.
+// Needs Docker and the Caddy image the server ships (pinned by digest in images/vyred/compose.server.yml). Without Docker it says so and skips; set VYRE_REQUIRE_DOCKER_TESTS=1 (CI does) to make that a failure instead.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -22,15 +22,23 @@ import { caddyFetch, seededDirFrom } from "./daemon-boot-rig.ts";
 const seededDir = seededDirFrom(bootCore);
 let TOKEN = "";
 
+// The Caddy the server ships, by digest, read from the compose file so the test and the server never name different images.
+const CADDY = ((): string => {
+  const compose = fs.readFileSync(new URL("../../images/vyred/compose.server.yml", import.meta.url), "utf8");
+  const m = /^\s*image:\s*(caddy:\S+@sha256:[0-9a-f]{64})\s*$/m.exec(compose);
+  if (!m) throw new Error("images/vyred/compose.server.yml names no pinned caddy image");
+  return m[1]!;
+})();
+
 const sh = (cmd: string, args: string[]): string =>
   execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 function dockerReady(): string | null {
   try {
     sh("docker", ["info", "--format", "{{.ServerVersion}}"]);
-    sh("docker", ["image", "inspect", "caddy:2-alpine"]);
+    sh("docker", ["image", "inspect", CADDY]);
     return null;
   } catch (e) {
-    return `Docker or the caddy:2-alpine image is missing here (${String((e as Error).message).split("\n")[0]})`;
+    return `Docker or the shipped Caddy image (${CADDY}) is missing here (${String((e as Error).message).split("\n")[0]})`;
   }
 }
 const missing = dockerReady();
@@ -100,7 +108,7 @@ function proxyFor(port: number): { url: string; stop(): void } {
     "127.0.0.1::8080",
     "-v",
     `${dir}/Caddyfile:/etc/caddy/Caddyfile:ro`,
-    "caddy:2-alpine",
+    CADDY,
   ]);
   const hostPort = sh("docker", ["port", id, "8080/tcp"]).split("\n")[0]!.split(":").pop();
   return {
