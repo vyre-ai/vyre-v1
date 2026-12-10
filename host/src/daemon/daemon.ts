@@ -393,6 +393,7 @@ import { alive, clearInfo, ensureAdminToken, ensureDirs, pathsFor, readInfo, wri
 import type { DaemonConfig, DaemonPaths, Role } from "./config.ts";
 import { migrate } from "./hosttables.ts";
 import { requestListener } from "./http.ts";
+import { NO_TRUST, noteForwarded, parseTrust, setTrust, strayForwarders } from "./proxy-trust.ts";
 import { desktopCors } from "./desktop-cors.ts";
 import { createLiveTicketRoute, createLiveTickets } from "../routes/live-ticket.ts";
 import { createChromeBridge } from "../bridge/chrome.ts";
@@ -797,6 +798,18 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   bootBegin();
   ignoreTestSwitches();
   const cfg = o.config;
+  // the hops whose forwarded headers are believed, read once; a wrong entry stops the boot with its name (proxy-trust.ts)
+  // A wrong entry never takes the server down and never widens trust: the server runs with no extra trust, says so in /healthz, and the doctor names the entry.
+  let proxySettingInvalid = false;
+  try {
+    setTrust(parseTrust(cfg.trustedProxies));
+  } catch (e) {
+    setTrust(NO_TRUST);
+    proxySettingInvalid = true;
+    process.stderr.write(
+      `vyred: ${e instanceof Error ? e.message : String(e)} No proxy is trusted until it is fixed.\n`,
+    );
+  }
   const now = o.now ?? Date.now;
   // What holds a GitHub installation token for one use: the token is delivered once, to the git module's credential slot (a ref), and read back by the git host. It is no Vault item and is never stored.
   const gitCredentials = new Map<string, string>();
@@ -990,6 +1003,15 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       return false;
     }
   };
+  /** The pages that may frame or ask this Space's artifact and service hosts: the first public address, the extra addresses (VYRE_ALSO_ADDRESS), and the desktop app's own origins. */
+  const appOriginsNow = (): string[] =>
+    [
+      publicOrigin()?.origin ?? "",
+      ...(cfg.alsoAddresses ?? []),
+      "tauri://localhost",
+      "http://tauri.localhost",
+      "https://tauri.localhost",
+    ].filter((x, i, all) => x !== "" && all.indexOf(x) === i);
   // every public link starts here: the address this Space was given, else the phone name it holds at the relay
   const relayCarriesHooks = createRelayHooksCheck(fetchFn);
   const publicOrigin = (): { origin: string; relay: boolean } | null => {
@@ -1190,10 +1212,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     host: artifactHostOf,
     marker: artifactMarker,
     appOrigin: () => publicOrigin()?.origin ?? null,
-    appOrigins: () =>
-      [publicOrigin()?.origin ?? "", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"].filter(
-        (x) => x !== "",
-      ),
+    appOrigins: () => appOriginsNow(),
     exchange: (code) => sitesServing.artifactExchange?.(code) ?? Promise.resolve(null),
     artifact: (id, token) => sitesServing.artifactSession?.(id, token) ?? Promise.resolve(null),
     serving: {
@@ -1208,10 +1227,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     artifactHost: artifactHostOf,
     marker: artifactMarker,
     appOrigin: () => publicOrigin()?.origin ?? null,
-    appOrigins: () =>
-      [publicOrigin()?.origin ?? "", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"].filter(
-        (x) => x !== "",
-      ),
+    appOrigins: () => appOriginsNow(),
     siteIdOf: (slug) => {
       try {
         const rows = db?.all("SELECT id FROM sites_site WHERE service_slug = ? AND deleted_at IS NULL", slug) as
@@ -8333,6 +8349,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     services: supervisor.status().map((s) => ({ name: s.name, state: s.state, restarts: s.restarts })),
     probes: Object.fromEntries([...probeState].map(([k, v]) => [k, v.state])),
     drivers: { wired: seams?.wired ?? [], missing: seams?.missing ?? [] },
+    // counts only: no address leaves here (this answer is public). The doctor reads it.
+    proxy: {
+      untrusted_forwarded: strayForwarders().reduce((n, s) => n + s.count, 0),
+      setting_invalid: proxySettingInvalid,
+    },
   });
 
   const coerce = (method: string, p: string, query: Record<string, string>): Record<string, unknown> => {
@@ -8423,6 +8444,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     server.on(
       "request",
       guardRequest((req, res) => {
+        noteForwarded(req);
         // the visitor the relay vouched for is read once, here, and the two headers that carried it are removed: they exist only on the relay-to-daemon hop (seams/visitor-proof.ts)
         takeVisitor(req);
         // r40 (a scanner's `//` ended a client's daemon): a request address that is not an origin-form path is answered 400 before any route reads it

@@ -8,6 +8,7 @@
 // (host/src/daemon/desktop-cors.ts stays the rule for the desktop app), so a foreign page can call nothing else in a browser.
 import type http from "node:http";
 import { packagedOrigin } from "../daemon/desktop-cors.ts";
+import { sourceOfReq } from "../daemon/preauth.ts";
 import { safeUrl } from "../safe-url.ts";
 
 export interface CarryDoorDeps {
@@ -135,7 +136,7 @@ export function createCarryDoor(deps: CarryDoorDeps): {
     send(res, 200, { data: out }, origin);
   }
   async function serveSignIn(req: http.IncomingMessage, res: http.ServerResponse, origin: string): Promise<void> {
-    if (limited(`${origin}|${req.socket.remoteAddress ?? ""}`)) {
+    if (limited(`${origin}|${sourceOfReq(req)}`)) {
       req.resume();
       return refuse(res, 429, "rate_limit.exceeded", "Too many tries. Wait a minute, then try again.", origin);
     }
