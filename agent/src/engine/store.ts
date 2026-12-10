@@ -32,6 +32,8 @@ export type LogRow =
       base: Msg[];
       /** The last chat message the compaction covered. */
       chatSeq: number;
+      /** What the agent said after that message and before the compaction: in the chat as part of its reply, and in `base` only as summary, so the next send still knows it said it. */
+      said?: string;
     };
 
 /** Where logs are kept. Absent: the loop builds the conversation from the chat on every send, as the key route did before. */
@@ -163,10 +165,13 @@ export function foldedSeq(rows: readonly LogRow[]): number {
 export function saidSince(rows: readonly LogRow[]): string {
   const up = foldedSeq(rows);
   let from = 0;
-  rows.forEach((r, i) => {
-    if (r.chatSeq !== undefined && r.chatSeq === up) from = i + 1;
-  });
   let said = "";
+  rows.forEach((r, i) => {
+    if (r.chatSeq !== undefined && r.chatSeq === up) {
+      from = i + 1;
+      said = r.kind === "mark" ? (r.said ?? "") : "";
+    }
+  });
   for (const r of rows.slice(from)) if (r.kind === "msg" && r.msg.role === "assistant") said += r.msg.text;
   return said;
 }
