@@ -518,10 +518,11 @@ jobs:
           VYRE_REQUIRE_DOCKER_TESTS: "1"
         run: |
           set -o pipefail
-          # the Caddy the server ships, by digest, from the compose file: prewarm pulls it (ci/fleet/images.txt), this job only uses it
+          # the Caddy the server ships, by digest, from the compose file: prewarm warms it, and a runner without it pulls the same pinned digest
           CADDY=$(sed -n 's/^ *image: *\(caddy:[^ ]*@sha256:[0-9a-f]*\) *$/\1/p' images/vyred/compose.server.yml | head -n 1)
           [ -n "$CADDY" ] || { echo "no pinned caddy image in compose.server.yml"; exit 1; }
-          docker image inspect "$CADDY" >/dev/null 2>&1 || { echo "$CADDY is not on this runner: prewarm (ci/fleet/images.txt) pulls it"; exit 1; }
+          # prewarm (ci/fleet/images.txt) normally has it; a runner outside the prewarm list or not yet warmed pulls this one pinned digest (scripts/prewarm/prewarm.test.ts keeps it equal to compose.server.yml)
+          docker image inspect "$CADDY" >/dev/null 2>&1 || docker pull -q caddy:2-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f >/dev/null || { echo "caddy is not on this runner and the pull failed: run the prewarm workflow (prewarm.yml)"; exit 1; }
           node scripts/test-run.ts --no-cache --slow --files host/tests/proxy-trust.proxy.test.ts 2>&1 | tee proxy-trust.out
           grep -q '^ok .*host/tests/proxy-trust.proxy.test.ts' proxy-trust.out
       - name: A row lays out in Chromium when the page drops style text (owner-model.test.ts)
