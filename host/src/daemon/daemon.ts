@@ -82,7 +82,7 @@ import { createInvoke, createRateLimiter, fail, indexCapabilities, makeError, pe
 import type { AuditRow, Handler, Invoke, InvokeDeps } from "../invoke.ts";
 import { fileExportsImporter, fileImporter, fileSeamImporter, loadHost, readModuleList } from "../loader.ts";
 import type { RegistryLike } from "../loader.ts";
-import { LogSink, invokeLogs, jobRanLog } from "../logsink/index.ts";
+import { LogSink, invokeLogs, jobRanLog, routineAuditLog } from "../logsink/index.ts";
 import { dockerVersionViaRunner, nodePlatform } from "../platform/index.ts";
 
 /** The chat capabilities that end a membership: their access.unshare of a chat: grant runs as the host (see the handler wrapper). */
@@ -3094,18 +3094,38 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         principal: (id) => access.snap.principal(id),
       });
       const recordAudit = (r: AuditRow): void => {
-        sink.log({
+        const summarized = routineAuditLog(sink, {
           space: spaceId,
-          level: 20,
-          msg: "audit",
-          trace_id: r.traceId,
-          span_id: r.spanId,
           cap: r.cap,
           actor: r.principal,
-          ...(r.actingFor ? { on_behalf: r.actingFor } : {}),
-          result: r.class,
-          attrs: { decisionId: r.decisionId, reason: r.reason },
+          outcome: r.class,
+          actingFor: r.actingFor,
+          resource: r.resource,
+          origin: r.origin,
+          callerCap: r.callerCap,
+          traceId: r.traceId,
+          spanId: r.spanId,
+          decisionId: r.decisionId,
+          reason: r.reason,
         });
+        if (!summarized)
+          sink.log({
+            space: spaceId,
+            level: 20,
+            msg: "audit",
+            trace_id: r.traceId,
+            span_id: r.spanId,
+            cap: r.cap,
+            actor: r.principal,
+            ...(r.actingFor ? { on_behalf: r.actingFor } : {}),
+            result: r.class,
+            attrs: {
+              decisionId: r.decisionId,
+              reason: r.reason,
+              ...(r.origin ? { origin: r.origin } : {}),
+              ...(r.callerCap ? { callerCap: r.callerCap } : {}),
+            },
+          });
         appendAudit(r);
       };
 

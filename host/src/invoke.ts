@@ -152,6 +152,8 @@ export interface AuditRow {
   spanId: string;
   at: number;
   risk: CapabilityDef["risk"];
+  origin?: string | undefined;
+  callerCap?: string | undefined;
   /** Whitelisted object identifiers for Activity views; never request/response bodies. */
   targets?: AuditTarget[];
   /** A self-bound call: the place it really reached (routes/resource.ts selfAuditNote), kept beside the bound resource. */
@@ -988,6 +990,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         spanId: trace.spanId,
         at: t,
         risk: c.risk,
+        ...(seed.origin !== undefined ? { origin: seed.origin } : {}),
+        ...(seed.callerCap !== undefined && depth > 0 ? { callerCap: seed.callerCap } : {}),
         ...(note ? { where: note.where, targets: note.targets } : {}),
       });
       // first, before any ask-the-person step, so no path answers a hidden item differently from a missing one (pass 2): a Vault item named by name or handle that the person cannot see answers exactly as a name that names nothing, whatever authorize said (an admin's yes on another person's Mine item
@@ -1315,6 +1319,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           spanId: trace.spanId,
           at: t,
           risk: c.risk,
+          ...(seed.origin !== undefined ? { origin: seed.origin } : {}),
+          ...(seed.callerCap !== undefined && depth > 0 ? { callerCap: seed.callerCap } : {}),
           ...withNote(
             targets,
             fellBackNote(selfAuditNote(c, input, seed.principal, seed.actingFor), takeFallback(traceId)),

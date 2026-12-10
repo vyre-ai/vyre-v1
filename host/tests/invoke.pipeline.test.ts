@@ -160,6 +160,31 @@ test("pipeline order: resolve, validate, idempotency, authorize, handler, commit
   assert.equal(r.published[0]![0]!.seq, 11, "publish carries the events as stored, after the commit");
 });
 
+test("scheduled nested calls retain their origin and immediate caller in the audit row", async () => {
+  const outer = cap({
+    name: "connectors.sync_run",
+    permission: "records.read",
+    level: "view",
+    effects: "read",
+    audit: "always",
+  });
+  const inner = cap({
+    name: "connectors.read",
+    permission: "records.read",
+    level: "view",
+    effects: "read",
+    audit: "always",
+  });
+  const r = rig([outer, inner], {
+    "connectors.sync_run": (ctx) => ctx.call("connectors.read", { id: "rec_1" }),
+    "connectors.read": () => ({ rows: [] }),
+  });
+  await r.invoke("connectors.sync_run", { id: "rec_1" }, seed({ origin: "schedule" }));
+  const audit = r.commits.find((batch) => batch.cap === "connectors.read")?.audit;
+  assert.equal(audit?.origin, "schedule");
+  assert.equal(audit?.callerCap, "connectors.sync_run");
+});
+
 test("a read with no events and no audit does not commit", async () => {
   const c = cap({ name: "records.get", effects: "read", permission: "records.read", level: "view" });
   const r = rig([c], { "records.get": () => ({ name: "x" }) });

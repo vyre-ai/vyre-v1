@@ -731,6 +731,64 @@ export function jobRanLog(sink: LogSink, space: () => string): (r: JobRun) => vo
   };
 }
 
+/** Scheduled connector reads keep their full audit-chain events but only one first and one counted log row per key each hour. */
+export function routineAuditLog(
+  sink: LogSink,
+  row: {
+    space: string;
+    cap: string;
+    actor: string;
+    outcome: "allow" | "deny" | "hold";
+    actingFor?: string | undefined;
+    resource: { type: string; id: string | null } | null;
+    origin?: string | undefined;
+    callerCap?: string | undefined;
+    traceId: string;
+    spanId: string;
+    decisionId: string;
+    reason: string;
+  },
+): boolean {
+  if (
+    row.origin !== "schedule" ||
+    row.outcome !== "allow" ||
+    (row.cap !== "connectors.read" && row.cap !== "vault.fill") ||
+    typeof row.resource?.id !== "string"
+  )
+    return false;
+  const callerCap = row.callerCap ?? "schedule";
+  const key = JSON.stringify([
+    row.space,
+    row.cap,
+    row.actor,
+    row.actingFor ?? "",
+    callerCap,
+    row.resource.type,
+    row.resource.id,
+  ]);
+  const summary = {
+    space: row.space,
+    level: LEVELS.debug,
+    msg: "audit.repeated_reads",
+    place: "invoke",
+    cap: row.cap,
+    actor: row.actor,
+    ...(row.actingFor ? { on_behalf: row.actingFor } : {}),
+    result: "allow",
+    attrs: { origin: row.origin, callerCap, reason: row.reason },
+  };
+  const first = sink.count(key, summary, 0, { keepFirst: true });
+  if (first)
+    sink.log({
+      ...summary,
+      msg: "audit",
+      trace_id: row.traceId,
+      span_id: row.spanId,
+      attrs: { origin: row.origin, callerCap, decisionId: row.decisionId, reason: row.reason },
+    });
+  return true;
+}
+
 /** One finished invoke, as the pipeline reports it (host/src/invoke.ts SpanRecord). */
 export interface InvokeSpan {
   traceId: string;

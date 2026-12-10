@@ -5,7 +5,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { LogSink, LOGS_SCHEMA, ROLLUP_MS, SLOW_MS, invokeLogs, jobRanLog } from "../src/logsink/index.ts";
+import {
+  LogSink,
+  LOGS_SCHEMA,
+  ROLLUP_MS,
+  SLOW_MS,
+  invokeLogs,
+  jobRanLog,
+  routineAuditLog,
+} from "../src/logsink/index.ts";
 
 const T0 = 1_800_000_000_000;
 const DAY = 86_400_000;
@@ -24,6 +32,14 @@ const rows = (sink: LogSink): Row[] => {
   return sink.db
     .prepare("SELECT msg, level, result, dur_ms, actor, cap, attrs FROM logs ORDER BY id")
     .all() as unknown as Row[];
+};
+const fileRows = (file: string): Row[] => {
+  const db = new DatabaseSync(file, { readOnly: true });
+  const got = db
+    .prepare("SELECT msg, level, result, dur_ms, actor, cap, attrs FROM logs ORDER BY id")
+    .all() as unknown as Row[];
+  db.close();
+  return got;
 };
 /**
  * Move the write-ahead log into the file and truncate it, then say so only when it happened. The sink's own checkpoint worker (every 50 ms, its own connection) can hold the file at that moment: the
@@ -62,6 +78,67 @@ test("a routine job run is counted, and its window ends in one job.ran row with 
   assert.equal(all[1]!.dur_ms, 9, "dur_ms is the slowest run of the window");
   assert.deepEqual(JSON.parse(all[1]!.attrs!), { count: 3599, ms: 3598 + 9 });
   sink.close();
+});
+
+test("scheduled connector reads keep one traceable first audit row and count repeats within an hour", () => {
+  let now = T0;
+  const file = tmp();
+  const sink = new LogSink({ path: file, batchMs: 0, now: () => now });
+  let appended = 0;
+  for (let i = 0; i < 3600; i++) {
+    const kept = routineAuditLog(sink, {
+      space: "spc_test",
+      cap: "connectors.read",
+      actor: "usr_a",
+      outcome: "allow",
+      resource: { type: "connection", id: "con_a" },
+      origin: "schedule",
+      callerCap: "connectors.sync_run",
+      traceId: String(i).padStart(32, "0"),
+      spanId: "1".repeat(16),
+      decisionId: `dec_${i}`,
+      reason: "ok",
+    });
+    assert.equal(kept, true);
+    appended++;
+    now += 999;
+  }
+  sink.close();
+  const got = fileRows(file);
+  assert.equal(appended, 3600, "every call remains available to the caller for the immutable audit chain");
+  assert.equal(got.length, 2, "one original trace plus one hourly rollup");
+  assert.equal(got[0]!.msg, "audit");
+  assert.equal(got[1]!.msg, "audit.repeated_reads");
+  assert.equal(got[1]!.cap, "connectors.read");
+  assert.deepEqual(JSON.parse(got[1]!.attrs!), {
+    origin: "schedule",
+    callerCap: "connectors.sync_run",
+    reason: "ok",
+    count: 3599,
+    ms: 0,
+  });
+});
+
+test("scheduled audit aggregation excludes user reads, failures, and a different resource", () => {
+  const file = tmp();
+  const sink = new LogSink({ path: file, batchMs: 0, now: () => T0 });
+  const base = {
+    space: "spc_test",
+    cap: "connectors.read",
+    actor: "usr_a",
+    outcome: "allow" as const,
+    resource: { type: "connection", id: "con_a" },
+    origin: "schedule",
+    traceId: "a".repeat(32),
+    spanId: "1".repeat(16),
+    decisionId: "dec_a",
+    reason: "ok",
+  };
+  assert.equal(routineAuditLog(sink, { ...base, origin: "api" }), false);
+  assert.equal(routineAuditLog(sink, { ...base, outcome: "deny" }), false);
+  assert.equal(routineAuditLog(sink, { ...base, resource: { type: "connection", id: "con_b" } }), true);
+  sink.close();
+  assert.equal(fileRows(file).length, 1, "a different connection starts its own traceable key");
 });
 
 test("a failure, a recovery and a slow run are rows of their own; a failure that repeats the last one is counted", () => {
