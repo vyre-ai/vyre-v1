@@ -176,7 +176,19 @@ export function createApiTools(d: ApiToolsDeps): ApiTools {
         const have = d.session.loaded(input.threadId);
         return [...now.listed, ...now.searchable.filter((t) => have.has(t.name)), ...extra].map(view).concat(batch);
       };
-      return { system, tools, reload };
+      // a result another person's turn read is shown in this turn only when this person may read it too: the read is made again, as them, now (engine/loop.ts screenFor). Only a
+      // read is asked again; anything else another person's turn did stands as a line for them.
+      let again = 0;
+      const mayRead = async (name: string, callInput: unknown): Promise<boolean> => {
+        if (d.isRead === undefined || !d.isRead(name)) return false;
+        const out = await d.session.call(
+          ctxFor(input.threadId, input.agent.id, input.asker, input.turnId, `${input.turnId}:recheck:${++again}`),
+          name,
+          callInput,
+        );
+        return out.kind === "result" && out.result.ok;
+      };
+      return { system, tools, reload, mayRead };
     },
     runner: toolRunnerFrom(async (call, ctx) => {
       await d.prepare?.(ctx);

@@ -1,8 +1,9 @@
 // The session's log (team/v1/DESIGN-one-engine.md parts 3 and 8): what the model has seen and done in a chat, step by step, kept on the Space so a session goes on after a server
 // restart. The log is append-only: one row per entry (a chat message, an assistant step, a tool result), and a compaction is a `mark` row that holds the compacted head and says
 // "read from here". A save is the insert of the rows a step added; a load reads from the newest mark on. The host keeps the rows in SQL (modules/engine/cli-sessions.ts
-// engine_session_rows). The log is provider neutral (drivers/api/types.ts Msg), so it follows the person's turn to another account. One log per chat, agent and person: two people
-// never share one (their access differs; part 8 item 2 lays out the other choice).
+// engine_session_rows). The log is provider neutral (drivers/api/types.ts Msg), so it follows the person's turn to another account. One log per chat and agent (DESIGN-one-engine
+// part 8 item 2, option A): every person in the chat goes on from the same log, the way a colleague in the room keeps the whole conversation. Each row names whose turn made it,
+// and a result read for one person is shown to another only when they may read it themselves (engine/loop.ts screenFor).
 import type { Msg } from "../drivers/api/types.ts";
 import type { SessionSpec } from "../turn-engine/types.ts";
 
@@ -25,6 +26,10 @@ export type LogRow =
       join?: boolean;
       /** The words in front of the message body ("Ana: "), so an edit of the body keeps them. */
       prefix?: string;
+      /** Whose turn wrote this row: the person it ran for, who paid for the step and whose access its tool results were read with. Absent on rows from the chat. */
+      asker?: string;
+      /** Set only in a turn's own copy (never stored): this row stands as a line for the person the turn runs for. */
+      withheld?: boolean;
     }
   | {
       kind: "mark";
@@ -32,6 +37,10 @@ export type LogRow =
       base: Msg[];
       /** The last chat message the compaction covered. */
       chatSeq: number;
+      /** The people whose tool results the compacted head was made from: a summary is shown to another person only when it holds nothing read for someone else. */
+      askers?: string[];
+      /** As on a msg row: set only in a turn's own copy. */
+      withheld?: boolean;
     };
 
 /** Where logs are kept. Absent: the loop builds the conversation from the chat on every send, as the key route did before. */
@@ -42,10 +51,13 @@ export interface SessionStore {
   append(k: LogKey, rows: readonly LogRow[]): void | Promise<void>;
 }
 
+/** The person part of the key of a log every person in the chat shares. */
+export const SHARED = "*";
+
 export const logKey = (spec: Pick<SessionSpec, "threadId" | "agent" | "asker">): LogKey => ({
   threadId: spec.threadId,
   agentId: spec.agent.id,
-  person: spec.asker,
+  person: SHARED,
 });
 
 /** A one-shot job, an automation's AI step and a lean call keep nothing: nothing would go on from them. */

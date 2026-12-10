@@ -1,0 +1,1 @@
+- In a chat with several people, an agent on an API key now keeps one conversation for the whole chat, the way a colleague in the room does. What a tool read for one person reaches the agent in another person's turn only when that person may read it too, and each turn is paid for by the person who asked.
