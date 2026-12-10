@@ -4,8 +4,12 @@
 //                         The session files the CLI keeps live in the person's engine home (<scratch>/home, sandbox.ts), which outlives turns and restarts.
 //   engine_compact_keep   "Keep this every time" of a chat: what every compaction of it keeps, the person's own and the engine's automatic ones.
 //   engine_compactions    the latest compaction of a chat for one agent: how it was done (the engine's own, or Vyre's summary), what stands for the turns before it, and the context it left, for the meter.
+//   engine_sessions       the engine loop's own log of a chat for one agent and person (agent/src/engine/store.ts): every step the model took, tool calls and results included, saved after each
+//                         step, so a key session goes on after a restart instead of being rebuilt from the chat. Forgotten with the engine session ids (forgetSessions).
 // The tables are created here with CREATE TABLE IF NOT EXISTS, the way the other engine_* helper tables are (handlers/usage.ts), so no migration list changes. No value here is a secret.
 import type { Db } from "./projections.ts";
+import { decodeLog, encodeLog } from "../../agent/src/engine/store.ts";
+import type { LogKey, SessionLog, SessionStore } from "../../agent/src/engine/store.ts";
 
 const ready = new WeakSet<object>();
 function ensure(db: Db): void {
@@ -18,6 +22,9 @@ function ensure(db: Db): void {
   );
   db.run(
     "CREATE TABLE IF NOT EXISTS engine_compactions (thread_id TEXT NOT NULL, agent_id TEXT NOT NULL, how TEXT NOT NULL, up_to_seq INTEGER NOT NULL, summary TEXT NOT NULL, keep TEXT NOT NULL, used INTEGER, win INTEGER, at INTEGER NOT NULL, PRIMARY KEY (thread_id, agent_id))",
+  );
+  db.run(
+    "CREATE TABLE IF NOT EXISTS engine_sessions (thread_id TEXT NOT NULL, agent_id TEXT NOT NULL, person TEXT NOT NULL, log TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (thread_id, agent_id, person))",
   );
   ready.add(db);
 }
@@ -72,11 +79,44 @@ export function saveResumeId(db: Db, k: SessionKey, sessionId: string | null, no
   );
 }
 
-/** Forget every engine session of an agent in a chat (Vyre compacted it: the next turn starts a new one from the summary). Returns how many were forgotten. */
+/** Forget every engine session of an agent in a chat (Vyre compacted it, or the people in it changed: the next turn starts a new one from the chat). Returns how many were forgotten. */
 export function forgetSessions(db: Db, threadId: string, agentId: string): number {
   ensure(db);
-  return db.run("DELETE FROM engine_cli_sessions WHERE thread_id = ? AND agent_id = ?", threadId, agentId).changes;
+  const ids = db.run("DELETE FROM engine_cli_sessions WHERE thread_id = ? AND agent_id = ?", threadId, agentId).changes;
+  const logs = db.run("DELETE FROM engine_sessions WHERE thread_id = ? AND agent_id = ?", threadId, agentId).changes;
+  return ids + logs;
 }
+
+export function loadLog(db: Db, k: LogKey): SessionLog | null {
+  ensure(db);
+  const r = (
+    db.all(
+      "SELECT log FROM engine_sessions WHERE thread_id = ? AND agent_id = ? AND person = ?",
+      k.threadId,
+      k.agentId,
+      k.person,
+    ) as Array<{ log: string }>
+  )[0];
+  return decodeLog(r?.log);
+}
+
+export function saveLog(db: Db, k: LogKey, log: SessionLog, now: number): void {
+  ensure(db);
+  db.run(
+    "INSERT OR REPLACE INTO engine_sessions (thread_id, agent_id, person, log, at) VALUES (?, ?, ?, ?, ?)",
+    k.threadId,
+    k.agentId,
+    k.person,
+    encodeLog(log),
+    now,
+  );
+}
+
+/** The engine loop's store over this database. */
+export const logStore = (db: Db, now: () => number): SessionStore => ({
+  load: (k) => loadLog(db, k),
+  save: (k, log) => saveLog(db, k, log, now()),
+});
 
 export const KEEP_MAX = 2_000;
 

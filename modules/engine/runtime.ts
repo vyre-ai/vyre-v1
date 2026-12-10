@@ -67,7 +67,7 @@ import { costOf } from "./turn-cost.ts";
 import { workFolder } from "./sandbox.ts";
 import { createCompactor, withCompaction } from "./compact.ts";
 import type { Compactor } from "./compact.ts";
-import { keepEvery, keepsSession, resumeId, saveResumeId } from "./cli-sessions.ts";
+import { keepEvery, keepsSession, logStore, resumeId, saveResumeId } from "./cli-sessions.ts";
 import { recordAccountLimits } from "./handlers/usage.ts";
 import { chaptersAfterTurn } from "./chapters-after.ts";
 import { learnAfterTurn, titleAfterTurn } from "./learn.ts";
@@ -826,6 +826,8 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       if (keepsSession(k)) saveResumeId(ctx.db, k, id, now0());
     },
     keep: (threadId: string) => keepEvery(ctx.db, threadId),
+    // an API key session's own log, so it goes on after a restart (agent/src/engine/store.ts)
+    log: logStore(ctx.db, now0),
   };
   // the Space's internet setting, read as each engine process starts, and where the process went (the turn's details, and the audit log for a refusal)
   const egress = {

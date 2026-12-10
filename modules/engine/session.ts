@@ -40,6 +40,7 @@ import { GUIDE_FILES, memoryGuide } from "../../lib/memory-guide.ts";
 import fs from "node:fs";
 import path from "node:path";
 import type { SessionSpec, TurnInput } from "../../agent/src/turn-engine/types.ts";
+import type { SessionStore } from "../../agent/src/engine/store.ts";
 import type { CliDriverDeps } from "../../agent/src/drivers/cli/driver.ts";
 
 /** What every engine process gets from the daemon's environment: the launcher's short list, with a PATH that finds the CLIs an app started from the Finder would not see. */
@@ -132,6 +133,8 @@ export interface OpenerHost {
       sessionId: string | null,
     ): void;
     keep(threadId: string): string;
+    /** Where an API key session keeps its own log between turns and restarts (agent/src/engine/store.ts). Absent: it is built from the chat every turn, as before. */
+    log?: SessionStore;
   };
 }
 
@@ -655,6 +658,7 @@ export function buildOpener(h: OpenerHost): SessionOpener {
     ...(save ? { saveSignin: save } : {}),
     ...(h.own ? { own: h.own } : {}),
     ...(h.apiFetch ? { fetch: h.apiFetch } : {}),
+    ...(h.sessions?.log ? { api: { store: h.sessions.log } } : {}),
     launcher: {
       spawn: async (spec) => {
         const swap = spec.argv[0] !== undefined ? h.cliCommand?.[spec.argv[0]] : undefined;

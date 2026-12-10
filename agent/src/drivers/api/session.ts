@@ -4,6 +4,7 @@ import { createLoopSession } from "../../engine/loop.ts";
 import type { LoopSession, SessionContext } from "../../engine/loop.ts";
 import { createKeyPort } from "../../engine/ports/key.ts";
 import type { RetryPolicy } from "../../engine/ports/key.ts";
+import type { SessionStore } from "../../engine/store.ts";
 import type { NoFirstTokenLog } from "../first-token.ts";
 import type { SessionSpec, TurnInput } from "../../turn-engine/types.ts";
 import type { Summarize } from "./messages.ts";
@@ -33,6 +34,8 @@ export interface SessionDeps {
   /** Provider calls in one send. Default 40. */
   maxSteps?: number;
   random?: () => number;
+  /** Where the session keeps its log between sends and restarts (agent/src/engine/store.ts). Absent: built from the chat on every send. */
+  store?: SessionStore;
 }
 
 export type ApiSession = LoopSession;
@@ -57,6 +60,7 @@ export function createApiSession(deps: SessionDeps, spec: SessionSpec): ApiSessi
       context: deps.context,
       ...(deps.summarize ? { summarize: deps.summarize } : {}),
       ...(deps.maxSteps !== undefined ? { maxSteps: deps.maxSteps } : {}),
+      ...(deps.store ? { store: deps.store } : {}),
       now: () => deps.clock.now(),
     },
     spec,

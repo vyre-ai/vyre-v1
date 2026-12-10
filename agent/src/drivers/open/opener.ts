@@ -82,7 +82,7 @@ export interface SessionOpenerDeps {
   /** True when the person is on their own computer (loopback and private addresses allowed for a local or custom endpoint). Default: never. */
   own?(person: string): boolean;
   clock?: Clock;
-  api?: Pick<ApiDriverDeps, "summarize" | "retry" | "idleMs" | "maxSteps" | "random">;
+  api?: Pick<ApiDriverDeps, "summarize" | "retry" | "idleMs" | "maxSteps" | "random" | "store">;
   cli?: Pick<
     CliDriverDeps,
     | "system"
