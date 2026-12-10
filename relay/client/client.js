@@ -947,6 +947,25 @@ export function request(ch, head, body, signal) {
 }
 
 /** A WebSocket-shaped stream: data frames are [1 text | 2 binary][message], as in core/relay/channel.js. */
+/** An application close code: 1000, or 3000 to 4999. @param {unknown} n @returns {n is number} */
+const appCloseCode = (n) => typeof n === "number" && (n === 1000 || (n >= 3000 && n <= 4999));
+/** The end frame's payload for a close that carries a code and a reason; none when the code is not one an application chooses. @param {number} code @param {string} reason */
+function closeToPayload(code, reason) {
+  if (!appCloseCode(code)) return undefined;
+  return utf8(JSON.stringify({ code, reason: String(reason ?? "").slice(0, 100) }));
+}
+/** What an end frame says about the close, or null. @param {Uint8Array} [p] @returns {{ code: number, reason: string } | null} */
+function closeFromPayload(p) {
+  if (!p || p.length === 0 || p.length > 200) return null;
+  try {
+    const j = JSON.parse(fromUtf8(p));
+    if (!appCloseCode(j.code)) return null;
+    return { code: j.code, reason: typeof j.reason === "string" ? j.reason.slice(0, 100) : "" };
+  } catch {
+    return null;
+  }
+}
+
 export class RelaySocket {
   constructor() {
     this.readyState = 0;
@@ -982,7 +1001,10 @@ export class RelaySocket {
       const m = c.subarray(1);
       this.onmessage?.({ data: c[0] === 1 ? fromUtf8(m) : Uint8Array.prototype.slice.call(m).buffer });
     };
-    s.onend = () => this.finish(1000, "");
+    s.onend = (p) => {
+      const c = closeFromPayload(p);
+      this.finish(c ? c.code : 1000, c ? c.reason : "");
+    };
     // the box reset the stream because one message was over the relay's limit: that is close code 1009, which a page can tell from a lost link
     s.onreset = (r) => this.finish(r === "too big" ? 1009 : 1006, r);
   }
@@ -995,7 +1017,7 @@ export class RelaySocket {
   }
   close(code = 1000, reason = "") {
     if (this.readyState >= 2) return;
-    if (this.stream) this.stream.end();
+    if (this.stream) this.stream.end(closeToPayload(code, reason));
     this.finish(code, reason);
   }
   /** @param {number} code @param {string} reason */
