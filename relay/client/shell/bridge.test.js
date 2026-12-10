@@ -63,6 +63,7 @@ test("a box that does not answer is 'asleep': a page for a navigation, JSON for 
   const bridge = createBridge({
     label: () => "Home <laptop>",
     waitMs: 20,
+    headMs: 20,
     box: async () => ({
       fetch: (_p, init) =>
         new Promise((_r, rej) =>
@@ -181,6 +182,7 @@ test("the computer the phone dialled sleeps: the worker is told first, and a pag
   const bridge = createBridge({
     label: () => "Home laptop",
     waitMs: 20,
+    headMs: 20,
     box: async () => ({
       fetch: (_p, init) =>
         new Promise((_r, rej) =>
@@ -221,7 +223,9 @@ function boxIn(state, o = {}) {
       o.err
         ? Promise.reject(o.err)
         : new Promise((_r, rej) =>
-            init.signal?.addEventListener("abort", () => rej(Object.assign(new Error("aborted"), { name: "AbortError" }))),
+            init.signal?.addEventListener("abort", () =>
+              rej(Object.assign(new Error("aborted"), { name: "AbortError" })),
+            ),
           ),
     close() {
       this.closed++;
@@ -236,13 +240,16 @@ test("a request over the limit on an open connection fails alone: 504, the conne
   const bridge = createBridge({
     label: () => "Home laptop",
     waitMs: 20,
+    headMs: 20,
     box: async () => box,
     asleep: async (...a) => {
       told.push(a);
       return null;
     },
   });
-  const api = await bridge.handle(new Request("https://alex.vyre.run/v1/x", { headers: { accept: "application/json" } }));
+  const api = await bridge.handle(
+    new Request("https://alex.vyre.run/v1/x", { headers: { accept: "application/json" } }),
+  );
   assert.equal(api?.status, 504);
   assert.deepEqual(await api?.json(), { error: "The computer did not answer in time" });
   const nav = await bridge.handle(new Request("https://alex.vyre.run/chat", { headers: { accept: "text/html" } }));
@@ -261,13 +268,16 @@ test("a request that fails with the connection up (a reset stream) is that reque
     const bridge = createBridge({
       label: () => "Home laptop",
       waitMs: 20,
+      headMs: 20,
       box: async () => box,
       asleep: async (...a) => {
         told.push(a);
         return null;
       },
     });
-    const res = await bridge.handle(new Request("https://alex.vyre.run/v1/x", { headers: { accept: "application/json" } }));
+    const res = await bridge.handle(
+      new Request("https://alex.vyre.run/v1/x", { headers: { accept: "application/json" } }),
+    );
     assert.ok(res?.status === 502 || res?.status === 504, String(res?.status));
     assert.equal(box.closed, 0);
   }
@@ -280,13 +290,74 @@ test("a connection that is down (a dial that failed) is a sleeping computer: the
   const bridge = createBridge({
     label: () => "Home laptop",
     waitMs: 20,
+    headMs: 20,
     box: async () => box,
     asleep: async (req, navigation, failed) => {
       told.push([new URL(req.url).pathname, navigation, failed === box]);
       return null;
     },
   });
-  const api = await bridge.handle(new Request("https://alex.vyre.run/v1/x", { headers: { accept: "application/json" } }));
+  const api = await bridge.handle(
+    new Request("https://alex.vyre.run/v1/x", { headers: { accept: "application/json" } }),
+  );
   assert.equal(api?.status, 503);
   assert.deepEqual(told, [["/v1/x", false, true]]);
+});
+
+test("a request the box holds by design is not killed at the dial limit; a channel that is not there in time is the dial's failure, not the request's", async () => {
+  // the channel is there at once; the answer comes after 80 ms, four times waitMs: the page gets it
+  const held = {
+    state: "open",
+    closed: 0,
+    ready: async () => ({}),
+    fetch: (/** @type {string} */ _p, /** @type {any} */ init) =>
+      new Promise((resolve, reject) => {
+        const t = setTimeout(() => resolve(boxAnswer(200, { "content-type": "application/json" }, ['{"ok":1}'])), 80);
+        init.signal?.addEventListener("abort", () => {
+          clearTimeout(t);
+          reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+        });
+      }),
+    close() {
+      this.closed++;
+    },
+  };
+  const bridge = createBridge({ label: () => "Home laptop", waitMs: 20, box: async () => held });
+  const res = await bridge.handle(
+    new Request("https://alex.vyre.run/v1/x", { headers: { accept: "application/json" } }),
+  );
+  assert.equal(res?.status, 200);
+  assert.deepEqual(await res?.json(), { ok: 1 });
+  // a page navigation is not held by design: it keeps the short limit and gets the slow page, the connection untouched
+  const nav = await bridge.handle(new Request("https://alex.vyre.run/chat", { headers: { accept: "text/html" } }));
+  assert.equal(nav?.status, 504);
+  assert.equal(held.closed, 0);
+  // a dial that never opened in the whole wait: the computer is asleep (the worker is told which dial, so the gateway can answer from another computer); the request is not "slow"
+  const told = /** @type {any[]} */ ([]);
+  const dialling = {
+    state: "connecting",
+    lastError: null,
+    ready: (/** @type {AbortSignal} */ signal) =>
+      new Promise((_r, rej) =>
+        signal.addEventListener("abort", () => rej(Object.assign(new Error("aborted"), { name: "AbortError" }))),
+      ),
+    fetch: async () => {
+      throw new Error("never reached");
+    },
+  };
+  const b2 = createBridge({
+    label: () => "Home laptop",
+    waitMs: 20,
+    box: async () => dialling,
+    asleep: async (...a) => {
+      told.push(a);
+      return null;
+    },
+  });
+  const r2 = await b2.handle(new Request("https://alex.vyre.run/v1/x", { headers: { accept: "application/json" } }));
+  assert.equal(r2?.status, 503);
+  assert.equal(told.length, 1);
+  assert.equal(told[0][2], dialling);
+  const r3 = await b2.handle(new Request("https://alex.vyre.run/chat", { headers: { accept: "text/html" } }));
+  assert.equal(r3?.status, 503);
 });

@@ -105,7 +105,8 @@ export function installShim(patterns) {
       // a worker started after these sockets were opened: it holds none of them (the old one, and the channel it carried, were stopped by the browser)
       Object.keys(socks).forEach(function (id) {
         var d = socks[id];
-        if (d && d._at < m.at - 1000) window.__vyreWs({ t: "close", id: Number(id), code: 1006, reason: "connection lost", wasClean: false });
+        if (d && d._at < m.at - 1000)
+          window.__vyreWs({ t: "close", id: Number(id), code: 1006, reason: "connection lost", wasClean: false });
       });
       return;
     }
