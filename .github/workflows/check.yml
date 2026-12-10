@@ -464,7 +464,7 @@ jobs:
     # P-L10_06b: the Chrome extension's agent tools against a real Chromium page. VYRE_REQUIRE_CHROME=1 turns a missing Chromium into a failure (a skip is not a pass), so a green job means the
     # three real-page tests ran. Chromium comes from playwright-core the way scripts/shots does (cached by playwright after the first run); CHROME_BIN points the test at it. Gates `check`.
     runs-on: [self-hosted, linux, v1]
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Disk lock (heavy jobs share the disk, perf jobs run alone on it)
@@ -477,6 +477,21 @@ jobs:
           test -x "$CHROME_BIN"
           echo "CHROME_BIN=$CHROME_BIN" >> "$GITHUB_ENV"
           echo "chromium: $CHROME_BIN"
+      - name: The relay's live link through the phone shell, a local relay Worker and a real server (relay-live-link.live.test.ts, 120 s)
+        # A Space reached through vyre.run holds one live link: a request the box holds for 12 s is answered, the worker is stopped in the middle, and the page never says Reconnecting and never opens
+        # a second live socket (Meier, 10 Dec 2026, #963). The release gate runs the same walk for 600 s (shots.yml). It needs the exported app, a Chromium and the pinned wrangler (workerd);
+        # VYRE_REQUIRE_CHROME makes a missing piece a failure, and the greps need the file to pass without a skip.
+        env:
+          VYRE_REQUIRE_CHROME: "1"
+          RELAY_WALK_S: "120"
+        run: |
+          set -o pipefail
+          npm ci --ignore-scripts --no-audit --no-fund --prefix tools/wrangler
+          H="$(node -e 'import("./scripts/lib/registry-hash.mjs").then((m) => console.log(m.registryHash()))')"
+          (cd apps/app && rm -rf dist && CI=1 EXPO_NO_TELEMETRY=1 EXPO_PUBLIC_VYRE_REGISTRY_HASH="$H" npx expo export --platform web --output-dir dist)
+          VYRE_APP_DIR="$PWD/apps/app/dist" node --import tsx --test test/relay-live-link.live.test.ts 2>&1 | tee relay-live-link.out
+          grep -q '^ℹ fail 0$' relay-live-link.out
+          grep -q '^ℹ skipped 0$' relay-live-link.out
       - name: Extension agent tools against a real page (ext-agent.real.test.ts)
         env:
           VYRE_REQUIRE_CHROME: "1"
