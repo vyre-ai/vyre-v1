@@ -130,7 +130,7 @@ export class Channel {
     } else if (type === FRAME.data) s.ondata(payload.slice());
     else if (type === FRAME.end) {
       s.remoteEnded = true;
-      s.onend();
+      s.onend(payload.slice());
       s.gc();
     } else if (type === FRAME.reset) {
       this.streams.delete(id);
@@ -180,17 +180,19 @@ export class Stream {
     this.remoteEnded = false;
     /** @type {(head: any) => void} */ this.onhead = () => {};
     /** @type {(chunk: Uint8Array) => void} */ this.ondata = () => {};
-    /** @type {() => void} */ this.onend = () => {};
+    /** @type {(payload: Uint8Array) => void} the end frame's payload: empty, or a close's { code, reason } as JSON */ this.onend =
+      () => {};
     /** @type {(reason: string) => void} */ this.onreset = () => {};
   }
   /** Body bytes, split into CHUNK-sized data frames. @param {Uint8Array} bytes */
   write(bytes) {
     for (let i = 0; i < bytes.length; i += CHUNK) this.ch.frame(FRAME.data, this.id, bytes.subarray(i, i + CHUNK));
   }
-  end() {
+  /** @param {Uint8Array} [payload] */
+  end(payload) {
     if (this.localEnded) return;
     this.localEnded = true;
-    this.ch.frame(FRAME.end, this.id);
+    this.ch.frame(FRAME.end, this.id, payload);
     this.gc();
   }
   reset(reason = "") {

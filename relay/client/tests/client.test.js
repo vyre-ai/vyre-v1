@@ -413,3 +413,48 @@ test("client: the second try of a request that lost its channel waits for a dial
   const e = await outcome;
   assert.equal(/** @type {any} */ (e).dial, true);
 });
+
+test("client: a socket's close code and reason cross the end frame in both directions, and a plain end is still a 1000", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  /** @type {any[]} */ const streams = [];
+  const world = memoryBoxK({
+    serve: (channel) => {
+      channel.onstream = (s) => {
+        streams.push(s);
+        s.onend = (/** @type {Uint8Array} */ p) => {
+          s.endPayload = p;
+        };
+        channel.respond(s, { status: 101 });
+      };
+    },
+  });
+  const { conn } = setup(t, world);
+  await settle(() => conn.state === "open");
+  // the box ends its socket with a code and a reason: the page sees them
+  const a = conn.socket("/sync/v1/ws?x");
+  const closes = [];
+  a.onclose = (e) => closes.push([e.code, e.reason]);
+  await settle(() => a.readyState === 1 && streams.length === 1);
+  streams[0].end(utf8(JSON.stringify({ code: 4000, reason: "replaced by a newer connection from this device" })));
+  await settle(() => closes.length === 1);
+  assert.deepEqual(closes[0], [4000, "replaced by a newer connection from this device"]);
+  // a plain end (an older box) is a normal close
+  const b = conn.socket("/sync/v1/ws?y");
+  b.onclose = (e) => closes.push([e.code, e.reason]);
+  await settle(() => b.readyState === 1 && streams.length === 2);
+  streams[1].end();
+  await settle(() => closes.length === 2);
+  assert.deepEqual(closes[1], [1000, ""]);
+  // the page closes with its own code and reason: the box's end frame carries them
+  const c = conn.socket("/sync/v1/ws?z");
+  await settle(() => c.readyState === 1 && streams.length === 3);
+  c.close(4001, "request limit");
+  await settle(() => streams[2].endPayload !== undefined);
+  assert.deepEqual(JSON.parse(Buffer.from(streams[2].endPayload).toString()), { code: 4001, reason: "request limit" });
+  // a code only the platform may use is a plain end
+  const d = conn.socket("/sync/v1/ws?w");
+  await settle(() => d.readyState === 1 && streams.length === 4);
+  d.close(1006, "gone");
+  await settle(() => streams[3].endPayload !== undefined);
+  assert.equal(streams[3].endPayload.length, 0);
+});
