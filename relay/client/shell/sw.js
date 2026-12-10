@@ -55,12 +55,24 @@ async function adopt(res) {
 }
 
 const pages = createLive({ conn: () => (live ? live.conn : null) });
+// The browser stops an idle worker and takes its connection and sockets with it; this worker starts with none. A page that opened a socket on the old one is told now, not when its own
+// heartbeat finds the link dead (40 s): the page closes every socket it opened before this worker started (wsshim.js), and its live link redials at once.
+const BOOT_AT = Date.now();
+void sw.clients
+  .matchAll({ type: "window", includeUncontrolled: true })
+  .then((/** @type {any[]} */ all) => {
+    for (const c of all) c.postMessage({ vyreWs: { t: "worker-start", at: BOOT_AT } });
+  })
+  .catch(() => {});
 /** The computer this phone dialled is asleep. Forget it, so the next request reads /__vyre/info.json again and dials whichever computer of the Space is awake; a page goes to the gateway now. */
-async function asleep(/** @type {Request} */ request, /** @type {boolean} */ navigation) {
-  info = null;
-  if (live) {
-    live.conn.close();
-    live = null;
+async function asleep(/** @type {Request} */ request, /** @type {boolean} */ navigation, /** @type {any} */ failed) {
+  // Only the connection that failed is forgotten. A request that was waiting on an older connection must not close the one a later request dialled since.
+  if (!failed || (live && live.conn === failed)) {
+    info = null;
+    if (live) {
+      live.conn.close();
+      live = null;
+    }
   }
   return navigation && request.method === "GET" ? fetch(request.url, { cache: "no-store", redirect: "manual" }) : null;
 }

@@ -518,6 +518,7 @@ jobs:
           VYRE_REQUIRE_DOCKER_TESTS: "1"
         run: |
           set -o pipefail
+          docker image inspect caddy:2-alpine >/dev/null 2>&1 || docker pull caddy:2-alpine
           node scripts/test-run.ts --no-cache --slow --files host/tests/proxy-trust.proxy.test.ts 2>&1 | tee proxy-trust.out
           grep -q '^ok .*host/tests/proxy-trust.proxy.test.ts' proxy-trust.out
       - name: A row lays out in Chromium when the page drops style text (owner-model.test.ts)

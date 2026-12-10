@@ -98,7 +98,11 @@ export function createWsBridge(o) {
         };
       } else if (m.t === "send") {
         const s = socks.get(id);
-        if (!s) return;
+        if (!s) {
+          // a socket this side does not know (the worker was stopped and started again, the WebView's app was recreated): the page is told it is gone, not left holding a dead one
+          o.post({ t: "close", id, code: 1006, reason: "connection lost", wasClean: false });
+          return;
+        }
         /** @type {string | Uint8Array | null} */ let data = null;
         try {
           data = typeof m.text === "string" ? m.text : typeof m.b64 === "string" ? unb64(m.b64) : null;
@@ -122,7 +126,10 @@ export function createWsBridge(o) {
         }
       } else if (m.t === "close") {
         const s = socks.get(id);
-        if (!s) return;
+        if (!s) {
+          o.post({ t: "close", id, code: Number.isInteger(m.code) ? m.code : 1000, reason: "", wasClean: true });
+          return;
+        }
         socks.delete(id);
         try {
           s.close(Number.isInteger(m.code) ? m.code : 1000, typeof m.reason === "string" ? m.reason.slice(0, 120) : "");

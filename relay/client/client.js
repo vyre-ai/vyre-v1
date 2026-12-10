@@ -19,6 +19,9 @@ import { webCrypto, indexedDbKeyStore } from "./webcrypto.js";
 /** The default pairing page. A Space can use its own: pass `pairBase` to `pair()` or `base` to `parsePairUrl()` (nothing depends on vyre.run). */
 export const PAIR_BASE = "https://vyre.run/pair";
 const PING_MS = 60_000;
+/** While a request waits for its answer: ask the box every GUARD_MS it has been quiet; SILENT_MS without a byte from the box and the channel is dead. */
+const GUARD_MS = 15_000;
+const SILENT_MS = 45_000;
 const BACKOFF = { min: 1000, max: 60_000 };
 const HANDSHAKE_MS = 15_000;
 const ROUTE_RE = /^[a-z2-7]{26}$/;
@@ -543,6 +546,10 @@ export class Connection {
     this.backoff = this.min;
     /** @type {any} */ this.retryTimer = null;
     /** @type {any} */ this.pinger = null;
+    /** @type {any} */ this.guardTimer = null;
+    this.guarding = 0;
+    this.guardMs = o.guardMs || GUARD_MS;
+    this.silentMs = o.silentMs || SILENT_MS;
     this.outstanding = false;
     this.missed = 0;
     /** @type {Array<{ resolve: (c: any) => void, reject: (e: any) => void }>} */
@@ -722,6 +729,36 @@ export class Connection {
     } catch {}
   }
 
+  /**
+   * While a request waits for its answer, the box has to prove it is there. The relay's own ping (above) is answered at its edge and says nothing about the box. So every `guardMs` that
+   * nothing at all came from the box, the channel asks it on stream 0 (its channel code answers); after `silentMs` of silence the channel is dead: it is closed, every request on it
+   * is lost (and sent once more on the next one), and the page is told the connection went down. A box that is only slow keeps answering the ping, so a slow request is never cut.
+   * @returns {() => void} call when the request has its answer
+   */
+  guard() {
+    this.guarding++;
+    if (!this.guardTimer) {
+      this.guardTimer = globalThis.setInterval(() => {
+        const ch = this.channel;
+        if (!ch) return;
+        const quiet = ch.now() - ch.lastRx;
+        if (quiet >= this.silentMs) ch.close(4000, "the box stopped answering");
+        else if (quiet >= this.guardMs) ch.ping();
+      }, this.guardMs);
+      if (typeof this.guardTimer.unref === "function") this.guardTimer.unref();
+    }
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      if (--this.guarding <= 0) {
+        this.guarding = 0;
+        globalThis.clearInterval(this.guardTimer);
+        this.guardTimer = null;
+      }
+    };
+  }
+
   /** The open channel, now or when the next one opens. */
   ready(signal) {
     if (this.closed) return Promise.reject(new Error("connection closed"));
@@ -744,6 +781,26 @@ export class Connection {
     });
   }
 
+  /** ready(), or an error marked `dial` when no channel opened within `ms`. @param {number} ms @param {AbortSignal} [signal] */
+  readyWithin(ms, signal) {
+    return new Promise((resolve, reject) => {
+      const timer = globalThis.setTimeout(() => {
+        const e = Object.assign(new Error("no channel opened"), { dial: true });
+        reject(e);
+      }, ms);
+      this.ready(signal).then(
+        (c) => {
+          globalThis.clearTimeout(timer);
+          resolve(c);
+        },
+        (e) => {
+          globalThis.clearTimeout(timer);
+          reject(e);
+        },
+      );
+    });
+  }
+
   /**
    * A request through the box's router. Resolves on the response head; read the body with
    * text(), json() or `for await (const chunk of res.body)`.
@@ -758,12 +815,18 @@ export class Connection {
     const body = init.body == null ? EMPTY : toBytes(init.body);
     const head = { method, path, headers };
     for (let attempt = 0; ; attempt++) {
-      const ch = await this.ready(init.signal);
+      // the second try waits for a new channel no longer than the caller allows for a dial (`dialMs`): a request that lost its channel is not charged the time of a dial that does not open
+      const ch = await (attempt > 0 && init.dialMs
+        ? this.readyWithin(init.dialMs, init.signal)
+        : this.ready(init.signal));
+      const release = this.guard();
       try {
         return await request(ch, head, body, init.signal);
       } catch (e) {
         if (/** @type {any} */ (e)?.lost && attempt === 0 && !this.closed) continue;
         throw e;
+      } finally {
+        release();
       }
     }
   }

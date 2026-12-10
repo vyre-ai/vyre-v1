@@ -51,6 +51,8 @@ export const inviteGonePage = (label) =>
     `It was used, taken back or it expired. Ask the person who invited you to ${label} for a new link.`,
     410,
   );
+/** The page for a connection that is up where the box did not answer this one request in time: the page reloads itself, the connection is not touched. @param {string} label */
+export const slowPage = (label) => page(`${label} is slow to answer`, "This page tries again by itself.", 504);
 /** The page for a phone the box no longer lists. @param {string} label */
 export const removedPage = (label) =>
   page(
@@ -132,14 +134,20 @@ export function toResponse(res) {
 }
 
 /**
- * @typedef {{ fetch(path: string, init: { method?: string, headers?: Record<string, string>, body?: Uint8Array | null, signal?: AbortSignal }): Promise<any>, state?: string, lastError?: Error | null }} Box
- * @param {{ box: () => Promise<Box | null>, label: () => string, waitMs?: number, invite?: () => boolean, asleep?: (request: Request, navigation: boolean) => Promise<Response | null> }} o
+ * @typedef {{ fetch(path: string, init: { method?: string, headers?: Record<string, string>, body?: Uint8Array | null, signal?: AbortSignal }): Promise<any>, state?: string, lastError?: Error | null, ready?(signal?: AbortSignal): Promise<unknown> }} Box
+ * @param {{ box: () => Promise<Box | null>, label: () => string, waitMs?: number, headMs?: number, invite?: () => boolean, asleep?: (request: Request, navigation: boolean, failed?: unknown) => Promise<Response | null> }} o
  *   `box` gives the connection (null when the phone has no pin yet); `waitMs` is how long a request waits for the box before the page says it is asleep; `invite` is true while the connection is an
  *   invite link's, so a box that is up but will not open it reads as an ended invite rather than a sleeping computer. `asleep` is asked before the asleep page: the service worker forgets
  *   which computer it dialled and, for a page, lets the gateway answer (the shell from another computer of the Space that is awake, or the page that lists them all asleep).
  */
 export function createBridge(o) {
   const waitMs = o.waitMs ?? 8000;
+  // A request the box holds by design (a send that waits for its reply, a long compute, a stream whose head comes with its first event) is not slow and is not killed at the dial limit. While the
+  // connection is open a request waits, and what proves the box is there is the connection itself: while a request waits the channel asks the box every 15 s it has been quiet and closes after 45 s
+  // of silence (client.js guard), which rejects the request as lost and sends it once more. The one case that proves nothing is a box whose channel answers but whose handler never does; that request
+  // is reset alone, never the connection, after `headMs` (10 min, a page's own patience for one call; the relay allows 32 open streams, so a hung one must not hold a slot for ever). A page
+  // navigation is not held by design: it keeps `waitMs`.
+  const headMs = o.headMs ?? 600_000;
   return {
     /** @param {Request} request @returns {Promise<Response | null>} null: not ours, let the network have it */
     async handle(request) {
@@ -147,12 +155,32 @@ export function createBridge(o) {
       if (!box) return null;
       const navigation = request.mode === "navigate" || (request.headers.get("accept") || "").includes("text/html");
       const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), waitMs);
+      // phase one is the dial: the wait for a channel, `waitMs`, charged to no request that has not been sent. Phase two is the answer's head.
+      let timer = setTimeout(() => ac.abort(), waitMs);
+      let dialTimedOut = false;
       const onAbort = () => ac.abort();
       request.signal?.addEventListener?.("abort", onAbort, { once: true });
       try {
         const { path, init } = await toBoxRequest(request);
-        const res = await box.fetch(path, { ...init, signal: ac.signal });
+        if (typeof box.ready === "function") {
+          try {
+            await box.ready(ac.signal);
+          } catch (e) {
+            // the wait for a channel ran out and the page did not leave: the dial never opened in the whole wait. That is a computer that does not answer, not a request that was slow.
+            dialTimedOut = ac.signal.aborted && !request.signal?.aborted;
+            throw e;
+          }
+          clearTimeout(timer);
+          timer = setTimeout(() => ac.abort(), navigation ? waitMs : headMs);
+        }
+        let res;
+        try {
+          res = await box.fetch(path, { ...init, signal: ac.signal, dialMs: waitMs });
+        } catch (e) {
+          // the request lost its channel and the next one did not open in `waitMs`: the dial is what failed, not the request
+          if (/** @type {any} */ (e)?.dial) dialTimedOut = true;
+          throw e;
+        }
         const out = toResponse(res);
         return navigation ? await withShim(out) : out;
       } catch (e) {
@@ -172,8 +200,24 @@ export function createBridge(o) {
                 headers: { "content-type": "application/json" },
               });
         }
+        // One request that the box did not answer, or that failed, while the connection itself is up (or is being dialled) is that request's own failure. It never closes the shared connection:
+        // that would end every other request and the page's live socket with it (the Meier loop of 10 Dec 2026: a request over the 8 s limit closed the connection, the live link redialled, the
+        // next request was slow again). Only a connection that is down (a dial that failed or never opened in the whole wait, or a state we do not know) means the computer is asleep; then only that dial is closed (the worker's identity check).
+        const up = !dialTimedOut && (box.state === "open" || (box.state === "connecting" && !box.lastError));
+        if (up) {
+          const timedOut = ac.signal.aborted;
+          return navigation
+            ? slowPage(o.label())
+            : new Response(
+                JSON.stringify({ error: timedOut ? "The computer did not answer in time" : "The request failed" }),
+                {
+                  status: timedOut ? 504 : 502,
+                  headers: { "content-type": "application/json", "retry-after": "2" },
+                },
+              );
+        }
         // the computer this phone was talking to went to sleep: another computer of the same Space may be awake (lane l-multidevice), so the worker asks the gateway again
-        const other = o.asleep ? await o.asleep(request, navigation).catch(() => null) : null;
+        const other = o.asleep ? await o.asleep(request, navigation, box).catch(() => null) : null;
         if (other) return other;
         return navigation
           ? asleepPage(o.label())
