@@ -321,7 +321,7 @@ jobs:
         run: |
           set -o pipefail
           npm ci --ignore-scripts --no-audit --no-fund --prefix tools/wrangler
-          npx playwright-core install chromium
+          # Chromium and the app export come from the two steps above in this job (same playwright-core cache, same apps/app/dist): nothing new is downloaded or built here
           CHROME_BIN="$(node -e 'import("playwright-core").then((p) => console.log((p.chromium ?? p.default.chromium).executablePath()))')"
           test -x "$CHROME_BIN"
           export CHROME_BIN VYRE_APP_DIR="$PWD/apps/app/dist"
