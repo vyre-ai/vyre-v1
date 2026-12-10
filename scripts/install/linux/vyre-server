@@ -13,6 +13,8 @@
 #   vyre-server logs --errors [--since 24h] the engine's and the server's errors from the log database, read-only (1h, 24h, 7d or a date)
 #   vyre-server restore FILE [--yes]        put a backup back: checks it, backs up the current data, stops, restores, starts, checks health
 #   vyre-server fix-userns                  let the engine sandbox make user namespaces (Ubuntu 24.04 setting); install and update do this themselves
+#   vyre-server proxy [trust LIST|none]     show, or set, the hops in front of this server whose forwarded headers are believed (a tunnel, a load balancer); LIST is addresses and CIDR blocks, plus cf for Cloudflare; applies at the next restart
+#   vyre-server address [add|remove URL]    show, or change, the extra https addresses this Space also answers at, beside its first one; applies at the next restart
 #   vyre-server version
 #
 # Environment: VYRE_DIR (found from this script when unset).
@@ -370,7 +372,61 @@ cmd_stop() {
     for c in $(docker ps -q --filter "label=vyre.sbrowser=1" 2>/dev/null); do docker stop -t 10 "$c" >/dev/null 2>&1 || true; done
   fi
 }
-cmd_status() { dc ps; }
+cmd_status() {
+  dc ps
+  printf '\nTrusted proxies: %s\n' "$(sed -n 's/^VYRE_TRUSTED_PROXIES=//p' "$DIR/compose.env" 2>/dev/null | head -n 1 | grep . || printf 'none (only this machine)')"
+  printf 'Extra addresses: %s\n' "$(sed -n 's/^VYRE_ALSO_ADDRESS=//p' "$DIR/compose.env" 2>/dev/null | head -n 1 | grep . || printf 'none')"
+}
+# env_set KEY VALUE: compose.env with KEY set to VALUE (removed when VALUE is empty); every other line as it was.
+env_set() {
+  { grep -v "^$1=" "$DIR/compose.env" || true; [ -z "$2" ] || printf '%s=%s\n' "$1" "$2"; } >"$DIR/compose.env.new" || { rm -f "$DIR/compose.env.new"; die "could not write $DIR/compose.env"; }
+  mv -f "$DIR/compose.env.new" "$DIR/compose.env"
+}
+env_get() { sed -n "s/^$1=//p" "$DIR/compose.env" 2>/dev/null | head -n 1; }
+# bridge_gateway: the address the server sees for everything that arrives through a published port (Docker's userland proxy); empty when it cannot be read.
+bridge_gateway() { docker network inspect vyre-server_default -f '{{range .IPAM.Config}}{{.Gateway}} {{end}}' 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1; }
+cmd_proxy() {
+  case "${1:-show}" in
+    show)
+      say "Trusted proxies: $(env_get VYRE_TRUSTED_PROXIES | grep . || printf 'none (only this machine)')"
+      _g=$(bridge_gateway); [ -z "$_g" ] || say "This server's Docker bridge gateway (what a tunnel on this machine looks like from inside): $_g" ;;
+    trust)
+      [ $# -ge 2 ] || die "proxy trust needs a list (for example 172.18.0.1,cf) or none" 2
+      shift
+      _v=$(printf '%s' "$*" | tr -d ' ')
+      [ "$_v" != none ] || _v=""
+      _old=$IFS; IFS=,
+      for _e in $_v; do
+        case "$_e" in
+          cf) ;;
+          */0) IFS=$_old; die "$_e would trust every address. Name the proxy's own address or network." 2 ;;
+          *[!0-9A-Fa-f:./]*|"") IFS=$_old; die "$_e is not an address, a CIDR block or cf." 2 ;;
+          *.*.*.*|*:*) ;;
+          *) IFS=$_old; die "$_e is not an address, a CIDR block or cf." 2 ;;
+        esac
+      done
+      IFS=$_old
+      env_set VYRE_TRUSTED_PROXIES "$_v"
+      say "Trusted proxies: ${_v:-none}. Applies at the next restart (vyre-server restart: about a minute, people stay signed in)." ;;
+    *) die "proxy takes show or trust LIST|none" 2 ;;
+  esac
+}
+cmd_address() {
+  case "${1:-show}" in
+    show) say "Extra addresses: $(env_get VYRE_ALSO_ADDRESS | grep . || printf 'none')" ;;
+    add|remove)
+      [ $# -ge 2 ] || die "address $1 needs an https address (for example https://vyre.example.com)" 2
+      _u=$(printf '%s' "$2" | sed -e 's|/*$||')
+      case "$_u" in https://*) ;; *.*) _u="https://$_u" ;; *) die "$2 is not an address." 2 ;; esac
+      printf '%s' "$_u" | grep -Eq '^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$' || die "$2 must be a plain https address such as https://vyre.example.com (no path, no port)." 2
+      _cur=$(env_get VYRE_ALSO_ADDRESS)
+      _rest=$(printf '%s' "$_cur" | tr ',' '\n' | grep -v -x -e "$_u" -e '' || true)
+      if [ "$1" = add ]; then _new=$(printf '%s\n%s\n' "$_rest" "$_u" | grep . | paste -sd, -); else _new=$(printf '%s\n' "$_rest" | grep . | paste -sd, - || true); fi
+      env_set VYRE_ALSO_ADDRESS "$_new"
+      say "Extra addresses: ${_new:-none}. Applies at the next restart (vyre-server restart: about a minute, people stay signed in)." ;;
+    *) die "address takes show, add URL or remove URL" 2 ;;
+  esac
+}
 # BEGIN errors-js
 # argv: the database, since (ms since the epoch), the most rows. Prints the newest errors (level 40 and above, as doctor counts them), oldest first, one line each.
 ERRORS_JS='try{const{DatabaseSync}=require("node:sqlite");const d=new DatabaseSync(process.argv[1],{readOnly:true});d.exec("PRAGMA busy_timeout=5000");const n={40:"warn",50:"error",60:"fatal"};const rows=d.prepare("SELECT at,level,msg,place,cap,trace_id,attrs FROM logs WHERE level>=40 AND at>=? ORDER BY at DESC LIMIT ?").all(Number(process.argv[2]),Number(process.argv[3])).reverse();for(const r of rows){const a=r.attrs?" "+String(r.attrs).slice(0,300):"";console.log(new Date(r.at).toISOString()+" "+(n[r.level]||"level "+r.level)+" "+r.msg+(r.place?" ["+r.place+"]":"")+(r.cap?" cap="+r.cap:"")+(r.trace_id?" trace="+r.trace_id:"")+a)}d.close()}catch(e){process.stderr.write(String(e&&e.message||e)+"\n");process.exit(1)}'
@@ -939,6 +995,17 @@ check_all() {
     held=$(curl -sS --max-time 5 "$(health_url)" 2>/dev/null | sed -n 's/.*"code":"space\.damaged","message":"\([^"]*\)".*/\1/p' | head -n 1)
     if [ -n "$held" ]; then finding host.healthz down "vyred is holding, not serving: $held Backups are in $BACKUP_DIR."
     else finding host.healthz down "vyred does not answer on 127.0.0.1:$(port)."; fi
+  fi
+  # a proxy in front of this server that it was never told to trust: every visitor then looks like the proxy and https is not recognised
+  if command -v curl >/dev/null 2>&1; then
+    _hz=$(curl -fsS --max-time 5 "$(health_url)" 2>/dev/null || true)
+    _stray=$(printf '%s' "$_hz" | sed -n 's/.*"untrusted_forwarded":\([0-9][0-9]*\).*/\1/p' | head -n 1)
+    if printf '%s' "$_hz" | grep -q '"setting_invalid":true'; then
+      finding host.proxy degraded "VYRE_TRUSTED_PROXIES in $DIR/compose.env has an entry the server could not read, so no proxy is trusted. Fix: vyre-server proxy trust LIST, then vyre-server restart."
+    elif [ -n "$_stray" ] && [ "$_stray" -gt 0 ]; then
+      _gw=$(bridge_gateway)
+      finding host.proxy degraded "$_stray requests arrived through a proxy this server does not trust (headers like X-Forwarded-For). Every visitor then looks like that proxy, sign-in limits are shared and https is not recognised. If it is your tunnel or load balancer: vyre-server proxy trust ${_gw:-PROXY_ADDRESS}[,cf], then vyre-server restart."
+    fi
   fi
   # an update that was rolled back is not tried again (update_skipped); say so until a newer release goes on
   skipped=$(update_skipped_line)
@@ -2012,6 +2079,8 @@ main() {
   case "$cmd" in
     doctor) cmd_doctor "$@" ;;
     status) cmd_status ;;
+    proxy) cmd_proxy "$@" ;;
+    address) cmd_address "$@" ;;
     start) cmd_start ;;
     stop) cmd_stop ;;
     restart) cmd_stop; cmd_start ;;
