@@ -124,6 +124,11 @@ export function rememberSession(
   );
 }
 
+/** Is there a Space opened in the browser that a signed-in Space's own address list could merge? When there is none, the app does not ask the Space for its list at all. */
+export function hasBrowserRow(store: KeyValueStore | undefined = browserStore()): boolean {
+  return readKnown(store).some((k) => k.via === "browser");
+}
+
 /** The origins a signed-in Space listed for itself, as this app keeps addresses; the one it is signed in at is not repeated. */
 function ownAddresses(list: readonly string[], at: string): string[] {
   const out = new Set<string>();
