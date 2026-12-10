@@ -1,7 +1,7 @@
 // A Space reached through the relay (<name>.vyre.run) holds its live link like a direct one (Meier, 10 Dec 2026: "Reconnecting" almost all the time). The real phone shell (relay/client/shell, built as the deploy builds it),
 // served by a local copy of the relay Worker (workerd, from tools/wrangler), in front of a real daemon, in a real Chromium on an https address that is not loopback (so the vault key door is in play).
 // Over RELAY_WALK_S seconds (default 600) it holds one live link and, in the middle of it:
-//   1 the box stops answering for 12 s while the page asks for something: that request fails alone (504), the connection and the live socket are not touched, no "Reconnecting", no new live.opened
+//   1 the box stops answering for 12 s while the page asks for something: that request waits and is answered when the box is back (a request in progress is not killed at the dial limit), the connection and the live socket are not touched, no "Reconnecting", no new live.opened
 //   2 the browser stops the service worker (CDP ServiceWorker.stopAllWorkers): the page learns at once and reconnects (one new live.opened), still no "Reconnecting" in the title bar
 // Needs a Chromium (CHROME_BIN), a web export (VYRE_APP_DIR or apps/app/dist) and tools/wrangler installed (npm ci --prefix tools/wrangler); VYRE_REQUIRE_CHROME=1 makes a missing one a failure.
 import test from "node:test";
@@ -235,7 +235,10 @@ test(
       await sleep(12_000);
       process.kill(daemon.child.pid!, "SIGCONT");
       const status = await answered;
-      assert.equal(status, 504, "the request that outlived the limit failed alone");
+      assert.ok(
+        typeof status === "number" && status !== 504 && status !== 503,
+        `the request held 12 s by the box was answered by the box, not failed at the dial limit (got ${String(status)})`,
+      );
       await sleep(6_000);
       const afterStall = live();
       assert.equal(afterStall.opened, base.opened, "the 12 s stall opened no new live link");

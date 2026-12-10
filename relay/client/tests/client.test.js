@@ -346,3 +346,70 @@ test("client: base32 is RFC 4648 lowercase without padding (the alphabet the box
     assert.equal(base32(utf8(text)), want, text);
   }
 });
+
+test("client: a request the box holds is not cut while the box answers the channel's ping; a box that went silent ends the channel and the request is sent once more", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
+  let served = 0;
+  const world = memoryBoxK({
+    serve: serveWith((s, h) => {
+      served++;
+      if (served === 1) return; // held: no head, for as long as the test wants
+      reply(s, 200, { second: true });
+    }),
+  });
+  const { conn } = setup(t, world);
+  await settle(() => conn.state === "open");
+  const asked = [];
+  const ch = conn.channel;
+  const ping = ch.ping.bind(ch);
+  ch.ping = () => (asked.push(ch.now()), ping());
+  const pending = conn.fetch("/v1/engine/complete", { method: "POST", body: "{}" });
+  let answered = false;
+  pending.then(
+    () => (answered = true),
+    () => {},
+  );
+  await settle(() => served === 1);
+  // 40 s of a held request, the box answering the channel's pings: nothing is cut, the same channel
+  for (let i = 0; i < 40; i++) {
+    t.mock.timers.tick(1000);
+    await settle();
+  }
+  assert.equal(conn.state, "open");
+  assert.equal(world.dials, 1, "no new dial");
+  assert.ok(asked.length >= 1, "the quiet channel asked the box");
+  assert.equal(answered, false);
+  // the box stops answering altogether (its frames no longer arrive): after 45 s of silence the channel is dead and the request goes again on a new one
+  const boxSide = world.channels[0];
+  boxSide.frame = () => {};
+  for (let i = 0; i < 60 && world.dials < 2; i++) {
+    t.mock.timers.tick(1000);
+    await settle();
+  }
+  t.mock.timers.tick(2000);
+  const res = await pending;
+  assert.equal(res.status, 200);
+  assert.equal(world.dials, 2);
+  assert.deepEqual(await res.json(), { second: true });
+});
+
+test("client: the second try of a request that lost its channel waits for a dial no longer than dialMs, and says it was the dial", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
+  const world = memoryBoxK({
+    serve: serveWith(() => {
+      world.sockets.at(-1).drop(1006); // the channel is lost with the request on it
+    }),
+  });
+  const { conn } = setup(t, world);
+  await settle(() => conn.state === "open");
+  world.down = true; // no dial succeeds from now on
+  const pending = conn.fetch("/v1/x", { dialMs: 8000 });
+  const outcome = pending.then(
+    () => "answered",
+    (e) => e,
+  );
+  await settle(() => conn.state !== "open");
+  t.mock.timers.tick(8001);
+  const e = await outcome;
+  assert.equal(/** @type {any} */ (e).dial, true);
+});

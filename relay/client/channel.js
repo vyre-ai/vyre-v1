@@ -49,6 +49,8 @@ export class Channel {
     this.now = info.now || (() => Date.now());
     this.rekeyEvery = info.rekeyEvery || REKEY_EVERY;
     this.opened = this.now();
+    /** the last time any frame from the box arrived and decrypted: proof that the BOX (not only the relay's edge) is there */
+    this.lastRx = this.opened;
     this.closed = false;
     /** @type {Map<number, Stream>} */
     this.streams = new Map();
@@ -99,6 +101,7 @@ export class Channel {
       this.close(4400, "decrypt failed");
       return;
     }
+    this.lastRx = this.now();
     if (this.rx.n % this.rekeyEvery === 0) await this.rx.rekey();
     if (this.closed) return;
     if (pt.length < 5) {
@@ -133,6 +136,11 @@ export class Channel {
       this.streams.delete(id);
       s.onreset(fromUtf8(payload));
     }
+  }
+
+  /** Ask the box to answer on stream 0: its channel code sends the pong back, so an answer proves the box is running, which the relay's own ping does not. */
+  ping() {
+    this.frame(FRAME.ping, 0, EMPTY);
   }
 
   /** Open a stream with this head (a request, or a WebSocket open). */

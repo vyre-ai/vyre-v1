@@ -142,10 +142,12 @@ export function toResponse(res) {
  */
 export function createBridge(o) {
   const waitMs = o.waitMs ?? 8000;
-  // A request the box holds by design (a send that waits for its reply, a long compute, a stream whose head comes with its first event) is not slow and is not killed at the dial limit. What bounds a request the
-  // box never answers: the connection's own liveness (it pings every 60 s and closes the channel after two missed answers, which rejects the request as lost and sends it once more on a new channel), and
-  // this ceiling, the longest the browser lets a worker's request run. A page navigation is not held by design: it keeps `waitMs`.
-  const headMs = o.headMs ?? 300_000;
+  // A request the box holds by design (a send that waits for its reply, a long compute, a stream whose head comes with its first event) is not slow and is not killed at the dial limit. While the
+  // connection is open a request waits, and what proves the box is there is the connection itself: while a request waits the channel asks the box every 15 s it has been quiet and closes after 45 s
+  // of silence (client.js guard), which rejects the request as lost and sends it once more. The one case that proves nothing is a box whose channel answers but whose handler never does; that request
+  // is reset alone, never the connection, after `headMs` (10 min, a page's own patience for one call; the relay allows 32 open streams, so a hung one must not hold a slot for ever). A page
+  // navigation is not held by design: it keeps `waitMs`.
+  const headMs = o.headMs ?? 600_000;
   return {
     /** @param {Request} request @returns {Promise<Response | null>} null: not ours, let the network have it */
     async handle(request) {
@@ -171,7 +173,14 @@ export function createBridge(o) {
           clearTimeout(timer);
           timer = setTimeout(() => ac.abort(), navigation ? waitMs : headMs);
         }
-        const res = await box.fetch(path, { ...init, signal: ac.signal });
+        let res;
+        try {
+          res = await box.fetch(path, { ...init, signal: ac.signal, dialMs: waitMs });
+        } catch (e) {
+          // the request lost its channel and the next one did not open in `waitMs`: the dial is what failed, not the request
+          if (/** @type {any} */ (e)?.dial) dialTimedOut = true;
+          throw e;
+        }
         const out = toResponse(res);
         return navigation ? await withShim(out) : out;
       } catch (e) {
