@@ -27,6 +27,8 @@ export interface ApiToolsDeps {
   isRead?(name: string): boolean;
   /** A file attached to the asker's own message, read as the asker for the model: the picture, or null when it is none (modules/engine/images.ts). Absent: pictures stay attachment lines. */
   image?(who: { asker: string; agentId: string; threadId: string }, fileId: string): Promise<ImagePart | null>;
+  /** Whether a model can be shown pictures (the models catalog): false keeps them as lines, undefined (a model it does not know) sends them. */
+  sees?(model: string, provider: string): boolean | undefined;
   /** What the thread is (kind, Ask scope, plan mode). Default: a plain chat. */
   thread?(threadId: string): Omit<ThreadFacts, "threadId">;
 }
@@ -179,6 +181,7 @@ export function createApiTools(d: ApiToolsDeps): ApiTools {
         return [...now.listed, ...now.searchable.filter((t) => have.has(t.name)), ...extra].map(view).concat(batch);
       };
       const image = d.image;
+      const sees = d.sees;
       return {
         system,
         tools,
@@ -189,6 +192,7 @@ export function createApiTools(d: ApiToolsDeps): ApiTools {
                 image({ asker: input.asker, agentId: input.agent.id, threadId: input.threadId }, fileId),
             }
           : {}),
+        ...(sees ? { sees } : {}),
       };
     },
     runner: toolRunnerFrom(async (call, ctx) => {

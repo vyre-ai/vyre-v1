@@ -40,6 +40,8 @@ export interface SessionContext {
   reload?(): Promise<readonly ApiTool[]>;
   /** A file attached to the asker's own message, read as the asker: the picture, or null when it is not a picture the model can take (or cannot be read). */
   readImage?(fileId: string): Promise<ImagePart | null>;
+  /** Whether the model can be shown pictures, as the models catalog knows it: false keeps them as their lines; undefined (a model it does not know) sends them. */
+  sees?(model: string, provider: string): boolean | undefined;
 }
 
 export interface LoopDeps {
@@ -188,7 +190,7 @@ export function conversationId(spec: Pick<SessionSpec, "threadId" | "agent" | "a
 
 /** Said before anything is sent when the person attached pictures and this account cannot show them to the model: the pictures go as their names only. */
 export const NO_PICTURES_LINE =
-  "The AI account on this chat cannot be shown pictures, so the model reads only the names of the pictures attached. To have them looked at, pick another account in the chat's model menu.";
+  "The model on this chat cannot be shown pictures, so it reads only the names of the pictures attached. To have them looked at, pick a model that can see them in the chat's model menu.";
 
 export const NO_MODEL_LINE =
   "No model is set for this chat. Pick one in the chat's model menu, or set the agent's model in its settings.";
@@ -269,7 +271,8 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
       }
       const log = rows;
       const read = ctx.readImage;
-      const pictures = port.caps.images && read ? (id: string) => read(id) : undefined;
+      const modelSees = ctx.sees?.(model, port.id) !== false;
+      const pictures = port.caps.images && read && modelSees ? (id: string) => read(id) : undefined;
       const seen = new Map<string, ImagePart | null>();
       // pictures the asker attached to the message this turn answers, and an account that cannot be shown them: the chat says so before the model is asked
       const trig = input.trigger;

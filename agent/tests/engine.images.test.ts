@@ -37,7 +37,7 @@ function open(
   adapter: ProviderAdapter,
   model: string,
   answer: (req: Recorded, n: number) => Script,
-  o: { store?: SessionStore; images?: Record<string, ImagePart | null> } = {},
+  o: { store?: SessionStore; images?: Record<string, ImagePart | null>; sees?: (model: string, provider: string) => boolean | undefined } = {},
 ): { session: ReturnType<typeof createLoopSession>; requests: Recorded[]; reads: string[] } {
   const f = fakeFetch(answer);
   const clock = fakeClock();
@@ -49,6 +49,7 @@ function open(
       reads.push(id);
       return pictures[id] ?? null;
     },
+    ...(o.sees ? { sees: o.sees } : {}),
   });
   const port = createKeyPort({
     adapter,
@@ -255,4 +256,36 @@ test("attachedPictures names only the lines whose file is a picture", () => {
     attachedLine("fil_4", ""),
   ].join("\n");
   assert.deepEqual(attachedPictures(body), ["fil_1", "fil_3"]);
+});
+
+test("per model, by the catalog: a model it says cannot see gets the line and no pictures; one it does not know is sent them", async () => {
+  for (const p of PORTS) {
+    const asked: Array<[string, string]> = [];
+    const blind = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER), {
+      sees: (model, provider) => {
+        asked.push([model, provider]);
+        return false;
+      },
+    });
+    const events: DriverEvent[] = [];
+    for await (const e of blind.session.send(turnInput(p.model, [ASK]))) events.push(e);
+    assert.deepEqual(asked, [[p.model, p.adapter.id]], `${p.wire}: the catalog is asked for this model on this provider`);
+    assert.deepEqual(events[0], { type: "text", text: `${NO_PICTURES_LINE}\n\n` }, p.wire);
+    assert.deepEqual(blind.reads, [], `${p.wire}: nothing is read`);
+    assert.deepEqual(picturesIn(p.wire, blind.requests[0]?.body), [], p.wire);
+    const unknown = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER), { sees: () => undefined });
+    await run(unknown.session, p.model, [ASK]);
+    assert.deepEqual(picturesIn(p.wire, unknown.requests[0]?.body), [{ type: "image/png", bytes: [...PNG] }], `${p.wire}: unknown is able`);
+  }
+});
+
+test("a vendor that turns the pictures away is shown plainly", async () => {
+  const refused = open(openrouter, "some/new-model", () => ({
+    status: 400,
+    text: '{"error":{"message":"This model does not support image input."}}',
+  }));
+  const events: DriverEvent[] = [];
+  for await (const e of refused.session.send(turnInput("some/new-model", [ASK]))) events.push(e);
+  const err = events.find((e) => e.type === "error") as { message: string } | undefined;
+  assert.match(err?.message ?? "", /turned the pictures away: it cannot see them/);
 });

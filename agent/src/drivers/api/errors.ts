@@ -32,7 +32,12 @@ const OPENCODE_SESSION_MISSING = /MissingSessionID|missing x-opencode-session/i;
 /**
  * A provider refusal in plain words, when Vyre knows what it means; null for the rest, which keep "The provider answered <status>: <text>".
  */
+/** A vendor turning pictures away: the model cannot read images, whatever the words. */
+const PICTURES_REFUSED = /(image|vision|multi-?modal|image_url|inline_?data)[^.]{0,80}(not supported|unsupported|does not support|cannot|isn't supported|not enabled|not allowed)|(does not support|doesn't support|not support)[^.]{0,40}(image|vision)/i;
+
 export function plainRefusal(status: number, text: string): string | null {
+  if ((status === 400 || status === 422) && PICTURES_REFUSED.test(text))
+    return "The model on this chat turned the pictures away: it cannot see them. Pick a model that can in the chat's model menu, or send the message again without the pictures.";
   if (status === 400 && OPENCODE_SESSION_MISSING.test(text))
     return "OpenCode Go turned the chat away because it carried no session id, which this version of Vyre should send. Update Vyre, or use another AI account until then.";
   return null;
