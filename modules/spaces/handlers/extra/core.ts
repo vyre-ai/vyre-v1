@@ -273,7 +273,8 @@ async function spaceRow(ctx: ExtraCtx, p: Profile) {
     fingerprint,
     address: observedAddress ?? p.address,
     ...(hostedOn ? { hostedOn } : {}),
-    ...(addresses && addresses.length > 0 ? { addresses } : {}),
+    // only to a person (the app they sign in with): an agent has no use for the Space's other addresses and is not handed them
+    ...(addresses && addresses.length > 0 && ctx.principal.kind === "person" ? { addresses } : {}),
     defaults: p.defaults,
     timezone,
     createdAt: madeAt ?? p.createdAt,

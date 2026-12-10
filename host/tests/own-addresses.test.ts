@@ -87,10 +87,14 @@ test("a booted Space writes an invite on the address the person is on, and on th
       },
     }),
     fetch: caddyFetch,
-    session: (h) =>
-      /^Bearer tok-owner$/.test(String(h["authorization"] ?? ""))
-        ? { space: "spc_core", principal: { kind: "person", id: "usr_olivia" }, device: "own-addr" }
-        : null,
+    session: (h) => {
+      const a = String(h["authorization"] ?? "");
+      if (a === "Bearer tok-owner")
+        return { space: "spc_core", principal: { kind: "person", id: "usr_olivia" }, device: "own-addr" };
+      if (a === "Bearer tok-agent")
+        return { space: "spc_core", principal: { kind: "agent", id: "agt_scout" }, actingFor: "usr_noah" };
+      return null;
+    },
     intervals: { fast: 3_600_000, slow: 3_600_000, encryption: 3_600_000, commands: 3_600_000, hooks: 3_600_000 },
   });
   const port = Number(new URL(d.url).port);
@@ -174,6 +178,9 @@ test("a booted Space writes an invite on the address the person is on, and on th
     const anon = await post("/v1/spaces/get", {}, { host: "direct.example.com", authorization: "" });
     assert.notEqual(anon.status, 200);
     assert.equal(anon.body.data?.space?.addresses, undefined);
+    // an agent is not handed the list, whatever it could read of the profile
+    const agent = await post("/v1/spaces/get", {}, { host: "direct.example.com", authorization: "Bearer tok-agent" });
+    assert.equal(agent.body.data?.space?.addresses, undefined, JSON.stringify(agent.body).slice(0, 200));
   } finally {
     setTrust(NO_TRUST);
     await d.stop();

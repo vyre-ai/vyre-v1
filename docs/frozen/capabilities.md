@@ -1134,3 +1134,11 @@ Signed: 27 Nov 2026, lead.
 - Cost: one indexed read per folder row (`MAX(updated_at)` over the folder's live files), beside the child counts the row already reads.
 - Declared errors: unchanged. Snapshot: docs/frozen/snapshots/files.json.
 - Signed: 30 Nov 2026, lead.
+
+## 10 Dec 2026: spaces.get tells a signed-in person every address the Space answers on (lane meier-direct, PR #965), for the lead to sign
+
+- What changed, additive in shape: the Space row that `spaces.get` returns, and that `spaces.update`, `spaces.timezone.set` and `spaces.switch_address` return, gains one optional field `addresses`: a list of origins (the Space's first public address and the extra addresses its admin allow-listed with VYRE_ALSO_ADDRESS). It is read from the server's own settings, never from the request, and it is returned only to a person (an agent, and a caller who is not signed in, never get it). Nothing removed, renamed or made required.
+- Why: a member who has a Space in the desktop app under its relay name and then adds its own address saw two rows of the same Space. The Space now says which addresses are its own, so the app merges a row by exact address and never by name.
+- Hashes (docs/frozen/snapshots/spaces.json), before 1.0.1 and after: `spaces.get@1` 3683f27160bf to c118b9a30034; `spaces.update@1` e1f9eac8ed6d to b424902394ea; `spaces.timezone.set@1` abff1fe655f5 to bbef2065612c; `spaces.switch_address@1` 5002f38b312d to 38dbc372c056 (all four share the Space row).
+- Declared errors: unchanged. Test: host/tests/own-addresses.test.ts (a signed-in person gets the list whatever Host asked; no session and an agent do not).
+- Signed: pending, the lead.

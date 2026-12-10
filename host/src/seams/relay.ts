@@ -23,6 +23,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { PROOF_HEADER, proofFor } from "./visitor-proof.ts";
+import { FORWARD_HEADERS } from "../daemon/proxy-trust.ts";
 import { ed25519Pair, ed25519Sign, x25519Pair, x25519Public, x25519Shared } from "../../../kernel/src/seal/index.ts";
 
 const subtle = globalThis.crypto.subtle;
@@ -514,7 +515,13 @@ const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIO
  * Headers that say who is calling or how they arrived, or that this server itself vouches with. A visitor on a relay name writes their own request head, so none of these may come from it: the daemon
  * believes them on the loopback hop this request arrives on (proxy-trust.ts, visitor-proof.ts, the relay marker), and a forged one would pick the visitor's own sign-in bucket or claim https. The seam adds
  * only what it knows itself, after this.
+ *
+ * Why a deny list and not an allow list: this one function also carries a hosted site's or service's own requests (servePublic with `a` or `s`) and any client's headers through the sealed channel; what a
+ * hosted app or a third-party client sends is open-ended, so an allow list would break them. The deny list has two locks that do not depend on remembering a name: CALLER_HEADERS is the list proxy-trust.ts
+ * itself reads (a header added there is removed here with it), and the patterns below take whole families (x-forwarded-*, cf-*, the headers the server vouches with). Anything else the daemon might one day
+ * believe from loopback must be added to proxy-trust.ts's list, which a test in relay.forged.test.ts holds to this seam.
  */
+const CALLER_HEADERS: ReadonlySet<string> = new Set(FORWARD_HEADERS);
 const VOUCHED =
   /^(x-forwarded-|x-vyre-(?:remote|visitor|via|box|user|public-)|x-original-|x-cluster-|cf-|fastly-|x-real-ip$|forwarded$|true-client-ip$|x-client-ip$|client-ip$|via$)/;
 
@@ -523,7 +530,14 @@ function cleanHeaders(h: unknown): Record<string, string> {
   if (typeof h !== "object" || h === null) return out;
   for (const [k, v] of Object.entries(h as Record<string, unknown>)) {
     const name = k.toLowerCase();
-    if (typeof v === "string" && !HOP.has(name) && !VOUCHED.test(name) && /^[a-z0-9-]{1,64}$/.test(name)) out[name] = v;
+    if (
+      typeof v === "string" &&
+      !HOP.has(name) &&
+      !VOUCHED.test(name) &&
+      !CALLER_HEADERS.has(name) &&
+      /^[a-z0-9-]{1,64}$/.test(name)
+    )
+      out[name] = v;
   }
   out["x-vyre-via"] = "relay";
   return out;

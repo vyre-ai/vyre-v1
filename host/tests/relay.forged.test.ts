@@ -191,3 +191,42 @@ test("a hook request carries only the relay's own address entry, whatever header
     g.close();
   }
 });
+
+test("every header proxy-trust.ts reads to decide the caller is removed by the seam, so a header added there cannot be forgotten here", async () => {
+  const { FORWARD_HEADERS } = await import("../src/daemon/proxy-trust.ts");
+  const g = await gateway();
+  try {
+    const headers = Object.fromEntries(FORWARD_HEADERS.map((h) => [h, "198.51.100.1"]));
+    const s: Stream = {
+      id: 1,
+      head: { method: "GET", path: "/healthz-x", headers },
+      body: [],
+      bodyBytes: 0,
+      ended: true,
+    };
+    const ch = {
+      streams: new Map([[1, s]]),
+      respond: () => undefined,
+      write: () => undefined,
+      end: () => undefined,
+      reset: () => undefined,
+    } as unknown as Channel;
+    serveStream(s, ch, g.port);
+    for (
+      let i = 0;
+      i < 100 &&
+      !(() => {
+        try {
+          return g.seen();
+        } catch {
+          return null;
+        }
+      })();
+      i++
+    )
+      await new Promise((r) => setTimeout(r, 20));
+    for (const h of FORWARD_HEADERS) assert.equal(g.seen().headers[h], undefined, h);
+  } finally {
+    g.close();
+  }
+});
