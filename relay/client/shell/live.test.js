@@ -309,3 +309,117 @@ test("guard: every file of the app that opens a WebSocket is a stream in the lis
       `${s} is in the list`,
     );
 });
+
+// ---- a worker the browser stopped (Meier, 10 Dec 2026) ---------------------------------------------------------------------------------------------------------------------------------------
+// The worker's channel and sockets die with it; a fresh one holds none. The page must learn at once, not when its own heartbeat finds the link dead 40 s later.
+
+test("a page's socket opened before the worker started is closed with 1006 when the new worker says it started; one opened since is kept", () => {
+  /** @type {any} */ let listener = null;
+  const posted = /** @type {any[]} */ ([]);
+  class Native {}
+  const sandbox = /** @type {any} */ ({
+    navigator: {
+      serviceWorker: {
+        controller: { postMessage: (/** @type {any} */ m) => posted.push(m) },
+        addEventListener: (/** @type {string} */ _t, /** @type {any} */ f) => {
+          listener = f;
+        },
+      },
+    },
+    location: { href: "https://alex.vyre.run/home", protocol: "https:", host: "alex.vyre.run" },
+    URL,
+    Uint8Array,
+    ArrayBuffer,
+    btoa,
+    atob,
+    String,
+    Object,
+    Number,
+    Date,
+  });
+  sandbox.window = sandbox;
+  sandbox.WebSocket = Native;
+  vm.runInNewContext(SHIM_SOURCE, sandbox);
+  const old = new sandbox.WebSocket("wss://alex.vyre.run/sync/v1/ws?ticket=a");
+  /** @type {string[]} */ const events = [];
+  old.onclose = (/** @type {any} */ e) => events.push(`close:${e.code}:${e.wasClean}`);
+  listener({ data: { vyreWs: { t: "open", id: 1 } } });
+  const fresh = new sandbox.WebSocket("wss://alex.vyre.run/sync/v1/ws?ticket=b");
+  fresh.onclose = () => events.push("fresh closed");
+  // the worker started 5 s after `old` was made and before `fresh`: `old` is lost, `fresh` is not (its open message went to this worker)
+  const at = Date.now() + 5000;
+  old._at = Date.now() - 20_000;
+  fresh._at = at + 100;
+  listener({ data: { vyreWs: { t: "worker-start", at } } });
+  assert.deepEqual(events, ["close:1006:false"]);
+  assert.equal(old.readyState, 3);
+  assert.equal(fresh.readyState, 0);
+});
+
+test("a fresh worker told of a page's heartbeat or close for a socket it never opened answers the page at once", () => {
+  const live = createLive({ conn: () => ({ socket: () => fakeSocket() }) });
+  const p = page("c9");
+  live.message(p, { vyreWs: { t: "send", id: 3, text: '{"t":"hb"}' } });
+  assert.deepEqual(p.got.pop(), { t: "close", id: 3, code: 1006, reason: "connection lost", wasClean: false });
+  live.message(p, { vyreWs: { t: "close", id: 4, code: 1000 } });
+  assert.deepEqual(p.got.pop(), { t: "close", id: 4, code: 1000, reason: "", wasClean: true });
+});
+
+test("a tab that comes to the front asks for a new worker, at most once an hour", () => {
+  /** @type {any} */ let onVisible = null;
+  let updates = 0;
+  let nowMs = 1_000_000;
+  class FakeDate {
+    static now() {
+      return nowMs;
+    }
+  }
+  const sandbox = /** @type {any} */ ({
+    navigator: {
+      serviceWorker: {
+        controller: { postMessage: () => undefined },
+        addEventListener: () => undefined,
+        getRegistration: () => Promise.resolve({ update: () => (updates++, Promise.resolve()) }),
+      },
+    },
+    document: {
+      visibilityState: "hidden",
+      addEventListener: (/** @type {string} */ t, /** @type {any} */ f) => {
+        if (t === "visibilitychange") onVisible = f;
+      },
+    },
+    location: { href: "https://alex.vyre.run/home", protocol: "https:", host: "alex.vyre.run" },
+    URL,
+    Uint8Array,
+    ArrayBuffer,
+    btoa,
+    atob,
+    String,
+    Object,
+    Number,
+    Date: FakeDate,
+  });
+  sandbox.window = sandbox;
+  sandbox.WebSocket = class {};
+  vm.runInNewContext(SHIM_SOURCE, sandbox);
+  const front = async () => {
+    sandbox.document.visibilityState = "visible";
+    onVisible();
+    await Promise.resolve();
+    await Promise.resolve();
+    sandbox.document.visibilityState = "hidden";
+  };
+  return (async () => {
+    await front();
+    assert.equal(updates, 0, "just loaded: the page load itself looked");
+    nowMs += 30 * 60_000;
+    await front();
+    assert.equal(updates, 0, "half an hour: not yet");
+    nowMs += 31 * 60_000;
+    await front();
+    assert.equal(updates, 1, "an hour on: asks");
+    nowMs += 5 * 60_000;
+    await front();
+    assert.equal(updates, 1, "and not again for an hour");
+  })();
+});

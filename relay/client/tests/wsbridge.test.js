@@ -238,3 +238,12 @@ test("a page that sends bad base64 sends nothing and breaks nothing", () => {
   ws.send("still works");
   assert.deepEqual(w.opened[0].sent, ["still works"]);
 });
+
+test("a socket this side does not know (the worker or the app was started again) is told to the page at once: a send gets a lost close, a close gets its own answer", () => {
+  const posted = /** @type {any[]} */ ([]);
+  const bridge = createWsBridge({ open: () => new FakeSocket("x"), post: (m) => posted.push(m) });
+  bridge.fromPage({ t: "send", id: 7, text: "hb" });
+  assert.deepEqual(posted.pop(), { t: "close", id: 7, code: 1006, reason: "connection lost", wasClean: false });
+  bridge.fromPage({ t: "close", id: 8, code: 1000 });
+  assert.deepEqual(posted.pop(), { t: "close", id: 8, code: 1000, reason: "", wasClean: true });
+});
