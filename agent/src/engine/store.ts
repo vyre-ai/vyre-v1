@@ -81,7 +81,10 @@ export function settleRows(rows: readonly LogRow[]): LogRow[] {
     if (m.calls.every((c) => answered.has(c.id))) {
       out.push(
         r,
-        ...results.filter((x) => x.kind === "msg" && x.msg.role === "tool" && m.calls.some((c) => c.id === x.msg.callId)),
+        ...results.filter((x) => {
+          const id = x.kind === "msg" && x.msg.role === "tool" ? x.msg.callId : null;
+          return id !== null && m.calls.some((c) => c.id === id);
+        }),
       );
     } else if (m.text !== "") out.push({ ...r, msg: { role: "assistant", text: m.text, calls: [] } });
   }
