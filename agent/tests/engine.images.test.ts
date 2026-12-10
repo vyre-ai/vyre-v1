@@ -8,8 +8,8 @@ import type { SessionContext } from "../src/engine/loop.ts";
 import { createKeyPort } from "../src/engine/ports/key.ts";
 import { createMemoryStore } from "../src/engine/store.ts";
 import type { SessionStore } from "../src/engine/store.ts";
-import { keyWire } from "../src/engine/fake-model.ts";
-import type { FakeStep, KeyWire } from "../src/engine/fake-model.ts";
+import { keyWire } from "../src/engine/testing/fake-model.ts";
+import type { FakeStep, KeyWire } from "../src/engine/testing/fake-model.ts";
 import { attachedFiles, attachedLine } from "../src/turn-engine/attached.ts";
 import { anthropic } from "../src/drivers/api/anthropic.ts";
 import { google } from "../src/drivers/api/google.ts";
@@ -171,7 +171,7 @@ test("the session's log keeps the file id, never the bytes, and the picture is r
     const store = createMemoryStore();
     const first = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER), { store });
     await run(first.session, p.model, [ASK]);
-    const row = [...store.rows.values()][0] ?? "";
+    const row = JSON.stringify([...store.rows.values()][0] ?? []); // the rows as the store keeps them
     assert.ok(row.includes("fil_1"), p.wire);
     assert.ok(!row.includes(B64), `${p.wire}: no bytes in the log`);
     const second = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER), { store });
