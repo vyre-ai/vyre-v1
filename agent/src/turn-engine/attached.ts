@@ -21,3 +21,19 @@ export function attachedFiles(body: string): string[] {
   }
   return out;
 }
+
+const PICTURE = /\.(?:png|jpe?g|gif|webp)$/i;
+
+/** The file ids of the attachment lines whose file name says it is a picture (the kinds a model is sent: png, jpeg, gif, webp). A line with no name is not counted. */
+export function attachedPictures(body: string): string[] {
+  const out: string[] = [];
+  for (const raw of body.split("\n")) {
+    const m = LINE.exec(raw.trim());
+    if (!m) continue;
+    const inner = m[1] ?? "";
+    const named = NAMED.exec(inner);
+    const name = named ? inner.slice(0, named.index).trim() : "";
+    if (named?.[1] !== undefined && PICTURE.test(name) && !out.includes(named[1])) out.push(named[1]);
+  }
+  return out;
+}

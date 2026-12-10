@@ -27,7 +27,7 @@ import type { Summarize } from "../drivers/api/messages.ts";
 import { createPrefixTracker, orderSystem, prefixHash } from "../drivers/api/prefix.ts";
 import type { PrefixStats } from "../drivers/api/prefix.ts";
 import type { ApiTool, ImagePart, Msg, SystemBlock, ToolCall, Usage } from "../drivers/api/types.ts";
-import { attachedFiles } from "../turn-engine/attached.ts";
+import { attachedFiles, attachedPictures } from "../turn-engine/attached.ts";
 import type { ModelPort, PortEvent, StepRequest } from "./port.ts";
 import { conversation as conversationOf, finishedRows, foldedSeq, keepsLog, logKey, saidSince, settleRows } from "./store.ts";
 import type { LogRow, SessionStore } from "./store.ts";
@@ -167,7 +167,7 @@ function trusts(rows: readonly LogRow[], input: TurnInput): boolean {
   const up = foldedSeq(rows);
   for (const r of [...input.history, ...(input.trigger ? [input.trigger] : [])])
     if (r.threadSeq > up && r.author.kind === "agent" && r.author.id === input.agent.id) {
-      const b = bare(r.body);
+      const b = bare(r.body).split(bare(NO_PICTURES_LINE)).join("");
       if (b !== "" && !said.includes(b)) return false;
     }
   return true;
@@ -185,6 +185,10 @@ export function conversationId(spec: Pick<SessionSpec, "threadId" | "agent" | "a
     : `${spec.threadId}|${spec.agent.id}`;
   return `vyre-${sha256b64(where).slice(0, 32)}`;
 }
+
+/** Said before anything is sent when the person attached pictures and this account cannot show them to the model: the pictures go as their names only. */
+export const NO_PICTURES_LINE =
+  "The AI account on this chat cannot be shown pictures, so the model reads only the names of the pictures attached. To have them looked at, pick another account in the chat's model menu.";
 
 export const NO_MODEL_LINE =
   "No model is set for this chat. Pick one in the chat's model menu, or set the agent's model in its settings.";
@@ -267,6 +271,16 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
       const read = ctx.readImage;
       const pictures = port.caps.images && read ? (id: string) => read(id) : undefined;
       const seen = new Map<string, ImagePart | null>();
+      // pictures the asker attached to the message this turn answers, and an account that cannot be shown them: the chat says so before the model is asked
+      const trig = input.trigger;
+      if (
+        pictures === undefined &&
+        trig &&
+        trig.author.kind === "person" &&
+        trig.author.id === input.asker &&
+        attachedPictures(trig.body).length > 0
+      )
+        yield { type: "text", text: `${NO_PICTURES_LINE}\n\n` };
       const maxSteps = deps.maxSteps ?? MAX_STEPS;
       for (let step = 0; step < maxSteps; step++) {
         if (ac.signal.aborted || closed) return;

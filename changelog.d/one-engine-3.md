@@ -1,1 +1,2 @@
 - A picture attached to a chat now reaches an agent on an Anthropic, OpenAI, Google, OpenRouter or xAI key as the picture itself, read with the access of the person the agent is working for, instead of only a line naming the file.
+- When a chat runs on an AI account that cannot be shown pictures (a local model, a custom endpoint, OpenCode Go), a reply to a message with a picture attached now opens by saying so, and the model reads only the picture's name.

@@ -3,21 +3,21 @@
 // and a picture is read once per send however many steps the turn takes.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLoopSession, MAX_IMAGES } from "../src/engine/loop.ts";
+import { createLoopSession, MAX_IMAGES, NO_PICTURES_LINE } from "../src/engine/loop.ts";
 import type { SessionContext } from "../src/engine/loop.ts";
 import { createKeyPort } from "../src/engine/ports/key.ts";
 import { createMemoryStore } from "../src/engine/store.ts";
 import type { SessionStore } from "../src/engine/store.ts";
 import { keyWire } from "../src/engine/testing/fake-model.ts";
 import type { FakeStep, KeyWire } from "../src/engine/testing/fake-model.ts";
-import { attachedFiles, attachedLine } from "../src/turn-engine/attached.ts";
+import { attachedFiles, attachedLine, attachedPictures } from "../src/turn-engine/attached.ts";
 import { anthropic } from "../src/drivers/api/anthropic.ts";
 import { google } from "../src/drivers/api/google.ts";
 import { custom, local, openai, openrouter, opencodeGo, xai } from "../src/drivers/api/openai.ts";
 import { authorize, ctx, fakeClock, fakeFetch, msg, spec, turnInput, MODELS } from "../src/drivers/api/testing.ts";
 import type { Recorded, Script } from "../src/drivers/api/testing.ts";
 import type { ImagePart, ProviderAdapter } from "../src/drivers/api/types.ts";
-import type { StoredMessage } from "../src/turn-engine/types.ts";
+import type { DriverEvent, StoredMessage } from "../src/turn-engine/types.ts";
 
 /** The first bytes of a PNG file and a few more: what the provider must receive, byte for byte. */
 const PNG = Uint8Array.from([
@@ -206,4 +206,53 @@ test("attachment lines read back to their file ids", () => {
   );
   assert.deepEqual(attachedFiles(`${attachedLine("fil_1", "a.png")}\n${attachedLine("fil_1", "a.png")}`), ["fil_1"]);
   assert.deepEqual(attachedFiles("[Attached: no id here]"), []);
+});
+
+test("an account that cannot be shown pictures: the chat says so before the model is asked, and the picture goes as its line", async () => {
+  for (const adapter of [local, custom, opencodeGo]) {
+    const { session, requests } = open(adapter, "m-1", () => keyWire("openai", ANSWER));
+    const events: DriverEvent[] = [];
+    let sentBeforeLine = -1;
+    for await (const e of session.send(turnInput("m-1", [ASK]))) {
+      if (events.length === 0) sentBeforeLine = requests.length;
+      events.push(e);
+    }
+    assert.deepEqual(events[0], { type: "text", text: `${NO_PICTURES_LINE}\n\n` }, adapter.id);
+    assert.equal(sentBeforeLine, 0, `${adapter.id}: said before anything is sent`);
+    assert.equal(events.at(-1)?.type, "done", adapter.id);
+    assert.ok(!JSON.stringify(requests[0]?.body).includes(NO_PICTURES_LINE), `${adapter.id}: the model is not told the line`);
+  }
+  // an account that takes pictures says nothing of the kind, and a message with no picture says nothing either
+  for (const p of PORTS) {
+    const { session } = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER));
+    for await (const e of session.send(turnInput(p.model, [ASK])))
+      assert.ok(!(e.type === "text" && e.text.includes(NO_PICTURES_LINE)), p.wire);
+  }
+  const plain = open(local, "m-1", () => keyWire("openai", ANSWER));
+  const pdf = msg(1, "dana", `Read this\n${attachedLine("fil_2", "notes.pdf")}`);
+  for await (const e of plain.session.send(turnInput("m-1", [pdf])))
+    assert.ok(!(e.type === "text" && e.text.includes(NO_PICTURES_LINE)), "a pdf is no picture");
+});
+
+test("the line is the chat's own words: after it, the session's log is still gone on from", async () => {
+  const store = createMemoryStore();
+  const look: FakeStep = { text: ["Let me check."], calls: [{ id: "call_1", name: "records_list", input: {} }], inputTokens: 9, outputTokens: 2 };
+  const first = open(local, "m-1", (_r, n) => keyWire("openai", n === 0 ? look : ANSWER), { store });
+  await run(first.session, "m-1", [ASK]);
+  // the chat holds the reply as the person saw it: the line, then the model's words
+  const reply = msg(2, "intake", `${NO_PICTURES_LINE}\n\nLet me check.A chart.`, "agent");
+  const second = open(local, "m-1", () => keyWire("openai", ANSWER), { store });
+  await run(second.session, "m-1", [ASK, reply, msg(3, "dana", "Thanks.")]);
+  assert.ok(JSON.stringify(second.requests[0]?.body).includes("done"), "the tool result of the first turn is still sent");
+});
+
+test("attachedPictures names only the lines whose file is a picture", () => {
+  const body = [
+    "Look",
+    attachedLine("fil_1", "chart.PNG"),
+    attachedLine("fil_2", "notes.pdf"),
+    attachedLine("fil_3", "photo.jpeg"),
+    attachedLine("fil_4", ""),
+  ].join("\n");
+  assert.deepEqual(attachedPictures(body), ["fil_1", "fil_3"]);
 });
