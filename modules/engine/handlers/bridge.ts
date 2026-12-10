@@ -1792,7 +1792,7 @@ export function createBridge(o: BridgeOptions): Bridge {
     const body = got.message.body + (await pointers(reader(ctx, known.author.id), got.message));
     ctx.db.run("UPDATE engine_messages SET body = ? WHERE id = ?", body, messageId);
     // the engine's own session logs read the message as the chat now has it (cli-sessions.ts)
-    followEdit(ctx.db, threadId, messageId, body, known.threadSeq);
+    followEdit(ctx.db, threadId, messageId, body);
     return {};
   }
 
@@ -1903,18 +1903,7 @@ export const bridgeConsumers = {
             ? (event.payload["messageIds"] as unknown[]).map(String)
             : []
           : [str(event.payload["messageId"])];
-      const named = event.name === "message.deleted" ? str(event.payload["threadId"]) : "";
-      const known = sqlMessages(ctx.db, ctx.now);
-      return {
-        removed: followDelete(ctx.db, {
-          messages: ids
-            .filter((id) => id !== "")
-            .map((id) => {
-              const m = known.get(id);
-              return { id, threadId: named !== "" ? named : (m?.threadId ?? null), seq: m?.threadSeq ?? null };
-            }),
-        }),
-      };
+      return { removed: followDelete(ctx.db, { messageIds: ids.filter((id) => id !== "") }) };
     },
   },
   "engine.signin_resume": {
