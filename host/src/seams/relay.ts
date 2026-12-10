@@ -853,7 +853,13 @@ const refuseInvite = (s: Stream, ch: Channel): void => {
 };
 
 /** Exported for the test that drives it with a stand-in channel. */
-export function serveStream(s: Stream, ch: Channel, localPort: number, scope: InviteScope | null = null): void {
+export function serveStream(
+  s: Stream,
+  ch: Channel,
+  localPort: number,
+  scope: InviteScope | null = null,
+  visitor: string | null = null,
+): void {
   const path0 =
     typeof s.head["ws"] === "string" ? s.head["ws"] : typeof s.head["path"] === "string" ? s.head["path"] : "";
   if (!path0.startsWith("/") || path0.startsWith("//") || path0.length > 4096) {
@@ -861,6 +867,11 @@ export function serveStream(s: Stream, ch: Channel, localPort: number, scope: In
     return;
   }
   const headers = cleanHeaders(s.head["headers"]);
+  // the address the relay saw when this channel opened, vouched with the same MAC as a public request's: the gateway then counts each visitor on its own. No address (an older relay) leaves the connection's own.
+  if (visitor) {
+    headers["x-vyre-visitor"] = visitor;
+    headers[PROOF_HEADER] = proofFor(visitor);
+  }
   if (scope) {
     // signed out by construction: whatever the device sends, no session crosses an invite channel
     delete headers["authorization"];
@@ -1222,7 +1233,8 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
             ...(typeof r.slug === "string" ? { slug: r.slug } : {}),
           });
       } else if (m.t === "p.req" || m.t === "p.body") onPublic(ws, m as unknown as Record<string, unknown>);
-      else if (m.t === "open") openData(String(m.c));
+      else if (m.t === "open")
+        openData(String(m.c), typeof m.ip === "string" && /^[0-9A-Fa-f:.]{2,45}$/.test(m.ip) ? m.ip : null);
       else if (m.t === "close") {
         data.get(String(m.c))?.close(1000);
         data.delete(String(m.c));
@@ -1275,7 +1287,7 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
     return null;
   }
 
-  function openData(c: string): void {
+  function openData(c: string, ip: string | null = null): void {
     if (stopped || !keys || data.has(c) || !/^[A-Za-z0-9_-]{1,64}$/.test(c)) return;
     const k = keys;
     const ws = new WS(`${base}/v1/box?route=${route}&c=${encodeURIComponent(c)}&t=${encodeURIComponent(ticket)}`);
@@ -1338,7 +1350,7 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
             return;
           }
           const sc = scope;
-          channel = new Channel(transport, hs.send!, hs.recv!, (s, ch) => serveStream(s, ch, o.localPort(), sc));
+          channel = new Channel(transport, hs.send!, hs.recv!, (s, ch) => serveStream(s, ch, o.localPort(), sc, ip));
         })
         .catch(() => {});
     };

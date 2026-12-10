@@ -1345,3 +1345,19 @@ for (const hibernateEveryEvent of [false, true]) {
 }
 
 // Re-run on the merged main so this file reports ok in the final run (P-L10_02).
+
+test("the open message names the visitor's address when the edge gave one, and nothing when it did not", async (t) => {
+  const rt = world(t, {});
+  const b = await box(rt);
+  await b.s.json(); // ready
+  const withIp = sock(rt, `/v1/device?route=${b.route}`, "203.0.113.9");
+  await withIp.open();
+  const first = await b.s.json();
+  assert.equal(first.t, "open");
+  assert.equal(first.ip, "203.0.113.9");
+  const without = sock(rt, `/v1/device?route=${b.route}`);
+  await without.open();
+  const second = await b.s.json();
+  assert.equal(second.t, "open");
+  assert.notEqual(second.ip, "203.0.113.9", "another visitor does not inherit the first one's address");
+});

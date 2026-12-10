@@ -12,6 +12,7 @@
 // The loopback-only doors (/local/*: the daemon's stop, the Chrome and team-link routes, the local Vault key) do NOT use this file. They test the raw socket and refuse a proxy header outright (local-key.ts isLocal).
 import type http from "node:http";
 import net from "node:net";
+import { verifiedVisitor, visitorOfRequest } from "../seams/visitor-proof.ts";
 
 interface Net {
   readonly v: 4 | 6;
@@ -188,7 +189,13 @@ export function clientOf(
   req: Pick<http.IncomingMessage, "headers"> & { socket: { remoteAddress?: string | undefined; encrypted?: boolean } },
   t: Trust = current,
 ): Client {
-  return clientFrom(req.socket.remoteAddress, req.headers, req.socket.encrypted === true, t);
+  const c = clientFrom(req.socket.remoteAddress, req.headers, req.socket.encrypted === true, t);
+  // a request the relay carried to this daemon on loopback names its visitor with a MAC only this process can make (seams/visitor-proof.ts); that visitor is the caller, the hop itself stays what it was
+  if (verifiedVisitor(req)) {
+    const v = normalizeIp(visitorOfRequest(req));
+    if (v) return { ...c, address: v };
+  }
+  return c;
 }
 
 // ---- what the doctor reports: a hop that is not trusted but sends forwarded headers is a proxy nobody told the server about (Meier, 10 Dec 2026: every caller looked like the Docker bridge).

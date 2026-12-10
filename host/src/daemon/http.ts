@@ -2,6 +2,7 @@
 import http from "node:http";
 import type { GatewayReq, GatewayRes } from "../gateway.ts";
 import { safeUrl } from "../safe-url.ts";
+import { verifiedVisitor, visitorOfRequest } from "../seams/visitor-proof.ts";
 
 export const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
@@ -55,7 +56,8 @@ export function requestListener(d: HttpDeps): http.RequestListener {
         }
         const headers: Record<string, string | undefined> = {};
         for (const [k, v] of Object.entries(req.headers)) headers[k] = Array.isArray(v) ? v.join(", ") : v;
-        headers["x-vyre-remote"] = req.socket.remoteAddress ?? ""; // after the copy: the socket's word, never the client's
+        // after the copy: the socket's word, never the client's; or the visitor the relay vouched for with its MAC (seams/visitor-proof.ts), so each relay visitor has a sign-in bucket of their own
+        headers["x-vyre-remote"] = verifiedVisitor(req) ? visitorOfRequest(req) : (req.socket.remoteAddress ?? "");
         let body: unknown;
         if (method !== "GET" && method !== "HEAD") {
           const b = await readBody(req);
