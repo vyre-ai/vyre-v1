@@ -16,6 +16,7 @@ import { sessionWorkKey, workBlocks } from "../../../agent/src/tools/work-cards.
 import { ALL_AGENTS, route as routeOf } from "../../../lib/route.ts";
 import { localClock, readPublicTime } from "../../../lib/presence.ts";
 import { eraseOwn } from "../own-subagents.ts";
+import { followDelete, followEdit } from "../cli-sessions.ts";
 import { hasReads } from "../../../host/src/seams/answer-reads.ts";
 import { chatAudience, othersRead } from "../../../lib/audience.ts";
 import { findProgram } from "../cli-programs.ts";
@@ -1787,11 +1788,10 @@ export function createBridge(o: BridgeOptions): Bridge {
     const known = sqlMessages(ctx.db, ctx.now).get(messageId);
     if (!known) return { skipped: "unknown" };
     const got = (await reader(ctx, known.author.id)("chat.message.get", { threadId, messageId })) as { message: Row };
-    ctx.db.run(
-      "UPDATE engine_messages SET body = ? WHERE id = ?",
-      got.message.body + (await pointers(reader(ctx, known.author.id), got.message)),
-      messageId,
-    );
+    const body = got.message.body + (await pointers(reader(ctx, known.author.id), got.message));
+    ctx.db.run("UPDATE engine_messages SET body = ? WHERE id = ?", body, messageId);
+    // the engine's own session logs read the message as the chat now has it (cli-sessions.ts)
+    followEdit(ctx.db, threadId, messageId, body, known.threadSeq);
     return {};
   }
 
@@ -1890,6 +1890,31 @@ export const bridgeConsumers = {
         ...(event.name === "thread.erased" ? { threadId: str(event.payload["threadId"]) } : {}),
       }),
     }),
+  },
+  // a message deleted, a chat erased or old transcripts purged: the engine's session logs let them go too (cli-sessions.ts followDelete), summaries that held them included
+  "engine.session_logs_follow": {
+    on: ["message.deleted", "thread.erased", "transcripts.purged"],
+    run: async (ctx: EngineCtx, event: BridgeEvent): Promise<{ removed: number }> => {
+      if (event.name === "thread.erased") return { removed: followDelete(ctx.db, { threadId: str(event.payload["threadId"]) }) };
+      const ids =
+        event.name === "transcripts.purged"
+          ? Array.isArray(event.payload["messageIds"])
+            ? (event.payload["messageIds"] as unknown[]).map(String)
+            : []
+          : [str(event.payload["messageId"])];
+      const named = event.name === "message.deleted" ? str(event.payload["threadId"]) : "";
+      const known = sqlMessages(ctx.db, ctx.now);
+      return {
+        removed: followDelete(ctx.db, {
+          messages: ids
+            .filter((id) => id !== "")
+            .map((id) => {
+              const m = known.get(id);
+              return { id, threadId: named !== "" ? named : (m?.threadId ?? null), seq: m?.threadSeq ?? null };
+            }),
+        }),
+      };
+    },
   },
   "engine.signin_resume": {
     // a sign-in saved in the Vault, or an AI account connected (provider.added: a pasted key, a subscription sign-in, a Space key) or shared with the Space: a turn waiting for a sign-in goes on

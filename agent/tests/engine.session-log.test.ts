@@ -1,4 +1,4 @@
-// A key session keeps a log of its own (agent/src/engine/store.ts, team/v1/DESIGN-one-engine.md part 3): every step, tool calls and results included, saved after each one. A new
+// A key session keeps a log of its own (agent/src/engine/store.ts, team/v1/DESIGN-one-engine.md parts 3 and 8): every step, tool calls and results included, appended as it finishes. A new
 // session for the same chat, agent and person (a server restart) goes on from that log and adds only the chat messages after it, on every key port. A log the chat does not agree
 // with is not used; a step cut off by Stop keeps its words and loses the unanswered calls.
 import test from "node:test";
@@ -8,8 +8,8 @@ import type { LoopSession } from "../src/engine/loop.ts";
 import { createKeyPort } from "../src/engine/ports/key.ts";
 import { createMemoryStore, settle } from "../src/engine/store.ts";
 import type { SessionStore } from "../src/engine/store.ts";
-import { keyWire } from "../src/engine/fake-model.ts";
-import type { FakeStep, KeyWire } from "../src/engine/fake-model.ts";
+import { keyWire } from "../src/engine/testing/fake-model.ts";
+import type { FakeStep, KeyWire } from "../src/engine/testing/fake-model.ts";
 import { anthropic } from "../src/drivers/api/anthropic.ts";
 import { google } from "../src/drivers/api/google.ts";
 import { openai } from "../src/drivers/api/openai.ts";
@@ -180,6 +180,30 @@ test("Stop while a tool runs: the log keeps the words and drops the unanswered c
     assert.ok(body.includes("Let me look."), `${p.wire}: what the person saw stays`);
     assert.ok(!body.includes("call_1"), `${p.wire}: the call with no result is not sent`);
     assert.ok(body.includes("Email the first one."), p.wire);
+  }
+});
+
+test("the log is append-only: each finished step adds only its own rows, and the next send adds only what came after, on every key port", async () => {
+  for (const p of PORTS) {
+    const store = createMemoryStore();
+    const first = open(p, store, (_r, n) => keyWire(p.wire, n === 0 ? LOOK : ANSWER));
+    await run(first.session, p.model, [ASK]);
+    // the ask with the step that called a tool and its result, then the answer
+    assert.deepEqual(
+      store.written.map((w) => w.rows),
+      [3, 1],
+      p.wire,
+    );
+    const second = open(p, store, () => keyWire(p.wire, NEXT));
+    await run(second.session, p.model, [ASK, REPLY, FOLLOW]);
+    // the new message and the reply to it; nothing written before is written again
+    assert.deepEqual(
+      store.written.map((w) => w.rows),
+      [3, 1, 2],
+      p.wire,
+    );
+    const total = [...store.rows.values()].reduce((n, r) => n + r.length, 0);
+    assert.equal(total, 6, `${p.wire}: every row was written once`);
   }
 });
 

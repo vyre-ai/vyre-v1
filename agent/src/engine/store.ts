@@ -1,6 +1,8 @@
-// The session's log (team/v1/DESIGN-one-engine.md part 3): what the model has seen and done in a chat, step by step, kept on the Space so a session goes on after a server restart.
-// The loop (loop.ts) loads it when a session opens and saves it after every finished step; the host keeps it in SQL (modules/engine/cli-sessions.ts engine_sessions). The log is
-// provider neutral (drivers/api/types.ts Msg), so it follows the person's turn to another account. One log per chat, agent and person: two people never share one (their access differs).
+// The session's log (team/v1/DESIGN-one-engine.md parts 3 and 8): what the model has seen and done in a chat, step by step, kept on the Space so a session goes on after a server
+// restart. The log is append-only: one row per entry (a chat message, an assistant step, a tool result), and a compaction is a `mark` row that holds the compacted head and says
+// "read from here". A save is the insert of the rows a step added; a load reads from the newest mark on. The host keeps the rows in SQL (modules/engine/cli-sessions.ts
+// engine_session_rows). The log is provider neutral (drivers/api/types.ts Msg), so it follows the person's turn to another account. One log per chat, agent and person: two people
+// never share one (their access differs; part 8 item 2 lays out the other choice).
 import type { Msg } from "../drivers/api/types.ts";
 import type { SessionSpec } from "../turn-engine/types.ts";
 
@@ -10,21 +12,34 @@ export interface LogKey {
   person: string;
 }
 
-export interface SessionLog {
-  v: 1;
-  /** The conversation as the model reads it, compaction included. Every tool call in it has its results. */
-  messages: Msg[];
-  /** The last chat message folded into the log: the next send adds only the ones after it. */
-  upToSeq: number;
-  /** What the agent said in the turns since `upToSeq` (its words, joined): its own chat messages after `upToSeq` that this explains are already in the log as its replies. */
-  said: string;
-  at: number;
-}
+/** One row of the log. */
+export type LogRow =
+  | {
+      kind: "msg";
+      msg: Msg;
+      /** The chat message this row is (a person's message, or the agent's own reply as the chat holds it): an edit or a delete of it in the chat changes or removes the row. */
+      messageId?: string;
+      /** That message's place in the chat. The largest one in the log is the last chat message folded in: the next send adds only the ones after it. */
+      chatSeq?: number;
+      /** Read into the row before it when both are the person's (or both the agent's plain words): rows from the chat are joined this way, the loop's own rows are not. */
+      join?: boolean;
+      /** The words in front of the message body ("Ana: "), so an edit of the body keeps them. */
+      prefix?: string;
+    }
+  | {
+      kind: "mark";
+      /** The conversation up to here, compacted: the rows before this one are never read again. */
+      base: Msg[];
+      /** The last chat message the compaction covered. */
+      chatSeq: number;
+    };
 
 /** Where logs are kept. Absent: the loop builds the conversation from the chat on every send, as the key route did before. */
 export interface SessionStore {
-  load(k: LogKey): SessionLog | null | Promise<SessionLog | null>;
-  save(k: LogKey, log: SessionLog): void | Promise<void>;
+  /** The rows from the newest mark on, oldest first; null or empty when there is no log. */
+  load(k: LogKey): readonly LogRow[] | null | Promise<readonly LogRow[] | null>;
+  /** Add rows at the end. A mark among them makes every row before it unread (the store may remove those). */
+  append(k: LogKey, rows: readonly LogRow[]): void | Promise<void>;
 }
 
 export const logKey = (spec: Pick<SessionSpec, "threadId" | "agent" | "asker">): LogKey => ({
@@ -38,61 +53,146 @@ export const keepsLog = (spec: Pick<SessionSpec, "threadId" | "tools" | "lean">)
   spec.tools !== "none" && spec.lean !== true && !spec.threadId.startsWith("oneshot_");
 
 /**
- * The log as it may be sent again: a step whose tool calls did not all get a result (Stop while a call ran, a call held for a person's yes) keeps its words and loses the calls,
- * since every provider refuses a call with no result. Results whose call is gone go too.
+ * A step whose tool calls did not all get a result (Stop while a call ran, a call held for a person's yes) keeps its words and loses the calls, since every provider refuses a call
+ * with no result. Results whose call is gone go too. Works on rows so a row keeps what it came from.
  */
-export function settle(messages: readonly Msg[]): Msg[] {
-  const out: Msg[] = [];
-  for (let i = 0; i < messages.length; i++) {
-    const m = messages[i];
-    if (!m || m.role === "tool") continue; // a result is kept only with the step that asked for it, below
-    if (m.role === "user" || m.calls.length === 0) {
-      out.push(m);
+export function settleRows(rows: readonly LogRow[]): LogRow[] {
+  const out: LogRow[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]!;
+    if (r.kind === "mark") {
+      out.push(r);
       continue;
     }
-    const results: Msg[] = [];
-    while (messages[i + 1]?.role === "tool") {
-      i += 1;
-      const r = messages[i];
-      if (r) results.push(r);
+    const m = r.msg;
+    if (m.role === "tool") continue; // a result is kept only with the step that asked for it, below
+    if (m.role === "user" || m.calls.length === 0) {
+      out.push(r);
+      continue;
     }
-    const answered = new Set(results.map((r) => (r.role === "tool" ? r.callId : "")));
+    const results: LogRow[] = [];
+    while (true) {
+      const next = rows[i + 1];
+      if (!next || next.kind !== "msg" || next.msg.role !== "tool") break;
+      i += 1;
+      results.push(next);
+    }
+    const answered = new Set(results.map((x) => (x.kind === "msg" && x.msg.role === "tool" ? x.msg.callId : "")));
     if (m.calls.every((c) => answered.has(c.id))) {
-      out.push(m, ...results.filter((r) => r.role === "tool" && m.calls.some((c) => c.id === r.callId)));
-    } else if (m.text !== "") out.push({ role: "assistant", text: m.text, calls: [] });
+      out.push(
+        r,
+        ...results.filter((x) => x.kind === "msg" && x.msg.role === "tool" && m.calls.some((c) => c.id === x.msg.callId)),
+      );
+    } else if (m.text !== "") out.push({ ...r, msg: { role: "assistant", text: m.text, calls: [] } });
   }
   return out;
 }
 
-/** The stored text back to a log; anything that is not a log of this version is no log (the next send builds from the chat). */
-export function decodeLog(text: string | null | undefined): SessionLog | null {
-  if (!text) return null;
-  try {
-    const j = JSON.parse(text) as Partial<SessionLog>;
-    if (j.v !== 1 || !Array.isArray(j.messages) || typeof j.upToSeq !== "number") return null;
-    return {
-      v: 1,
-      messages: j.messages,
-      upToSeq: j.upToSeq,
-      said: typeof j.said === "string" ? j.said : "",
-      at: j.at ?? 0,
-    };
-  } catch {
-    return null;
-  }
+/** The same rule on bare messages (a log built before rows, a compacted head). */
+export function settle(messages: readonly Msg[]): Msg[] {
+  return settleRows(messages.map((msg) => ({ kind: "msg", msg }))).map((r) => (r as { msg: Msg }).msg);
 }
 
-export const encodeLog = (log: SessionLog): string => JSON.stringify(log);
+/** How many rows from the start are finished: every step among them has all of its results. A step still waiting is not saved until it is finished or the send ends. */
+export function finishedRows(rows: readonly LogRow[]): number {
+  let done = 0;
+  let open = new Set<string>();
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]!;
+    if (r.kind === "msg" && r.msg.role === "assistant" && r.msg.calls.length > 0) {
+      if (open.size > 0) return done;
+      open = new Set(r.msg.calls.map((c) => c.id));
+      continue;
+    }
+    if (r.kind === "msg" && r.msg.role === "tool") {
+      open.delete(r.msg.callId);
+      if (open.size === 0) done = i + 1;
+      continue;
+    }
+    if (open.size > 0) return done;
+    done = i + 1;
+  }
+  return open.size > 0 ? done : rows.length;
+}
 
-/** A store in memory, for tests and for a computer with no database: it survives a session, not a process. */
-export function createMemoryStore(): SessionStore & { rows: Map<string, string> } {
-  const rows = new Map<string, string>();
+/** A row's words joined onto the row before, the way the chat's messages are read (drivers/api/messages.ts pushMerged). */
+function joinInto(out: Msg[], m: Msg): void {
+  const last = out[out.length - 1];
+  if (last && last.role === "user" && m.role === "user") {
+    out[out.length - 1] = { ...last, text: `${last.text}\n\n${m.text}` };
+    return;
+  }
+  if (last && last.role === "assistant" && last.calls.length === 0 && m.role === "assistant" && m.calls.length === 0) {
+    out[out.length - 1] = { role: "assistant", text: `${last.text}\n\n${m.text}`, calls: [] };
+    return;
+  }
+  out.push(m);
+}
+
+/** The conversation the rows make, as the model reads it. Every provider wants it to open with the user: a chat that opens with the agent's reply reads it as an earlier reply. */
+export function conversation(rows: readonly LogRow[]): Msg[] {
+  const out: Msg[] = [];
+  let fromChat = false;
+  for (const r of rows) {
+    if (r.kind === "mark") {
+      out.length = 0;
+      out.push(...r.base);
+      fromChat = false;
+      continue;
+    }
+    if (out.length === 0) fromChat = r.join === true;
+    if (r.join) joinInto(out, r.msg);
+    else out.push(r.msg);
+  }
+  const first = out[0];
+  if (fromChat && first && first.role === "assistant") out[0] = { role: "user", text: `(earlier reply) ${first.text}` };
+  return out;
+}
+
+/** The last chat message the rows fold in. */
+export function foldedSeq(rows: readonly LogRow[]): number {
+  let n = 0;
+  for (const r of rows) if (r.chatSeq !== undefined && r.chatSeq > n) n = r.chatSeq;
+  return n;
+}
+
+/** What the agent said after the last chat message the rows fold in: its own chat messages after that are already in the log as its replies when these words explain them. */
+export function saidSince(rows: readonly LogRow[]): string {
+  const up = foldedSeq(rows);
+  let from = 0;
+  rows.forEach((r, i) => {
+    if (r.chatSeq !== undefined && r.chatSeq === up) from = i + 1;
+  });
+  let said = "";
+  for (const r of rows.slice(from)) if (r.kind === "msg" && r.msg.role === "assistant") said += r.msg.text;
+  return said;
+}
+
+/** A store in memory, for tests and for a computer with no database: it survives a session, not a process. `written` counts what each append wrote. */
+export function createMemoryStore(): SessionStore & {
+  rows: Map<string, LogRow[]>;
+  written: Array<{ rows: number; bytes: number }>;
+} {
+  const rows = new Map<string, LogRow[]>();
+  const written: Array<{ rows: number; bytes: number }> = [];
   const id = (k: LogKey): string => `${k.threadId}|${k.agentId}|${k.person}`;
   return {
     rows,
-    load: (k) => decodeLog(rows.get(id(k))),
-    save(k, log) {
-      rows.set(id(k), encodeLog(log));
+    written,
+    load(k) {
+      const all = rows.get(id(k));
+      if (!all) return null;
+      let from = 0;
+      all.forEach((r, i) => {
+        if (r.kind === "mark") from = i;
+      });
+      return structuredClone(all.slice(from));
+    },
+    append(k, add) {
+      written.push({ rows: add.length, bytes: add.reduce((n, r) => n + JSON.stringify(r).length, 0) });
+      const all = rows.get(id(k)) ?? [];
+      all.push(...structuredClone(add));
+      rows.set(id(k), all);
     },
   };
 }

@@ -4,8 +4,8 @@
 //              waits for sendToolResult, and steps again; a message injected meanwhile (steering) joins the next step
 //   compact    before each step the log is shortened when it passes 80% of the model's window (drivers/api/messages.ts)
 //   cancel     aborts the step in flight and releases any wait for a tool result; the generator ends without an error event
-//   log        with a store, the session keeps its own log of every step (tool calls and results included) and saves it after each one, so the next send, in this process or
-//              after a restart, goes on from it and adds only the chat messages that came after; without one it builds the conversation from the chat on every send
+//   log        with a store, the session keeps its own log of every step (tool calls and results included) and appends each finished step to it, so the next send, in this
+//              process or after a restart, goes on from it and adds only the chat messages that came after; without one it builds the conversation from the chat on every send
 //   caching    the stable system blocks and the sorted tool list are hashed (drivers/api/prefix.ts); each step notes whether the prefix matched the one before
 // Moved from drivers/api/session.ts, where it was the key route's own loop with the HTTP call inside it; the call is now the key port (ports/key.ts).
 import { invalidateReads } from "../tools/reads-epoch.ts";
@@ -20,14 +20,15 @@ import type {
   TurnInput,
 } from "../turn-engine/types.ts";
 import { sha256b64 } from "../../../kernel/src/seal/wire.ts";
-import { cap, compact, fixedTokens, pushMerged, threadMessages } from "../drivers/api/messages.ts";
+import { cap, compact, fixedTokens, threadMessages } from "../drivers/api/messages.ts";
+import { speaker } from "../turn-engine/context.ts";
 import type { Summarize } from "../drivers/api/messages.ts";
 import { createPrefixTracker, orderSystem, prefixHash } from "../drivers/api/prefix.ts";
 import type { PrefixStats } from "../drivers/api/prefix.ts";
-import type { ApiTool, Msg, SystemBlock, ToolCall, Usage } from "../drivers/api/types.ts";
+import type { ApiTool, SystemBlock, ToolCall, Usage } from "../drivers/api/types.ts";
 import type { ModelPort, PortEvent, StepRequest } from "./port.ts";
-import { keepsLog, logKey, settle } from "./store.ts";
-import type { SessionLog, SessionStore } from "./store.ts";
+import { conversation as conversationOf, finishedRows, foldedSeq, keepsLog, logKey, saidSince, settleRows } from "./store.ts";
+import type { LogRow, SessionStore } from "./store.ts";
 
 export interface SessionContext {
   system: SystemBlock[];
@@ -64,28 +65,73 @@ const MAX_STEPS = 40;
 /** Without any whitespace: a chat message and the words that made it are compared this way, since the reply may be put together with other spacing. */
 const bare = (s: string): string => s.replace(/\s+/g, "");
 
-/** The last chat message the input holds. */
-function lastSeq(input: TurnInput): number {
-  let n = input.trigger?.threadSeq ?? 0;
-  for (const r of input.history) if (r.threadSeq > n) n = r.threadSeq;
-  return n;
+/**
+ * The chat's messages as log rows, one per message, read the way threadMessages reads them (drivers/api/messages.ts): the conversation these rows make is the one it builds. Each
+ * row names its chat message, so an edit or a delete in the chat reaches it. With `afterSeq`, only the messages after it, and not the agent's own (its log holds its replies).
+ */
+export function chatRows(input: TurnInput, afterSeq?: number): LogRow[] {
+  const self = input.agent.id;
+  const all: StoredMessage[] = [...input.history];
+  if (input.trigger && !all.some((r) => r.id === input.trigger?.id)) all.push(input.trigger);
+  const others = new Set<string>();
+  let anyAgent = false;
+  for (const r of all) {
+    if (r.author.kind === "agent" && r.author.id === self) continue;
+    others.add(r.author.id);
+    if (r.author.kind === "agent") anyAgent = true;
+  }
+  const named = others.size > 1 || anyAgent;
+  const out: LogRow[] = [];
+  for (const r of all) {
+    const mine = r.author.kind === "agent" && r.author.id === self;
+    if (r.body.trim() === "") continue;
+    if (afterSeq !== undefined && (mine || r.threadSeq <= afterSeq)) continue;
+    const prefix = !mine && named ? `${speaker(input.context, r.author.id)}: ` : "";
+    out.push({
+      kind: "msg",
+      msg: mine ? { role: "assistant", text: r.body, calls: [] } : { role: "user", text: `${prefix}${r.body}` },
+      messageId: r.id,
+      chatSeq: r.threadSeq,
+      join: true,
+      ...(prefix !== "" ? { prefix } : {}),
+    });
+  }
+  if (input.resumed) {
+    const r = input.resumed;
+    const body = typeof r.result.content === "string" ? r.result.content : JSON.stringify(r.result.content ?? null);
+    out.push({
+      kind: "msg",
+      msg: {
+        role: "user",
+        text: `(tool ${r.toolName} ${r.approved ? "was approved" : "was declined"}; ${r.result.ok ? "result" : "error"}: ${cap(body)})`,
+      },
+      join: true,
+    });
+  }
+  if (input.notice) out.push({ kind: "msg", msg: { role: "user", text: `(Vyre: ${input.notice})` }, join: true });
+  return out;
+}
+
+/** "(continue)" when the conversation would not end with the person: every provider wants the last word to be the user's. */
+function withContinue(rows: LogRow[]): LogRow[] {
+  const last = conversationOf(rows).at(-1);
+  if (!last || last.role !== "user") rows.push({ kind: "msg", msg: { role: "user", text: "(continue)" }, join: true });
+  return rows;
 }
 
 /**
- * The conversation for this send from the stored log and the chat messages after it. Null when the log cannot be trusted: one of the agent's own messages after it was not said
- * through this log (a turn on another route, or one the log lost to a crash), and then the conversation is built from the chat as before.
+ * Whether the stored rows can be gone on from: every one of the agent's own chat messages after the last one they fold in was said through them. Not so after a turn on another
+ * route, or one the log lost to a crash: then the conversation is built from the chat as before.
  */
-function fromLog(log: SessionLog, input: TurnInput): Msg[] | null {
-  const said = bare(log.said);
-  const rows = [...input.history, ...(input.trigger ? [input.trigger] : [])];
-  for (const r of rows)
-    if (r.threadSeq > log.upToSeq && r.author.kind === "agent" && r.author.id === input.agent.id) {
+function trusts(rows: readonly LogRow[], input: TurnInput): boolean {
+  const said = bare(saidSince(rows));
+  const up = foldedSeq(rows);
+  for (const r of [...input.history, ...(input.trigger ? [input.trigger] : [])])
+    if (r.threadSeq > up && r.author.kind === "agent" && r.author.id === input.agent.id) {
       const b = bare(r.body);
-      if (b !== "" && !said.includes(b)) return null;
+      if (b !== "" && !said.includes(b)) return false;
     }
-  const out = [...log.messages];
-  for (const m of threadMessages(input, log.upToSeq)) pushMerged(out, m);
-  return out;
+  return true;
 }
 
 const zero = (): Usage => ({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
@@ -135,14 +181,22 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
     const ac = new AbortController();
     abort = ac;
     results.clear();
-    let messages: Msg[] | null = null;
-    let upToSeq = lastSeq(input);
-    let said = "";
-    /** The log as it stands: called after every finished step and when the send ends for any reason. A store that fails never fails the turn. */
-    const persist = async (): Promise<void> => {
-      if (!store || messages === null) return;
+    /** The log of this send: what was loaded, then what the send adds. The conversation the model reads is made from it (store.ts conversation). */
+    let rows: LogRow[] | null = null;
+    /** How many of `rows` the store already holds. */
+    let saved = 0;
+    /**
+     * Appends what the store does not hold yet: after every step only the finished rows (a step still waiting for results is saved when it finishes), and at the end of the send
+     * the rest, a step left without all of its results losing its calls (store.ts settleRows). A store that fails never fails the turn.
+     */
+    const persist = async (end: boolean): Promise<void> => {
+      if (!store || rows === null) return;
+      const upto = end ? rows.length : finishedRows(rows);
+      if (upto <= saved) return;
+      const add = rows.slice(saved, upto);
+      saved = upto;
       try {
-        await store.save(key, { v: 1, messages: settle(messages), upToSeq, said, at: deps.now() });
+        await store.append(key, end ? settleRows(add) : add);
       } catch {
         /* the next send builds from the chat */
       }
@@ -154,7 +208,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
       let hash = prefixHash(system, ctx.tools, model);
       let fixed = fixedTokens(system, ctx.tools);
       const window = windowFor(port.modelName(model), port.id);
-      let stored: SessionLog | null = null;
+      let stored: readonly LogRow[] | null = null;
       if (store) {
         try {
           stored = await store.load(key);
@@ -162,17 +216,26 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
           stored = null;
         }
       }
-      const kept = stored ? fromLog(stored, input) : null;
-      if (stored && kept) upToSeq = Math.max(upToSeq, stored.upToSeq);
-      messages = kept ?? threadMessages(input);
+      if (!store) rows = [{ kind: "mark", base: threadMessages(input), chatSeq: 0 }];
+      else if (stored && stored.length > 0 && trusts(stored, input)) {
+        rows = withContinue([...stored, ...chatRows(input, foldedSeq(stored))]);
+        saved = stored.length;
+      } else {
+        // no log yet, or one that cannot be gone on from: a new one from the chat; a mark with nothing before it makes an old one unread
+        rows = withContinue([...(stored && stored.length > 0 ? [{ kind: "mark" as const, base: [], chatSeq: 0 }] : []), ...chatRows(input)]);
+      }
+      const log = rows;
       const maxSteps = deps.maxSteps ?? MAX_STEPS;
       for (let step = 0; step < maxSteps; step++) {
         if (ac.signal.aborted || closed) return;
+        let messages = conversationOf(log);
         const c = await compact(fixed, messages, window, deps.summarize, input.keep);
         if (c.dropped > 0) {
           compactions += 1;
           invalidateReads(input.turnId); // what the turn read earlier may be gone from the model's view (agent/src/tools/reads-epoch.ts)
           messages = c.messages;
+          // the compaction is a mark in the log: the rows before it are not read again
+          log.push({ kind: "mark", base: c.messages, chatSeq: foldedSeq(log) });
         }
         const req: StepRequest = {
           model,
@@ -196,7 +259,6 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
         for await (const d of port.step(req, ac.signal)) {
           if (d.type === "text") {
             text += d.text;
-            said += d.text;
             spoke = true;
             yield { type: "text", text: d.text };
           } else if (d.type === "thinking") yield { type: "thinking", text: d.text };
@@ -221,13 +283,13 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
               message: d.message,
               ...(d.retryAfterMs !== undefined ? { resetsAt: deps.now() + d.retryAfterMs } : {}),
             };
-            if (spoke) messages.push({ role: "assistant", text, calls: [] });
+            if (spoke) log.push({ kind: "msg", msg: { role: "assistant", text, calls: [] } });
             return;
           }
         }
         if (ac.signal.aborted) {
           // what was said before Stop stays in the log: the person saw it
-          if (spoke) messages.push({ role: "assistant", text, calls: [] });
+          if (spoke) log.push({ kind: "msg", msg: { role: "assistant", text, calls: [] } });
           return;
         }
         const inTokens = port.inputIncludesCache
@@ -256,16 +318,19 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
         if (pending.length > 0) {
           // the step is complete: these calls are the whole batch, and results may come back in any order
           yield { type: "tool_wait" };
-          messages.push({ role: "assistant", text, calls: pending });
+          log.push({ kind: "msg", msg: { role: "assistant", text, calls: pending } });
           for (const p of pending) {
             const r = await waitFor(p.id, ac.signal);
             if (r === null) return;
-            messages.push({
-              role: "tool",
-              callId: p.id,
-              name: p.name,
-              ok: r.ok,
-              content: cap(typeof r.content === "string" ? r.content : JSON.stringify(r.content ?? null)),
+            log.push({
+              kind: "msg",
+              msg: {
+                role: "tool",
+                callId: p.id,
+                name: p.name,
+                ok: r.ok,
+                content: cap(typeof r.content === "string" ? r.content : JSON.stringify(r.content ?? null)),
+              },
             });
           }
           // A tool the search just found is callable in the very next step. The new ones go at the end, so the tools already sent keep their place and the cached prefix up to them stays valid.
@@ -281,18 +346,21 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
             }
           }
         } else if (text !== "") {
-          messages.push({ role: "assistant", text, calls: [] });
+          log.push({ kind: "msg", msg: { role: "assistant", text, calls: [] } });
         }
         // Steering: a message that arrived during the step is read before the next step. At the end of a reply it earns another reply.
         const steer = injected.splice(0, injected.length);
         for (const m of steer) {
-          if (m.threadSeq > upToSeq) upToSeq = m.threadSeq;
-          messages.push({
-            role: "user",
-            text: m.author.kind === "agent" || m.author.id !== input.asker ? `${m.author.id}: ${m.body}` : m.body,
+          const prefix = m.author.kind === "agent" || m.author.id !== input.asker ? `${m.author.id}: ` : "";
+          log.push({
+            kind: "msg",
+            msg: { role: "user", text: `${prefix}${m.body}` },
+            messageId: m.id,
+            chatSeq: m.threadSeq,
+            ...(prefix !== "" ? { prefix } : {}),
           });
         }
-        await persist();
+        await persist(false);
         if (pending.length === 0 && steer.length === 0) {
           yield { type: "done" };
           return;
@@ -306,7 +374,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
     } finally {
       if (abort === ac) abort = null;
       ac.abort();
-      await persist();
+      await persist(true);
     }
   }
 

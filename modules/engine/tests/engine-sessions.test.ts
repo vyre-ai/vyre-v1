@@ -1,57 +1,207 @@
-// The engine loop's log kept in the Space's database (cli-sessions.ts engine_sessions): saved and read back whole, one per chat, agent and person, and forgotten with the engine
-// session ids when Vyre compacts the chat, Rewind undoes part of it, or the people in it change (forgetSessions).
+// The engine loop's log kept in the Space's database (cli-sessions.ts engine_session_rows, team/v1/DESIGN-one-engine.md part 8): append-only, one row per entry, a compaction a mark
+// that says "read from here". A save costs the same at step 5,000 as at step 5; a load reads from the newest mark; one log per chat, agent and person; forgotten with the engine
+// session ids (forgetSessions); and it follows the chat: an edited message reads as edited, a deleted one is gone, and a summary that held one is not used again.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { forgetSessions, loadLog, logStore, resumeId, saveLog, saveResumeId } from "../cli-sessions.ts";
+import {
+  BLOB_OVER,
+  appendRows,
+  followDelete,
+  followEdit,
+  forgetSessions,
+  loadRows,
+  logStore,
+  resumeId,
+  saveResumeId,
+} from "../cli-sessions.ts";
 import { harness, NOW } from "../fixtures/harness.ts";
-import type { SessionLog } from "../../../agent/src/engine/store.ts";
+import type { Db } from "../projections.ts";
+import { conversation } from "../../../agent/src/engine/store.ts";
+import type { LogRow } from "../../../agent/src/engine/store.ts";
+import { createLoopSession } from "../../../agent/src/engine/loop.ts";
+import { createKeyPort } from "../../../agent/src/engine/ports/key.ts";
+import { keyWire } from "../../../agent/src/engine/testing/fake-model.ts";
+import { anthropic } from "../../../agent/src/drivers/api/anthropic.ts";
+import { authorize, ctx, fakeClock, fakeFetch, msg, spec, turnInput, MODELS } from "../../../agent/src/drivers/api/testing.ts";
 
 const key = { threadId: "thr_1", agentId: "agt_billing", person: "usr_olivia" };
-const log = (text: string): SessionLog => ({
-  v: 1,
-  messages: [
-    { role: "user", text },
-    { role: "assistant", text: "", calls: [{ id: "c1", name: "records_list", input: { type: "lead" } }] },
-    { role: "tool", callId: "c1", name: "records_list", content: "Rivera Holdings", ok: true },
-    { role: "assistant", text: "One lead.", calls: [] },
-  ],
-  upToSeq: 4,
-  said: "One lead.",
-  at: NOW,
+
+const ask = (text: string, id = "msg_1", seq = 1): LogRow => ({
+  kind: "msg",
+  msg: { role: "user", text },
+  messageId: id,
+  chatSeq: seq,
+  join: true,
+});
+/** One step of the model: a call and its result. */
+const step = (i: number, content = `result ${i}`): LogRow[] => [
+  { kind: "msg", msg: { role: "assistant", text: "", calls: [{ id: `c${i}`, name: "records_list", input: { page: i } }] } },
+  { kind: "msg", msg: { role: "tool", callId: `c${i}`, name: "records_list", content, ok: true } },
+];
+
+/** The database with every statement and the bytes of its arguments counted. */
+function counted(db: Db): Db & { statements: number; bytes: number; reset(): void } {
+  const c = {
+    statements: 0,
+    bytes: 0,
+    reset() {
+      c.statements = 0;
+      c.bytes = 0;
+    },
+    all: (sql: string, ...args: unknown[]) => {
+      c.statements += 1;
+      return db.all(sql, ...args);
+    },
+    run: (sql: string, ...args: unknown[]) => {
+      c.statements += 1;
+      for (const a of args) c.bytes += typeof a === "string" ? a.length : 8;
+      return db.run(sql, ...args);
+    },
+  };
+  return c;
+}
+
+const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+
+test("saving step 5,000 costs what saving step 5 costs: the same statements and bytes, and no slower", () => {
+  const h = harness();
+  const db = counted(h.db);
+  appendRows(db, key, [ask("Page through every lead.")], NOW);
+  const cost = (): { statements: number; bytes: number; ms: number } => {
+    db.reset();
+    const t = performance.now();
+    appendRows(db, key, step(0), NOW);
+    return { statements: db.statements, bytes: db.bytes, ms: performance.now() - t };
+  };
+  for (let i = 1; i < 5; i++) appendRows(db, key, step(i), NOW);
+  const early: Array<{ statements: number; bytes: number; ms: number }> = [];
+  for (let i = 0; i < 50; i++) early.push(cost());
+  for (let i = 5; i < 5_000; i++) appendRows(db, key, step(i), NOW);
+  const late: Array<{ statements: number; bytes: number; ms: number }> = [];
+  for (let i = 0; i < 50; i++) late.push(cost());
+  assert.equal(late[0]!.statements, early[0]!.statements, "the same statements");
+  assert.equal(late[0]!.bytes, early[0]!.bytes, "the same bytes written");
+  const e = median(early.map((x) => x.ms)),
+    l = median(late.map((x) => x.ms));
+  console.log(`save of one step: ${e.toFixed(3)} ms at step 5, ${l.toFixed(3)} ms at step 5,000 (median of 50)`);
+  assert.ok(l < e * 4 + 0.5, `a save at step 5,000 took ${l.toFixed(3)} ms against ${e.toFixed(3)} ms at step 5`);
+  // the log reads back whole and in order
+  const rows = loadRows(h.db, key)!;
+  assert.equal(rows.length, 1 + 2 * (4 + 50 + 4_995 + 50)); // the ask, then every step saved above
 });
 
-test("a saved log reads back whole, and a later save replaces it", () => {
+test("a load reads from the newest mark on, and a mark removes the rows before it", () => {
   const h = harness();
-  assert.equal(loadLog(h.db, key), null);
-  saveLog(h.db, key, log("Who is new?"), NOW);
-  assert.deepEqual(loadLog(h.db, key), log("Who is new?"));
-  saveLog(h.db, key, log("Who is newer?"), NOW + 1);
-  assert.deepEqual(loadLog(h.db, key)?.messages[0], { role: "user", text: "Who is newer?" });
+  appendRows(h.db, key, [ask("Who is new?"), ...step(1), ...step(2)], NOW);
+  appendRows(h.db, key, [{ kind: "mark", base: [{ role: "user", text: "(summary) two pages read" }], chatSeq: 1 }], NOW);
+  appendRows(h.db, key, step(3), NOW);
+  const rows = loadRows(h.db, key)!;
+  assert.deepEqual(
+    rows.map((r) => r.kind),
+    ["mark", "msg", "msg"],
+  );
+  assert.equal((h.db.all("SELECT COUNT(*) AS n FROM engine_session_rows") as Array<{ n: number }>)[0]!.n, 3);
+  assert.equal(conversation(rows)[0]?.role, "user");
+});
+
+test("a long tool result is kept once by its hash, never in the row, and reads back whole", () => {
+  const h = harness();
+  const big = "x".repeat(BLOB_OVER + 10);
+  appendRows(h.db, key, [ask("Read the file."), ...step(1, big)], NOW);
+  appendRows(h.db, { ...key, person: "usr_ben" }, [ask("Read the file."), ...step(1, big)], NOW);
+  const bodies = h.db.all("SELECT body FROM engine_session_rows") as Array<{ body: string }>;
+  assert.ok(bodies.every((b) => b.body.length < 1_000), "no row holds the long result");
+  assert.equal((h.db.all("SELECT COUNT(*) AS n FROM engine_session_blobs") as Array<{ n: number }>)[0]!.n, 1);
+  const tool = loadRows(h.db, key)![2]!;
+  assert.ok(tool.kind === "msg" && tool.msg.role === "tool" && tool.msg.content === big);
+  // forgetting both logs lets the blob go
+  forgetSessions(h.db, "thr_1", "agt_billing");
+  assert.equal((h.db.all("SELECT COUNT(*) AS n FROM engine_session_blobs") as Array<{ n: number }>)[0]!.n, 0);
 });
 
 test("two people in one chat keep two logs", () => {
   const h = harness();
-  saveLog(h.db, key, log("mine"), NOW);
-  saveLog(h.db, { ...key, person: "usr_ben" }, log("his"), NOW);
-  assert.deepEqual(loadLog(h.db, key)?.messages[0], { role: "user", text: "mine" });
-  assert.deepEqual(loadLog(h.db, { ...key, person: "usr_ben" })?.messages[0], { role: "user", text: "his" });
+  appendRows(h.db, key, [ask("mine")], NOW);
+  appendRows(h.db, { ...key, person: "usr_ben" }, [ask("his")], NOW);
+  assert.deepEqual((loadRows(h.db, key)![0] as { msg: unknown }).msg, { role: "user", text: "mine" });
+  assert.deepEqual((loadRows(h.db, { ...key, person: "usr_ben" })![0] as { msg: unknown }).msg, {
+    role: "user",
+    text: "his",
+  });
 });
 
 test("forgetting the chat's engine sessions forgets the logs of that agent too, and only that agent's", () => {
   const h = harness();
-  saveLog(h.db, key, log("a"), NOW);
-  saveLog(h.db, { ...key, agentId: "agt_other" }, log("b"), NOW);
+  appendRows(h.db, key, [ask("a")], NOW);
+  appendRows(h.db, { ...key, agentId: "agt_other" }, [ask("b")], NOW);
   saveResumeId(h.db, { ...key, driver: "claude_code" }, "sess_1", NOW);
   assert.equal(forgetSessions(h.db, "thr_1", "agt_billing"), 2);
-  assert.equal(loadLog(h.db, key), null);
+  assert.equal(loadRows(h.db, key), null);
   assert.equal(resumeId(h.db, { ...key, driver: "claude_code" }), null);
-  assert.notEqual(loadLog(h.db, { ...key, agentId: "agt_other" }), null);
+  assert.notEqual(loadRows(h.db, { ...key, agentId: "agt_other" }), null);
 });
 
-test("the store the opener is given reads and writes the same rows", async () => {
+test("an edited chat message reads as edited in every log that holds it, the words in front of it kept", () => {
+  const h = harness();
+  appendRows(h.db, key, [{ ...ask("Ana: Email Rivera."), prefix: "Ana: " } as LogRow, ...step(1)], NOW);
+  appendRows(h.db, { ...key, person: "usr_ben" }, [{ ...ask("Ana: Email Rivera."), prefix: "Ana: " } as LogRow], NOW);
+  assert.equal(followEdit(h.db, "thr_1", "msg_1", "Email Acme.", 1), 2);
+  for (const person of ["usr_olivia", "usr_ben"])
+    assert.deepEqual((loadRows(h.db, { ...key, person })![0] as { msg: unknown }).msg, {
+      role: "user",
+      text: "Ana: Email Acme.",
+    });
+});
+
+test("a message only a summary covers: an edit or a delete of it erases that log, since a summary cannot be changed", () => {
+  const h = harness();
+  appendRows(h.db, key, [ask("My card is 4242.", "msg_1", 1), ...step(1)], NOW);
+  appendRows(h.db, key, [{ kind: "mark", base: [{ role: "user", text: "(summary) card 4242" }], chatSeq: 1 }], NOW);
+  appendRows(h.db, key, [ask("Thanks.", "msg_2", 2)], NOW);
+  // a message after the mark, held in a row of its own: only that row changes
+  followEdit(h.db, "thr_1", "msg_2", "Thank you.", 2);
+  assert.equal(loadRows(h.db, key)?.length, 2);
+  followDelete(h.db, { messages: [{ id: "msg_1", threadId: "thr_1", seq: 1 }] });
+  assert.equal(loadRows(h.db, key), null, "the summary that held the deleted message is not read again");
+});
+
+test("deleted messages leave every log, and an erased chat leaves none", () => {
+  const h = harness();
+  appendRows(h.db, key, [ask("one", "msg_1", 1), ask("two", "msg_2", 2)], NOW);
+  appendRows(h.db, { ...key, threadId: "thr_2" }, [ask("other chat", "msg_9", 1)], NOW);
+  assert.equal(followDelete(h.db, { messages: [{ id: "msg_1", threadId: null, seq: null }] }), 1);
+  assert.deepEqual(
+    loadRows(h.db, key)!.map((r) => (r.kind === "msg" ? r.msg.role === "user" && r.msg.text : "")),
+    ["two"],
+  );
+  followDelete(h.db, { threadId: "thr_1" });
+  assert.equal(loadRows(h.db, key), null);
+  assert.notEqual(loadRows(h.db, { ...key, threadId: "thr_2" }), null);
+});
+
+test("the next turn reads the chat as edited: the old words do not reach the model, the tool result of the turn before still does", async () => {
   const h = harness();
   const store = logStore(h.db, () => NOW);
-  await store.save(key, log("x"));
-  assert.deepEqual(await store.load(key), log("x"));
-  assert.deepEqual(loadLog(h.db, key), log("x"));
+  const look = { text: ["Let me look."], calls: [{ id: "call_1", name: "records_list", input: {} }], inputTokens: 9, outputTokens: 3 };
+  const done = { text: ["Done."], inputTokens: 9, outputTokens: 1 };
+  const open = (answer: (n: number) => ReturnType<typeof keyWire>) => {
+    const f = fakeFetch((_r, n) => answer(n));
+    const clock = fakeClock();
+    const port = createKeyPort({ adapter: anthropic, account: { ref: "#Key" }, base: anthropic.defaultBase, fetch: f.fetch, authorize, clock });
+    return { session: createLoopSession(port, { context: () => ctx(), now: () => clock.now(), store }, spec(MODELS.anthropic)), requests: f.requests };
+  };
+  const ask1 = msg(1, "dana", "Email Rivera Holdings.");
+  const first = open((n) => keyWire("anthropic", n === 0 ? look : done));
+  for await (const e of first.session.send(turnInput(MODELS.anthropic, [ask1])))
+    if (e.type === "tool_wait") first.session.sendToolResult("call_1", { ok: true, content: "Rivera Holdings, Acme Ltd" });
+  // Dana edits her message in the chat
+  followEdit(h.db, ask1.threadId, ask1.id, "Email Acme Ltd.", 1);
+  const edited = { ...ask1, body: "Email Acme Ltd." };
+  const reply = msg(2, "intake", "Let me look.Done.", "agent");
+  const second = open(() => keyWire("anthropic", done));
+  for await (const _ of second.session.send(turnInput(MODELS.anthropic, [edited, reply, msg(3, "dana", "Thanks.")]))) void _;
+  const body = JSON.stringify(second.requests[0]?.body);
+  assert.ok(body.includes("Email Acme Ltd."), "the edited words");
+  assert.ok(!body.includes("Email Rivera Holdings."), "not the old ones");
+  assert.ok(body.includes("Rivera Holdings, Acme Ltd"), "the tool result is still there: the log was kept, not rebuilt");
 });
