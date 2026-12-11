@@ -2,3 +2,4 @@
 - When a chat runs on an AI account that cannot be shown pictures (a local model, a custom endpoint, OpenCode Go), a reply to a message with a picture attached now opens by saying so, and the model reads only the picture's name.
 - The same applies per model: when the models catalog knows a model cannot see pictures, the reply says so and the pictures go as their names. A model the catalog does not know is sent the pictures, and if its provider turns them away, the chat says that plainly.
 - A picture attached in a chat reaches the AI model only on the turns of the person who attached it, never on someone else's.
+- A chat with several large pictures no longer gets every later message refused for being too big: each request carries the newest pictures up to a safe size, and the older ones as their file names.
