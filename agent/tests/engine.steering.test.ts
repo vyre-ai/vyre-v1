@@ -195,3 +195,48 @@ test("parity: a port that cannot take the message in-step leaves it for the boun
   assert.equal(port.steps.length, 2, "the message earned the next step");
   assert.ok(JSON.stringify(port.steps[1]?.messages).includes("Only Ohio."));
 });
+
+/**
+ * The parity suite's open gaps: a behaviour no shipped port has yet, written down so the port that brings it cannot land without deciding it. Each gap names the decision. The
+ * guard below fails the moment any shipped port sets the capability the gap is about while the gap is still open.
+ */
+const GAPS = [
+  {
+    name: "a message a port took in-step is lost when that step then errors or is stopped",
+    cap: "steersInStep" as const,
+    decide:
+      "readInStep is logged only at the step boundary; a step that errors or is stopped never reaches it, so the message (an agent's note exists nowhere else) is in no log and is not read again. " +
+      "Decide before a port sets steersInStep: log it when the port takes it, or hand it back to the boundary queue when the step does not finish.",
+    decided: false,
+  },
+];
+
+test("gap, open: a message a port took in-step is not in the log when the step then fails (the behaviour as it stands, on the stand-in in-step port)", async () => {
+  const port = inStepPort(true);
+  const failing: typeof port = {
+    ...port,
+    async *step(req, signal) {
+      for await (const e of port.step(req, signal)) {
+        if (e.type === "usage") {
+          yield { type: "error", status: 500, code: "provider.error", message: "the step failed" } as PortEvent;
+          return;
+        }
+        yield e;
+      }
+    },
+  };
+  const store = createMemoryStore();
+  const session = createLoopSession(failing, { context: () => ctx(), now: () => 0, store }, spec("m"));
+  await drain(session, "m", [ASK], (e) => {
+    if (e.type === "text" && e.text === "Looking.") session.inject({ ...msg(2, "agt_helper", "Use the March figures."), id: "note:1", author: { kind: "agent", id: "agt_helper" } });
+  });
+  assert.equal(port.steered.length, 1, "the port took the note in-step");
+  const logged = JSON.stringify([...store.rows.values()]);
+  assert.ok(!logged.includes("Use the March figures."), "and it is in no log: this is the open gap");
+});
+
+test("gap guard: no shipped port reads in-step while the gap about it is open", async () => {
+  const shipped = [createKeyPort({ adapter: anthropic, account: { ref: "#K" }, base: anthropic.defaultBase, fetch: (async () => new Response("")) as never, authorize, clock: fakeClock() })];
+  for (const g of GAPS.filter((x) => !x.decided))
+    for (const port of shipped) assert.equal(port.caps[g.cap], false, `${port.kind}/${port.id} sets ${g.cap} while this gap is open: ${g.name}. ${g.decide}`);
+});
