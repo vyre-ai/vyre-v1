@@ -270,7 +270,10 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
       let stored: readonly LogRow[] | null = null;
       if (store) {
         try {
-          stored = await store.load(key);
+          // settled as it is read: a log written by an older build, or cut short by a crash, may end on a step whose calls have no results, and a vendor refuses a
+          // conversation with an unanswered call on every send from then on
+          const got = await store.load(key);
+          stored = got === null ? null : settleRows(got);
         } catch {
           stored = null;
         }

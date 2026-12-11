@@ -12,11 +12,8 @@ export const TOOL_RESULT_CHARS = 100_000;
 /** What one picture costs in the window, counted the way the providers bill a picture of about a megapixel. */
 export const IMAGE_TOKENS = 1_600;
 
-/**
- * Roles the model sees: this agent's own earlier messages are its replies; everything else is user text, named when more than one voice is in the thread.
- * `afterSeq`: the session keeps a log of what came before (agent/src/engine/store.ts), so only messages after that one are wanted, and none of the agent's own (its log holds them).
- */
-export function threadMessages(input: TurnInput, afterSeq?: number): Msg[] {
+/** Roles the model sees: this agent's own earlier messages are its replies; everything else is user text, named when more than one voice is in the thread. */
+export function threadMessages(input: TurnInput): Msg[] {
   const self = input.agent.id;
   const rows: StoredMessage[] = [...input.history];
   if (input.trigger && !rows.some((r) => r.id === input.trigger?.id)) rows.push(input.trigger);
@@ -32,7 +29,6 @@ export function threadMessages(input: TurnInput, afterSeq?: number): Msg[] {
   for (const r of rows) {
     const mine = r.author.kind === "agent" && r.author.id === self;
     if (r.body.trim() === "") continue;
-    if (afterSeq !== undefined && (mine || r.threadSeq <= afterSeq)) continue;
     // files go to the model only from the messages of the person the turn runs for: it reads them as that person, and a line someone else typed must not open that person's files here
     const files = !mine && r.author.kind === "person" && r.author.id === input.asker ? attachedFiles(r.body) : [];
     pushMerged(
