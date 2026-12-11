@@ -215,7 +215,7 @@ function trusts(rows: readonly LogRow[], input: TurnInput): boolean {
   const up = foldedSeq(rows);
   for (const r of [...input.history, ...(input.trigger ? [input.trigger] : [])])
     if (r.threadSeq > up && r.author.kind === "agent" && r.author.id === input.agent.id) {
-      const b = bare(withoutPointers(r.body)).split(bare(NO_PICTURES_LINE)).join("");
+      const b = bare(withoutPointers(r.body));
       if (b !== "" && !said.includes(b) && !posted.has(b)) return false;
     }
   return true;
@@ -359,7 +359,8 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
         trig.author.id === input.asker &&
         attachedPictures(trig.body).length > 0
       )
-        yield { type: "text", text: `${NO_PICTURES_LINE}\n\n` };
+        // a notice on the turn, not the agent's words: it is never stored as what the agent said, so the session's log needs no exception for it
+        yield { type: "block", kind: "notice", payload: { code: "no_pictures", text: NO_PICTURES_LINE } };
       const maxSteps = deps.maxSteps ?? MAX_STEPS;
       for (let step = 0; step < maxSteps; step++) {
         if (ac.signal.aborted || closed) return;
