@@ -1,2 +1,3 @@
 - An agent on an API key now keeps its own record of the chat, including the tools it used and what they returned, and goes on from it after the server restarts, instead of rebuilding the conversation from the chat messages each time.
 - That record now grows by one small write per step, however long the chat gets, and follows the chat: when a message is edited, the agent reads the new words, and when a message or a chat is deleted, the deleted part leaves the record too.
+- Deleting a message, the agent's own replies included, or a retention purge now clears the agent's whole record of that chat, so nothing deleted is read again; the agent rebuilds it from the chat as it now stands.

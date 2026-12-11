@@ -234,22 +234,69 @@ export function followEdit(db: Db, threadId: string, messageId: string, body: st
   return changed + eraseCovered(db, messageId);
 }
 
+/** A whole log goes: its rows and what its summaries covered. */
+function eraseLog(db: Db, k: { thread_id: string; agent_id: string; person: string }): number {
+  const args = [k.thread_id, k.agent_id, k.person];
+  const n = db.run(`DELETE FROM engine_session_rows WHERE ${KEY}`, ...args).changes;
+  db.run(`DELETE FROM engine_session_covered WHERE ${KEY}`, ...args);
+  return n;
+}
+
+/** Who wrote a chat message and where, from the engine's own copy of the chat (engine_messages); null when the engine never had it. */
+function authorOf(db: Db, messageId: string): { threadId: string; kind: string; id: string } | null {
+  try {
+    const r = db.all("SELECT thread_id, author_kind, author_id FROM engine_messages WHERE id = ?", messageId) as Array<{
+      thread_id: string;
+      author_kind: string;
+      author_id: string;
+    }>;
+    return r[0] ? { threadId: r[0].thread_id, kind: r[0].author_kind, id: r[0].author_id } : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Chat messages were deleted or purged, or a whole chat was erased: the rows that hold them go, and so does every log whose summary was made from one of them. Nothing needs the
- * message's chat or place: engine_session_covered names the logs, so a retention purge of a message the engine has already let go of erases what it must. Returns how many rows went.
+ * Chat messages were deleted or purged, or a whole chat was erased. Any log the change touches is erased whole, and its next send builds from the chat as it now stands (what
+ * main always did), so nothing deleted survives in a row, a summary, a tool result or a blob:
+ *   - a log holding a row of the message, or whose summary was made from it (engine_session_covered);
+ *   - every log of the agent in that chat, when the agent wrote the message: its own replies and tool results carry no message id, so they are found by author (read from
+ *     the engine's copy of the chat, which still has the message when this runs);
+ *   - every log of the chat, when the change names the chat (a delete names it, an erased chat is the chat).
+ * Returns how many rows went.
  */
-export function followDelete(db: Db, what: { threadId: string } | { messageIds: readonly string[] }): number {
+export function followDelete(
+  db: Db,
+  what: { threadId: string } | { messageIds: readonly string[]; threadId?: string },
+): number {
   ensure(db);
-  let n = 0;
-  if ("threadId" in what) {
-    n = db.run("DELETE FROM engine_session_rows WHERE thread_id = ?", what.threadId).changes;
-    db.run("DELETE FROM engine_session_covered WHERE thread_id = ?", what.threadId);
-  } else
+  const keys = new Map<string, { thread_id: string; agent_id: string; person: string }>();
+  const add = (rows: unknown[]): void => {
+    for (const r of rows as Array<{ thread_id: string; agent_id: string; person: string }>)
+      keys.set(`${r.thread_id}|${r.agent_id}|${r.person}`, r);
+  };
+  const whole = (threadId: string): void =>
+    add(db.all("SELECT DISTINCT thread_id, agent_id, person FROM engine_session_rows WHERE thread_id = ?", threadId));
+  if (!("messageIds" in what)) whole(what.threadId);
+  else {
+    if (what.threadId !== undefined && what.threadId !== "") whole(what.threadId);
     for (const id of what.messageIds) {
-      n += db.run("DELETE FROM engine_session_rows WHERE message_id = ?", id).changes;
-      n += eraseCovered(db, id);
-      db.run("DELETE FROM engine_session_covered WHERE message_id = ?", id);
+      add(db.all("SELECT DISTINCT thread_id, agent_id, person FROM engine_session_rows WHERE message_id = ?", id));
+      add(db.all("SELECT thread_id, agent_id, person FROM engine_session_covered WHERE message_id = ?", id));
+      const a = authorOf(db, id);
+      if (a && a.kind === "agent")
+        add(
+          db.all(
+            "SELECT DISTINCT thread_id, agent_id, person FROM engine_session_rows WHERE thread_id = ? AND agent_id = ?",
+            a.threadId,
+            a.id,
+          ),
+        );
     }
+  }
+  let n = 0;
+  for (const k of keys.values()) n += eraseLog(db, k);
+  if ("messageIds" in what) for (const id of what.messageIds) db.run("DELETE FROM engine_session_covered WHERE message_id = ?", id);
   if (n > 0) dropLooseBlobs(db);
   return n;
 }

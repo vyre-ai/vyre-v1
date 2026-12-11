@@ -197,15 +197,13 @@ test("a later summary still counts what an earlier one was made from; a mark wit
   assert.equal(loadRows(h.db, key)?.length, 2, "the log after the empty mark holds nothing of msg_3 and stays");
 });
 
-test("deleted messages leave every log, and an erased chat leaves none", () => {
+test("a deleted message erases every log that held it, whole; an erased chat leaves none; another chat keeps its log", () => {
   const h = harness();
-  appendRows(h.db, key, [ask("one", "msg_1", 1), ask("two", "msg_2", 2)], NOW);
+  appendRows(h.db, key, [ask("one", "msg_1", 1), ask("two", "msg_2", 2), ...step(1)], NOW);
   appendRows(h.db, { ...key, threadId: "thr_2" }, [ask("other chat", "msg_9", 1)], NOW);
-  assert.equal(followDelete(h.db, { messageIds: ["msg_1"] }), 1);
-  assert.deepEqual(
-    loadRows(h.db, key)!.map((r) => (r.kind === "msg" ? r.msg.role === "user" && r.msg.text : "")),
-    ["two"],
-  );
+  followDelete(h.db, { messageIds: ["msg_1"] });
+  assert.equal(loadRows(h.db, key), null, "the whole log, not only the row: its next send builds from the chat");
+  appendRows(h.db, key, [ask("two", "msg_2", 2)], NOW);
   followDelete(h.db, { threadId: "thr_1" });
   assert.equal(loadRows(h.db, key), null);
   assert.notEqual(loadRows(h.db, { ...key, threadId: "thr_2" }), null);
@@ -236,4 +234,79 @@ test("the next turn reads the chat as edited: the old words do not reach the mod
   assert.ok(body.includes("Email Acme Ltd."), "the edited words");
   assert.ok(!body.includes("Email Rivera Holdings."), "not the old ones");
   assert.ok(body.includes("Rivera Holdings, Acme Ltd"), "the tool result is still there: the log was kept, not rebuilt");
+});
+
+/** The engine's consumer of chat's delete and purge events, as the bus runs it. */
+async function follow(h: ReturnType<typeof harness>, event: { name: string; payload: Record<string, unknown> }): Promise<void> {
+  const { bridgeConsumers } = await import("../handlers/bridge.ts");
+  await bridgeConsumers["engine.session_logs_follow"].run(h.ctx, event as never);
+}
+
+/** The engine's own copy of a chat message (engine_messages), as the bridge keeps it: who wrote it is read from here when it is deleted. */
+function mirror(db: Db, m: { id: string; threadId: string; threadSeq: number; author: { kind: string; id: string }; body: string }): void {
+  db.run(
+    `CREATE TABLE IF NOT EXISTS engine_messages (id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, thread_seq INTEGER NOT NULL, author_kind TEXT NOT NULL,
+       author_id TEXT NOT NULL, mentions TEXT NOT NULL, depth INTEGER NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL)`,
+  );
+  db.run(
+    "INSERT INTO engine_messages (id, thread_id, thread_seq, author_kind, author_id, mentions, depth, body, at) VALUES (?, ?, ?, ?, ?, '[]', 0, ?, ?)",
+    m.id,
+    m.threadId,
+    m.threadSeq,
+    m.author.kind,
+    m.author.id,
+    m.body,
+    NOW,
+  );
+}
+
+test("a person deletes the agent's reply in the chat: the next request does not carry its words, nor the tool result behind them", async () => {
+  const h = harness();
+  const store = logStore(h.db, () => NOW);
+  const look = { text: ["Let me look."], calls: [{ id: "call_1", name: "records_list", input: {} }], inputTokens: 9, outputTokens: 3 };
+  const done = { text: ["Rivera owes 4,200."], inputTokens: 9, outputTokens: 1 };
+  const open = (answer: (n: number) => ReturnType<typeof keyWire>) => {
+    const f = fakeFetch((_r, n) => answer(n));
+    const clock = fakeClock();
+    const port = createKeyPort({ adapter: anthropic, account: { ref: "#Key" }, base: anthropic.defaultBase, fetch: f.fetch, authorize, clock });
+    return { session: createLoopSession(port, { context: () => ctx(), now: () => clock.now(), store }, spec(MODELS.anthropic)), requests: f.requests };
+  };
+  const agentId = spec(MODELS.anthropic).agent.id;
+  const ask1 = msg(1, "dana", "What does Rivera owe?");
+  const first = open((n) => keyWire("anthropic", n === 0 ? look : done));
+  for await (const e of first.session.send(turnInput(MODELS.anthropic, [ask1])))
+    if (e.type === "tool_wait") first.session.sendToolResult("call_1", { ok: true, content: "Rivera Holdings: 4,200 overdue" });
+  const reply = { ...msg(2, agentId, "Let me look.Rivera owes 4,200.", "agent") };
+  mirror(h.db, reply);
+  // the person deletes the reply: chat emits message.deleted, and the engine's consumer follows it (bridge.ts engine.session_logs_follow)
+  await follow(h, { name: "message.deleted", payload: { messageId: reply.id, threadId: reply.threadId } });
+  const second = open(() => keyWire("anthropic", done));
+  for await (const _ of second.session.send(turnInput(MODELS.anthropic, [ask1, msg(3, "dana", "Thanks.")]))) void _;
+  const body = JSON.stringify(second.requests[0]?.body);
+  assert.ok(body.includes("What does Rivera owe?") && body.includes("Thanks."), "the chat as it now stands");
+  assert.ok(!body.includes("Rivera owes 4,200."), "not the deleted reply");
+  assert.ok(!body.includes("4,200 overdue"), "nor the tool result it was made from");
+});
+
+test("a retention purge of a period leaves no row and no blob of it: the people's messages, the agent's replies, its steps and its long results", async () => {
+  const h = harness();
+  const big = "x".repeat(BLOB_OVER + 10);
+  appendRows(h.db, key, [ask("old question", "msg_1", 1), ...step(1, big), ...step(2)], NOW);
+  const other = { ...key, agentId: "agt_other" };
+  appendRows(h.db, other, [ask("unrelated", "msg_5", 5)], NOW);
+  mirror(h.db, { id: "msg_1", threadId: key.threadId, threadSeq: 1, author: { kind: "person", id: key.person }, body: "old question" });
+  mirror(h.db, { id: "msg_2", threadId: key.threadId, threadSeq: 2, author: { kind: "agent", id: key.agentId }, body: "old answer" });
+  // the purge names only message ids, no chat
+  await follow(h, { name: "transcripts.purged", payload: { removed: 2, messageIds: ["msg_1", "msg_2"] } });
+  assert.deepEqual(h.db.all("SELECT n FROM engine_session_rows WHERE agent_id = ?", key.agentId), []);
+  assert.deepEqual(h.db.all("SELECT hash FROM engine_session_blobs"), [], "the long result's blob went too");
+  assert.notEqual(loadRows(h.db, other), null, "a log the purge did not touch stays");
+});
+
+test("a purge of only the agent's replies (a quiet period of routine posts) still erases that agent's logs in that chat", async () => {
+  const h = harness();
+  appendRows(h.db, key, [ask("long ago", "msg_1", 1), ...step(1, "the result of a routine")], NOW);
+  mirror(h.db, { id: "msg_7", threadId: key.threadId, threadSeq: 7, author: { kind: "agent", id: key.agentId }, body: "Weekly report sent." });
+  await follow(h, { name: "transcripts.purged", payload: { removed: 1, messageIds: ["msg_7"] } });
+  assert.equal(loadRows(h.db, key), null);
 });
