@@ -27,7 +27,7 @@ import { createPrefixTracker, orderSystem, prefixHash } from "../drivers/api/pre
 import type { PrefixStats } from "../drivers/api/prefix.ts";
 import type { ApiTool, Msg, SystemBlock, ToolCall, Usage } from "../drivers/api/types.ts";
 import type { ModelPort, PortEvent, StepRequest } from "./port.ts";
-import { conversation as conversationOf, finishedRows, foldedSeq, keepsLog, logKey, saidSince, settleRows } from "./store.ts";
+import { conversation as conversationOf, finishedRows, foldedSeq, keepsLog, logKey, postedIn, saidSince, settleRows } from "./store.ts";
 import type { LogRow, SessionStore } from "./store.ts";
 
 export interface SessionContext {
@@ -60,6 +60,8 @@ export interface SessionStats {
   retries: number;
   compactions: number;
   prefix: PrefixStats;
+  /** The session's own log, counted per send: logs loaded, gone on from, and rebuilt from the chat with the reason. A slice that rebuilds every time shows here, not silently. */
+  logs: { loaded: number; wentOn: number; rebuilt: Record<Rebuilt, number> };
 }
 
 export interface LoopSession extends EngineSession {
@@ -221,14 +223,24 @@ function withContinue(rows: LogRow[]): LogRow[] {
  */
 function trusts(rows: readonly LogRow[], input: TurnInput): boolean {
   const said = bare(saidSince(rows));
+  // a message the agent posted with chat_post is in the log as a call's body, not as its words
+  const posted = new Set(postedIn(rows).map(bare));
   const up = foldedSeq(rows);
   for (const r of [...input.history, ...(input.trigger ? [input.trigger] : [])])
     if (r.threadSeq > up && r.author.kind === "agent" && r.author.id === input.agent.id) {
-      const b = bare(r.body);
-      if (b !== "" && !said.includes(b)) return false;
+      const b = bare(withoutPointers(r.body));
+      if (b !== "" && !said.includes(b) && !posted.has(b)) return false;
     }
   return true;
 }
+
+/** A message without the lines the bridge adds after its words, "[Attached: brief.docx (file fil_1)]" and "[Linked: Rivera Holdings (record rec_2)]" (bridge.ts pointers): the agent never said them. */
+function withoutPointers(body: string): string {
+  return body.replace(/(\n\[(Attached|Linked): [^\n]*\])+\s*$/, "");
+}
+
+/** Why a send did not go on from a stored log: none yet, one that could not be read, or one that does not explain the agent's messages in the chat (trusts). */
+export type Rebuilt = "none" | "unreadable" | "untrusted";
 
 const zero = (): Usage => ({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
 
@@ -254,6 +266,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
   const key = logKey(spec);
   let calls = 0;
   let compactions = 0;
+  const logs: SessionStats["logs"] = { loaded: 0, wentOn: 0, rebuilt: { none: 0, unreadable: 0, untrusted: 0 } };
   let sends = 0;
   let closed = false;
   let abort: AbortController | null = null;
@@ -305,14 +318,17 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
       let fixed = fixedTokens(system, ctx.tools);
       const window = windowFor(port.modelName(model), port.id);
       let stored: readonly LogRow[] | null = null;
+      let unreadable = false;
       if (store) {
         try {
           // settled as it is read: a log written by an older build, or cut short by a crash, may end on a step whose calls have no results, and a vendor refuses a
           // conversation with an unanswered call on every send from then on
           const got = await store.load(key);
           stored = got === null ? null : settleRows(got);
+          if (got !== null) logs.loaded += 1;
         } catch {
           stored = null;
+          unreadable = true;
         }
       }
       if (!store) rows = [{ kind: "mark", base: threadMessages(input), chatSeq: 0 }];
@@ -321,7 +337,22 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
         const shown = await screenFor(stored, input.asker, (id) => speaker(input.context, id), ctx.mayRead);
         rows = withContinue([...shown, ...chatRows(input, foldedSeq(stored))]);
         saved = stored.length;
+        logs.wentOn += 1;
       } else {
+        const why: Rebuilt = unreadable ? "unreadable" : stored && stored.length > 0 ? "untrusted" : "none";
+        logs.rebuilt[why] += 1;
+        // a log that was there and not gone on from is said in the turn's details (turn-engine noteBlock: a turn_note is kept, not shown in the chat)
+        if (why !== "none")
+          yield {
+            type: "block",
+            kind: "turn_note",
+            payload: {
+              text:
+                why === "unreadable"
+                  ? "The agent's saved conversation could not be read, so this turn read the chat instead."
+                  : "The agent's saved conversation did not match the chat, so this turn read the chat instead.",
+            },
+          };
         // no log yet, or one that cannot be gone on from: a new one from the chat; a mark with nothing before it makes an old one unread
         rows = withContinue([...(stored && stored.length > 0 ? [{ kind: "mark" as const, base: [], chatSeq: 0 }] : []), ...chatRows(input)]);
       }
@@ -520,6 +551,6 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
       poke();
       await port.close?.();
     },
-    stats: () => ({ calls, retries: port.retries?.() ?? 0, compactions, prefix: tracker.stats() }),
+    stats: () => ({ calls, retries: port.retries?.() ?? 0, compactions, prefix: tracker.stats(), logs: structuredClone(logs) }),
   };
 }
