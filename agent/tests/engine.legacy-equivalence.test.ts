@@ -15,6 +15,7 @@ import { authorize, ctx, fakeClock, fakeFetch, msg, spec, turnInput, MODELS } fr
 import type { Recorded, Script } from "../src/drivers/api/testing.ts";
 import type { ProviderAdapter } from "../src/drivers/api/types.ts";
 import type { DriverEvent, EngineSession, StoredMessage } from "../src/turn-engine/types.ts";
+import { windowFor } from "../src/transcript/windows.ts";
 
 const PORTS: ReadonlyArray<{ wire: KeyWire; adapter: ProviderAdapter; model: string }> = [
   { wire: "anthropic", adapter: anthropic, model: MODELS.anthropic },
@@ -47,8 +48,30 @@ interface Exchange {
   /** What the person (or the tool runner) does when an event arrives: made afresh for each run, so no state carries from one run to the next. */
   react?(): (e: DriverEvent, s: EngineSession) => void;
   history?: StoredMessage[];
+  /** A history that depends on the port (a chat sized to its model's window). */
+  historyFor?(p: (typeof PORTS)[number]): StoredMessage[];
   context?: Partial<SessionContext>;
+  maxSteps?: number;
+  /** That the exchange did what it is named for (on today's run), so an equal pair is not two runs that skipped it. */
+  check?(r: { events: string[]; requests: string[] }, wire: KeyWire): void;
 }
+
+/** A chat just over 80 percent of the model's window, in answered parts, so the compaction has places to cut. */
+function overWindow(p: (typeof PORTS)[number]): StoredMessage[] {
+  const window = windowFor(p.adapter.modelName(p.model), p.wire);
+  const words = "the lease and its many terms ".repeat(1000); // about 7,250 tokens
+  const parts = Math.ceil((window * 0.82) / 7_260);
+  const out: StoredMessage[] = [];
+  for (let i = 0; i < parts; i++) {
+    out.push(msg(2 * i + 1, "dana", `Part ${i}: ${words}`));
+    out.push(msg(2 * i + 2, spec(p.model).agent.id, "Read.", "agent")); // the agent's own replies: each part is a user message of its own
+  }
+  out.push(msg(2 * parts + 1, "dana", "What does it say about the deposit?"));
+  return out;
+}
+
+const SEARCH: FakeStep = { calls: [{ id: "call_s", name: "tool_search", input: { query: "calendar" } }], inputTokens: 80, outputTokens: 8 };
+const FOUND = { name: "calendar_list_events", description: "List events.", inputSchema: { type: "object", properties: {} } };
 
 const EXCHANGES: Exchange[] = [
   { name: "one reply", answer: (w) => keyWire(w, ANSWER) },
@@ -90,6 +113,60 @@ const EXCHANGES: Exchange[] = [
     answer: () => ({ status: 400, text: '{"error":{"message":"bad request: tools[0] is malformed"}}' }),
   },
   {
+    name: "Stop in the middle of a step's stream",
+    answer: (w) => keyWire(w, ANSWER),
+    check: (r, w) => assert.ok(!r.events.some((e) => e.includes('"type":"done"')), `${w}: stopped before done`),
+    react: () => {
+      let once = false;
+      return (e, s) => {
+        if (e.type === "text" && !once) {
+          once = true;
+          void s.cancel();
+        }
+      };
+    },
+  },
+  {
+    name: "Stop while the step waits for a tool result",
+    answer: (w, n) => keyWire(w, n === 0 ? LOOK : ANSWER),
+    check: (r, w) => assert.equal(r.requests.length, 1, `${w}: no step after the Stop`),
+    react: () => (e, s) => {
+      if (e.type === "tool_wait") void s.cancel();
+    },
+  },
+  {
+    name: "the step limit",
+    maxSteps: 2,
+    check: (r, w) => {
+      assert.equal(r.requests.length, 2, w);
+      assert.ok(r.events.some((e) => e.includes("engine.step_limit")), `${w}: stopped by the limit`);
+    },
+    answer: (w) => keyWire(w, LOOK),
+    react: () => (e, s) => {
+      if (e.type === "tool_wait") s.sendToolResult("call_1", { ok: true, content: "more" });
+    },
+  },
+  {
+    name: "a compaction before the step",
+    answer: (w) => keyWire(w, ANSWER),
+    check: (r, w) => assert.ok(r.requests[0]!.includes("Earlier in this conversation (shortened"), `${w}: the request was compacted`),
+    historyFor: overWindow,
+  },
+  {
+    name: "tool_search loads a tool for the next step of the same turn",
+    answer: (w, n) => keyWire(w, n === 0 ? SEARCH : ANSWER),
+    check: (r, w) => {
+      assert.ok(!r.requests[0]!.includes("calendar_list_events"), `${w}: not offered before the search`);
+      assert.ok(r.requests[1]!.includes("calendar_list_events"), `${w}: offered in the next step`);
+    },
+    react: () => (e, s) => {
+      if (e.type === "tool_wait") s.sendToolResult("call_s", { ok: true, content: { data: { tools: [FOUND] } } });
+    },
+    context: {
+      reload: async () => [...ctx().tools, FOUND],
+    },
+  },
+  {
     name: "a longer thread with an earlier agent reply",
     answer: (w) => keyWire(w, ANSWER),
     history: [
@@ -122,11 +199,13 @@ async function run(
       clock,
       context: () => ctx(x.context),
       random: () => 0.5,
+      ...(x.maxSteps !== undefined ? { maxSteps: x.maxSteps } : {}),
     },
     spec(p.model),
   );
   const events: string[] = [];
-  for await (const e of session.send(turnInput(p.model, x.history ?? [msg(1, "dana", "Who are my newest leads?")]))) {
+  const history = x.historyFor?.(p) ?? x.history ?? [msg(1, "dana", "Who are my newest leads?")];
+  for await (const e of session.send(turnInput(p.model, history))) {
     events.push(JSON.stringify(e));
     react(e, session);
   }
@@ -143,6 +222,7 @@ for (const x of EXCHANGES) {
       assert.deepEqual(now.events, old.events, `${p.wire}: the same events in the same order`);
       assert.deepEqual(now.requests, old.requests, `${p.wire}: the same requests, byte for byte`);
       assert.deepEqual(now.waits, old.waits, `${p.wire}: the same waits before a retry`);
+      x.check?.(now, p.wire);
     }
   });
 }
