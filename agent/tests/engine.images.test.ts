@@ -338,3 +338,28 @@ test("eight 5 MB pictures: the request stays under the picture budget, newest fi
     assert.equal(events.at(-1), "done", `${p.wire}: the turn answers`);
   }
 });
+
+test("pictures count in the window: a chat under 80 percent in words and over with its pictures is compacted before the step", async () => {
+  const { windowFor } = await import("../src/transcript/windows.ts");
+  const { IMAGE_TOKENS } = await import("../src/drivers/api/messages.ts");
+  const p = PORTS[0]!;
+  const window = windowFor(p.adapter.modelName(p.model), p.wire);
+  const words = "the lease and its many terms ".repeat(1000); // about 7,250 tokens
+  const pics = Array.from({ length: MAX_IMAGES }, (_, i) => `fil_p${i + 1}`);
+  // the words alone stop short of 80 percent by less than the pictures weigh
+  const parts = Math.floor((window * 0.8 - (MAX_IMAGES * IMAGE_TOKENS) / 2) / 7_260);
+  const history: StoredMessage[] = [];
+  for (let i = 0; i < parts; i++) {
+    history.push(msg(2 * i + 1, "dana", `Part ${i}: ${words}`));
+    history.push(msg(2 * i + 2, spec(p.model).agent.id, "Read.", "agent"));
+  }
+  history.push(msg(2 * parts + 1, "dana", ["These pages too", ...pics.map((id) => attachedLine(id, `${id}.png`))].join("\n")));
+  const images = Object.fromEntries(pics.map((id) => [id, { mediaType: "image/png", data: B64 }]));
+  const seeing = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER), { images });
+  await run(seeing.session, p.model, history);
+  assert.ok(JSON.stringify(seeing.requests[0]?.body).includes("Earlier in this conversation (shortened"), "with its pictures the chat is over 80 percent: compacted");
+  // the same chat on a model that is not shown pictures stays under 80 percent: not compacted
+  const blind = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER), { images, sees: () => false });
+  await run(blind.session, p.model, history);
+  assert.ok(!JSON.stringify(blind.requests[0]?.body).includes("Earlier in this conversation (shortened"), "words alone: not compacted");
+});
