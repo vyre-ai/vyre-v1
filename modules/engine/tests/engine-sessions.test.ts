@@ -373,3 +373,32 @@ test("a log that ends on a step whose calls have no results (an older build, a c
   assert.ok(!body.includes("toolu_lost"), "the unanswered call is not sent");
   assert.ok(body.includes("Who owes us?") && body.includes("Anyone?"));
 });
+
+test("the session counts its logs: loaded, gone on from, rebuilt with the reason; a log that could not be read or did not match is a note for the turn's details", async () => {
+  const h = harness();
+  const store = logStore(h.db, () => NOW);
+  const f = fakeFetch(() => keyWire("anthropic", { text: ["Noted."], inputTokens: 9, outputTokens: 1 }));
+  const clock = fakeClock();
+  const port = createKeyPort({ adapter: anthropic, account: { ref: "#Key" }, base: anthropic.defaultBase, fetch: f.fetch, authorize, clock });
+  const session = createLoopSession(port, { context: () => ctx(), now: () => clock.now(), store }, spec(MODELS.anthropic));
+  const notes = async (history: ReturnType<typeof msg>[]) => {
+    const out: string[] = [];
+    for await (const e of session.send(turnInput(MODELS.anthropic, history)))
+      if (e.type === "block" && e.kind === "turn_note") out.push(String((e.payload as { text: string }).text));
+    return out;
+  };
+  const a = msg(1, "dana", "One.");
+  assert.deepEqual(await notes([a]), [], "no log yet: rebuilt, reason none, no note");
+  assert.deepEqual(await notes([a, msg(2, "intake", "Noted.", "agent"), msg(3, "dana", "Two.")]), [], "gone on from");
+  // a reply in the chat the log never said: not trusted
+  const two = [a, msg(2, "intake", "Noted.", "agent"), msg(3, "dana", "Two.")];
+  assert.deepEqual(await notes([...two, msg(4, "intake", "Something else entirely.", "agent"), msg(5, "dana", "Three.")]), [
+    "The agent's saved conversation did not match the chat, so this turn read the chat instead.",
+  ]);
+  // a row this build cannot read
+  h.db.run("UPDATE engine_session_rows SET body = '{not json' WHERE n = (SELECT MAX(n) FROM engine_session_rows)");
+  assert.deepEqual(await notes([...two, msg(4, "intake", "Something else entirely.", "agent"), msg(5, "dana", "Three."), msg(6, "intake", "Noted.", "agent"), msg(7, "dana", "Four.")]), [
+    "The agent's saved conversation could not be read, so this turn read the chat instead.",
+  ]);
+  assert.deepEqual(session.stats().logs, { loaded: 2, wentOn: 1, rebuilt: { none: 1, unreadable: 1, untrusted: 1 } });
+});

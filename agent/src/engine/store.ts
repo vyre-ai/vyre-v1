@@ -165,6 +165,19 @@ export function saidSince(rows: readonly LogRow[]): string {
   return said;
 }
 
+/** What the agent posted into the chat with chat_post in the rows: each a message of its own in the chat, in its own words, but in the log only as a call's body. */
+export function postedIn(rows: readonly LogRow[]): string[] {
+  const out: string[] = [];
+  for (const r of rows)
+    if (r.kind === "msg" && r.msg.role === "assistant")
+      for (const c of r.msg.calls)
+        if (c.name === "chat_post") {
+          const body = (c.input as { body?: unknown } | null)?.body;
+          if (typeof body === "string" && body !== "") out.push(body);
+        }
+  return out;
+}
+
 /** A store in memory, for tests and for a computer with no database: it survives a session, not a process. `written` counts what each append wrote. */
 export function createMemoryStore(): SessionStore & {
   rows: Map<string, LogRow[]>;

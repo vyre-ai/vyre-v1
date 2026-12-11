@@ -136,7 +136,8 @@ export function loadRows(db: Db, k: LogKey): LogRow[] | null {
       }
       out.push(row);
     } catch {
-      return null; // a row this version cannot read: the next send builds from the chat
+      // a row this version cannot read: the loop counts the log as unreadable and the next send builds from the chat
+      throw new Error("a session log row could not be read");
     }
   }
   return out;
