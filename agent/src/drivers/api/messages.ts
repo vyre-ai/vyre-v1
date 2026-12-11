@@ -9,11 +9,8 @@ export const COMPACT_AT = 0.8;
 export const KEEP_SHARE = 0.4;
 export const TOOL_RESULT_CHARS = 100_000;
 
-/**
- * Roles the model sees: this agent's own earlier messages are its replies; everything else is user text, named when more than one voice is in the thread.
- * `afterSeq`: the session keeps a log of what came before (agent/src/engine/store.ts), so only messages after that one are wanted, and none of the agent's own (its log holds them).
- */
-export function threadMessages(input: TurnInput, afterSeq?: number): Msg[] {
+/** Roles the model sees: this agent's own earlier messages are its replies; everything else is user text, named when more than one voice is in the thread. */
+export function threadMessages(input: TurnInput): Msg[] {
   const self = input.agent.id;
   const rows: StoredMessage[] = [...input.history];
   if (input.trigger && !rows.some((r) => r.id === input.trigger?.id)) rows.push(input.trigger);
@@ -29,7 +26,6 @@ export function threadMessages(input: TurnInput, afterSeq?: number): Msg[] {
   for (const r of rows) {
     const mine = r.author.kind === "agent" && r.author.id === self;
     if (r.body.trim() === "") continue;
-    if (afterSeq !== undefined && (mine || r.threadSeq <= afterSeq)) continue;
     pushMerged(
       out,
       mine
