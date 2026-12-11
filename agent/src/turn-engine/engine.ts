@@ -1628,6 +1628,12 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
               break;
             }
             case "block":
+              // a note for the turn's Details only (engine/loop.ts): kept on the turn, never posted in the chat
+              if (ev.kind === "turn_note") {
+                const text = (ev.payload as { text?: unknown } | undefined)?.text;
+                if (typeof text === "string" && text !== "") info.notes = [...(info.notes ?? []), text];
+                break;
+              }
               // an engine that runs its own tools reports them as blocks: the same line is crossed
               noteBlock(info, ev.kind, ev.payload, now());
               queue.touch(st.thread.id, item.qseq);

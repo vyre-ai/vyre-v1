@@ -184,6 +184,8 @@ export interface TurnInfo {
   costUsd?: number;
   tools: ToolTrace[];
   switches: TurnSwitch[];
+  /** Plain lines the engine kept for the Details, never shown in the chat (an engine's turn_note block): a saved conversation that could not be gone on from, say. */
+  notes?: string[];
 }
 
 export interface SpendRow {
