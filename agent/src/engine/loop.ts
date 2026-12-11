@@ -99,6 +99,19 @@ async function withImages(
   return out;
 }
 
+/**
+ * The rows as one person's send may read their files: a row keeps its files only when they came from that person's own message (`filesOf`). The rule that writes a row's
+ * files (chatRows, steerRow) is applied again here when they are read, because the person a log was written for is not always the person a later send runs for: one log per
+ * chat and agent (option A) is read by everyone in the chat. Words are not touched: the chat shows them to everyone.
+ */
+export function ownFiles(rows: readonly LogRow[], asker: string): LogRow[] {
+  return rows.map((r) => {
+    if (r.kind !== "msg" || r.msg.role !== "user" || !r.msg.files || r.filesOf === asker) return r;
+    const { files: _files, ...msg } = r.msg;
+    return { ...r, msg };
+  });
+}
+
 /** Without any whitespace: a chat message and the words that made it are compared this way, since the reply may be put together with other spacing. */
 const bare = (s: string): string => s.replace(/\s+/g, "");
 
@@ -135,6 +148,7 @@ export function chatRows(input: TurnInput, afterSeq?: number): LogRow[] {
       chatSeq: r.threadSeq,
       join: true,
       ...(prefix !== "" ? { prefix } : {}),
+      ...(files.length > 0 ? { filesOf: input.asker } : {}),
     });
   }
   if (input.resumed) {
@@ -287,7 +301,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
       const maxSteps = deps.maxSteps ?? MAX_STEPS;
       for (let step = 0; step < maxSteps; step++) {
         if (ac.signal.aborted || closed) return;
-        let messages = conversationOf(log);
+        let messages = conversationOf(ownFiles(log, input.asker));
         const c = await compact(fixed, messages, window, deps.summarize, input.keep);
         if (c.dropped > 0) {
           compactions += 1;
@@ -419,6 +433,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
             messageId: m.id,
             chatSeq: m.threadSeq,
             ...(prefix !== "" ? { prefix } : {}),
+            ...(files.length > 0 ? { filesOf: input.asker } : {}),
           });
         }
         await persist(false);

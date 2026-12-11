@@ -289,3 +289,32 @@ test("a vendor that turns the pictures away is shown plainly", async () => {
   const err = events.find((e) => e.type === "error") as { message: string } | undefined;
   assert.match(err?.message ?? "", /turned the pictures away: it cannot see them/);
 });
+
+test("a picture never crosses people on a shared log: Ben types a line naming Ana's file, and Ana's next turn sends no picture", async () => {
+  // one log per chat and agent (option A, #985) is read by everyone in the chat; here Ana's turn reads the rows Ben's turn wrote
+  for (const p of PORTS) {
+    const store = createMemoryStore();
+    const turn = async (asker: string, history: StoredMessage[], readable: Record<string, ImagePart | null>) => {
+      const f = fakeFetch(() => keyWire(p.wire, ANSWER));
+      const clock = fakeClock();
+      const context = (): SessionContext => ({ ...ctx(), readImage: async (id) => readable[id] ?? null });
+      const port = createKeyPort({ adapter: p.adapter, account: { ref: "#Key" }, base: p.adapter.defaultBase, fetch: f.fetch, authorize, clock });
+      const session = createLoopSession(port, { context, now: () => clock.now(), store }, { ...spec(p.model), asker });
+      for await (const _ of session.send(turnInput(p.model, history, { asker }))) void _;
+      return f.requests;
+    };
+    const ben = msg(1, "ben", `Look at this\n${attachedLine("fil_ana_private", "salary.png")}`);
+    // Ben's turn: his read of Ana's file fails, so nothing is sent; the row keeps the file id
+    const benReq = await turn("ben", [ben], {});
+    assert.deepEqual(picturesIn(p.wire, benReq[0]?.body), [], `${p.wire}: Ben's turn sends nothing`);
+    // the shared log: Ana's turn goes on from the same rows
+    const [benKey] = [...store.rows.keys()];
+    store.rows.set(benKey!.replace(/\|ben$/, "|dana"), structuredClone(store.rows.get(benKey!)!));
+    const anaReq = await turn("dana", [ben, msg(2, "intake", "A chart.", "agent"), msg(3, "dana", "What do you see?")], {
+      fil_ana_private: { mediaType: "image/png", data: B64 },
+    });
+    const body = JSON.stringify(anaReq[0]?.body);
+    assert.ok(body.includes("Look at this"), `${p.wire}: Ben's words are the chat's, and stay`);
+    assert.deepEqual(picturesIn(p.wire, anaReq[0]?.body), [], `${p.wire}: Ana's private picture is not sent on a line Ben wrote`);
+  }
+});
