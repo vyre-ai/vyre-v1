@@ -176,3 +176,28 @@ test("one decision per distinct tool and target for the person, however many row
   });
   assert.deepEqual(seen.sort(), ["rec_0", "rec_1", "rec_2"]);
 });
+
+test("Ben's Compact on the shared log: the summary made from Ana's private result is withheld from Ben's next turn, and Ana still has it", async () => {
+  const p = PORTS[0]!;
+  const store = createMemoryStore();
+  // Ana's turn reads her private record; then several more exchanges so there is something to shorten
+  await turn(p, store, "ana", [ASK], [LOOK, ANSWER], () => true);
+  await turn(p, store, "ben", [ASK, REPLY, BEN], [ANSWER], () => false); // Ben's turn, so the log holds his exchange too
+  const history = [ASK, REPLY, BEN, msg(4, "intake", "Two leads.", "agent")];
+  // Ben compacts
+  const f = fakeFetch(() => keyWire(p.wire, ANSWER));
+  const clock = fakeClock();
+  const port = createKeyPort({ adapter: p.adapter, account: { ref: "#ben_Key" }, base: p.adapter.defaultBase, fetch: f.fetch, authorize, clock });
+  // a model-written summary, as a Space with a summarizer has: it takes in whatever the dropped part held, tool results included
+  const summarize = async (dropped: readonly { role: string; text?: string; content?: string }[]) => dropped.map((m) => (m.role === "tool" ? m.content : m.text)).join(" ");
+  const ben = createLoopSession(port, { context: () => ({ ...ctx(), mayRead: async () => false }), now: () => clock.now(), store, summarize: summarize as never }, { ...spec(p.model), asker: "ben" });
+  const got: string[] = [];
+  for await (const e of ben.send({ ...turnInput(p.model, history, { asker: "ben" }), trigger: null, compact: { keep: "" } })) got.push(e.type);
+  assert.equal(got.at(-1), "done", JSON.stringify(got));
+  // Ben's next turn: the summary holds Ana's result, so it stands as one line
+  const next = await turn(p, store, "ben", [...history, msg(5, "ben", "And now?")], [ANSWER], () => false);
+  assert.ok(JSON.stringify(next.requests[0]?.body).includes("Earlier in this conversation"), "Ben went on from the compacted log");
+  assert.ok(!JSON.stringify(next.requests[0]?.body).includes("salary 180k"), "not in Ben's request");
+  const ana = await turn(p, store, "ana", [...history, msg(5, "ben", "And now?"), msg(6, "intake", "Two leads.", "agent"), msg(7, "ana", "Mine?")], [ANSWER], () => false);
+  assert.ok(JSON.stringify(ana.requests[0]?.body).includes("salary 180k"), "Ana sees the summary whole");
+});

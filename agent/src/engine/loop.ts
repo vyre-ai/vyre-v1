@@ -466,7 +466,11 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
         }
         const tokens = (ms: readonly Msg[]): number => ms.reduce((n, m) => n + msgTokens(m), fixed);
         try {
-          await store.append(key, [...fresh, { kind: "mark", base: c.messages, chatSeq: foldedSeq(have), said: saidSince(have) }]);
+          // on a shared log the summary may hold what another person's turn read: the mark names whose results it was made from, so screenFor shows it to them only
+          await store.append(key, [
+            ...fresh,
+            { kind: "mark", base: c.messages, chatSeq: foldedSeq(have), said: saidSince(have), askers: askersOf(have, input.asker) },
+          ]);
         } catch {
           yield {
             type: "error",
