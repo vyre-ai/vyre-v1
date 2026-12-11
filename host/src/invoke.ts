@@ -34,6 +34,7 @@ import {
   selfTarget,
 } from "./routes/resource.ts";
 import { auditTargets } from "./routes/audit-targets.ts";
+import { SAME_FOR_ANY_READER } from "./same-for-readers.ts";
 import type { AuditTarget } from "./routes/audit-targets.ts";
 import { redact } from "../../lib/hooks.ts";
 import { callSecretsOf, forgetCallSecrets, noteCallSecret } from "./call-secrets.ts";
@@ -581,7 +582,13 @@ export type CommitEvents = (
 ) => Promise<EventEnvelope[]>;
 export type Invoke = ((cap: string, input: unknown, seed: CtxSeed) => Promise<InvokeResult>) & {
   commitEvents?: CommitEvents;
+  /**
+   * Would this read be allowed, asked now: steps 1 and 5 only (resolve the resource, authorize). Nothing runs, nothing is written: no handler, no audit row, no rate limit, no
+   * event. Yes only for a read the kernel allows outright; anything else (a write, a Gate obligation, a Vault item, a resource that cannot be resolved, any throw) is no.
+   */
+  decide?: Decide;
 };
+export type Decide = (cap: string, input: unknown, seed: CtxSeed) => Promise<boolean>;
 
 /** The decision for a capability that needs membership only: allowed, with no scope (the handler narrows). */
 const memberAllow = (decisionId: string): KernelDecision => ({
@@ -906,10 +913,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     if (!seed.preAuth) {
       // whose Vault the name is looked up in: the person, or the person an agent acts for
       const vaultPerson = seed.actingFor ?? (seed.principal.kind === "person" ? seed.principal.id : undefined);
-      const resolveFor = deps.resolveItem
-        ? (type: string, kind: "name" | "handle", value: string): string | null =>
-            deps.resolveItem!(type, kind, value, vaultPerson)
-        : undefined;
+      const resolveFor = itemResolver(seed);
       try {
         resource = resolveResource(c, input, seed.space, resolveFor, seed.principal);
       } catch (e) {
@@ -938,32 +942,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         seed.approval !== undefined &&
         deps.gate !== undefined &&
         deps.gate.verify(seed.approval, { cap: c, input, seed: { ...seed, trace } });
-      const memberOnly = c.level === "member";
-      let req: AuthReq = {
-        principal: seed.principal.id,
-        actingFor: seed.actingFor,
-        action: {
-          perm: c.permission,
-          level: c.level === "member" ? "view" : c.level,
-          destructive: DESTRUCTIVE.test(c.name),
-        },
-        resource,
-        provider: seed.provider,
-        cap: c.name,
-        input,
-        spendMicros: deps.spend?.(seed.principal.id),
-        approved,
-        now: t,
-      };
-      if (deps.recordAccess && SCOPED_RECORD_READS.has(c.name))
-        req = await deps.recordAccess.facts(c.name, input, req, traceId);
-      // level 'member' (ruling 69): any role or grant in the Space is enough, so a person whose only grant is one folder can sync that folder; the handler filters rows per resource. A stranger is refused as before.
-      const d =
-        memberOnly && deps.membership
-          ? deps.membership(seed.principal.id, seed.actingFor)
-            ? memberAllow(mintId("dec", t))
-            : deps.authorize(req)
-          : deps.authorize(req);
+      const { req, d } = await authorizeStep(c, input, seed, resource, approved, t, traceId);
       kd = d;
       // an approval covers the Gate rules this call itself met (the same act asked of the same approver), not every Gate rule of every check made inside it
       if (approved)
@@ -1658,7 +1637,78 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     if (stored.length) deps.publish?.(stored);
     return stored;
   };
-  return Object.assign(invoke, { commitEvents });
+  /** Whose Vault a name or handle is looked up in: the person, or the person an agent acts for. */
+  function itemResolver(seed: CtxSeed): ((type: string, kind: "name" | "handle", value: string) => string | null) | undefined {
+    const vaultPerson = seed.actingFor ?? (seed.principal.kind === "person" ? seed.principal.id : undefined);
+    return deps.resolveItem
+      ? (type: string, kind: "name" | "handle", value: string): string | null => deps.resolveItem!(type, kind, value, vaultPerson)
+      : undefined;
+  }
+
+  /**
+   * Step 5's decision, the one path for a call (stepsFour) and for decide: the request, the facts a scoped record read adds, and the kernel's answer (for level 'member', the
+   * membership answer). Nothing here writes anything.
+   */
+  async function authorizeStep(
+    c: CapabilityDef,
+    input: unknown,
+    seed: CtxSeed,
+    resource: ResourceRef,
+    approved: boolean,
+    t: number,
+    traceId: string,
+  ): Promise<{ req: AuthReq; d: KernelDecision }> {
+    let req: AuthReq = {
+      principal: seed.principal.id,
+      actingFor: seed.actingFor,
+      action: {
+        perm: c.permission,
+        level: c.level === "member" ? "view" : c.level,
+        destructive: DESTRUCTIVE.test(c.name),
+      },
+      resource,
+      provider: seed.provider,
+      cap: c.name,
+      input,
+      spendMicros: deps.spend?.(seed.principal.id),
+      approved,
+      now: t,
+    };
+    if (deps.recordAccess && SCOPED_RECORD_READS.has(c.name)) req = await deps.recordAccess.facts(c.name, input, req, traceId);
+    // level 'member' (ruling 69): any role or grant in the Space is enough, so a person whose only grant is one folder can sync that folder; the handler filters rows per resource. A stranger is refused as before.
+    const d =
+      c.level === "member" && deps.membership
+        ? deps.membership(seed.principal.id, seed.actingFor)
+          ? memberAllow(mintId("dec", t))
+          : deps.authorize(req)
+        : deps.authorize(req);
+    return { req, d };
+  }
+
+  /**
+   * Yes only when a result read for someone else is exactly what this caller would get: the capability carries the mark that its result is the same for anyone allowed to read
+   * its resource (same-for-readers.ts, default off), it reads one resolved resource with a concrete id, and step 5 allows it outright, with no Gate obligation and no row filter
+   * or hidden field for the handler to apply. Everything else is no, the same no for a missing target and a hidden one. Reached only through the engine's log screening (tools/call.ts mayRead).
+   */
+  const decide: Decide = async (capName, input, seed) => {
+    try {
+      const c = deps.caps.get(capName, seed.v);
+      if (!c || c.effects !== "read" || seed.preAuth || c.level === "member") return false;
+      if (!SAME_FOR_ANY_READER.has(c.name) || SCOPED_RECORD_READS.has(c.name)) return false;
+      // a Team-only capability in a Personal Space throws here (permission.needs_team): caught below, so a no
+      deps.personal?.gate(c.name, "decide", { input, principal: seed.principal, actingFor: seed.actingFor });
+      const resource = resolveResource(c, input, seed.space, itemResolver(seed), seed.principal);
+      if (resource === null || resource.id === null || resource.type === "space" || resource.type === "vault_item") return false;
+      const { d } = await authorizeStep(c, input, seed, resource, false, now(), "decide");
+      // a scope the handler applies (a row filter, hidden fields) makes the answer depend on the reader; the level and the label ceiling are in every scope, and a marked
+      // capability's handler reads neither (same-for-readers.ts)
+      const narrowed = d.scope !== undefined && (d.scope.rowFilter !== null || d.scope.hiddenFields.length > 0);
+      return d.effect === "allow" && !narrowed && !d.obligations.some((o) => o.type === "gate");
+    } catch {
+      return false;
+    }
+  };
+  return Object.assign(invoke, { commitEvents, decide });
 }
 
 /**
