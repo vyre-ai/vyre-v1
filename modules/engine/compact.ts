@@ -31,6 +31,7 @@ import { forgetSessions, keepEvery, lastCompaction, saveCompaction } from "./cli
 import type { Compaction } from "./cli-sessions.ts";
 import { BRIDGE_PREFIX } from "./handlers/bridge.ts";
 import type { PostAs } from "./handlers/bridge.ts";
+import { CLI_DRIVERS } from "./node-turns.ts";
 import { mintId } from "./projections.ts";
 import type { Db } from "./projections.ts";
 
@@ -40,11 +41,12 @@ type Call = (cap: string, input: unknown, as?: string) => Promise<unknown>;
  * Whether the agent's own session compacts itself when asked: every account on the engine's loop (a key) and Claude Code. The one place this is decided; Codex and Grok leave
  * it when they move onto the loop.
  */
-export const compactsInSession = (account: Pick<ResolvedAccount, "kind" | "driver">): boolean =>
+export const compactsInSession = (account: Pick<ResolvedAccount, "driver">): boolean =>
   onEngineLoop(account) || account.driver === "claude_code";
 
 /** The account's turns run on the engine's loop (every key account; the subscriptions follow as their ports land), which keeps its own stored log and compacts it in the session. */
-export const onEngineLoop = (account: Pick<ResolvedAccount, "kind">): boolean => account.kind === "api_key";
+// By driver, not by kind: "Codex, with an API key" is an api_key account that runs on the Codex program, not on the loop.
+export const onEngineLoop = (account: Pick<ResolvedAccount, "driver">): boolean => !CLI_DRIVERS.has(account.driver);
 const ENGINE_NAME: Readonly<Record<string, string>> = { claude_code: "Claude Code", codex: "Codex", grok: "Grok" };
 
 /** The latest messages written into Vyre's summary word for word (cut), after the rolling summary. */
@@ -173,7 +175,8 @@ export function createCompactor(d: CompactDeps) {
         turnId,
         agent,
         trigger: null,
-        history: [],
+        // the chat itself: the engine's loop compacts it when it has no log of its own yet (Claude Code reads its own session and ignores it)
+        history: d.engine()?.messages(req.threadId) ?? [],
         listeners: [],
         asker: req.asker,
         compact: { keep: req.keep },

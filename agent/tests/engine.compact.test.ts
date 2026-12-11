@@ -122,3 +122,44 @@ test("one path: a second Compact shortens what the first left, and the next step
   assert.ok(body.indexOf("compaction: the deposit") < body.indexOf("compaction: the dates"), "and it comes first");
   assert.ok(body.includes("Done?"));
 });
+
+test("a long chat with no stored log (every chat on the day this ships): Compact shortens the chat itself, and the next request reads from the mark", async () => {
+  for (const p of PORTS) {
+    const store = createMemoryStore();
+    const { session, requests } = open(p, store);
+    const history = [...chat(6), msg(13, "dana", "And the deposit?")];
+    const got = await all(session.send({ ...turnInput(p.model, history), trigger: null, compact: { keep: "the lease dates" } }));
+    assert.equal(got.at(-1)?.type, "done", `${p.wire}: ${JSON.stringify(got)}`);
+    assert.equal(requests.length, 0, `${p.wire}: no model step`);
+    const rows = loaded(store);
+    assert.equal(rows.length, 1, `${p.wire}: the log starts at the mark`);
+    assert.equal(rows[0]?.kind, "mark", p.wire);
+    await all(session.send(turnInput(p.model, [...history, msg(14, "dana", "Thanks.")])));
+    const body = JSON.stringify(requests.at(-1)?.body);
+    assert.ok(body.includes("Earlier in this conversation (shortened"), `${p.wire}: the next request reads from the mark`);
+    assert.ok(!body.includes(`Question 0: ${"about the lease and its terms ".repeat(10)}`), `${p.wire}: not the whole chat again`);
+  }
+});
+
+test("a store that cannot be written: Compact says so in a plain line and does not throw", async () => {
+  const p = PORTS[0]!;
+  const store = createMemoryStore();
+  const { session } = open(p, store);
+  const history = [...chat(6), msg(13, "dana", "And the deposit?")];
+  await all(session.send(turnInput(p.model, history))); // a log the compact goes on from
+  // then the disk fills
+  store.append = () => {
+    throw new Error("disk full");
+  };
+  let got: DriverEvent[] = [];
+  let threw: unknown = null;
+  try {
+    got = await all(session.send({ ...turnInput(p.model, history), trigger: null, compact: { keep: "" } }));
+  } catch (e) {
+    threw = e;
+  }
+  assert.equal(threw, null, "the generator does not throw");
+  const err = got.find((e) => e.type === "error") as { code?: string; message?: string } | undefined;
+  assert.equal(err?.code, "engine.compact_failed");
+  assert.match(err?.message ?? "", /could not be compacted.*Nothing changed; try again\./);
+});

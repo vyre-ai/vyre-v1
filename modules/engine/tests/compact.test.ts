@@ -532,3 +532,23 @@ test("a key session with nothing to compact yet falls back to Vyre's summary and
   assert.deepEqual([out.how, out.fellBack], ["vyre", true]);
   assert.match(out.line, /The agent's session had nothing of this chat yet, so Vyre compacted it from the chat's summary\.$/);
 });
+
+test("the compact a key session is sent carries the chat, so a chat with no log of its own can be compacted", async () => {
+  const KEY: ResolvedAccount = { ref: "#Dana_Key", driver: "anthropic", provider: "anthropic", kind: "api_key", payer: "usr_dana", reason: "starter" };
+  const r = rig({ account: KEY, events: [{ type: "block", kind: "compacted", payload: { before: 50_000, after: 4_000 } }, { type: "done" }] });
+  await r.compactor.run(r.req);
+  assert.deepEqual(
+    r.opened[0]!.inputs[0]!.history.map((m) => m.body),
+    ["Review the lease.", "It starts in May.", "And the deposit?"],
+  );
+});
+
+test("Codex with an API key is an api_key account on the Codex program, not on the loop: Vyre compacts it, and it is rolled", async () => {
+  const CODEX_KEY: ResolvedAccount = { ...CODEX, ref: "#Dana_CodexKey", kind: "api_key" };
+  const { onEngineLoop, compactsInSession } = await import("../compact.ts");
+  assert.equal(onEngineLoop(CODEX_KEY), false);
+  assert.equal(compactsInSession(CODEX_KEY), false);
+  const r = rig({ account: CODEX_KEY, model: "gpt-5-codex" });
+  const out = await r.compactor.run(r.req);
+  assert.deepEqual([out.how, out.fellBack, r.opened.length], ["vyre", false, 0]);
+});

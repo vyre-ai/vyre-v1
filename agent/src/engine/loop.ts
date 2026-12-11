@@ -328,7 +328,11 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
           yield { type: "error", status: 0, code: "engine.compact_unsupported", message: "This chat keeps no log of its own to compact." } as DriverEvent;
           return;
         }
-        const have = stored ?? [];
+        // what to compact: the stored log and the chat after it, or, with no log or one that cannot be gone on from (every chat on its first day of this build, or after an
+        // erase), the chat itself. The chat rows are written with the mark in one append, so the mark records which messages its summary was made from (cli-sessions.ts covered)
+        const trusted = stored !== null && stored.length > 0 && trusts(stored, input);
+        const fresh = trusted ? chatRows(input, foldedSeq(stored!)) : chatRows(input);
+        const have = [...(trusted ? stored! : []), ...fresh];
         const messages = conversationOf(have);
         const c = messages.length === 0 ? null : await compact(fixed, messages, window, deps.summarize, input.compact.keep, true);
         if (c === null || c.dropped === 0) {
@@ -336,7 +340,17 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
           return;
         }
         const tokens = (ms: readonly Msg[]): number => ms.reduce((n, m) => n + msgTokens(m), fixed);
-        await store.append(key, [{ kind: "mark", base: c.messages, chatSeq: foldedSeq(have), said: saidSince(have) }]);
+        try {
+          await store.append(key, [...fresh, { kind: "mark", base: c.messages, chatSeq: foldedSeq(have), said: saidSince(have) }]);
+        } catch {
+          yield {
+            type: "error",
+            status: 0,
+            code: "engine.compact_failed",
+            message: "The chat could not be compacted: its saved conversation could not be written. Nothing changed; try again.",
+          } as DriverEvent;
+          return;
+        }
         compactions += 1;
         invalidateReads(input.turnId);
         yield { type: "block", kind: "compacted", payload: { before: tokens(messages), after: tokens(c.messages) } };

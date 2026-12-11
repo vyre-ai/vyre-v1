@@ -6,7 +6,6 @@
 //   - When: the first turn boundary where nothing waits. A queued message holds the roll for a few boundaries (ROLL.wait) unless the window is nearly full (ROLL.force). At most one roll per ROLL.gap turns.
 // A Job does not hold it: crew teammates run in sessions of their own, and a session's background tasks are not visible to Vyre.
 import type { TurnEngine } from "../../agent/src/turn-engine/engine.ts";
-import type { ResolvedAccount } from "../../agent/src/turn-engine/types.ts";
 import { rolloverCheck } from "../../agent/src/transcript/compact.ts";
 import { keepEvery, lastCompaction } from "./cli-sessions.ts";
 import { onEngineLoop } from "./compact.ts";
@@ -31,7 +30,7 @@ export function createRoller(d: RollerDeps) {
   /** The account each recent turn ran on, told at the turn's end (the engine knows it; asking again could pick another). */
   const accounts = new Map<string, { driver: string; provider: string }>();
   return {
-    ranOn(turnId: string, account: { driver: string; provider: string; kind: ResolvedAccount["kind"] } | null): void {
+    ranOn(turnId: string, account: { driver: string; provider: string } | null): void {
       if (!account || onEngineLoop(account)) return;
       accounts.set(turnId, { driver: account.driver, provider: account.provider });
       if (accounts.size > 200) accounts.delete(accounts.keys().next().value as string);
