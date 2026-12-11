@@ -26,6 +26,8 @@ export type LogRow =
       join?: boolean;
       /** The words in front of the message body ("Ana: "), so an edit of the body keeps them. */
       prefix?: string;
+      /** Whose message the row's files came from. A send reads a row's files only when it runs for that person (engine/loop.ts ownFiles), so a picture never reaches the model in someone else's turn, whoever shares the log. */
+      filesOf?: string;
     }
   | {
       kind: "mark";
