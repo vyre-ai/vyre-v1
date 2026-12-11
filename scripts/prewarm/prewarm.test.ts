@@ -95,6 +95,10 @@ test("the prewarm matrix lists exactly the runners in ci/fleet/labels.json, in b
     const m = /runner: \[([^\]]*)\]/.exec(fs.readFileSync(path.join(root, f), "utf8"));
     assert.ok(m, `${f} has a runner matrix`);
     const matrix = m[1]!.split(",").map((s) => s.trim());
-    assert.deepEqual(matrix, listed, `${f}: the matrix and ci/fleet/labels.json list the same runners (a runner missing from the matrix starts every job cold)`);
+    assert.deepEqual(
+      matrix,
+      listed,
+      `${f}: the matrix and ci/fleet/labels.json list the same runners (a runner missing from the matrix starts every job cold)`,
+    );
   }
 });
