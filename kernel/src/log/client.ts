@@ -83,6 +83,19 @@ export class LogClient {
     return r.event;
   }
 
+  /**
+   * Append the events of one call as ONE unit: they join the same group commit (never split across two), and all are written or none is. Rejects with the LogError of the refusal;
+   * nothing of the call is in the log then. Returns the stored events in the order given.
+   */
+  async appendAll(evs: readonly NewEvent[]): Promise<StoredEvent[]> {
+    if (evs.length === 0) return [];
+    if (evs.length === 1) return [await this.append(evs[0]!)];
+    const rs = await this.call<AppendResult[]>("append_group", evs);
+    const bad = rs.find((r) => !r.ok);
+    if (bad && !bad.ok) throw new LogError(bad.code as LogErrorCode, bad.message);
+    return rs.map((r) => (r as { event: StoredEvent }).event);
+  }
+
   /** Like append but also says whether the id was already in the log. */
   appendResult(ev: NewEvent): Promise<AppendResult> {
     return this.call<AppendResult>("append", ev);
