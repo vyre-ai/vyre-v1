@@ -143,11 +143,13 @@ export async function compact(
   window: number,
   summarize?: Summarize,
   keep?: string,
+  /** The person asked for it (Compact): shorten however full the window is, keeping at most half of the conversation word for word. */
+  force = false,
 ): Promise<Compacted> {
   let total = fixed;
   for (const m of messages) total += msgTokens(m);
-  if (total <= window * COMPACT_AT) return { messages: [...messages], dropped: 0 };
-  const room = Math.max(0, window * KEEP_SHARE - fixed);
+  if (!force && total <= window * COMPACT_AT) return { messages: [...messages], dropped: 0 };
+  const room = force ? Math.min(Math.max(0, window * KEEP_SHARE - fixed), (total - fixed) / 2) : Math.max(0, window * KEEP_SHARE - fixed);
   let used = 0;
   let from = messages.length;
   for (let i = messages.length - 1; i >= 0; i--) {

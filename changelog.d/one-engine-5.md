@@ -1,0 +1,1 @@
+- Compact on an agent that runs on an API key now shortens the agent's own saved conversation in place, the same way it shortens itself when the window fills, keeping what you name at the top. Before, Vyre wrote a separate summary.

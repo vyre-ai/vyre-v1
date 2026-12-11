@@ -512,3 +512,23 @@ test("the meter shows what a compaction left until a later turn says otherwise, 
   out = await usageGet(ctx, { threadId: T, agentId: A });
   assert.deepEqual(out.context, { used: 9_000, window: 1_000_000 }, "the next turn's own figure wins");
 });
+
+test("a key account compacts in its own session, the same path as the automatic compaction: the engine's loop is sent the compact with what to keep, and Vyre writes no summary", async () => {
+  const KEY: ResolvedAccount = { ref: "#Dana_Key", driver: "anthropic", provider: "anthropic", kind: "api_key", payer: "usr_dana", reason: "starter" };
+  const r = rig({ account: KEY, events: [{ type: "block", kind: "compacted", payload: { before: 120_000, after: 9_000 } }, { type: "done" }] });
+  const out = await r.compactor.run(r.req);
+  assert.deepEqual([out.engine, out.how, out.fellBack], ["anthropic", "engine", false]);
+  assert.equal(r.opened.length, 1);
+  assert.deepEqual(r.opened[0]!.inputs[0]!.compact, { keep: "the lease dates" });
+  assert.deepEqual(r.calls.filter((c) => c.startsWith("chat.transcript")), [], "no summary of Vyre's");
+  assert.equal(lastCompaction(r.h.db, T, A)!.how, "engine");
+  assert.match(out.line, /^Compacted\. Kept: the lease dates\. Context now about 9k of /);
+});
+
+test("a key session with nothing to compact yet falls back to Vyre's summary and says so", async () => {
+  const KEY: ResolvedAccount = { ref: "#Dana_Key", driver: "openai", provider: "openai", kind: "api_key", payer: "usr_dana", reason: "starter" };
+  const r = rig({ account: KEY, events: [{ type: "error", status: 0, code: "engine.nothing_to_compact", message: "x" } as DriverEvent] });
+  const out = await r.compactor.run(r.req);
+  assert.deepEqual([out.how, out.fellBack], ["vyre", true]);
+  assert.match(out.line, /The agent's session had nothing of this chat yet, so Vyre compacted it from the chat's summary\.$/);
+});

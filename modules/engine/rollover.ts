@@ -1,17 +1,17 @@
 // Rollover (agent/src/transcript/rollover.ts, owner design of 0.6.9): Vyre owns the context window of every engine session that keeps its own context. At the end of each such turn this asks
 // rolloverCheck whether the window is full enough to roll; if so the chat's compactor ends the session and the next turn starts a new one from the summary and the latest messages (compact.ts roll).
-//   - Which chats: Claude Code, Codex and Grok keep their own session between turns. An API engine rebuilds its context from the chat every turn and has its own automatic compaction.
+//   - Which chats: those whose turns run outside the engine's loop (Claude Code, Codex and Grok keep a session of their own between turns). A turn on the loop compacts its own
+//     stored log in the session, the automatic compaction and the person's on one path (compact.ts onEngineLoop), so it is never rolled here.
 //   - How full: the input tokens the engine reported for the turn that just ended (the figure the meter shows); with none, an estimate from the characters said since the last roll or compaction.
 //   - When: the first turn boundary where nothing waits. A queued message holds the roll for a few boundaries (ROLL.wait) unless the window is nearly full (ROLL.force). At most one roll per ROLL.gap turns.
 // A Job does not hold it: crew teammates run in sessions of their own, and a session's background tasks are not visible to Vyre.
 import type { TurnEngine } from "../../agent/src/turn-engine/engine.ts";
+import type { ResolvedAccount } from "../../agent/src/turn-engine/types.ts";
 import { rolloverCheck } from "../../agent/src/transcript/compact.ts";
 import { keepEvery, lastCompaction } from "./cli-sessions.ts";
+import { onEngineLoop } from "./compact.ts";
 import type { Compactor } from "./compact.ts";
 import type { Db } from "./projections.ts";
-
-/** Engines that hold the conversation in a session of their own. */
-export const SESSION_KEEPERS: ReadonlySet<string> = new Set(["claude_code", "codex", "grok"]);
 
 export interface RollerDeps {
   db: Db;
@@ -31,8 +31,8 @@ export function createRoller(d: RollerDeps) {
   /** The account each recent turn ran on, told at the turn's end (the engine knows it; asking again could pick another). */
   const accounts = new Map<string, { driver: string; provider: string }>();
   return {
-    ranOn(turnId: string, account: { driver: string; provider: string } | null): void {
-      if (!account || !SESSION_KEEPERS.has(account.driver)) return;
+    ranOn(turnId: string, account: { driver: string; provider: string; kind: ResolvedAccount["kind"] } | null): void {
+      if (!account || onEngineLoop(account)) return;
       accounts.set(turnId, { driver: account.driver, provider: account.provider });
       if (accounts.size > 200) accounts.delete(accounts.keys().next().value as string);
     },
