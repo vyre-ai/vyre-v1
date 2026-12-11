@@ -114,6 +114,12 @@ export interface ToolSession {
   toolsFor(ctx: ToolCtx): ToolSet;
   /** `approval` is the Gate resume path's token for exactly this payload; nothing else may set it. */
   call(ctx: ToolCtx, name: string, input: unknown, opts?: { approval?: string }): Promise<ToolOutcome>;
+  /**
+   * Whether the asker of `ctx` may read what this call read, asked now, without making the call: the checks `call` makes before it runs anything (the tool offered, the level,
+   * the scope) and the pipeline's own decision (Invoke.decide: resolve and authorize, no handler, no audit row). No for anything that is not a read of the catalog, for a tool
+   * of a plugin or a connection (what it returns is decided outside, so only trying would tell), and for an invoke with no decide.
+   */
+  mayRead(ctx: ToolCtx, name: string, input: unknown): Promise<boolean>;
   search(ctx: ToolCtx, query: string): ToolDef[];
   /** Deferred tools found by tool_search in this thread. */
   loaded(threadId: string): ReadonlySet<string>;
@@ -226,6 +232,32 @@ export function createToolSession(deps: CallDeps): ToolSession {
         });
     }
   };
+
+  async function mayRead(ctx: ToolCtx, name: string, input: unknown): Promise<boolean> {
+    const decide = deps.invoke.decide;
+    const t = deps.catalog.byName(name);
+    if (!decide || !t || t.effects !== "read") return false;
+    try {
+      const level = askLevel(deps, ctx.asker, ctx.thread);
+      if (refusalFor(deps, ctx, t, level) !== null || !reachesScope(t, ctx.thread, input)) return false;
+      const hidden = HIDDEN_FROM_MODEL[t.cap];
+      const given =
+        hidden && input !== null && typeof input === "object" && !Array.isArray(input)
+          ? Object.fromEntries(Object.entries(input as Record<string, unknown>).filter(([k]) => !hidden.includes(k)))
+          : input;
+      const body = fillInput(t, limited(t.cap, unstringified(t.inputSchema, given)), ctx).input;
+      return await decide(t.cap, body, {
+        space: ctx.space,
+        principal: { kind: "agent", id: ctx.agentId },
+        actingFor: ctx.asker,
+        thread: ctx.thread.threadId,
+        origin: "agent",
+        provider: ctx.provider,
+      } as CtxSeed);
+    } catch {
+      return false;
+    }
+  }
 
   async function call(
     ctx: ToolCtx,
@@ -710,6 +742,7 @@ export function createToolSession(deps: CallDeps): ToolSession {
   const api: ToolSession = {
     toolsFor: (ctx) => toolsFor(deps, ctx),
     call,
+    mayRead,
     search(ctx, query) {
       const found = searchTools(toolsFor(deps, ctx).searchable, query);
       const set = loadedSet(ctx.thread.threadId);
