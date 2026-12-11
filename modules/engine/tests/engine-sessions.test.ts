@@ -16,7 +16,7 @@ import {
 } from "../cli-sessions.ts";
 import { harness, NOW, openRaw } from "../fixtures/harness.ts";
 import type { Db } from "../projections.ts";
-import { conversation } from "../../../agent/src/engine/store.ts";
+import { conversation, logKey } from "../../../agent/src/engine/store.ts";
 import type { LogRow } from "../../../agent/src/engine/store.ts";
 import { createLoopSession } from "../../../agent/src/engine/loop.ts";
 import { createKeyPort } from "../../../agent/src/engine/ports/key.ts";
@@ -407,7 +407,7 @@ test("a person's message equal to the agent's chat_post body changes nothing: on
   const h = harness();
   const store = logStore(h.db, () => NOW);
   const agentId = spec(MODELS.anthropic).agent.id;
-  const k = { threadId: "T1", agentId, person: spec(MODELS.anthropic).asker };
+  const k = logKey(spec(MODELS.anthropic)); // the loop's own key, whichever way logs are kept
   const POST = "Weekly report: 3 new leads.";
   // the log of a turn that posted into the chat with chat_post, then answered
   appendRows(
