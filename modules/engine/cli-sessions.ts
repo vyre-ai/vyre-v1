@@ -140,9 +140,19 @@ export function loadRows(db: Db, k: LogKey): LogRow[] | null {
   return out;
 }
 
-/** Adds rows at the end of a log: one small insert each, whatever the log's length. A mark removes the rows before it. */
+/**
+ * Adds rows at the end of a log: one small insert each, whatever the log's length. A mark removes the rows before it. One append is all or nothing, one transaction through the
+ * module database's batch (host/src/ctx/db.ts): a process killed between an assistant step and its tool results leaves neither, never a call with no result. A database with no
+ * transactions has no batch; there the loop's settle at load (engine/loop.ts) is what keeps an unanswered call from being sent.
+ */
 export function appendRows(db: Db, k: LogKey, rows: readonly LogRow[], now: number): void {
   ensure(db);
+  const batch = (db as Db & { batch?: <T>(fn: () => T) => T }).batch;
+  if (batch) batch.call(db, () => appendEach(db, k, rows, now));
+  else appendEach(db, k, rows, now);
+}
+
+function appendEach(db: Db, k: LogKey, rows: readonly LogRow[], now: number): void {
   for (const row of rows) {
     let blob: string | null = null;
     let body: LogRow = row;
