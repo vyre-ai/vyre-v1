@@ -1903,7 +1903,9 @@ export const bridgeConsumers = {
             ? (event.payload["messageIds"] as unknown[]).map(String)
             : []
           : [str(event.payload["messageId"])];
-      return { removed: followDelete(ctx.db, { messageIds: ids.filter((id) => id !== "") }) };
+      // a delete names its chat: every log of that chat goes, whoever wrote the message; a purge names only messages, and their logs are found by row, summary and author
+      const threadId = event.name === "message.deleted" ? str(event.payload["threadId"]) : "";
+      return { removed: followDelete(ctx.db, { messageIds: ids.filter((id) => id !== ""), ...(threadId !== "" ? { threadId } : {}) }) };
     },
   },
   "engine.signin_resume": {
