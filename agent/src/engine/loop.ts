@@ -24,7 +24,7 @@ import type {
   TurnInput,
 } from "../turn-engine/types.ts";
 import { sha256b64 } from "../../../kernel/src/seal/wire.ts";
-import { cap, compact, fixedTokens, threadMessages } from "../drivers/api/messages.ts";
+import { cap, compact, fixedTokens, IMAGE_TOKENS, threadMessages } from "../drivers/api/messages.ts";
 import { speaker } from "../turn-engine/context.ts";
 import type { Summarize } from "../drivers/api/messages.ts";
 import { createPrefixTracker, orderSystem, prefixHash } from "../drivers/api/prefix.ts";
@@ -74,6 +74,18 @@ export interface LoopSession extends EngineSession {
 const MAX_STEPS = 40;
 /** The most pictures one request carries: the newest ones. Older ones stay as their attachment lines, which the model can open with the files tool. */
 export const MAX_IMAGES = 20;
+
+/** How many pictures a request built from these messages will carry at most: the asker's own attachment lines that name a picture, newest first, up to MAX_IMAGES. */
+export function picturesAhead(messages: readonly Msg[]): number {
+  let n = 0;
+  for (let i = messages.length - 1; i >= 0 && n < MAX_IMAGES; i--) {
+    const m = messages[i];
+    if (!m || m.role !== "user" || !m.files || m.files.length === 0) continue;
+    const named = new Set(attachedPictures(m.text));
+    for (const id of m.files) if (named.has(id) && n < MAX_IMAGES) n += 1;
+  }
+  return n;
+}
 
 /**
  * The base64 bytes of pictures one request may carry in all. Each vendor caps the whole request, and the lowest cap sets this budget, with room left for the words:
@@ -221,7 +233,7 @@ function trusts(rows: readonly LogRow[], input: TurnInput): boolean {
   const up = foldedSeq(rows);
   for (const r of [...input.history, ...(input.trigger ? [input.trigger] : [])])
     if (r.threadSeq > up && r.author.kind === "agent" && r.author.id === input.agent.id) {
-      const b = bare(withoutPointers(r.body)).split(bare(NO_PICTURES_LINE)).join("");
+      const b = bare(withoutPointers(r.body));
       if (b !== "" && !said.includes(b) && !posted.has(b)) return false;
     }
   return true;
@@ -374,12 +386,15 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
         trig.author.id === input.asker &&
         attachedPictures(trig.body).length > 0
       )
-        yield { type: "text", text: `${NO_PICTURES_LINE}\n\n` };
+        // a notice on the turn, not the agent's words: it is never stored as what the agent said, so the session's log needs no exception for it
+        yield { type: "block", kind: "notice", payload: { code: "no_pictures", text: NO_PICTURES_LINE } };
       const maxSteps = deps.maxSteps ?? MAX_STEPS;
       for (let step = 0; step < maxSteps; step++) {
         if (ac.signal.aborted || closed) return;
         let messages = conversationOf(ownFiles(log, input.asker));
-        const c = await compact(fixed, messages, window, deps.summarize, input.keep);
+        // the pictures this request will carry count in the window like any words: compaction runs before they are put in (withImages), so they are counted ahead here
+        const ahead = pictures ? picturesAhead(messages) * IMAGE_TOKENS : 0;
+        const c = await compact(fixed + ahead, messages, window, deps.summarize, input.keep);
         if (c.dropped > 0) {
           compactions += 1;
           invalidateReads(input.turnId); // what the turn read earlier may be gone from the model's view (agent/src/tools/reads-epoch.ts)
