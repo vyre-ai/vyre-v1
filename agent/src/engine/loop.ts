@@ -1,0 +1,285 @@
+// The engine's loop (team/v1/DESIGN-one-engine.md): one turn of an agent, the same for every AI account. It owns the turn; the model port under it (port.ts) only moves one step.
+//
+//   send       builds the conversation from the thread, streams one step through the port, yields each delta the moment it arrives, and when the model asks for tools yields the calls,
+//              waits for sendToolResult, and steps again; a message injected meanwhile (steering) joins the next step
+//   compact    before each step the log is shortened when it passes 80% of the model's window (drivers/api/messages.ts)
+//   cancel     aborts the step in flight and releases any wait for a tool result; the generator ends without an error event
+//   caching    the stable system blocks and the sorted tool list are hashed (drivers/api/prefix.ts); each step notes whether the prefix matched the one before
+// Moved from drivers/api/session.ts, where it was the key route's own loop with the HTTP call inside it; the call is now the key port (ports/key.ts).
+import { invalidateReads } from "../tools/reads-epoch.ts";
+import { slimTool } from "../drivers/api/slim.ts";
+import { windowFor } from "../transcript/windows.ts";
+import type {
+  DriverEvent,
+  EngineSession,
+  SessionSpec,
+  StoredMessage,
+  ToolResult,
+  TurnInput,
+} from "../turn-engine/types.ts";
+import { sha256b64 } from "../../../kernel/src/seal/wire.ts";
+import { cap, compact, fixedTokens, threadMessages } from "../drivers/api/messages.ts";
+import type { Summarize } from "../drivers/api/messages.ts";
+import { createPrefixTracker, orderSystem, prefixHash } from "../drivers/api/prefix.ts";
+import type { PrefixStats } from "../drivers/api/prefix.ts";
+import type { ApiTool, Msg, SystemBlock, ToolCall, Usage } from "../drivers/api/types.ts";
+import type { ModelPort, PortEvent, StepRequest } from "./port.ts";
+
+export interface SessionContext {
+  system: SystemBlock[];
+  tools: ApiTool[];
+  maxOutputTokens?: number;
+  /** The tool set as it stands now. Read again after a step that ran tool_search: what the search loaded is callable in the next step of the same turn. */
+  reload?(): Promise<readonly ApiTool[]>;
+}
+
+export interface LoopDeps {
+  context(spec: SessionSpec, input: TurnInput): SessionContext | Promise<SessionContext>;
+  summarize?: Summarize;
+  /** Model steps in one send. Default 40. */
+  maxSteps?: number;
+  /** Epoch ms, for a limit refusal's reset time. */
+  now(): number;
+}
+
+export interface SessionStats {
+  calls: number;
+  retries: number;
+  compactions: number;
+  prefix: PrefixStats;
+}
+
+export interface LoopSession extends EngineSession {
+  stats(): SessionStats;
+}
+
+const MAX_STEPS = 40;
+
+const zero = (): Usage => ({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
+
+/**
+ * A stable id of the conversation: the same for every turn of one agent in one chat (thread ids are unique in the Space), so a provider that keys its cache or its session on it
+ * (OpenCode Go's x-opencode-session) sees one conversation. A one-shot job (memory learning, upkeep: a `oneshot_` thread per call) gets one id per job kind and person.
+ */
+export function conversationId(spec: Pick<SessionSpec, "threadId" | "agent" | "asker">): string {
+  const where = spec.threadId.startsWith("oneshot_")
+    ? `oneshot|${spec.agent.id}|${spec.asker}`
+    : `${spec.threadId}|${spec.agent.id}`;
+  return `vyre-${sha256b64(where).slice(0, 32)}`;
+}
+
+export const NO_MODEL_LINE =
+  "No model is set for this chat. Pick one in the chat's model menu, or set the agent's model in its settings.";
+
+export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: SessionSpec): LoopSession {
+  const tracker = createPrefixTracker();
+  const model = port.modelName(spec.agent.model ?? "");
+  const conversation = conversationId(spec);
+  let calls = 0;
+  let compactions = 0;
+  let sends = 0;
+  let closed = false;
+  let abort: AbortController | null = null;
+  const injected: StoredMessage[] = [];
+  const results = new Map<string, ToolResult>();
+  let wake: (() => void) | null = null;
+
+  const poke = (): void => {
+    const w = wake;
+    wake = null;
+    w?.();
+  };
+
+  async function* send(input: TurnInput): AsyncGenerator<DriverEvent> {
+    sends += 1;
+    // no model: a provider answers 400 "`model` must be a non-empty string", which reads as a refusal. Nothing is sent; the turn says how to pick one.
+    if (model === "" && port.defaultsModel !== true) {
+      yield { type: "error", status: 0, code: "engine.no_model", message: NO_MODEL_LINE } as DriverEvent;
+      return;
+    }
+    const ac = new AbortController();
+    abort = ac;
+    results.clear();
+    try {
+      const asked = await deps.context(spec, input);
+      const ctx = { ...asked, tools: asked.tools.map(slimTool) }; // the copy the model reads is trimmed (slim.ts); calls are still validated against the full schema
+      const system = orderSystem(ctx.system);
+      let hash = prefixHash(system, ctx.tools, model);
+      let fixed = fixedTokens(system, ctx.tools);
+      const window = windowFor(port.modelName(model), port.id);
+      let messages: Msg[] = threadMessages(input);
+      const maxSteps = deps.maxSteps ?? MAX_STEPS;
+      for (let step = 0; step < maxSteps; step++) {
+        if (ac.signal.aborted || closed) return;
+        const c = await compact(fixed, messages, window, deps.summarize, input.keep);
+        if (c.dropped > 0) {
+          compactions += 1;
+          invalidateReads(input.turnId); // what the turn read earlier may be gone from the model's view (agent/src/tools/reads-epoch.ts)
+          messages = c.messages;
+        }
+        const req: StepRequest = {
+          model,
+          system,
+          tools: ctx.tools,
+          messages,
+          maxOutputTokens: ctx.maxOutputTokens ?? port.defaultMaxOutput,
+          prefixHash: hash,
+          conversation,
+          ...(spec.agent.effort !== undefined ? { effort: spec.agent.effort } : {}),
+        };
+        tracker.note(hash);
+        calls += 1;
+        let text = "";
+        const pending: ToolCall[] = [];
+        const u = zero();
+        // the fields the provider actually sent: one it left out is "not reported", not 0
+        const told = new Set<string>();
+        let stop: Extract<PortEvent, { type: "stop" }>["reason"] = "end";
+        for await (const d of port.step(req, ac.signal)) {
+          if (d.type === "text") {
+            text += d.text;
+            yield { type: "text", text: d.text };
+          } else if (d.type === "thinking") yield { type: "thinking", text: d.text };
+          else if (d.type === "tool_call") {
+            pending.push(d.call);
+            yield { type: "tool_call", id: d.call.id, name: d.call.name, input: d.call.input };
+          } else if (d.type === "usage") {
+            Object.assign(u, d.usage);
+            for (const k of Object.keys(d.usage)) told.add(k);
+          } else if (d.type === "limits") {
+            yield {
+              type: "limits",
+              window: d.window,
+              pct: d.pct,
+              ...(d.resetsAt !== undefined ? { resetsAt: d.resetsAt } : {}),
+            };
+          } else if (d.type === "stop") stop = d.reason;
+          else {
+            yield {
+              type: "error",
+              code: d.code ?? "provider.error",
+              message: d.message,
+              ...(d.retryAfterMs !== undefined ? { resetsAt: deps.now() + d.retryAfterMs } : {}),
+            };
+            return;
+          }
+        }
+        if (ac.signal.aborted) return;
+        const inTokens = port.inputIncludesCache
+          ? u.inputTokens
+          : u.inputTokens + u.cacheReadTokens + u.cacheWriteTokens;
+        tracker.settle(u.cacheReadTokens, u.cacheWriteTokens);
+        if (inTokens > 0 || u.outputTokens > 0) {
+          yield {
+            type: "usage",
+            inputTokens: inTokens,
+            outputTokens: u.outputTokens,
+            contextTokens: inTokens,
+            ...(told.has("cacheReadTokens") ? { cacheReadTokens: u.cacheReadTokens } : {}),
+            ...(told.has("cacheWriteTokens") ? { cacheWriteTokens: u.cacheWriteTokens } : {}),
+            ...(u.reasoningTokens !== undefined ? { reasoningTokens: u.reasoningTokens } : {}),
+            ...(u.costUsd !== undefined ? { costUsd: u.costUsd } : {}),
+            // a request that named no model ran on the provider's default: its label is the model the provider reported, else the provider's name, never blank
+            ...(model === "" ? { model: u.model ?? port.id } : {}),
+          };
+        }
+        if (stop === "filtered" && text === "" && pending.length === 0) {
+          yield { type: "error", code: "provider.filtered", message: "The provider declined to answer." };
+          return;
+        }
+
+        if (pending.length > 0) {
+          // the step is complete: these calls are the whole batch, and results may come back in any order
+          yield { type: "tool_wait" };
+          messages.push({ role: "assistant", text, calls: pending });
+          for (const p of pending) {
+            const r = await waitFor(p.id, ac.signal);
+            if (r === null) return;
+            messages.push({
+              role: "tool",
+              callId: p.id,
+              name: p.name,
+              ok: r.ok,
+              content: cap(typeof r.content === "string" ? r.content : JSON.stringify(r.content ?? null)),
+            });
+          }
+          // A tool the search just found is callable in the very next step. The new ones go at the end, so the tools already sent keep their place and the cached prefix up to them stays valid.
+          if (ctx.reload && pending.some((p) => p.name === "tool_search")) {
+            const known = new Set(ctx.tools.map((t) => t.name));
+            const fresh = (await ctx.reload().catch(() => [] as readonly ApiTool[]))
+              .filter((t) => !known.has(t.name))
+              .map(slimTool);
+            if (fresh.length > 0) {
+              ctx.tools = [...ctx.tools, ...fresh];
+              hash = prefixHash(system, ctx.tools, model);
+              fixed = fixedTokens(system, ctx.tools);
+            }
+          }
+        } else if (text !== "") {
+          messages.push({ role: "assistant", text, calls: [] });
+        }
+        // Steering: a message that arrived during the step is read before the next step. At the end of a reply it earns another reply.
+        const steer = injected.splice(0, injected.length);
+        for (const m of steer)
+          messages.push({
+            role: "user",
+            text: m.author.kind === "agent" || m.author.id !== input.asker ? `${m.author.id}: ${m.body}` : m.body,
+          });
+        if (pending.length === 0 && steer.length === 0) {
+          yield { type: "done" };
+          return;
+        }
+      }
+      yield {
+        type: "error",
+        code: "engine.step_limit",
+        message: `The agent made ${maxSteps} model calls in one turn and was stopped.`,
+      };
+    } finally {
+      if (abort === ac) abort = null;
+      ac.abort();
+    }
+  }
+
+  /** The result for a call this send yielded. Null when the send was cancelled while waiting. */
+  async function waitFor(id: string, signal: AbortSignal): Promise<ToolResult | null> {
+    for (;;) {
+      const r = results.get(id);
+      if (r) {
+        results.delete(id);
+        return r;
+      }
+      if (signal.aborted || closed) return null;
+      await new Promise<void>((resolve) => {
+        wake = resolve;
+        signal.addEventListener("abort", () => resolve(), { once: true });
+      });
+    }
+  }
+
+  return {
+    get warm() {
+      return sends > 0;
+    },
+    parallelTools: true,
+    send: (input) => send(input),
+    sendToolResult(callId, result) {
+      results.set(callId, result);
+      poke();
+    },
+    inject(msg) {
+      injected.push(msg);
+    },
+    async cancel() {
+      abort?.abort();
+      poke();
+    },
+    async close() {
+      closed = true;
+      abort?.abort();
+      poke();
+      await port.close?.();
+    },
+    stats: () => ({ calls, retries: port.retries?.() ?? 0, compactions, prefix: tracker.stats() }),
+  };
+}
