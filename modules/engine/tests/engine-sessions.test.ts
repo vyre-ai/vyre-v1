@@ -14,7 +14,7 @@ import {
   resumeId,
   saveResumeId,
 } from "../cli-sessions.ts";
-import { harness, NOW } from "../fixtures/harness.ts";
+import { harness, NOW, openRaw } from "../fixtures/harness.ts";
 import type { Db } from "../projections.ts";
 import { conversation } from "../../../agent/src/engine/store.ts";
 import type { LogRow } from "../../../agent/src/engine/store.ts";
@@ -309,4 +309,67 @@ test("a purge of only the agent's replies (a quiet period of routine posts) stil
   mirror(h.db, { id: "msg_7", threadId: key.threadId, threadSeq: 7, author: { kind: "agent", id: key.agentId }, body: "Weekly report sent." });
   await follow(h, { name: "transcripts.purged", payload: { removed: 1, messageIds: ["msg_7"] } });
   assert.equal(loadRows(h.db, key), null);
+});
+
+test("one append is all or nothing: a failure between an assistant step and its tool result leaves neither in the log", () => {
+  // a database with transactions, as the daemon's is (host/src/ctx/db.ts gives a module `batch` over its `tx`)
+  const plain = openRaw();
+  const raw = {
+    ...plain,
+    tx<T>(fn: () => T): T {
+      plain.run("BEGIN");
+      try {
+        const r = fn();
+        plain.run("COMMIT");
+        return r;
+      } catch (e) {
+        plain.run("ROLLBACK");
+        throw e;
+      }
+    },
+  };
+  const h = harness({ raw });
+  appendRows(h.db, key, [ask("Who owes us?")], NOW);
+  let inserts = 0;
+  // the process dies on the second row of the step: the result's insert fails
+  const real = h.db as Db & { batch?: <T>(fn: () => T) => T };
+  assert.equal(typeof real.batch, "function", "the module database has transactions");
+  const dying: Db & { batch?: <T>(fn: () => T) => T } = {
+    all: (sql, ...a) => h.db.all(sql, ...a),
+    run: (sql, ...a) => {
+      if (/^\s*INSERT INTO engine_session_rows/.test(sql) && ++inserts === 2) throw new Error("killed");
+      return h.db.run(sql, ...a);
+    },
+    batch: (fn) => real.batch!(fn),
+  };
+  assert.throws(() => appendRows(dying, key, step(1), NOW), /killed/);
+  assert.deepEqual(
+    loadRows(h.db, key)!.map((r) => (r.kind === "msg" ? r.msg.role : r.kind)),
+    ["user"],
+    "no assistant step without its result",
+  );
+});
+
+test("a log that ends on a step whose calls have no results (an older build, a crash) loads settled: the next request carries no unanswered call", async () => {
+  const h = harness();
+  const store = logStore(h.db, () => NOW);
+  const ask1 = msg(1, "dana", "Who owes us?");
+  // written straight into the store, as an older build without the savepoint could leave it
+  appendRows(
+    h.db,
+    { threadId: ask1.threadId, agentId: spec(MODELS.anthropic).agent.id, person: spec(MODELS.anthropic).asker },
+    [
+      { kind: "msg", msg: { role: "user", text: ask1.body }, messageId: ask1.id, chatSeq: 1, join: true },
+      { kind: "msg", msg: { role: "assistant", text: "", calls: [{ id: "toolu_lost", name: "records_list", input: {} }] } },
+    ],
+    NOW,
+  );
+  const f = fakeFetch(() => keyWire("anthropic", { text: ["Rivera."], inputTokens: 9, outputTokens: 1 }));
+  const clock = fakeClock();
+  const port = createKeyPort({ adapter: anthropic, account: { ref: "#Key" }, base: anthropic.defaultBase, fetch: f.fetch, authorize, clock });
+  const session = createLoopSession(port, { context: () => ctx(), now: () => clock.now(), store }, spec(MODELS.anthropic));
+  for await (const _ of session.send(turnInput(MODELS.anthropic, [ask1, msg(2, "dana", "Anyone?")]))) void _;
+  const body = JSON.stringify(f.requests[0]?.body);
+  assert.ok(!body.includes("toolu_lost"), "the unanswered call is not sent");
+  assert.ok(body.includes("Who owes us?") && body.includes("Anyone?"));
 });
