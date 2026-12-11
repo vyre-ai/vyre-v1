@@ -3,7 +3,7 @@
 // and a picture is read once per send however many steps the turn takes.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLoopSession, MAX_IMAGES, NO_PICTURES_LINE } from "../src/engine/loop.ts";
+import { createLoopSession, IMAGE_BUDGET_BASE64, MAX_IMAGES, NO_PICTURES_LINE } from "../src/engine/loop.ts";
 import type { SessionContext } from "../src/engine/loop.ts";
 import { createKeyPort } from "../src/engine/ports/key.ts";
 import { createMemoryStore } from "../src/engine/store.ts";
@@ -316,5 +316,25 @@ test("a picture never crosses people on a shared log: Ben types a line naming An
     const body = JSON.stringify(anaReq[0]?.body);
     assert.ok(body.includes("Look at this"), `${p.wire}: Ben's words are the chat's, and stay`);
     assert.deepEqual(picturesIn(p.wire, anaReq[0]?.body), [], `${p.wire}: Ana's private picture is not sent on a line Ben wrote`);
+  }
+});
+
+test("eight 5 MB pictures: the request stays under the picture budget, newest first, the oldest stay as lines, and the turn answers", async () => {
+  const FIVE_MB = "A".repeat(5 * 1024 * 1024);
+  const ids = Array.from({ length: 8 }, (_, i) => `fil_big_${i + 1}`);
+  const images = Object.fromEntries(ids.map((id) => [id, { mediaType: "image/png", data: FIVE_MB }]));
+  // one picture a message, oldest first
+  const history = ids.map((id, i) => msg(i + 1, "dana", `Page ${i + 1}\n${attachedLine(id, `${id}.png`)}`));
+  for (const p of PORTS) {
+    const { session, requests } = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER), { images });
+    const events: string[] = [];
+    for await (const e of session.send(turnInput(p.model, history))) events.push(e.type);
+    const sent = picturesIn(p.wire, requests[0]?.body);
+    const total = sent.reduce((n, x) => n + Buffer.from(x.bytes).toString("base64").length, 0);
+    assert.ok(total <= IMAGE_BUDGET_BASE64, `${p.wire}: ${total} bytes of pictures`);
+    assert.equal(sent.length, Math.floor(IMAGE_BUDGET_BASE64 / FIVE_MB.length), `${p.wire}: as many of the newest as fit`);
+    const body = JSON.stringify(requests[0]?.body);
+    assert.ok(body.includes("fil_big_1.png") && body.includes("fil_big_6.png"), `${p.wire}: the older ones are there as their lines`);
+    assert.equal(events.at(-1), "done", `${p.wire}: the turn answers`);
   }
 });
