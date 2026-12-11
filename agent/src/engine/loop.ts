@@ -37,8 +37,9 @@ export interface SessionContext {
   /** The tool set as it stands now. Read again after a step that ran tool_search: what the search loaded is callable in the next step of the same turn. */
   reload?(): Promise<readonly ApiTool[]>;
   /**
-   * Whether the person this turn runs for may read what this call read, asked again now as them (drivers/open/api-tools.ts). A tool result another person's turn put in a shared
-   * log is shown to the model only when this says yes. Absent: no such result is shown.
+   * Whether the person this turn runs for may read what this call read: the access question only, asked now as them (tools/call.ts mayRead, Invoke.decide). The read is never
+   * made again: nothing reaches an outside service and no audit row is written. A tool result another person's turn put in a shared log is shown to the model only when this
+   * says yes. Absent: no such result is shown.
    */
   mayRead?(name: string, input: unknown): Promise<boolean>;
 }
@@ -124,10 +125,14 @@ export const withheldLine = (name: string): string => `A result read for ${name}
 export const withheldSummaryLine = (names: string): string =>
   `Earlier in this conversation (shortened while working for ${names}; that summary is not shown here, since it may hold what only they could read. Ask again for anything you need from it.)`;
 
+/** How many tool results from other people's turns a load may ask about, newest first. Older ones stand as the line unasked, so a load costs the same however long the log. */
+export const SCREEN_MAX = 50;
+
 /**
  * The stored rows as this person's turn may be shown them (part 8 item 2, option A). Rows are only read here; what is written stays as it was, so another person's turn sees what
- * they may. A tool result from another person's turn stays when `mayRead` says this person may read what the call read, asked again as them now (a change of access since the
- * last turn counts), and otherwise stands as one line. A summary made from someone else's results stands as one line, with its tool results as lines too. Each call is asked once.
+ * they may. A tool result from another person's turn stays when `mayRead` says this person may read what the call read, asked now (a change of access since the last turn
+ * counts), and otherwise stands as one line. One question per distinct tool and target per load, and only for the newest SCREEN_MAX such results: older ones stand as the line
+ * unasked, so a load costs the same however long the log. A summary made from someone else's results stands as one line, with its tool results as lines too.
  */
 export async function screenFor(
   rows: readonly LogRow[],
@@ -136,7 +141,11 @@ export async function screenFor(
   mayRead: ((name: string, input: unknown) => Promise<boolean>) | undefined,
 ): Promise<LogRow[]> {
   const calls = new Map<string, { name: string; input: unknown }>();
-  const asked = new Map<string, boolean>();
+  // one decision per distinct tool and target for this person, and only for the newest SCREEN_MAX results from other people's turns
+  const asked = new Map<string, Promise<boolean>>();
+  let foreign = 0;
+  for (const r of rows) if (r.kind === "msg" && r.msg.role === "tool" && r.asker !== undefined && r.asker !== person) foreign += 1;
+  let seenForeign = 0;
   const out: LogRow[] = [];
   for (const r of rows) {
     if (r.kind === "mark") {
@@ -157,15 +166,32 @@ export async function screenFor(
       out.push(r);
       continue;
     }
-    let ok = asked.get(m.callId);
-    if (ok === undefined) {
-      const call = calls.get(m.callId);
-      ok = call !== undefined && mayRead !== undefined ? await mayRead(call.name, call.input).catch(() => false) : false;
-      asked.set(m.callId, ok);
+    seenForeign += 1;
+    const call = calls.get(m.callId);
+    let ok = false;
+    if (call !== undefined && mayRead !== undefined && foreign - seenForeign < SCREEN_MAX) {
+      const key = `${call.name}\u0000${stableJson(call.input)}`;
+      let p = asked.get(key);
+      if (p === undefined) {
+        p = mayRead(call.name, call.input).catch(() => false);
+        asked.set(key, p);
+      }
+      ok = await p;
     }
     out.push(ok ? r : { ...r, msg: { ...m, content: withheldLine(nameOf(r.asker)) }, withheld: true });
   }
   return out;
+}
+
+/** JSON with object keys in order, so the same target asked twice is one key. */
+function stableJson(v: unknown): string {
+  if (v === null || typeof v !== "object") return JSON.stringify(v ?? null);
+  if (Array.isArray(v)) return `[${v.map(stableJson).join(",")}]`;
+  const o = v as Record<string, unknown>;
+  return `{${Object.keys(o)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${stableJson(o[k])}`)
+    .join(",")}}`;
 }
 
 /** Whose tool results a compaction of these rows is made from: the askers of the results shown, and those of a summary shown whole. */

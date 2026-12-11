@@ -3,7 +3,7 @@
 // made from Ana's results stands as one line for him; and each step is paid by the person whose turn it is, on their own account.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLoopSession, screenFor, withheldLine } from "../src/engine/loop.ts";
+import { createLoopSession, screenFor, withheldLine, SCREEN_MAX } from "../src/engine/loop.ts";
 import type { SessionContext } from "../src/engine/loop.ts";
 import { createKeyPort } from "../src/engine/ports/key.ts";
 import { createMemoryStore, SHARED } from "../src/engine/store.ts";
@@ -143,4 +143,36 @@ test("a summary made from Ana's results stands as one line for Ben, and whole fo
   assert.match(text, /shortened while working for ana; that summary is not shown here/);
   const forAna = await screenFor(rows, "ana", (id) => id, async () => false);
   assert.deepEqual(forAna, rows);
+});
+
+/** A log of `n` results read in Ana's turns, call i reading target `target(i)`. */
+function anasLog(n: number, target: (i: number) => string): LogRow[] {
+  const rows: LogRow[] = [];
+  for (let i = 0; i < n; i++) {
+    rows.push({ kind: "msg", asker: "ana", msg: { role: "assistant", text: "", calls: [{ id: `c${i}`, name: "records_get", input: { recordId: target(i), type: "lead" } }] } });
+    rows.push({ kind: "msg", asker: "ana", msg: { role: "tool", callId: `c${i}`, name: "records_get", content: `row ${i}`, ok: true } });
+  }
+  return rows;
+}
+
+test("a load with 500 of Ana's results makes a bounded number of decisions: the newest are asked, the older stand as the line unasked", async () => {
+  let asked = 0;
+  const out = await screenFor(anasLog(500, (i) => `rec_${i}`), "ben", (id) => id, async () => {
+    asked += 1;
+    return true;
+  });
+  assert.equal(asked, SCREEN_MAX);
+  const tools = out.filter((r) => r.kind === "msg" && r.msg.role === "tool") as Array<Extract<LogRow, { kind: "msg" }>>;
+  assert.equal(tools.filter((r) => !r.withheld).length, SCREEN_MAX, "the newest shown");
+  assert.ok(tools.slice(0, 500 - SCREEN_MAX).every((r) => r.withheld), "the older stand as the line");
+  assert.ok(tools.slice(500 - SCREEN_MAX).every((r) => !r.withheld));
+});
+
+test("one decision per distinct tool and target for the person, however many rows read it", async () => {
+  const seen: string[] = [];
+  await screenFor(anasLog(40, (i) => `rec_${i % 3}`), "ben", (id) => id, async (_n, input) => {
+    seen.push((input as { recordId: string }).recordId);
+    return false;
+  });
+  assert.deepEqual(seen.sort(), ["rec_0", "rec_1", "rec_2"]);
 });

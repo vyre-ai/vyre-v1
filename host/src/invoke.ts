@@ -581,7 +581,13 @@ export type CommitEvents = (
 ) => Promise<EventEnvelope[]>;
 export type Invoke = ((cap: string, input: unknown, seed: CtxSeed) => Promise<InvokeResult>) & {
   commitEvents?: CommitEvents;
+  /**
+   * Would this read be allowed, asked now: steps 1 and 5 only (resolve the resource, authorize). Nothing runs, nothing is written: no handler, no audit row, no rate limit, no
+   * event. Yes only for a read the kernel allows outright; anything else (a write, a Gate obligation, a Vault item, a resource that cannot be resolved, any throw) is no.
+   */
+  decide?: Decide;
 };
+export type Decide = (cap: string, input: unknown, seed: CtxSeed) => Promise<boolean>;
 
 /** The decision for a capability that needs membership only: allowed, with no scope (the handler narrows). */
 const memberAllow = (decisionId: string): KernelDecision => ({
@@ -1658,7 +1664,44 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     if (stored.length) deps.publish?.(stored);
     return stored;
   };
-  return Object.assign(invoke, { commitEvents });
+  const decide: Decide = async (capName, input, seed) => {
+    try {
+      const c = deps.caps.get(capName, seed.v);
+      if (!c || c.effects !== "read" || seed.preAuth) return false;
+      deps.personal?.gate(c.name, "decide", { input, principal: seed.principal, actingFor: seed.actingFor });
+      const vaultPerson = seed.actingFor ?? (seed.principal.kind === "person" ? seed.principal.id : undefined);
+      const resolveFor = deps.resolveItem
+        ? (type: string, kind: "name" | "handle", value: string): string | null => deps.resolveItem!(type, kind, value, vaultPerson)
+        : undefined;
+      const resource = resolveResource(c, input, seed.space, resolveFor, seed.principal);
+      // a Vault item answers a hidden one exactly as a missing one (stepsFour): no yes is given for one here
+      if (resource?.type === "vault_item") return false;
+      const t = now();
+      let req: AuthReq = {
+        principal: seed.principal.id,
+        actingFor: seed.actingFor,
+        action: { perm: c.permission, level: c.level === "member" ? "view" : c.level, destructive: DESTRUCTIVE.test(c.name) },
+        resource,
+        provider: seed.provider,
+        cap: c.name,
+        input,
+        spendMicros: deps.spend?.(seed.principal.id),
+        approved: false,
+        now: t,
+      };
+      if (deps.recordAccess && SCOPED_RECORD_READS.has(c.name)) req = await deps.recordAccess.facts(c.name, input, req, "decide");
+      const d =
+        c.level === "member" && deps.membership
+          ? deps.membership(seed.principal.id, seed.actingFor)
+            ? memberAllow("decide")
+            : deps.authorize(req)
+          : deps.authorize(req);
+      return d.effect === "allow" && !d.obligations.some((o) => o.type === "gate");
+    } catch {
+      return false;
+    }
+  };
+  return Object.assign(invoke, { commitEvents, decide });
 }
 
 /**

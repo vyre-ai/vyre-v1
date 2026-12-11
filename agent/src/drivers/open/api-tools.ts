@@ -176,18 +176,10 @@ export function createApiTools(d: ApiToolsDeps): ApiTools {
         const have = d.session.loaded(input.threadId);
         return [...now.listed, ...now.searchable.filter((t) => have.has(t.name)), ...extra].map(view).concat(batch);
       };
-      // a result another person's turn read is shown in this turn only when this person may read it too: the read is made again, as them, now (engine/loop.ts screenFor). Only a
-      // read is asked again; anything else another person's turn did stands as a line for them.
-      let again = 0;
-      const mayRead = async (name: string, callInput: unknown): Promise<boolean> => {
-        if (d.isRead === undefined || !d.isRead(name)) return false;
-        const out = await d.session.call(
-          ctxFor(input.threadId, input.agent.id, input.asker, input.turnId, `${input.turnId}:recheck:${++again}`),
-          name,
-          callInput,
-        );
-        return out.kind === "result" && out.result.ok;
-      };
+      // a result another person's turn read is shown in this turn only when this person may read it too (engine/loop.ts screenFor): the access question only, asked as them now
+      // (tools/call.ts mayRead). The read is never made again, so nothing reaches an outside service and no audit row says this person read what they never asked for.
+      const mayRead = (name: string, callInput: unknown): Promise<boolean> =>
+        d.session.mayRead(ctxFor(input.threadId, input.agent.id, input.asker, input.turnId), name, callInput);
       return { system, tools, reload, mayRead };
     },
     runner: toolRunnerFrom(async (call, ctx) => {
