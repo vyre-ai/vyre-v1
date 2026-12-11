@@ -75,8 +75,19 @@ const MAX_STEPS = 40;
 export const MAX_IMAGES = 20;
 
 /**
- * The log with its pictures put in, for one request: the newest MAX_IMAGES files that read back as pictures. `seen` keeps what was read this send, so a picture is read once however
- * many steps the turn takes.
+ * The base64 bytes of pictures one request may carry in all. Each vendor caps the whole request, and the lowest cap sets this budget, with room left for the words:
+ *   - Google Gemini: 20 MB in all, "Inline image data limits your total request size (text prompts, system instructions, and inline bytes) to 20MB."
+ *     https://aistudio.google.com/docs/image-understanding (read 12 Dec 2026)
+ *   - Anthropic: 128 MB a request ("Messages, Token Counting | 128 MB", over it a 413 request_too_large) and 10 MB of base64 a picture.
+ *     https://platform.claude.com/docs/en/api/overview and https://platform.claude.com/docs/en/build-with-claude/vision (read 12 Dec 2026)
+ *   - OpenAI: "Up to 512 MB total payload per request". https://developers.openai.com/api/docs/guides/images-vision (read 12 Dec 2026)
+ * 12 MB of pictures leaves 8 MB of Gemini's 20 MB for the system, the tools and the conversation.
+ */
+export const IMAGE_BUDGET_BASE64 = 12 * 1024 * 1024;
+
+/**
+ * The log with its pictures put in, for one request: the newest files that read back as pictures, at most MAX_IMAGES and at most IMAGE_BUDGET_BASE64 in all. The first picture
+ * that would go past the budget, and every older one, stays as its attachment line. `seen` keeps what was read this send, so a picture is read once however many steps the turn takes.
  */
 async function withImages(
   messages: readonly Msg[],
@@ -85,18 +96,23 @@ async function withImages(
 ): Promise<Msg[]> {
   const out = [...messages];
   let left = MAX_IMAGES;
-  for (let i = out.length - 1; i >= 0 && left > 0; i--) {
+  let bytes = IMAGE_BUDGET_BASE64;
+  for (let i = out.length - 1; i >= 0 && left > 0 && bytes > 0; i--) {
     const m = out[i];
     if (!m || m.role !== "user" || !m.files || m.files.length === 0) continue;
     const images: ImagePart[] = [];
     for (const id of m.files) {
-      if (left === 0) break;
+      if (left === 0 || bytes <= 0) break;
       if (!seen.has(id)) seen.set(id, await read(id).catch(() => null));
       const img = seen.get(id);
-      if (img) {
-        images.push(img);
-        left -= 1;
+      if (!img) continue;
+      if (img.data.length > bytes) {
+        bytes = 0; // past the budget: this picture and every older one go as their lines
+        break;
       }
+      images.push(img);
+      left -= 1;
+      bytes -= img.data.length;
     }
     if (images.length > 0) out[i] = { ...m, images };
   }
