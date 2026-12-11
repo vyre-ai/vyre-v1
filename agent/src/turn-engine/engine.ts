@@ -1629,10 +1629,11 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
             }
             case "block":
               // a note for the turn's Details only (engine/loop.ts): kept on the turn, never posted in the chat
-              if (ev.kind === "turn_note") {
+              // a notice the person is shown on the turn (engine/loop.ts "notice": the pictures that could not go to the model): kept with the turn's notes, and shown as a block of its own
+              if (ev.kind === "turn_note" || ev.kind === "notice") {
                 const text = (ev.payload as { text?: unknown } | undefined)?.text;
                 if (typeof text === "string" && text !== "") info.notes = [...(info.notes ?? []), text];
-                break;
+                if (ev.kind === "turn_note") break;
               }
               // an engine that runs its own tools reports them as blocks: the same line is crossed
               noteBlock(info, ev.kind, ev.payload, now());

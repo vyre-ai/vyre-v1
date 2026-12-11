@@ -218,7 +218,8 @@ test("an account that cannot be shown pictures: the chat says so before the mode
       if (events.length === 0) sentBeforeLine = requests.length;
       events.push(e);
     }
-    assert.deepEqual(events[0], { type: "text", text: `${NO_PICTURES_LINE}\n\n` }, adapter.id);
+    assert.deepEqual(events[0], { type: "block", kind: "notice", payload: { code: "no_pictures", text: NO_PICTURES_LINE } }, adapter.id);
+    assert.ok(!events.some((e) => e.type === "text" && e.text.includes(NO_PICTURES_LINE)), `${adapter.id}: never the agent's words`);
     assert.equal(sentBeforeLine, 0, `${adapter.id}: said before anything is sent`);
     assert.equal(events.at(-1)?.type, "done", adapter.id);
     assert.ok(!JSON.stringify(requests[0]?.body).includes(NO_PICTURES_LINE), `${adapter.id}: the model is not told the line`);
@@ -227,21 +228,26 @@ test("an account that cannot be shown pictures: the chat says so before the mode
   for (const p of PORTS) {
     const { session } = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER));
     for await (const e of session.send(turnInput(p.model, [ASK])))
-      assert.ok(!(e.type === "text" && e.text.includes(NO_PICTURES_LINE)), p.wire);
+      assert.ok(!(e.type === "block" && e.kind === "notice"), p.wire);
   }
   const plain = open(local, "m-1", () => keyWire("openai", ANSWER));
   const pdf = msg(1, "dana", `Read this\n${attachedLine("fil_2", "notes.pdf")}`);
   for await (const e of plain.session.send(turnInput("m-1", [pdf])))
-    assert.ok(!(e.type === "text" && e.text.includes(NO_PICTURES_LINE)), "a pdf is no picture");
+    assert.ok(!(e.type === "block" && e.kind === "notice"), "a pdf is no picture");
 });
 
-test("the line is the chat's own words: after it, the session's log is still gone on from", async () => {
+test("the notice is the turn's, not the agent's words: the reply holds only the model's words, and the session's log is gone on from with no exception for it", async () => {
   const store = createMemoryStore();
   const look: FakeStep = { text: ["Let me check."], calls: [{ id: "call_1", name: "records_list", input: {} }], inputTokens: 9, outputTokens: 2 };
   const first = open(local, "m-1", (_r, n) => keyWire("openai", n === 0 ? look : ANSWER), { store });
-  await run(first.session, "m-1", [ASK]);
-  // the chat holds the reply as the person saw it: the line, then the model's words
-  const reply = msg(2, "intake", `${NO_PICTURES_LINE}\n\nLet me check.A chart.`, "agent");
+  let said = "";
+  for await (const e of first.session.send(turnInput("m-1", [ASK]))) {
+    if (e.type === "text") said += e.text;
+    if (e.type === "tool_wait") first.session.sendToolResult("call_1", { ok: true, content: "done" });
+  }
+  assert.equal(said, "Let me check.A chart.", "the agent's words carry no notice");
+  // the chat holds the reply as the agent said it
+  const reply = msg(2, "intake", said, "agent");
   const second = open(local, "m-1", () => keyWire("openai", ANSWER), { store });
   await run(second.session, "m-1", [ASK, reply, msg(3, "dana", "Thanks.")]);
   assert.ok(JSON.stringify(second.requests[0]?.body).includes("done"), "the tool result of the first turn is still sent");
@@ -270,7 +276,7 @@ test("per model, by the catalog: a model it says cannot see gets the line and no
     const events: DriverEvent[] = [];
     for await (const e of blind.session.send(turnInput(p.model, [ASK]))) events.push(e);
     assert.deepEqual(asked, [[p.model, p.adapter.id]], `${p.wire}: the catalog is asked for this model on this provider`);
-    assert.deepEqual(events[0], { type: "text", text: `${NO_PICTURES_LINE}\n\n` }, p.wire);
+    assert.deepEqual(events[0], { type: "block", kind: "notice", payload: { code: "no_pictures", text: NO_PICTURES_LINE } }, p.wire);
     assert.deepEqual(blind.reads, [], `${p.wire}: nothing is read`);
     assert.deepEqual(picturesIn(p.wire, blind.requests[0]?.body), [], p.wire);
     const unknown = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER), { sees: () => undefined });
@@ -337,4 +343,48 @@ test("eight 5 MB pictures: the request stays under the picture budget, newest fi
     assert.ok(body.includes("fil_big_1.png") && body.includes("fil_big_6.png"), `${p.wire}: the older ones are there as their lines`);
     assert.equal(events.at(-1), "done", `${p.wire}: the turn answers`);
   }
+});
+
+test("pictures count in the window: a chat under 80 percent in words and over with its pictures is compacted before the step", async () => {
+  const { windowFor } = await import("../src/transcript/windows.ts");
+  const { IMAGE_TOKENS } = await import("../src/drivers/api/messages.ts");
+  const p = PORTS[0]!;
+  const window = windowFor(p.adapter.modelName(p.model), p.wire);
+  const words = "the lease and its many terms ".repeat(1000); // about 7,250 tokens
+  const pics = Array.from({ length: MAX_IMAGES }, (_, i) => `fil_p${i + 1}`);
+  // the words alone stop short of 80 percent by less than the pictures weigh
+  const parts = Math.floor((window * 0.8 - (MAX_IMAGES * IMAGE_TOKENS) / 2) / 7_260);
+  const history: StoredMessage[] = [];
+  for (let i = 0; i < parts; i++) {
+    history.push(msg(2 * i + 1, "dana", `Part ${i}: ${words}`));
+    history.push(msg(2 * i + 2, spec(p.model).agent.id, "Read.", "agent"));
+  }
+  history.push(msg(2 * parts + 1, "dana", ["These pages too", ...pics.map((id) => attachedLine(id, `${id}.png`))].join("\n")));
+  const images = Object.fromEntries(pics.map((id) => [id, { mediaType: "image/png", data: B64 }]));
+  const seeing = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER), { images });
+  await run(seeing.session, p.model, history);
+  assert.ok(JSON.stringify(seeing.requests[0]?.body).includes("Earlier in this conversation (shortened"), "with its pictures the chat is over 80 percent: compacted");
+  // the same chat on a model that is not shown pictures stays under 80 percent: not compacted
+  const blind = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER), { images, sees: () => false });
+  await run(blind.session, p.model, history);
+  assert.ok(!JSON.stringify(blind.requests[0]?.body).includes("Earlier in this conversation (shortened"), "words alone: not compacted");
+});
+
+test("a refusal is read as about pictures only when the request carried them, and a picture too large has its own line", async () => {
+  const refusal = async (text: string, history: StoredMessage[], status = 400) => {
+    const o = open(openrouter, "some/new-model", () => ({ status, text }));
+    const events: DriverEvent[] = [];
+    for await (const e of o.session.send(turnInput("some/new-model", history))) events.push(e);
+    return (events.find((e) => e.type === "error") as { message: string } | undefined)?.message ?? "";
+  };
+  const plain = msg(1, "dana", "Who are my newest leads?");
+  // no picture in the request: the vendor's words, not advice about pictures
+  assert.doesNotMatch(await refusal('{"error":{"message":"This model does not support image input."}}', [plain]), /pictures/);
+  // a picture too large is not a model that cannot see
+  const big = await refusal('{"error":{"message":"image exceeds 5 MB maximum: 7340032 bytes > 5242880 bytes"}}', [ASK]);
+  assert.match(big, /were too large for the model on this chat/);
+  assert.doesNotMatch(big, /cannot see them/);
+  assert.match(await refusal('{"error":{"type":"request_too_large","message":"Request exceeds the maximum size"}}', [ASK], 413), /were too large/);
+  // and a model that cannot see still says so
+  assert.match(await refusal('{"error":{"message":"This model does not support image input."}}', [ASK]), /turned the pictures away: it cannot see them/);
 });

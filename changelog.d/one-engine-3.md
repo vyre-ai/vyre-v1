@@ -3,3 +3,4 @@
 - The same applies per model: when the models catalog knows a model cannot see pictures, the reply says so and the pictures go as their names. A model the catalog does not know is sent the pictures, and if its provider turns them away, the chat says that plainly.
 - A picture attached in a chat reaches the AI model only on the turns of the person who attached it, never on someone else's.
 - A chat with several large pictures no longer gets every later message refused for being too big: each request carries the newest pictures up to a safe size, and the older ones as their file names.
+- When an AI vendor refuses pictures because they are too large, Vyre now says that, instead of saying the model cannot see pictures.
