@@ -369,3 +369,22 @@ test("pictures count in the window: a chat under 80 percent in words and over wi
   await run(blind.session, p.model, history);
   assert.ok(!JSON.stringify(blind.requests[0]?.body).includes("Earlier in this conversation (shortened"), "words alone: not compacted");
 });
+
+test("a refusal is read as about pictures only when the request carried them, and a picture too large has its own line", async () => {
+  const refusal = async (text: string, history: StoredMessage[], status = 400) => {
+    const o = open(openrouter, "some/new-model", () => ({ status, text }));
+    const events: DriverEvent[] = [];
+    for await (const e of o.session.send(turnInput("some/new-model", history))) events.push(e);
+    return (events.find((e) => e.type === "error") as { message: string } | undefined)?.message ?? "";
+  };
+  const plain = msg(1, "dana", "Who are my newest leads?");
+  // no picture in the request: the vendor's words, not advice about pictures
+  assert.doesNotMatch(await refusal('{"error":{"message":"This model does not support image input."}}', [plain]), /pictures/);
+  // a picture too large is not a model that cannot see
+  const big = await refusal('{"error":{"message":"image exceeds 5 MB maximum: 7340032 bytes > 5242880 bytes"}}', [ASK]);
+  assert.match(big, /were too large for the model on this chat/);
+  assert.doesNotMatch(big, /cannot see them/);
+  assert.match(await refusal('{"error":{"type":"request_too_large","message":"Request exceeds the maximum size"}}', [ASK], 413), /were too large/);
+  // and a model that cannot see still says so
+  assert.match(await refusal('{"error":{"message":"This model does not support image input."}}', [ASK]), /turned the pictures away: it cannot see them/);
+});
