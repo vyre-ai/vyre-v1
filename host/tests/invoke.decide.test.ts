@@ -29,6 +29,8 @@ const one = { ...base, name: "forms.get", resource: { type: "form", id: "/formId
 const list = { ...base, name: "forms.list", level: "member", resource: { type: "space" } } as unknown as CapabilityDef;
 const unmarked = { ...base, name: "forms.submissions", resource: { type: "form", id: "/formId" } } as unknown as CapabilityDef;
 const record = { ...base, name: "records.get", resource: { type: "record", id: "/recordId" } } as unknown as CapabilityDef;
+// a search on a folder (a concrete resource, level view, so neither the 'member' nor the Space rule catches it): only the mark keeps it out
+const search = { ...base, name: "forms.search", resource: { type: "form", id: "/formId" } } as unknown as CapabilityDef;
 const write = { ...base, name: "forms.update", effects: "write", level: "edit", resource: { type: "form", id: "/formId" } } as unknown as CapabilityDef;
 
 function rig(o: { hide?: boolean } = {}) {
@@ -54,7 +56,7 @@ function rig(o: { hide?: boolean } = {}) {
   grant("g_agent_rec", "agt_1", "record", "rec_1");
   const did = { handler: 0, audit: 0, commit: 0, facts: 0 };
   const deps: InvokeDeps = {
-    caps: indexCapabilities([one, list, unmarked, record, write]),
+    caps: indexCapabilities([one, list, unmarked, record, search, write]),
     validateInput: () => [],
     authorize: (req) => {
       const d = authorize(s, req);
@@ -147,4 +149,13 @@ test("one path: decide agrees with the call itself on a marked read, for each pe
 test("an allow whose scope hides a field from the reader is a no: the handler would have answered Ben with less", async () => {
   const { invoke } = rig({ hide: true });
   assert.equal(await invoke.decide!("forms.get", { formId: "frm_both" }, asAgentFor("usr_ben")), false);
+});
+
+test("a list or a search is a no from decide even for a member who may call it: Ana's results never stand for Ben's", async () => {
+  const { invoke } = rig();
+  for (const [cap, input] of [["forms.list", {}], ["forms.search", { formId: "frm_both", query: "lease" }]] as const) {
+    assert.equal((await invoke(cap, input, asAgentFor("usr_ben"))).status, "ok", `Ben, a member, may call ${cap} himself`);
+    assert.equal(await invoke.decide!(cap, input, asAgentFor("usr_ben")), false, cap);
+    assert.equal(await invoke.decide!(cap, input, asAgentFor("usr_ana")), false, `${cap}, even for the person who read it`);
+  }
 });

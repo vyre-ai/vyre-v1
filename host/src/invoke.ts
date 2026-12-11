@@ -1653,7 +1653,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     c: CapabilityDef,
     input: unknown,
     seed: CtxSeed,
-    resource: ResourceRef | null,
+    resource: ResourceRef,
     approved: boolean,
     t: number,
     traceId: string,
