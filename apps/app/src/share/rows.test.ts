@@ -218,3 +218,15 @@ test("shareRows marks the rows whose grant source says an agent made the thing, 
     [true, true, false],
   );
 });
+
+test("share links are made from the address the session is open on, the second address included", () => {
+  try {
+    setLinkOrigin("https://vyre.meierfirm.com");
+    assert.equal(itemLink("task", "tsk_1"), "https://vyre.meierfirm.com/open/task/tsk_1");
+    assert.equal(itemLink("site", "sit_1"), "https://vyre.meierfirm.com/a/sit_1");
+    setLinkOrigin("https://meier.vyre.run");
+    assert.equal(itemLink("task", "tsk_1"), "https://meier.vyre.run/open/task/tsk_1");
+  } finally {
+    setLinkOrigin(null);
+  }
+});

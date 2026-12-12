@@ -4,7 +4,7 @@
 //   3. the step is the existing public call POST /portal/sign-in with the token; the page keeps the session it gets in this tab only (sessionStorage), never a cookie
 // The page runs one inline script under a nonce and loads nothing from outside. Nothing about the token is logged here, the address is not cached, and the Referer is not sent.
 import type http from "node:http";
-import { sourceOf } from "../daemon/preauth.ts";
+import { sourceOfReq } from "../daemon/preauth.ts";
 import { createRateLimiter } from "../invoke.ts";
 
 export interface PeekedLinkView {
@@ -86,12 +86,7 @@ export function createPortalLinkRoute(deps: PortalLinkRouteDeps): {
   const limiter = createRateLimiter();
   const now = deps.now ?? Date.now;
   const allowed = (req: http.IncomingMessage, kind: "page" | "claim"): boolean => {
-    const source = sourceOf({
-      "x-vyre-remote": req.socket.remoteAddress,
-      "x-forwarded-for": Array.isArray(req.headers["x-forwarded-for"])
-        ? req.headers["x-forwarded-for"].join(",")
-        : req.headers["x-forwarded-for"],
-    });
+    const source = sourceOfReq(req);
     return limiter.take(
       `portal-link:${kind}:${source}`,
       kind === "claim" ? { n: 10, perSeconds: 60 } : { n: 60, perSeconds: 60 },

@@ -42,7 +42,8 @@ async function addressFor(ctx: MembersCtx, code: string): Promise<string | undef
   const info = await spaceInfo(ctx);
   if (!info.host) return undefined;
   const fp = info.fingerprint.replace(/\s+/g, "");
-  const key = await ctx.phoneInvite?.keyFor(hashCode(code)).catch(() => null);
+  // the relay key belongs to the relay's page shell; an address of the Space's own takes the plain link (invite.ts linkFor)
+  const key = info.mode === "own_domain" ? null : await ctx.phoneInvite?.keyFor(hashCode(code)).catch(() => null);
   if (key && /^[A-Za-z0-9_-]{43}$/.test(key))
     return `https://${info.host}/join#${new URLSearchParams({ m: "request", c: code, k: key, fp })}`;
   return `https://${info.host}/join/request/${code}#fp=${fp}`;

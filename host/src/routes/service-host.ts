@@ -10,6 +10,7 @@ import { HOST_CHECK_PATH } from "./artifact-host.ts";
 import type { ServedSite } from "./public-path.ts";
 import type { PortRequest, PortSink } from "../seams/port-fetch.ts";
 import { safeUrl } from "../safe-url.ts";
+import { clientOf } from "../daemon/proxy-trust.ts";
 import { parseService, serviceSlugOfHost } from "../../../lib/service-host.ts";
 
 export const SERVICE_COOKIE = "__vyre_s";
@@ -261,7 +262,7 @@ export function createServiceHostRoute(d: ServiceHostDeps): {
           host: asked,
           "x-forwarded-host": asked,
           "x-forwarded-proto": secure ? "https" : "http",
-          "x-forwarded-for": req.socket.remoteAddress ?? "",
+          "x-forwarded-for": clientOf(req).address,
         };
         for (const [k, v] of Object.entries(req.headers))
           if (typeof v === "string" && (TO_SERVICE.has(k) || TO_SERVICE_PREFIX.some((p) => k.startsWith(p))))

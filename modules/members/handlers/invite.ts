@@ -37,16 +37,25 @@ interface SpaceInfo {
   logoFileId?: string;
   fingerprint: string;
   host?: string;
+  /** how the Space is reached at `host`: a relay phone name, or an address of its own (a domain, a tunnel) */
+  mode?: string;
 }
 
 export async function spaceInfo(ctx: MembersCtx): Promise<SpaceInfo> {
   const out = (await ctx.call("spaces.get", {})) as {
-    space: { id: string; name: string; logoFileId?: string; fingerprint: string; address?: { host?: string } };
+    space: {
+      id: string;
+      name: string;
+      logoFileId?: string;
+      fingerprint: string;
+      address?: { host?: string; mode?: string };
+    };
   };
   const s = out.space;
   const info: SpaceInfo = { id: s.id, name: s.name, fingerprint: s.fingerprint };
   if (s.logoFileId) info.logoFileId = s.logoFileId;
   if (s.address?.host) info.host = s.address.host;
+  if (s.address?.mode) info.mode = s.address.mode;
   return info;
 }
 
@@ -61,7 +70,8 @@ export async function roleName(ctx: MembersCtx, roleId: string): Promise<string>
  */
 async function linkFor(ctx: MembersCtx, host: string, info: SpaceInfo, code: string): Promise<string> {
   const fp = info.fingerprint.replace(/\s+/g, "");
-  const key = await ctx.phoneInvite?.keyFor(hashCode(code)).catch(() => null);
+  // the invite key belongs to the relay's page shell: an address of the Space's own (a domain, a tunnel) serves the app itself and takes the plain link
+  const key = info.mode === "own_domain" ? null : await ctx.phoneInvite?.keyFor(hashCode(code)).catch(() => null);
   if (key && /^[A-Za-z0-9_-]{43}$/.test(key))
     return `https://${host}/join#${new URLSearchParams({ c: code, k: key, fp })}`;
   return `https://${host}/join/${code}#fp=${fp}`;

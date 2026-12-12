@@ -2,7 +2,8 @@
 // address, so the answer can never come from the Host header alone (see `origin` in the daemon).
 import type http from "node:http";
 import { safeUrl } from "../safe-url.ts";
-import { visitorOfRequest } from "../seams/visitor-proof.ts";
+import { verifiedVisitor, visitorOfRequest } from "../seams/visitor-proof.ts";
+import { clientOf } from "../daemon/proxy-trust.ts";
 
 export interface McpRuntime {
   handle(req: { method: string; headers: Record<string, string | undefined>; body: string; origin?: string }): Promise<{
@@ -68,7 +69,7 @@ export function createMcpRoute(deps: McpRouteDeps): {
         const body = Buffer.concat(chunks).toString("utf8");
         const origin = deps.origin(req);
         if (signIn) {
-          const visitor = visitorOfRequest(req); // the daemon read what the relay vouched for before any route ran (seams/visitor-proof.ts)
+          const visitor = verifiedVisitor(req) ? visitorOfRequest(req) : clientOf(req).address; // the daemon read what the relay vouched for before any route ran (seams/visitor-proof.ts)
           const out = await live.oauth({
             method: req.method ?? "GET",
             path: url.pathname,

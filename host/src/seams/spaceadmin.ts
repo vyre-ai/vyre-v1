@@ -18,6 +18,7 @@ export interface SpaceAdminDeps {
   headSeq(): number;
   changeAddress?(mode: "relay" | "own_domain", host: string | null): Promise<void>;
   address?(): { mode: "relay" | "own_domain"; host?: string } | undefined;
+  addresses?(): string[];
 }
 
 export function createSpaceAdmin(d: SpaceAdminDeps) {
@@ -53,6 +54,7 @@ export function createSpaceAdmin(d: SpaceAdminDeps) {
       return { epoch: d.headSeq() };
     },
     address: async () => d.address?.(),
+    addresses: async () => d.addresses?.() ?? [],
     /** The owner's own zone (their profile), the Space's first time zone until an admin sets one. */
     async ownerTimezone(): Promise<string | undefined> {
       try {

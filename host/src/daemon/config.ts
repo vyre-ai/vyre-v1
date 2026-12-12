@@ -56,6 +56,29 @@ export function parseRoles(text: string): Role[] {
   return out;
 }
 
+/** VYRE_ALSO_ADDRESS: https origins only, no path, no duplicates; anything else is a typo the boot refuses by name. */
+export function alsoOf(text: string | undefined, lenient = false): string[] {
+  const out: string[] = [];
+  for (const raw of String(text ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean)) {
+    let u: URL;
+    try {
+      u = new URL(/^https?:\/\//.test(raw) ? raw : `https://${raw}`);
+    } catch {
+      if (lenient) continue;
+      throw new Error(`VYRE_ALSO_ADDRESS: "${raw}" is not an address.`);
+    }
+    if (u.protocol !== "https:" || u.pathname !== "/" || u.search || u.hash || u.username || u.password || u.port) {
+      if (lenient) continue;
+      throw new Error(`VYRE_ALSO_ADDRESS: "${raw}" must be a plain https address such as https://vyre.example.com.`);
+    }
+    if (!out.includes(u.origin)) out.push(u.origin);
+  }
+  return out;
+}
+
 export interface DaemonConfig {
   roles: Role[];
   /** compute role: the Space to join (its address) and the one-time code from Console, Network, Add a computer; the code is needed only the first time */
@@ -80,6 +103,10 @@ export interface DaemonConfig {
   phoneRelayUrl: string;
   /** the address people reach this Space at (own domain or relay name); the local URL when absent */
   address: string | null;
+  /** hops in front of this server whose forwarded headers are believed (VYRE_TRUSTED_PROXIES, host/src/daemon/proxy-trust.ts); loopback always is. Empty = only this machine. */
+  trustedProxies?: string;
+  /** more public addresses beside the first, https origins (VYRE_ALSO_ADDRESS): the Space answers and signs people in there too, and keeps writing its connector and MCP addresses from the first */
+  alsoAddresses?: string[];
   /** the installer's note of when the address or relay was last changed (VYRE_NETWORK_REV): the Space applies a changed value once, so re-running the installer with another address takes effect */
   networkRev?: string;
   /** what the host says about disk encryption (VYRE_DISK_ENCRYPTION: plain and provider are the person's choice at install, detected and detected_file are what the host saw at the last start) and when */
@@ -142,6 +169,8 @@ export function loadConfig(
     phoneRelayUrl: env["VYRE_PHONE_RELAY_URL"] ?? "wss://relay.vyre.run",
     // an address setting that is present but empty is no address (the installer writes VYRE_ADDRESS= for a relay Space)
     address: (flag(argv, "address") ?? env["VYRE_ADDRESS"] ?? "").trim() || null,
+    ...(env["VYRE_TRUSTED_PROXIES"]?.trim() ? { trustedProxies: env["VYRE_TRUSTED_PROXIES"].trim() } : {}),
+    ...(alsoOf(env["VYRE_ALSO_ADDRESS"], true).length ? { alsoAddresses: alsoOf(env["VYRE_ALSO_ADDRESS"], true) } : {}),
     ...(env["VYRE_NETWORK_REV"] ? { networkRev: env["VYRE_NETWORK_REV"] } : {}),
     ...(env["VYRE_DOCKER_ROOT_DIR"] && env["VYRE_DOCKER_ROOT_STATE"]
       ? { dockerRoot: { dir: env["VYRE_DOCKER_ROOT_DIR"], state: env["VYRE_DOCKER_ROOT_STATE"] } }

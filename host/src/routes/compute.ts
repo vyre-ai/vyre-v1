@@ -3,7 +3,7 @@
 // dials out, so it needs no open port. Every answer is small and uncached.
 import type http from "node:http";
 import { makeError } from "./errors.ts";
-import { sourceOf } from "../daemon/preauth.ts";
+import { sourceOfReq } from "../daemon/preauth.ts";
 import { safeUrl } from "../safe-url.ts";
 
 const TRACE = "0".repeat(32);
@@ -91,12 +91,7 @@ export function createComputeRoute(deps: ComputeRouteDeps): {
     res: http.ServerResponse,
     which: "poll" | "result" | "home",
   ): Promise<void> {
-    const source = sourceOf({
-      "x-vyre-remote": req.socket.remoteAddress ?? "",
-      ...(typeof req.headers["x-forwarded-for"] === "string"
-        ? { "x-forwarded-for": req.headers["x-forwarded-for"] }
-        : {}),
-    });
+    const source = sourceOfReq(req);
     if (limited(`${which}:${source}`, PER_MINUTE[which])) {
       res.setHeader("retry-after", "60");
       return send(res, 429, {
@@ -168,12 +163,7 @@ export function createComputeRoute(deps: ComputeRouteDeps): {
   }
   /** POST /compute/recording?computerId=&token=&url= with the video as the body. The computer's credential, a live saveRecording job token for a computer of that node, and a slot address: nothing else opens it. */
   async function recording(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    const source = sourceOf({
-      "x-vyre-remote": req.socket.remoteAddress ?? "",
-      ...(typeof req.headers["x-forwarded-for"] === "string"
-        ? { "x-forwarded-for": req.headers["x-forwarded-for"] }
-        : {}),
-    });
+    const source = sourceOfReq(req);
     if (limited(`recording:${source}`, 60)) {
       res.setHeader("retry-after", "60");
       return send(res, 429, {

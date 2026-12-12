@@ -49,7 +49,7 @@ import {
 import { InBrowser, NotAnswering, YourSpaces } from "../../join/GettingIn.tsx";
 import { OVERLAY_START, decideEntry, decideLanded, overlayStep, phaseStep } from "./getting-in-machine.ts";
 import type { GatePhase, Overlay } from "./getting-in-machine.ts";
-import { rememberBrowserSpace, rememberSession, siblingSessions, yourSpaces } from "./known-spaces.ts";
+import { hasBrowserRow, rememberBrowserSpace, rememberSession, siblingSessions, yourSpaces } from "./known-spaces.ts";
 import type { SpaceRow } from "./known-spaces.ts";
 import { spaceHost } from "../spaces/space-label.ts";
 import { Welcome } from "../../join/Welcome.tsx";
@@ -1315,7 +1315,27 @@ export function SessionGate(props: SessionGateProps): ReactElement {
   phaseNow.current = phase;
   // a Space the person is in is remembered for Your Spaces, with the newest use first
   useEffect(() => {
-    if (phase.kind === "shell") rememberSession(phase.stored);
+    if (phase.kind !== "shell") return;
+    const stored = phase.stored;
+    rememberSession(stored);
+    // the Space says which addresses are its own (behind the session); the list row then merges the same Space seen under another of them.
+    // Asked only when a browser row exists that it could merge, and after the first screen is up, so opening a Space costs nothing extra.
+    if (!hasBrowserRow()) return;
+    const timer = setTimeout(() => void ask(), 3000);
+    const ask = (): Promise<void> =>
+      Promise.resolve(createCapCaller({ baseUrl: stored.baseUrl, token: () => stored.token })("spaces.get", {}))
+        .then((r) => {
+          const list = (r as { space?: { addresses?: unknown } }).space?.addresses;
+          if (Array.isArray(list) && list.length > 0)
+            rememberSession(
+              stored,
+              undefined,
+              undefined,
+              list.filter((x): x is string => typeof x === "string"),
+            );
+        })
+        .catch(() => undefined);
+    return () => clearTimeout(timer);
   }, [phase]);
   const activateAddress = (stored: StoredSession, restoreTabs: boolean): boolean => {
     const loc = (
