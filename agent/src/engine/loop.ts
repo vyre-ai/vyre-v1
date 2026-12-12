@@ -5,7 +5,8 @@
 //   steering   a message injected during a turn is the engine's, the same for every port: a port that reads in-step (caps.steersInStep) is handed it while the step runs and the
 //              model reads it there; otherwise it joins the next step, and one that arrives with the last reply earns another step. Either way it is in the log once, in order,
 //              and a message left unread when a send ends (Stop, an error) is read by the next send once, from the chat's history or, for an agent's note, from the queue
-//   compact    before each step the log is shortened when it passes 80% of the model's window (drivers/api/messages.ts)
+//   compact    before each step the log is shortened when it passes 80% of the model's window (drivers/api/messages.ts); the person's Compact (TurnInput.compact) is the same
+//              compaction on the stored log, asked for, and writes the same mark. One path for both, on every port: the next step of any account reads from the mark
 //   cancel     aborts the step in flight and releases any wait for a tool result; the generator ends without an error event
 //   log        with a store, the session keeps its own log of every step (tool calls and results included) and appends each finished step to it, so the next send, in this
 //              process or after a restart, goes on from it and adds only the chat messages that came after; without one it builds the conversation from the chat on every send
@@ -24,7 +25,7 @@ import type {
   TurnInput,
 } from "../turn-engine/types.ts";
 import { sha256b64 } from "../../../kernel/src/seal/wire.ts";
-import { cap, compact, fixedTokens, IMAGE_TOKENS, threadMessages } from "../drivers/api/messages.ts";
+import { cap, compact, fixedTokens, IMAGE_TOKENS, msgTokens, threadMessages } from "../drivers/api/messages.ts";
 import { speaker } from "../turn-engine/context.ts";
 import type { Summarize } from "../drivers/api/messages.ts";
 import { createPrefixTracker, orderSystem, prefixHash } from "../drivers/api/prefix.ts";
@@ -445,6 +446,45 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
           stored = null;
           unreadable = true;
         }
+      }
+      // the person's Compact: no model step, the stored log shortened in place, keeping what they named at the head of the summary
+      if (input.compact) {
+        if (!store) {
+          yield { type: "error", status: 0, code: "engine.compact_unsupported", message: "This chat keeps no log of its own to compact." } as DriverEvent;
+          return;
+        }
+        // what to compact: the stored log and the chat after it, or, with no log or one that cannot be gone on from (every chat on its first day of this build, or after an
+        // erase), the chat itself. The chat rows are written with the mark in one append, so the mark records which messages its summary was made from (cli-sessions.ts covered)
+        const trusted = stored !== null && stored.length > 0 && trusts(stored, input);
+        const fresh = trusted ? chatRows(input, foldedSeq(stored!)) : chatRows(input);
+        const have = [...(trusted ? stored! : []), ...fresh];
+        const messages = conversationOf(have);
+        const c = messages.length === 0 ? null : await compact(fixed, messages, window, deps.summarize, input.compact.keep, true);
+        if (c === null || c.dropped === 0) {
+          yield { type: "error", status: 0, code: "engine.nothing_to_compact", message: "There is nothing in this chat to compact yet." } as DriverEvent;
+          return;
+        }
+        const tokens = (ms: readonly Msg[]): number => ms.reduce((n, m) => n + msgTokens(m), fixed);
+        try {
+          // on a shared log the summary may hold what another person's turn read: the mark names whose results it was made from, so screenFor shows it to them only
+          await store.append(key, [
+            ...fresh,
+            { kind: "mark", base: c.messages, chatSeq: foldedSeq(have), said: saidSince(have), askers: askersOf(have, input.asker) },
+          ]);
+        } catch {
+          yield {
+            type: "error",
+            status: 0,
+            code: "engine.compact_failed",
+            message: "The chat could not be compacted: its saved conversation could not be written. Nothing changed; try again.",
+          } as DriverEvent;
+          return;
+        }
+        compactions += 1;
+        invalidateReads(input.turnId);
+        yield { type: "block", kind: "compacted", payload: { before: tokens(messages), after: tokens(c.messages) } };
+        yield { type: "done" };
+        return;
       }
       if (!store) rows = [{ kind: "mark", base: threadMessages(input), chatSeq: 0 }];
       else if (stored && stored.length > 0 && trusts(stored, input)) {

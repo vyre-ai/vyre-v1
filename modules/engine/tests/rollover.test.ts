@@ -192,3 +192,9 @@ test("with no token report the roll comes from an estimate of the characters sai
   const r = rig({ account: CLAUDE, tokensIn: 0 });
   assert.equal(await r.go(), false, "a short chat is nowhere near full");
 });
+
+test("Codex with an API key runs on the Codex program, not on the loop: at 85% it is rolled like any Codex chat", async () => {
+  const codexKey = { ...CLAUDE, ref: "#Dana_CodexKey", driver: "codex", provider: "openai", kind: "api_key" } as ResolvedAccount;
+  const r = rig({ account: codexKey, tokensIn: 850_000 });
+  assert.equal(await r.go(), true);
+});
