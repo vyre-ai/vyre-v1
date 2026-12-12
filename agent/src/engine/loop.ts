@@ -1,7 +1,10 @@
 // The engine's loop (team/v1/DESIGN-one-engine.md): one turn of an agent, the same for every AI account. It owns the turn; the model port under it (port.ts) only moves one step.
 //
 //   send       builds the conversation from the thread, streams one step through the port, yields each delta the moment it arrives, and when the model asks for tools yields the calls,
-//              waits for sendToolResult, and steps again; a message injected meanwhile (steering) joins the next step
+//              waits for sendToolResult, and steps again
+//   steering   a message injected during a turn is the engine's, the same for every port: a port that reads in-step (caps.steersInStep) is handed it while the step runs and the
+//              model reads it there; otherwise it joins the next step, and one that arrives with the last reply earns another step. Either way it is in the log once, in order,
+//              and a message left unread when a send ends (Stop, an error) is read by the next send once, from the chat's history or, for an agent's note, from the queue
 //   compact    before each step the log is shortened when it passes 80% of the model's window (drivers/api/messages.ts)
 //   cancel     aborts the step in flight and releases any wait for a tool result; the generator ends without an error event
 //   log        with a store, the session keeps its own log of every step (tool calls and results included) and appends each finished step to it, so the next send, in this
@@ -203,6 +206,22 @@ export function chatRows(input: TurnInput, afterSeq?: number): LogRow[] {
   return out;
 }
 
+/** A steering message as a log row: the person's own words bare, anyone else's with their id in front (the way the key route always wrote them), the asker's files with it. */
+function steerRow(m: StoredMessage, asker: string): LogRow {
+  const prefix = m.author.kind === "agent" || m.author.id !== asker ? `${m.author.id}: ` : "";
+  const own = m.author.kind === "person" && m.author.id === asker;
+  const files = own ? attachedFiles(m.body) : [];
+  return {
+    kind: "msg",
+    msg: { role: "user", text: `${prefix}${m.body}`, ...(files.length > 0 ? { files } : {}) },
+    messageId: m.id,
+    chatSeq: m.threadSeq,
+    ...(prefix !== "" ? { prefix } : {}),
+    ...(files.length > 0 ? { filesOf: asker } : {}),
+    asker,
+  };
+}
+
 /** The line a result read for someone else stands as, for a person who may not read it. */
 export const withheldLine = (name: string): string => `A result read for ${name}. Ask again to see it as you.`;
 
@@ -358,6 +377,11 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
   let closed = false;
   let abort: AbortController | null = null;
   const injected: StoredMessage[] = [];
+  /** Messages the port took into the running step (caps.steersInStep): the model has read them, so they are logged at the boundary and earn no step of their own. */
+  const readInStep: StoredMessage[] = [];
+  /** A step is streaming: a message injected now can go into it on a port that reads in-step. */
+  let stepping = false;
+  let asker = spec.asker;
   const results = new Map<string, ToolResult>();
   let wake: (() => void) | null = null;
 
@@ -377,6 +401,10 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
     const ac = new AbortController();
     abort = ac;
     results.clear();
+    // a message an earlier send left unread (Stop came first) is carried into this one, as before: an agent's note exists nowhere else. One the chat holds as well is in
+    // this send's history already, and the boundary skips it (held, below)
+    readInStep.length = 0;
+    asker = input.asker;
     /** The log of this send: what was loaded, then what the send adds. The conversation the model reads is made from it (store.ts conversation). */
     let rows: LogRow[] | null = null;
     /** How many of `rows` the store already holds. */
@@ -492,6 +520,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
         // the fields the provider actually sent: one it left out is "not reported", not 0
         const told = new Set<string>();
         let stop: Extract<PortEvent, { type: "stop" }>["reason"] = "end";
+        stepping = true;
         for await (const d of port.step(req, ac.signal)) {
           if (d.type === "text") {
             text += d.text;
@@ -523,6 +552,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
             return;
           }
         }
+        stepping = false;
         if (ac.signal.aborted) {
           // what was said before Stop stays in the log: the person saw it
           if (spoke) log.push({ kind: "msg", msg: { role: "assistant", text, calls: [] }, asker: input.asker });
@@ -585,22 +615,18 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
         } else if (text !== "") {
           log.push({ kind: "msg", msg: { role: "assistant", text, calls: [] }, asker: input.asker });
         }
-        // Steering: a message that arrived during the step is read before the next step. At the end of a reply it earns another reply.
-        const steer = injected.splice(0, injected.length);
-        for (const m of steer) {
-          const prefix = m.author.kind === "agent" || m.author.id !== input.asker ? `${m.author.id}: ` : "";
-          const own = m.author.kind === "person" && m.author.id === input.asker;
-          const files = own ? attachedFiles(m.body) : [];
-          log.push({
-            kind: "msg",
-            msg: { role: "user", text: `${prefix}${m.body}`, ...(files.length > 0 ? { files } : {}) },
-            messageId: m.id,
-            chatSeq: m.threadSeq,
-            ...(prefix !== "" ? { prefix } : {}),
-            ...(files.length > 0 ? { filesOf: input.asker } : {}),
-            asker: input.asker,
+        // Steering: what the port read in-step goes in the log where the step ends; what arrived for the boundary is read before the next step, and at the end of a reply it
+        // earns another reply. A message the log already holds (it came with the chat as well) is not added again.
+        const held = new Set(log.flatMap((r) => (r.kind === "msg" && r.messageId !== undefined ? [r.messageId] : [])));
+        const fresh = (ms: StoredMessage[]): StoredMessage[] =>
+          ms.filter((m) => {
+            if (held.has(m.id)) return false;
+            held.add(m.id);
+            return true;
           });
-        }
+        for (const m of fresh(readInStep.splice(0, readInStep.length))) log.push(steerRow(m, input.asker));
+        const steer = fresh(injected.splice(0, injected.length));
+        for (const m of steer) log.push(steerRow(m, input.asker));
         await persist(false);
         if (pending.length === 0 && steer.length === 0) {
           yield { type: "done" };
@@ -613,6 +639,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
         message: `The agent made ${maxSteps} model calls in one turn and was stopped.`,
       };
     } finally {
+      stepping = false;
       if (abort === ac) abort = null;
       ac.abort();
       await persist(true);
@@ -646,7 +673,10 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
       poke();
     },
     inject(msg) {
-      injected.push(msg);
+      // a port that reads in-step takes it into the running step; one that cannot (or a step that is not running) leaves it for the boundary
+      const row = steerRow(msg, asker);
+      if (stepping && port.caps.steersInStep && row.kind === "msg" && port.steer?.(row.msg) === true) readInStep.push(msg);
+      else injected.push(msg);
     },
     async cancel() {
       abort?.abort();
