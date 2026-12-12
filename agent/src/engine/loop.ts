@@ -25,7 +25,7 @@ import { speaker } from "../turn-engine/context.ts";
 import type { Summarize } from "../drivers/api/messages.ts";
 import { createPrefixTracker, orderSystem, prefixHash } from "../drivers/api/prefix.ts";
 import type { PrefixStats } from "../drivers/api/prefix.ts";
-import type { ApiTool, SystemBlock, ToolCall, Usage } from "../drivers/api/types.ts";
+import type { ApiTool, Msg, SystemBlock, ToolCall, Usage } from "../drivers/api/types.ts";
 import type { ModelPort, PortEvent, StepRequest } from "./port.ts";
 import { conversation as conversationOf, finishedRows, foldedSeq, keepsLog, logKey, postedIn, saidSince, settleRows } from "./store.ts";
 import type { LogRow, SessionStore } from "./store.ts";
@@ -36,6 +36,12 @@ export interface SessionContext {
   maxOutputTokens?: number;
   /** The tool set as it stands now. Read again after a step that ran tool_search: what the search loaded is callable in the next step of the same turn. */
   reload?(): Promise<readonly ApiTool[]>;
+  /**
+   * Whether the person this turn runs for may read what this call read: the access question only, asked now as them (tools/call.ts mayRead, Invoke.decide). The read is never
+   * made again: nothing reaches an outside service and no audit row is written. A tool result another person's turn put in a shared log is shown to the model only when this
+   * says yes. Absent: no such result is shown.
+   */
+  mayRead?(name: string, input: unknown): Promise<boolean>;
 }
 
 export interface LoopDeps {
@@ -112,6 +118,96 @@ export function chatRows(input: TurnInput, afterSeq?: number): LogRow[] {
   }
   if (input.notice) out.push({ kind: "msg", msg: { role: "user", text: `(Vyre: ${input.notice})` }, join: true });
   return out;
+}
+
+/** The line a result read for someone else stands as, for a person who may not read it. */
+export const withheldLine = (name: string): string => `A result read for ${name}. Ask again to see it as you.`;
+
+/** The head a compaction made from someone else's results stands as, for a person who may not see them. */
+export const withheldSummaryLine = (names: string): string =>
+  `Earlier in this conversation (shortened while working for ${names}; that summary is not shown here, since it may hold what only they could read. Ask again for anything you need from it.)`;
+
+/** How many tool results from other people's turns a load may ask about, newest first. Older ones stand as the line unasked, so a load costs the same however long the log. */
+export const SCREEN_MAX = 50;
+
+/**
+ * The stored rows as this person's turn may be shown them (part 8 item 2, option A). Rows are only read here; what is written stays as it was, so another person's turn sees what
+ * they may. A tool result from another person's turn stays when `mayRead` says this person may read what the call read, asked now (a change of access since the last turn
+ * counts), and otherwise stands as one line. One question per distinct tool and target per load, and only for the newest SCREEN_MAX such results: older ones stand as the line
+ * unasked, so a load costs the same however long the log. A summary made from someone else's results stands as one line, with its tool results as lines too.
+ */
+export async function screenFor(
+  rows: readonly LogRow[],
+  person: string,
+  nameOf: (id: string) => string,
+  mayRead: ((name: string, input: unknown) => Promise<boolean>) | undefined,
+): Promise<LogRow[]> {
+  const calls = new Map<string, { name: string; input: unknown }>();
+  // one decision per distinct tool and target for this person, and only for the newest SCREEN_MAX results from other people's turns
+  const asked = new Map<string, Promise<boolean>>();
+  let foreign = 0;
+  for (const r of rows) if (r.kind === "msg" && r.msg.role === "tool" && r.asker !== undefined && r.asker !== person) foreign += 1;
+  let seenForeign = 0;
+  const out: LogRow[] = [];
+  for (const r of rows) {
+    if (r.kind === "mark") {
+      const others = (r.askers ?? []).filter((a) => a !== person);
+      if (others.length === 0) {
+        out.push(r);
+        continue;
+      }
+      const base: Msg[] = [{ role: "user", text: withheldSummaryLine(others.map(nameOf).join(" and ")) }];
+      for (const m of r.base.slice(1))
+        base.push(m.role === "tool" ? { ...m, content: withheldLine(others.map(nameOf).join(" or ")) } : m);
+      out.push({ ...r, base, withheld: true });
+      continue;
+    }
+    const m = r.msg;
+    if (m.role === "assistant") for (const c of m.calls) calls.set(c.id, { name: c.name, input: c.input });
+    if (m.role !== "tool" || r.asker === undefined || r.asker === person) {
+      out.push(r);
+      continue;
+    }
+    seenForeign += 1;
+    const call = calls.get(m.callId);
+    let ok = false;
+    if (call !== undefined && mayRead !== undefined && foreign - seenForeign < SCREEN_MAX) {
+      const key = `${call.name}\u0000${stableJson(call.input)}`;
+      let p = asked.get(key);
+      if (p === undefined) {
+        p = mayRead(call.name, call.input).catch(() => false);
+        asked.set(key, p);
+      }
+      ok = await p;
+    }
+    out.push(ok ? r : { ...r, msg: { ...m, content: withheldLine(nameOf(r.asker)) }, withheld: true });
+  }
+  return out;
+}
+
+/** JSON with object keys in order, so the same target asked twice is one key. */
+function stableJson(v: unknown): string {
+  if (v === null || typeof v !== "object") return JSON.stringify(v ?? null);
+  if (Array.isArray(v)) return `[${v.map(stableJson).join(",")}]`;
+  const o = v as Record<string, unknown>;
+  return `{${Object.keys(o)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${stableJson(o[k])}`)
+    .join(",")}}`;
+}
+
+/** Whose tool results a compaction of these rows is made from: the askers of the results shown, and those of a summary shown whole. */
+function askersOf(rows: readonly LogRow[], person: string): string[] {
+  const out = new Set<string>();
+  for (const r of rows) {
+    if (r.kind === "mark") {
+      out.clear();
+      if (!r.withheld) for (const a of r.askers ?? []) out.add(a);
+      continue;
+    }
+    if (r.msg.role === "tool" && !r.withheld) out.add(r.asker ?? person);
+  }
+  return [...out];
 }
 
 /** "(continue)" when the conversation would not end with the person: every provider wants the last word to be the user's. */
@@ -237,7 +333,9 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
       }
       if (!store) rows = [{ kind: "mark", base: threadMessages(input), chatSeq: 0 }];
       else if (stored && stored.length > 0 && trusts(stored, input)) {
-        rows = withContinue([...stored, ...chatRows(input, foldedSeq(stored))]);
+        // what is stored is not written again (only rows after `saved` are), so the rows are screened here for this person's turn
+        const shown = await screenFor(stored, input.asker, (id) => speaker(input.context, id), ctx.mayRead);
+        rows = withContinue([...shown, ...chatRows(input, foldedSeq(stored))]);
         saved = stored.length;
         logs.wentOn += 1;
       } else {
@@ -269,7 +367,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
           invalidateReads(input.turnId); // what the turn read earlier may be gone from the model's view (agent/src/tools/reads-epoch.ts)
           messages = c.messages;
           // the compaction is a mark in the log: the rows before it are not read again
-          log.push({ kind: "mark", base: c.messages, chatSeq: foldedSeq(log), said: saidSince(log) });
+          log.push({ kind: "mark", base: c.messages, chatSeq: foldedSeq(log), askers: askersOf(log, input.asker), said: saidSince(log) });
         }
         const req: StepRequest = {
           model,
@@ -317,13 +415,13 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
               message: d.message,
               ...(d.retryAfterMs !== undefined ? { resetsAt: deps.now() + d.retryAfterMs } : {}),
             };
-            if (spoke) log.push({ kind: "msg", msg: { role: "assistant", text, calls: [] } });
+            if (spoke) log.push({ kind: "msg", msg: { role: "assistant", text, calls: [] }, asker: input.asker });
             return;
           }
         }
         if (ac.signal.aborted) {
           // what was said before Stop stays in the log: the person saw it
-          if (spoke) log.push({ kind: "msg", msg: { role: "assistant", text, calls: [] } });
+          if (spoke) log.push({ kind: "msg", msg: { role: "assistant", text, calls: [] }, asker: input.asker });
           return;
         }
         const inTokens = port.inputIncludesCache
@@ -352,7 +450,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
         if (pending.length > 0) {
           // the step is complete: these calls are the whole batch, and results may come back in any order
           yield { type: "tool_wait" };
-          log.push({ kind: "msg", msg: { role: "assistant", text, calls: pending } });
+          log.push({ kind: "msg", msg: { role: "assistant", text, calls: pending }, asker: input.asker });
           for (const p of pending) {
             const r = await waitFor(p.id, ac.signal);
             if (r === null) return;
@@ -365,6 +463,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
                 ok: r.ok,
                 content: cap(typeof r.content === "string" ? r.content : JSON.stringify(r.content ?? null)),
               },
+              asker: input.asker,
             });
           }
           // A tool the search just found is callable in the very next step. The new ones go at the end, so the tools already sent keep their place and the cached prefix up to them stays valid.
@@ -380,7 +479,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
             }
           }
         } else if (text !== "") {
-          log.push({ kind: "msg", msg: { role: "assistant", text, calls: [] } });
+          log.push({ kind: "msg", msg: { role: "assistant", text, calls: [] }, asker: input.asker });
         }
         // Steering: a message that arrived during the step is read before the next step. At the end of a reply it earns another reply.
         const steer = injected.splice(0, injected.length);
@@ -392,6 +491,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
             messageId: m.id,
             chatSeq: m.threadSeq,
             ...(prefix !== "" ? { prefix } : {}),
+            asker: input.asker,
           });
         }
         await persist(false);
