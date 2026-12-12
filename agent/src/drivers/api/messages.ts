@@ -1,6 +1,7 @@
 // The thread as the model reads it, and what happens when it grows past the window (ARCH 6.6: compaction at 80% of context).
 import { tokens } from "../../transcript/tokens.ts";
 import { speaker } from "../../turn-engine/context.ts";
+import { attachedFiles } from "../../turn-engine/attached.ts";
 import type { StoredMessage, TurnInput } from "../../turn-engine/types.ts";
 import type { ApiTool, Msg, SystemBlock } from "./types.ts";
 
@@ -8,6 +9,8 @@ export const COMPACT_AT = 0.8;
 /** After compaction the kept tail uses at most this share of the window, leaving room to grow before the next one. */
 export const KEEP_SHARE = 0.4;
 export const TOOL_RESULT_CHARS = 100_000;
+/** What one picture costs in the window, counted the way the providers bill a picture of about a megapixel. */
+export const IMAGE_TOKENS = 1_600;
 
 /** Roles the model sees: this agent's own earlier messages are its replies; everything else is user text, named when more than one voice is in the thread. */
 export function threadMessages(input: TurnInput): Msg[] {
@@ -26,11 +29,17 @@ export function threadMessages(input: TurnInput): Msg[] {
   for (const r of rows) {
     const mine = r.author.kind === "agent" && r.author.id === self;
     if (r.body.trim() === "") continue;
+    // files go to the model only from the messages of the person the turn runs for: it reads them as that person, and a line someone else typed must not open that person's files here
+    const files = !mine && r.author.kind === "person" && r.author.id === input.asker ? attachedFiles(r.body) : [];
     pushMerged(
       out,
       mine
         ? { role: "assistant", text: r.body, calls: [] }
-        : { role: "user", text: named ? `${speaker(input.context, r.author.id)}: ${r.body}` : r.body },
+        : {
+            role: "user",
+            text: named ? `${speaker(input.context, r.author.id)}: ${r.body}` : r.body,
+            ...(files.length > 0 ? { files } : {}),
+          },
     );
   }
   const first = out[0];
@@ -54,7 +63,12 @@ export function threadMessages(input: TurnInput): Msg[] {
 export function pushMerged(out: Msg[], m: Msg): void {
   const last = out[out.length - 1];
   if (last && last.role === "user" && m.role === "user") {
-    out[out.length - 1] = { role: "user", text: `${last.text}\n\n${m.text}` };
+    const files = [...(last.files ?? []), ...(m.files ?? [])];
+    out[out.length - 1] = {
+      role: "user",
+      text: `${last.text}\n\n${m.text}`,
+      ...(files.length > 0 ? { files: [...new Set(files)] } : {}),
+    };
     return;
   }
   if (last && last.role === "assistant" && last.calls.length === 0 && m.role === "assistant" && m.calls.length === 0) {
@@ -69,7 +83,7 @@ export function cap(text: string, max: number = TOOL_RESULT_CHARS): string {
 }
 
 export function msgTokens(m: Msg): number {
-  if (m.role === "user") return tokens(m.text) + 4;
+  if (m.role === "user") return tokens(m.text) + 4 + (m.images?.length ?? 0) * IMAGE_TOKENS;
   if (m.role === "tool") return tokens(m.content) + 8;
   return (
     tokens(m.text) + 4 + m.calls.reduce((n, c) => n + tokens(c.name) + tokens(JSON.stringify(c.input ?? {})) + 8, 0)

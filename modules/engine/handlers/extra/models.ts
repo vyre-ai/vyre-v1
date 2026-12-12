@@ -538,6 +538,18 @@ export function abilities(model: string, provider: string): { tools: boolean; vi
   };
 }
 
+/**
+ * Whether the model can be shown pictures, as far as the catalog knows: the answer of `abilities` for a family it names (the hosted ones), and undefined for a model it does not know,
+ * which is sent its pictures and answers for itself (the key loop shows a refusal plainly).
+ */
+export function seesPictures(model: string, provider: string): boolean | undefined {
+  const m = model.toLowerCase();
+  const known =
+    /claude|gpt|^o\d|gemini|grok/.test(m) ||
+    ["anthropic", "openai", "google", "xai", "claude-code", "codex", "grok"].includes(provider);
+  return known ? abilities(model, provider).vision : undefined;
+}
+
 export async function modelsCatalog(
   ctx: EngineCtx,
   input: { accountRef?: string },

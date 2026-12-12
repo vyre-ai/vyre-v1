@@ -15,6 +15,8 @@
 import type { Db } from "./projections.ts";
 import { sha256b64 } from "../../kernel/src/seal/wire.ts";
 import type { LogKey, LogRow, SessionStore } from "../../agent/src/engine/store.ts";
+import type { Msg } from "../../agent/src/drivers/api/types.ts";
+import { attachedFiles } from "../../agent/src/turn-engine/attached.ts";
 
 const ready = new WeakSet<object>();
 function ensure(db: Db): void {
@@ -232,7 +234,14 @@ export function followEdit(db: Db, threadId: string, messageId: string, body: st
     const row = JSON.parse(r.body) as LogRow;
     if (row.kind !== "msg" || row.msg.role === "tool") continue;
     const text = `${row.prefix ?? ""}${body}`;
-    const next: LogRow = { ...row, msg: { ...row.msg, text } };
+    let msg: Msg;
+    if (row.msg.role === "user") {
+      // a row that carried the asker's files reads them from the edited words: an attachment line taken out goes with it
+      const { files: had, ...rest } = row.msg;
+      const files = had !== undefined ? attachedFiles(body) : [];
+      msg = { ...rest, text, ...(files.length > 0 ? { files } : {}) };
+    } else msg = { ...row.msg, text };
+    const next: LogRow = { ...row, msg };
     changed += db.run(
       "UPDATE engine_session_rows SET body = ? WHERE thread_id = ? AND agent_id = ? AND person = ? AND n = ?",
       JSON.stringify(next),

@@ -25,6 +25,8 @@ export interface CompatOptions {
   router: boolean;
   /** Send parallel_tool_calls: true with the tools, so the model may ask for several independent calls in one step. */
   parallelCalls?: boolean;
+  /** The endpoint takes pictures as image_url parts (OpenAI, OpenRouter, xAI). A local or custom server, and OpenCode Go, are sent words only. */
+  images?: boolean;
   /** Keep only these model ids in the model list. */
   modelFilter?: RegExp;
   defaultMaxOutput: number;
@@ -64,7 +66,21 @@ function wireMessages(req: CallRequest, markPrefix: boolean): unknown[] {
     } else out.push({ role: "system", content: ordered.map((b) => b.text).join("\n\n") });
   }
   for (const m of req.messages) {
-    if (m.role === "user") out.push({ role: "user", content: m.text });
+    if (m.role === "user")
+      out.push({
+        role: "user",
+        // with pictures the content is a list of parts, each picture as a data address; words alone stay a plain string, as before
+        content:
+          m.images && m.images.length > 0
+            ? [
+                { type: "text", text: m.text },
+                ...m.images.map((i) => ({
+                  type: "image_url",
+                  image_url: { url: `data:${i.mediaType};base64,${i.data}` },
+                })),
+              ]
+            : m.text,
+      });
     else if (m.role === "tool") out.push({ role: "tool", tool_call_id: m.callId, content: m.content });
     else {
       out.push({
@@ -211,6 +227,7 @@ export function openaiCompatible(o: CompatOptions): ProviderAdapter {
     defaultBase: o.base,
     defaultMaxOutput: o.defaultMaxOutput,
     inputIncludesCache: true,
+    ...(o.images ? { images: true } : {}),
     modelName: (m) => (m.startsWith(`${o.id}/`) ? m.slice(o.id.length + 1) : m),
     request(req: CallRequest): WireRequest {
       // Reasoning effort: OpenAI's own `reasoning_effort` for its reasoning models (o-series, gpt-5), OpenRouter's `reasoning.effort` for any routed model. Max is high: the highest both name.
@@ -322,6 +339,7 @@ export function openaiCompatible(o: CompatOptions): ProviderAdapter {
 export const openai = openaiCompatible({
   id: "openai",
   parallelCalls: true,
+  images: true,
   base: "https://api.openai.com/v1",
   tokenField: "max_completion_tokens",
   cacheKey: true,
@@ -332,6 +350,7 @@ export const openai = openaiCompatible({
 export const openrouter = openaiCompatible({
   id: "openrouter",
   parallelCalls: true,
+  images: true,
   base: "https://openrouter.ai/api/v1",
   tokenField: "max_tokens",
   cacheKey: false,
@@ -341,6 +360,7 @@ export const openrouter = openaiCompatible({
 export const xai = openaiCompatible({
   id: "xai",
   parallelCalls: true,
+  images: true,
   base: "https://api.x.ai/v1",
   tokenField: "max_tokens",
   cacheKey: false,

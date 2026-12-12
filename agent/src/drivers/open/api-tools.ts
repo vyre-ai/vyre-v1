@@ -8,7 +8,7 @@ import type { ToolOutcomeLike } from "../../turn-engine/tools.ts";
 import type { ToolRunner } from "../../turn-engine/engine.ts";
 import type { SessionSpec, TurnInput } from "../../turn-engine/types.ts";
 import type { SessionContext } from "../api/session.ts";
-import type { ApiTool, SystemBlock } from "../api/types.ts";
+import type { ApiTool, ImagePart, SystemBlock } from "../api/types.ts";
 
 export interface ApiToolsDeps {
   session: ToolSession;
@@ -25,6 +25,10 @@ export interface ApiToolsDeps {
   used?(agentId: string, tool: string): void;
   /** Is this tool an independent read? tool_batch runs only those. */
   isRead?(name: string): boolean;
+  /** A file attached to the asker's own message, read as the asker for the model: the picture, or null when it is none (modules/engine/images.ts). Absent: pictures stay attachment lines. */
+  image?(who: { asker: string; agentId: string; threadId: string }, fileId: string): Promise<ImagePart | null>;
+  /** Whether a model can be shown pictures (the models catalog): false keeps them as lines, undefined (a model it does not know) sends them. */
+  sees?(model: string, provider: string): boolean | undefined;
   /** What the thread is (kind, Ask scope, plan mode). Default: a plain chat. */
   thread?(threadId: string): Omit<ThreadFacts, "threadId">;
 }
@@ -180,7 +184,21 @@ export function createApiTools(d: ApiToolsDeps): ApiTools {
       // (tools/call.ts mayRead). The read is never made again, so nothing reaches an outside service and no audit row says this person read what they never asked for.
       const mayRead = (name: string, callInput: unknown): Promise<boolean> =>
         d.session.mayRead(ctxFor(input.threadId, input.agent.id, input.asker, input.turnId), name, callInput);
-      return { system, tools, reload, mayRead };
+      const image = d.image;
+      const sees = d.sees;
+      return {
+        system,
+        tools,
+        reload,
+        mayRead,
+        ...(image
+          ? {
+              readImage: (fileId: string) =>
+                image({ asker: input.asker, agentId: input.agent.id, threadId: input.threadId }, fileId),
+            }
+          : {}),
+        ...(sees ? { sees } : {}),
+      };
     },
     runner: toolRunnerFrom(async (call, ctx) => {
       await d.prepare?.(ctx);

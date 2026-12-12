@@ -4,6 +4,7 @@
 // engine_session_rows). The log is provider neutral (drivers/api/types.ts Msg), so it follows the person's turn to another account. One log per chat and agent (DESIGN-one-engine
 // part 8 item 2, option A): every person in the chat goes on from the same log, the way a colleague in the room keeps the whole conversation. Each row names whose turn made it,
 // and a result read for one person is shown to another only when they may read it themselves (engine/loop.ts screenFor).
+import { pushMerged } from "../drivers/api/messages.ts";
 import type { Msg } from "../drivers/api/types.ts";
 import type { SessionSpec } from "../turn-engine/types.ts";
 
@@ -26,6 +27,8 @@ export type LogRow =
       join?: boolean;
       /** The words in front of the message body ("Ana: "), so an edit of the body keeps them. */
       prefix?: string;
+      /** Whose message the row's files came from. A send reads a row's files only when it runs for that person (engine/loop.ts ownFiles), so a picture never reaches the model in someone else's turn, whoever shares the log. */
+      filesOf?: string;
       /** Whose turn wrote this row: the person it ran for, who paid for the step and whose access its tool results were read with. Absent on rows from the chat. */
       asker?: string;
       /** Set only in a turn's own copy (never stored): this row stands as a line for the person the turn runs for. */
@@ -132,20 +135,6 @@ export function finishedRows(rows: readonly LogRow[]): number {
   return open.size > 0 ? done : rows.length;
 }
 
-/** A row's words joined onto the row before, the way the chat's messages are read (drivers/api/messages.ts pushMerged). */
-function joinInto(out: Msg[], m: Msg): void {
-  const last = out[out.length - 1];
-  if (last && last.role === "user" && m.role === "user") {
-    out[out.length - 1] = { ...last, text: `${last.text}\n\n${m.text}` };
-    return;
-  }
-  if (last && last.role === "assistant" && last.calls.length === 0 && m.role === "assistant" && m.calls.length === 0) {
-    out[out.length - 1] = { role: "assistant", text: `${last.text}\n\n${m.text}`, calls: [] };
-    return;
-  }
-  out.push(m);
-}
-
 /** The conversation the rows make, as the model reads it. Every provider wants it to open with the user: a chat that opens with the agent's reply reads it as an earlier reply. */
 export function conversation(rows: readonly LogRow[]): Msg[] {
   const out: Msg[] = [];
@@ -158,7 +147,7 @@ export function conversation(rows: readonly LogRow[]): Msg[] {
       continue;
     }
     if (out.length === 0) fromChat = r.join === true;
-    if (r.join) joinInto(out, r.msg);
+    if (r.join) pushMerged(out, r.msg); // read the way the chat's messages are (drivers/api/messages.ts)
     else out.push(r.msg);
   }
   const first = out[0];

@@ -54,7 +54,7 @@ export interface KeyPortDeps {
 
 const IDLE_MS = 60_000;
 
-/** A key streams, keeps nothing upstream, and is steered at the step boundary. Pictures arrive with slice 3 of the one engine. */
+/** A key streams, keeps nothing upstream, and is steered at the step boundary. Whether it takes pictures is the provider's (ProviderAdapter.images). */
 export const KEY_CAPS: PortCaps = Object.freeze({
   streams: true,
   holdsUpstream: false,
@@ -194,7 +194,9 @@ export function createKeyPort(deps: KeyPortDeps): ModelPort {
           type: "error",
           status: res.status,
           code: c.code,
-          message: plainRefusal(res.status, text) ?? `The provider answered ${res.status}: ${text.slice(0, 200)}`,
+          message:
+            plainRefusal(res.status, text, { pictures: req.messages.some((m) => m.role === "user" && (m.images?.length ?? 0) > 0) }) ??
+            `The provider answered ${res.status}: ${text.slice(0, 200)}`,
           ...(after !== undefined ? { retryAfterMs: after } : {}),
         };
         return;
@@ -288,7 +290,7 @@ export function createKeyPort(deps: KeyPortDeps): ModelPort {
   return {
     kind: "key",
     id: deps.adapter.id,
-    caps: KEY_CAPS,
+    caps: deps.adapter.images === true ? { ...KEY_CAPS, images: true } : KEY_CAPS,
     defaultMaxOutput: deps.adapter.defaultMaxOutput,
     inputIncludesCache: deps.adapter.inputIncludesCache,
     ...(deps.adapter.defaultsModel !== undefined ? { defaultsModel: deps.adapter.defaultsModel } : {}),

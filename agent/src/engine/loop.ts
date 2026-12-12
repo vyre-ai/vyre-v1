@@ -6,6 +6,7 @@
 //   cancel     aborts the step in flight and releases any wait for a tool result; the generator ends without an error event
 //   log        with a store, the session keeps its own log of every step (tool calls and results included) and appends each finished step to it, so the next send, in this
 //              process or after a restart, goes on from it and adds only the chat messages that came after; without one it builds the conversation from the chat on every send
+//   pictures   a port that takes images gets the pictures attached to the asker's own messages, read for this send and sent inline; the log keeps only their file ids
 //   caching    the stable system blocks and the sorted tool list are hashed (drivers/api/prefix.ts); each step notes whether the prefix matched the one before
 // Moved from drivers/api/session.ts, where it was the key route's own loop with the HTTP call inside it; the call is now the key port (ports/key.ts).
 import { invalidateReads } from "../tools/reads-epoch.ts";
@@ -20,12 +21,13 @@ import type {
   TurnInput,
 } from "../turn-engine/types.ts";
 import { sha256b64 } from "../../../kernel/src/seal/wire.ts";
-import { cap, compact, fixedTokens, threadMessages } from "../drivers/api/messages.ts";
+import { cap, compact, fixedTokens, IMAGE_TOKENS, threadMessages } from "../drivers/api/messages.ts";
 import { speaker } from "../turn-engine/context.ts";
 import type { Summarize } from "../drivers/api/messages.ts";
 import { createPrefixTracker, orderSystem, prefixHash } from "../drivers/api/prefix.ts";
 import type { PrefixStats } from "../drivers/api/prefix.ts";
-import type { ApiTool, Msg, SystemBlock, ToolCall, Usage } from "../drivers/api/types.ts";
+import type { ApiTool, ImagePart, Msg, SystemBlock, ToolCall, Usage } from "../drivers/api/types.ts";
+import { attachedFiles, attachedPictures } from "../turn-engine/attached.ts";
 import type { ModelPort, PortEvent, StepRequest } from "./port.ts";
 import { conversation as conversationOf, finishedRows, foldedSeq, keepsLog, logKey, postedIn, saidSince, settleRows } from "./store.ts";
 import type { LogRow, SessionStore } from "./store.ts";
@@ -36,6 +38,10 @@ export interface SessionContext {
   maxOutputTokens?: number;
   /** The tool set as it stands now. Read again after a step that ran tool_search: what the search loaded is callable in the next step of the same turn. */
   reload?(): Promise<readonly ApiTool[]>;
+  /** A file attached to the asker's own message, read as the asker: the picture, or null when it is not a picture the model can take (or cannot be read). */
+  readImage?(fileId: string): Promise<ImagePart | null>;
+  /** Whether the model can be shown pictures, as the models catalog knows it: false keeps them as their lines; undefined (a model it does not know) sends them. */
+  sees?(model: string, provider: string): boolean | undefined;
   /**
    * Whether the person this turn runs for may read what this call read: the access question only, asked now as them (tools/call.ts mayRead, Invoke.decide). The read is never
    * made again: nothing reaches an outside service and no audit row is written. A tool result another person's turn put in a shared log is shown to the model only when this
@@ -69,6 +75,78 @@ export interface LoopSession extends EngineSession {
 }
 
 const MAX_STEPS = 40;
+/** The most pictures one request carries: the newest ones. Older ones stay as their attachment lines, which the model can open with the files tool. */
+export const MAX_IMAGES = 20;
+
+/** How many pictures a request built from these messages will carry at most: the asker's own attachment lines that name a picture, newest first, up to MAX_IMAGES. */
+export function picturesAhead(messages: readonly Msg[]): number {
+  let n = 0;
+  for (let i = messages.length - 1; i >= 0 && n < MAX_IMAGES; i--) {
+    const m = messages[i];
+    if (!m || m.role !== "user" || !m.files || m.files.length === 0) continue;
+    const named = new Set(attachedPictures(m.text));
+    for (const id of m.files) if (named.has(id) && n < MAX_IMAGES) n += 1;
+  }
+  return n;
+}
+
+/**
+ * The base64 bytes of pictures one request may carry in all. Each vendor caps the whole request, and the lowest cap sets this budget, with room left for the words:
+ *   - Google Gemini: 20 MB in all, "Inline image data limits your total request size (text prompts, system instructions, and inline bytes) to 20MB."
+ *     https://aistudio.google.com/docs/image-understanding (read 12 Dec 2026)
+ *   - Anthropic: 128 MB a request ("Messages, Token Counting | 128 MB", over it a 413 request_too_large) and 10 MB of base64 a picture.
+ *     https://platform.claude.com/docs/en/api/overview and https://platform.claude.com/docs/en/build-with-claude/vision (read 12 Dec 2026)
+ *   - OpenAI: "Up to 512 MB total payload per request". https://developers.openai.com/api/docs/guides/images-vision (read 12 Dec 2026)
+ * 12 MB of pictures leaves 8 MB of Gemini's 20 MB for the system, the tools and the conversation.
+ */
+export const IMAGE_BUDGET_BASE64 = 12 * 1024 * 1024;
+
+/**
+ * The log with its pictures put in, for one request: the newest files that read back as pictures, at most MAX_IMAGES and at most IMAGE_BUDGET_BASE64 in all. The first picture
+ * that would go past the budget, and every older one, stays as its attachment line. `seen` keeps what was read this send, so a picture is read once however many steps the turn takes.
+ */
+async function withImages(
+  messages: readonly Msg[],
+  read: (fileId: string) => Promise<ImagePart | null>,
+  seen: Map<string, ImagePart | null>,
+): Promise<Msg[]> {
+  const out = [...messages];
+  let left = MAX_IMAGES;
+  let bytes = IMAGE_BUDGET_BASE64;
+  for (let i = out.length - 1; i >= 0 && left > 0 && bytes > 0; i--) {
+    const m = out[i];
+    if (!m || m.role !== "user" || !m.files || m.files.length === 0) continue;
+    const images: ImagePart[] = [];
+    for (const id of m.files) {
+      if (left === 0 || bytes <= 0) break;
+      if (!seen.has(id)) seen.set(id, await read(id).catch(() => null));
+      const img = seen.get(id);
+      if (!img) continue;
+      if (img.data.length > bytes) {
+        bytes = 0; // past the budget: this picture and every older one go as their lines
+        break;
+      }
+      images.push(img);
+      left -= 1;
+      bytes -= img.data.length;
+    }
+    if (images.length > 0) out[i] = { ...m, images };
+  }
+  return out;
+}
+
+/**
+ * The rows as one person's send may read their files: a row keeps its files only when they came from that person's own message (`filesOf`). The rule that writes a row's
+ * files (chatRows, steerRow) is applied again here when they are read, because the person a log was written for is not always the person a later send runs for: one log per
+ * chat and agent (option A) is read by everyone in the chat. Words are not touched: the chat shows them to everyone.
+ */
+export function ownFiles(rows: readonly LogRow[], asker: string): LogRow[] {
+  return rows.map((r) => {
+    if (r.kind !== "msg" || r.msg.role !== "user" || !r.msg.files || r.filesOf === asker) return r;
+    const { files: _files, ...msg } = r.msg;
+    return { ...r, msg };
+  });
+}
 
 /** Without any whitespace: a chat message and the words that made it are compared this way, since the reply may be put together with other spacing. */
 const bare = (s: string): string => s.replace(/\s+/g, "");
@@ -95,13 +173,18 @@ export function chatRows(input: TurnInput, afterSeq?: number): LogRow[] {
     if (r.body.trim() === "") continue;
     if (afterSeq !== undefined && (mine || r.threadSeq <= afterSeq)) continue;
     const prefix = !mine && named ? `${speaker(input.context, r.author.id)}: ` : "";
+    // files go to the model only from the messages of the person the turn runs for (drivers/api/messages.ts threadMessages)
+    const files = !mine && r.author.kind === "person" && r.author.id === input.asker ? attachedFiles(r.body) : [];
     out.push({
       kind: "msg",
-      msg: mine ? { role: "assistant", text: r.body, calls: [] } : { role: "user", text: `${prefix}${r.body}` },
+      msg: mine
+        ? { role: "assistant", text: r.body, calls: [] }
+        : { role: "user", text: `${prefix}${r.body}`, ...(files.length > 0 ? { files } : {}) },
       messageId: r.id,
       chatSeq: r.threadSeq,
       join: true,
       ...(prefix !== "" ? { prefix } : {}),
+      ...(files.length > 0 ? { filesOf: input.asker } : {}),
     });
   }
   if (input.resumed) {
@@ -255,6 +338,10 @@ export function conversationId(spec: Pick<SessionSpec, "threadId" | "agent" | "a
   return `vyre-${sha256b64(where).slice(0, 32)}`;
 }
 
+/** Said before anything is sent when the person attached pictures and this account cannot show them to the model: the pictures go as their names only. */
+export const NO_PICTURES_LINE =
+  "The model on this chat cannot be shown pictures, so it reads only the names of the pictures attached. To have them looked at, pick a model that can see them in the chat's model menu.";
+
 export const NO_MODEL_LINE =
   "No model is set for this chat. Pick one in the chat's model menu, or set the agent's model in its settings.";
 
@@ -357,11 +444,28 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
         rows = withContinue([...(stored && stored.length > 0 ? [{ kind: "mark" as const, base: [], chatSeq: 0 }] : []), ...chatRows(input)]);
       }
       const log = rows;
+      const read = ctx.readImage;
+      const modelSees = ctx.sees?.(model, port.id) !== false;
+      const pictures = port.caps.images && read && modelSees ? (id: string) => read(id) : undefined;
+      const seen = new Map<string, ImagePart | null>();
+      // pictures the asker attached to the message this turn answers, and an account that cannot be shown them: the chat says so before the model is asked
+      const trig = input.trigger;
+      if (
+        pictures === undefined &&
+        trig &&
+        trig.author.kind === "person" &&
+        trig.author.id === input.asker &&
+        attachedPictures(trig.body).length > 0
+      )
+        // a notice on the turn, not the agent's words: it is never stored as what the agent said, so the session's log needs no exception for it
+        yield { type: "block", kind: "notice", payload: { code: "no_pictures", text: NO_PICTURES_LINE } };
       const maxSteps = deps.maxSteps ?? MAX_STEPS;
       for (let step = 0; step < maxSteps; step++) {
         if (ac.signal.aborted || closed) return;
-        let messages = conversationOf(log);
-        const c = await compact(fixed, messages, window, deps.summarize, input.keep);
+        let messages = conversationOf(ownFiles(log, input.asker));
+        // the pictures this request will carry count in the window like any words: compaction runs before they are put in (withImages), so they are counted ahead here
+        const ahead = pictures ? picturesAhead(messages) * IMAGE_TOKENS : 0;
+        const c = await compact(fixed + ahead, messages, window, deps.summarize, input.keep);
         if (c.dropped > 0) {
           compactions += 1;
           invalidateReads(input.turnId); // what the turn read earlier may be gone from the model's view (agent/src/tools/reads-epoch.ts)
@@ -373,7 +477,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
           model,
           system,
           tools: ctx.tools,
-          messages,
+          messages: pictures ? await withImages(messages, pictures, seen) : messages,
           maxOutputTokens: ctx.maxOutputTokens ?? port.defaultMaxOutput,
           prefixHash: hash,
           conversation,
@@ -485,12 +589,15 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
         const steer = injected.splice(0, injected.length);
         for (const m of steer) {
           const prefix = m.author.kind === "agent" || m.author.id !== input.asker ? `${m.author.id}: ` : "";
+          const own = m.author.kind === "person" && m.author.id === input.asker;
+          const files = own ? attachedFiles(m.body) : [];
           log.push({
             kind: "msg",
-            msg: { role: "user", text: `${prefix}${m.body}` },
+            msg: { role: "user", text: `${prefix}${m.body}`, ...(files.length > 0 ? { files } : {}) },
             messageId: m.id,
             chatSeq: m.threadSeq,
             ...(prefix !== "" ? { prefix } : {}),
+            ...(files.length > 0 ? { filesOf: input.asker } : {}),
             asker: input.asker,
           });
         }
