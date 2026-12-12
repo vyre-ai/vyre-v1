@@ -36,7 +36,8 @@ import type { Duplex } from "node:stream";
 import { makeError } from "./errors.ts";
 import { acceptPeer as accept } from "../ws.ts";
 import type { Peer } from "../ws.ts";
-import { sourceOf } from "../daemon/preauth.ts";
+import { sourceOfReq } from "../daemon/preauth.ts";
+import { clientOf } from "../daemon/proxy-trust.ts";
 import type { PortRequest, PortSink } from "../seams/port-fetch.ts";
 import { safeUrl } from "../safe-url.ts";
 
@@ -91,19 +92,13 @@ export interface ComputeStreamDeps {
   secure?: (req: http.IncomingMessage) => boolean;
 }
 
-const isLoopback = (a: string | undefined): boolean =>
-  !!a && (a === "::1" || a.startsWith("127.") || a.startsWith("::ffff:127."));
-
 /**
- * Whether a node's connection is private enough to send it a person's account key: TLS straight to this server, or a peer on this machine. Behind a proxy on this machine (Caddy) the
- * proxy says which it was (x-forwarded-proto): only https counts, and the header is believed only from a loopback peer, so a machine on the network cannot claim it. A plain-HTTP link from
- * another machine is not secure: its traffic can be read and changed on the way.
+ * Whether a node's connection is private enough to send it a person's account key: TLS straight to this server, or a peer on this machine. Behind a proxy (Caddy on this machine, or a hop the admin
+ * named in VYRE_TRUSTED_PROXIES: a tunnel, a load balancer) the proxy says which it was (x-forwarded-proto): only https counts, and the header is believed only from a loopback or trusted peer, so a
+ * machine on the network cannot claim it (host/src/daemon/proxy-trust.ts). A plain-HTTP link from another machine is not secure: its traffic can be read and changed on the way.
  */
 export function linkIsSecure(req: Pick<http.IncomingMessage, "socket" | "headers">): boolean {
-  if ((req.socket as { encrypted?: boolean }).encrypted === true) return true;
-  if (!isLoopback(req.socket.remoteAddress)) return false;
-  const proto = req.headers["x-forwarded-proto"];
-  return proto === undefined ? true : String(proto).split(",")[0]?.trim().toLowerCase() === "https";
+  return clientOf(req).secure;
 }
 
 /** How a relayed process ended (the same shape the local launcher reports). */
@@ -254,13 +249,7 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
   const refuseUpgrade = (socket: Duplex, status: string): void => {
     socket.end(`HTTP/1.1 ${status}\r\nconnection: close\r\ncache-control: no-store\r\n\r\n`);
   };
-  const sourceFor = (req: http.IncomingMessage): string =>
-    sourceOf({
-      "x-vyre-remote": req.socket.remoteAddress ?? "",
-      ...(typeof req.headers["x-forwarded-for"] === "string"
-        ? { "x-forwarded-for": req.headers["x-forwarded-for"] }
-        : {}),
-    });
+  const sourceFor = (req: http.IncomingMessage): string => sourceOfReq(req);
 
   function dropView(id: string, tell: boolean): void {
     const v = views.get(id);

@@ -84,6 +84,23 @@ test("cache server stores a blob once, serves it, and rejects bad keys", async (
   }
 });
 
+test("the Caddy image the proxy test runs is prewarmed, by the digest the server ships", () => {
+  const root = new URL("../../", import.meta.url).pathname;
+  const compose = fs.readFileSync(path.join(root, "images/vyred/compose.server.yml"), "utf8");
+  const shipped = /^\s*image:\s*(caddy:\S+@sha256:[0-9a-f]{64})\s*$/m.exec(compose)?.[1];
+  assert.ok(shipped, "compose.server.yml pins a caddy image by digest");
+  const listed = fs.readFileSync(path.join(root, "ci/fleet/images.txt"), "utf8").split("\n");
+  assert.ok(
+    listed.includes(shipped),
+    "ci/fleet/images.txt lists the same caddy digest, so the chrome-real job never pulls",
+  );
+  const check = fs.readFileSync(path.join(root, ".github/workflows/check.yml"), "utf8");
+  assert.ok(
+    check.includes(`docker pull -q ${shipped} `),
+    "check.yml's pinned fallback pull names the same digest as compose.server.yml",
+  );
+});
+
 test("the prewarm matrix lists exactly the runners in ci/fleet/labels.json, in both copies of the workflow", () => {
   const root = new URL("../../", import.meta.url).pathname;
   const cfg = JSON.parse(fs.readFileSync(path.join(root, "ci/fleet/labels.json"), "utf8")) as {

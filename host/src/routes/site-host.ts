@@ -8,6 +8,7 @@
 // x-vyre-user to let the visitor in, or the sign-in redirect, password form or refusal Caddy sends back. Where no Caddy is in front, this route proxies the request itself (no WebSockets).
 import http from "node:http";
 import { requestTargetOk, safeUrl } from "../safe-url.ts";
+import { clientOf } from "../daemon/proxy-trust.ts";
 
 export interface HostSite {
   siteId: string;
@@ -224,8 +225,12 @@ function proxy(
   const cookies = withoutOurs(req.headers.cookie);
   if (cookies) headers["cookie"] = cookies;
   const prior = req.headers["x-forwarded-for"];
+  const caller = clientOf(req);
+  // behind a hop this server trusts the caller is the address that hop vouched for, not the hop (proxy-trust.ts); otherwise the chain as before
   headers["x-forwarded-for"] =
-    `${typeof prior === "string" && prior ? `${prior}, ` : ""}${req.socket.remoteAddress ?? ""}`;
+    caller.address !== caller.peer
+      ? caller.address
+      : `${typeof prior === "string" && prior ? `${prior}, ` : ""}${req.socket.remoteAddress ?? ""}`;
   headers["x-forwarded-proto"] = "https";
   headers["x-forwarded-host"] = hostName;
   headers["host"] = hostName;

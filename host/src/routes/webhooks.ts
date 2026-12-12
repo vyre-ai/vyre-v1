@@ -9,7 +9,7 @@
 //        Two budgets a minute: all requests, and requests that failed verification (a guesser burns the second one quickly, a provider retrying a real event never does).
 import type http from "node:http";
 import { makeError } from "./errors.ts";
-import { sourceOf } from "../daemon/preauth.ts";
+import { sourceOfReq } from "../daemon/preauth.ts";
 import { safeUrl } from "../safe-url.ts";
 
 export const MAX_WEBHOOK_BYTES = 1024 * 1024;
@@ -142,12 +142,7 @@ export function createWebhookRoute(deps: WebhookRouteDeps): {
     kind: string | undefined,
     search: string,
   ): Promise<void> {
-    const source = sourceOf({
-      "x-vyre-remote": req.socket.remoteAddress ?? "",
-      ...(typeof req.headers["x-forwarded-for"] === "string"
-        ? { "x-forwarded-for": req.headers["x-forwarded-for"] }
-        : {}),
-    });
+    const source = sourceOfReq(req);
     if (all.count(source) >= budget.perMinute || failed.count(source) >= budget.failuresPerMinute) return tooMany(res);
     all.add(source);
     const body = await readRaw(req);
@@ -179,12 +174,7 @@ export function createWebhookRoute(deps: WebhookRouteDeps): {
     automationId: string,
     secret: string,
   ): Promise<void> {
-    const source = sourceOf({
-      "x-vyre-remote": req.socket.remoteAddress ?? "",
-      ...(typeof req.headers["x-forwarded-for"] === "string"
-        ? { "x-forwarded-for": req.headers["x-forwarded-for"] }
-        : {}),
-    });
+    const source = sourceOfReq(req);
     if (all.count(source) >= budget.perMinute || failed.count(source) >= budget.failuresPerMinute) return tooMany(res);
     if (perAutomation.count(automationId) >= AUTOMATION_HOOKS_PER_MINUTE) return tooMany(res);
     all.add(source);

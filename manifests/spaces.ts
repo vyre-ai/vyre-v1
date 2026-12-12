@@ -17,6 +17,7 @@ const spaceRow = t.obj({
   fingerprint: t.str({ examples: ["ab12 cd34 ef56 7890"] }),
   address: t.obj({ mode: t.enm("relay", "own_domain", "device"), host: t.opt(t.str()) }),
   hostedOn: t.opt(t.str()),
+  addresses: t.opt(t.arr(t.str())), // every public address the Space answers on (its first address and the allow-listed ones), so an app that signed in at one knows the others are the same Space
   defaults: t.rec(),
   createdAt: t.ts(),
   timezone: t.opt(t.str({ examples: ["America/Los_Angeles"] })), // the Space's time zone (an IANA name): every shared place reads times in it

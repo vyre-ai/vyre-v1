@@ -7,6 +7,7 @@
 // A state change is only ever a POST with a JSON body the page built; there is no cookie to ride on. Every bad token (shape, unknown, used, expired, revoked) gets one byte-identical 404.
 // The module decides what a token may do; this file shapes HTTP, limits tries per token and per address, and never lets an internal word or id leave.
 import type http from "node:http";
+import { sourceOfReq } from "../daemon/preauth.ts";
 
 export const REFUSAL = "This link is not valid. Ask the person who sent it for a new one.";
 const REFUSAL_BODY = JSON.stringify({ error: { code: "link.invalid", message: REFUSAL } });
@@ -146,9 +147,7 @@ export function createSignRoute(deps: SignDeps): {
   };
 
   function visitorOf(req: http.IncomingMessage): { ip: string; ua: string } {
-    const xff = req.headers["x-forwarded-for"];
-    const first = (Array.isArray(xff) ? xff[0] : xff)?.split(",")[0]?.trim();
-    const ip = (first && first !== "" ? first : (req.socket.remoteAddress ?? "")).slice(0, 64);
+    const ip = sourceOfReq(req).slice(0, 64);
     const ua = String(req.headers["user-agent"] ?? "").slice(0, 300);
     return { ip, ua };
   }

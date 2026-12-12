@@ -23,6 +23,9 @@ services:
       VYRE_HEALTH_REQUIRE_CADDY: "1"
       VYRE_SPACE: ${VYRE_SPACE:-}
       VYRE_ADDRESS: ${VYRE_ADDRESS:-}
+      # hops in front of this server whose forwarded headers are believed, and extra public addresses beside the first (vyre-server proxy / vyre-server address)
+      VYRE_TRUSTED_PROXIES: ${VYRE_TRUSTED_PROXIES:-}
+      VYRE_ALSO_ADDRESS: ${VYRE_ALSO_ADDRESS:-}
       VYRE_RELAY_URL: ${VYRE_RELAY_URL:-}
       # the host artifact pages are served from, when it must differ from the default (a.<address>); empty uses the default
       VYRE_ARTIFACT_HOST: ${VYRE_ARTIFACT_HOST:-}

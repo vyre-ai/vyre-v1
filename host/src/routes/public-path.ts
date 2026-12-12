@@ -11,6 +11,7 @@ import type http from "node:http";
 import type { PortRequest, PortSink } from "../seams/port-fetch.ts";
 import { safeUrl } from "../safe-url.ts";
 import { verifiedVisitor, visitorOfRequest } from "../seams/visitor-proof.ts";
+import { clientOf } from "../daemon/proxy-trust.ts";
 
 export const PUBLIC_SANDBOX = "sandbox allow-scripts allow-forms allow-popups allow-downloads";
 /** Who may frame an artifact: this origin (the web app, which is served from the Space) and the desktop app's own origins (tauri://localhost on a Mac, http(s)://tauri.localhost on Windows). Nothing wider. */
@@ -282,10 +283,12 @@ export function createPublicPathRoute(deps: PublicPathDeps): Inner {
         return true;
       }
       if (url.pathname !== "/p" && !url.pathname.startsWith("/p/")) return false;
+      // who is asking, read before the caller's own headers are dropped: the visitor the relay vouched for, else the caller a trusted proxy in front of this server vouched for (proxy-trust.ts), else the socket
+      const visitor = verifiedVisitor(req) ? visitorOfRequest(req) : clientOf(req).address;
       for (const h of DROP) delete req.headers[h];
-      // the visitor the relay saw, for the per-visitor limits; on a direct connection the socket stands in
-      const visitor = visitorOfRequest(req); // vouched for by the relay, read before any route ran; a client-written header was removed then
-      if (verifiedVisitor(req)) req.headers["x-forwarded-for"] = visitor;
+      // the per-visitor limits further in read this one header (preauth.ts sourceOf): it carries the visitor, and only a visitor that is not the socket itself needs it
+      if (verifiedVisitor(req) || visitor !== (req.socket.remoteAddress ?? ""))
+        req.headers["x-forwarded-for"] = visitor;
       guard(res);
       const method = (req.method ?? "GET").toUpperCase();
       const sign = SIGN.exec(url.pathname);
