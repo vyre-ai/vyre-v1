@@ -1141,4 +1141,4 @@ Signed: 27 Nov 2026, lead.
 - Why: a member who has a Space in the desktop app under its relay name and then adds its own address saw two rows of the same Space. The Space now says which addresses are its own, so the app merges a row by exact address and never by name.
 - Hashes (docs/frozen/snapshots/spaces.json), before 1.0.1 and after: `spaces.get@1` 3683f27160bf to c118b9a30034; `spaces.update@1` e1f9eac8ed6d to b424902394ea; `spaces.timezone.set@1` abff1fe655f5 to bbef2065612c; `spaces.switch_address@1` 5002f38b312d to 38dbc372c056 (all four share the Space row).
 - Declared errors: unchanged. Test: host/tests/own-addresses.test.ts (a signed-in person gets the list whatever Host asked; no session and an agent do not).
-- Signed: pending, the lead.
+- Signed: 12 Dec 2026, lead.

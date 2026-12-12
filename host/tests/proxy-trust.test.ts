@@ -79,13 +79,13 @@ test("CF-Connecting-IP is believed only with the cf flag, and only from a truste
 test("addresses and blocks: IPv4, IPv6, mapped forms, prefix edges", () => {
   assert.equal(normalizeIp("::FFFF:10.1.2.3"), "10.1.2.3");
   assert.equal(normalizeIp("[::1]"), "::1");
-  const t = parseTrust("10.0.0.0/8, fd00::/8, 192.168.1.7/32");
+  const t = parseTrust("10.0.0.0/8, fd00::/16, 192.168.1.7/32");
   const via = (peer: string): boolean =>
     clientFrom(peer, { "x-forwarded-for": "203.0.113.7" }, false, t).address === "203.0.113.7";
   assert.equal(via("10.255.255.255"), true);
   assert.equal(via("11.0.0.1"), false);
   assert.equal(via("::ffff:10.0.0.9"), true);
-  assert.equal(via("fd12:3456::1"), true);
+  assert.equal(via("fd00:3456::1"), true);
   assert.equal(via("fe80::1"), false);
   assert.equal(via("192.168.1.7"), true);
   assert.equal(via("192.168.1.8"), false);
@@ -94,6 +94,14 @@ test("addresses and blocks: IPv4, IPv6, mapped forms, prefix edges", () => {
 test("the setting refuses to trust everyone and names the entry that is wrong", () => {
   assert.throws(() => parseTrust("0.0.0.0/0"), /would trust every address/);
   assert.throws(() => parseTrust("::/0"), /would trust every address/);
+  // two halves would trust everyone as well: a network wider than /8 (IPv4) or /16 (IPv6) is refused
+  assert.throws(() => parseTrust("0.0.0.0/1"), /would trust every address/);
+  assert.throws(() => parseTrust("128.0.0.0/1"), /would trust every address/);
+  assert.throws(() => parseTrust("10.0.0.0/7"), /would trust every address/);
+  assert.throws(() => parseTrust("::/1"), /would trust every address/);
+  assert.throws(() => parseTrust("2000::/15"), /would trust every address/);
+  assert.doesNotThrow(() => parseTrust("10.0.0.0/8"));
+  assert.doesNotThrow(() => parseTrust("fd00::/16"));
   assert.throws(() => parseTrust("172.18.0.1, banana"), /"banana"/);
   assert.throws(() => parseTrust("10.0.0.0/33"), /prefix/);
   assert.throws(() => parseTrust("10.0.0.0/8/9"), /not an address/);

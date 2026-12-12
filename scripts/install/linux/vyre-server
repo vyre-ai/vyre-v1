@@ -409,7 +409,8 @@ cmd_proxy() {
       for _e in $_v; do
         case "$_e" in
           cf) ;;
-          */0) IFS=$_old; die "$_e would trust every address. Name the proxy's own address or network." 2 ;;
+          */0|*/[1-7]|*.*.*.*/[1-7]) IFS=$_old; die "$_e would trust every address. Name the proxy's own address or network." 2 ;;
+          *:*/[0-9]|*:*/1[0-5]) IFS=$_old; die "$_e would trust every address. Name the proxy's own address or network." 2 ;;
           *[!0-9A-Fa-f:./]*|"") IFS=$_old; die "$_e is not an address, a CIDR block or cf." 2 ;;
           *.*.*.*|*:*) ;;
           *) IFS=$_old; die "$_e is not an address, a CIDR block or cf." 2 ;;

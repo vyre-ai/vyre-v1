@@ -1,0 +1,1 @@
+A trusted-proxy entry wider than a /8 (IPv4) or a /16 (IPv6) is refused, by the server and by `vyre-server proxy trust`, so two halves such as 0.0.0.0/1 and 128.0.0.0/1 can no longer trust every address.
