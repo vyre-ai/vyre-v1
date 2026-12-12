@@ -3,7 +3,11 @@
   "common": ["v1", "fleet", "prewarm"],
   "hosts": {
     "vyre-ci-11": { "label": "fleet-ci-11", "runners": ["v1-ci-11-7", "v1-ci-11-8", "v1-ci-11-9", "v1-ci-11-10", "v1-ci-11-11", "v1-ci-11-12"] },
-    "vyre-ci-12": { "label": "fleet-ci-12", "runners": ["v1-ci-12-7", "v1-ci-12-8", "v1-ci-12-9", "v1-ci-12-10", "v1-ci-12-11", "v1-ci-12-12"] }
+    "vyre-ci-12": { "label": "fleet-ci-12", "runners": ["v1-ci-12-7", "v1-ci-12-8", "v1-ci-12-9", "v1-ci-12-10", "v1-ci-12-11", "v1-ci-12-12"] },
+    "vyre-ci-us-1": { "label": "fleet-ci-us-1", "runners": ["v1-ci-us-1-1", "v1-ci-us-1-2", "v1-ci-us-1-3", "v1-ci-us-1-4"] },
+    "vyre-ci-us-2": { "label": "fleet-ci-us-2", "runners": ["v1-ci-us-2-1", "v1-ci-us-2-2", "v1-ci-us-2-3", "v1-ci-us-2-4"] },
+    "vyre-ci-us-3": { "label": "fleet-ci-us-3", "runners": ["v1-ci-us-3-1", "v1-ci-us-3-2", "v1-ci-us-3-3", "v1-ci-us-3-4"] },
+    "vyre-ci-us-4": { "label": "fleet-ci-us-4", "runners": ["v1-ci-us-4-1", "v1-ci-us-4-2", "v1-ci-us-4-3", "v1-ci-us-4-4"] }
   },
-  "note": "Each runner also gets a label equal to its own name, so a matrix job can target one runner. 15 Nov 2026: the fleet is vyre-ci-11 and vyre-ci-12 (vyre-ci-1 and vyre-ci-2 are retired). When a host is added or retired, change this file and the matrix in .github/workflows/prewarm.yml and ci/fleet/prewarm.yml, then run apply-labels.sh."
+  "note": "Each runner also gets a label equal to its own name, so a matrix job can target one runner. 15 Nov 2026: the fleet is vyre-ci-11 and vyre-ci-12 (vyre-ci-1 and vyre-ci-2 are retired). When a host is added or retired, change this file and the matrix in .github/workflows/prewarm.yml and ci/fleet/prewarm.yml, then run apply-labels.sh. 11 Dec 2026: vyre-ci-us-1 to us-4 were already in the v1 runner pool but missing here and in the matrix, so jobs landing on them started cold. v1-ci-13-10 (label v1 only) is not listed: it has no fleet or own-name label yet, so a prewarm job aimed at it would wait forever; label it, then add it here and to the matrix."
 }
