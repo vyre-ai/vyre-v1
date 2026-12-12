@@ -1,7 +1,7 @@
 // Who is calling, and over what kind of link, when a proxy sits in front of this server. The one answer for every place that asks "is this https" or "which address is this".
 //
 // The rule: a request's forwarded headers (X-Forwarded-For, X-Forwarded-Proto, CF-Connecting-IP) are believed only when the socket peer is a hop the admin trusts. A hop is trusted when it is on this
-// machine (loopback, as before) or inside VYRE_TRUSTED_PROXIES, a comma list of addresses and CIDR blocks the admin named. Nothing else is ever trusted, and "everyone" cannot be written (a /0 block is refused).
+// machine (loopback, as before) or inside VYRE_TRUSTED_PROXIES, a comma list of addresses and CIDR blocks the admin named. Nothing else is ever trusted, and "everyone" cannot be written (a block wider than /8 for IPv4 or /16 for IPv6 is refused).
 // From an untrusted peer every forwarded header is ignored: the address is the peer, the link is secure only if TLS ended here.
 //
 // For a trusted peer:
@@ -12,6 +12,7 @@
 // The loopback-only doors (/local/*: the daemon's stop, the Chrome and team-link routes, the local Vault key) do NOT use this file. They test the raw socket and refuse a proxy header outright (local-key.ts isLocal).
 import type http from "node:http";
 import net from "node:net";
+import { verifiedVisitor, visitorOfRequest } from "../seams/visitor-proof.ts";
 
 interface Net {
   readonly v: 4 | 6;
@@ -92,7 +93,7 @@ export const isLoopbackIp = (a: string | undefined | null): boolean => {
   return s === "::1" || (net.isIPv4(s) && s.startsWith("127."));
 };
 
-/** Parse the setting. Throws one plain sentence naming the entry that is wrong; the daemon refuses to boot on it. */
+/** Parse the setting. Throws one plain sentence naming the entry that is wrong; the daemon catches it, trusts no extra proxy and says so (daemon.ts). */
 export function parseTrust(spec: string | undefined | null): Trust {
   const nets: Net[] = [];
   let cf = false;
@@ -113,7 +114,8 @@ export function parseTrust(spec: string | undefined | null): Trust {
     const total = big.v === 4 ? 32 : 128;
     const bits = len === undefined ? total : /^\d{1,3}$/.test(len) ? Number(len) : -1;
     if (bits < 0 || bits > total) throw new Error(`VYRE_TRUSTED_PROXIES: "${raw}" has a bad prefix length.`);
-    if (bits === 0)
+    // a /0 block trusts everyone, and so does a pair of halves (0.0.0.0/1 and 128.0.0.0/1): a network wider than a /8 (IPv4) or a /16 (IPv6) is refused with the same sentence
+    if (bits < (big.v === 4 ? 8 : 16))
       throw new Error(
         `VYRE_TRUSTED_PROXIES: "${raw}" would trust every address. Name the proxy's own address or its network instead.`,
       );
@@ -188,10 +190,16 @@ export function clientOf(
   req: Pick<http.IncomingMessage, "headers"> & { socket: { remoteAddress?: string | undefined; encrypted?: boolean } },
   t: Trust = current,
 ): Client {
-  return clientFrom(req.socket.remoteAddress, req.headers, req.socket.encrypted === true, t);
+  const c = clientFrom(req.socket.remoteAddress, req.headers, req.socket.encrypted === true, t);
+  // a request the relay carried to this daemon on loopback names its visitor with a MAC only this process can make (seams/visitor-proof.ts); that visitor is the caller, the hop itself stays what it was
+  if (verifiedVisitor(req)) {
+    const v = normalizeIp(visitorOfRequest(req));
+    if (v) return { ...c, address: v };
+  }
+  return c;
 }
 
-// ---- what the doctor reports: a hop that is not trusted but sends forwarded headers is a proxy nobody told the server about (Meier, 10 Dec 2026: every caller looked like the Docker bridge).
+// ---- what the doctor reports: a hop that is not trusted but sends forwarded headers is a proxy nobody told the server about (a Space behind a tunnel, 10 Dec 2026: every caller looked like the Docker bridge).
 /** Every header this file reads, or counts, to decide who is calling or how: the relay seam removes all of them from what a visitor writes (seams/relay.ts), so a header added here is removed there with it. */
 export const FORWARD_HEADERS = [
   "x-forwarded-for",

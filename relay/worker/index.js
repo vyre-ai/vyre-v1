@@ -927,7 +927,7 @@ export class RouteRelay {
     const [client, server] = Object.values(pair);
     const done = () => new Response(null, { status: 101, webSocket: client });
     const c = url.searchParams.get("c");
-    if (url.pathname === "/v1/device") await this.onDevice(server);
+    if (url.pathname === "/v1/device") await this.onDevice(server, request);
     else if (c) await this.onBoxData(c, url.searchParams.get("t") || "", server);
     else {
       const challenge = random(32);
@@ -1094,7 +1094,7 @@ export class RouteRelay {
     this.end(server, code, reason);
   }
 
-  async onDevice(server) {
+  async onDevice(server, request) {
     if (!this.control()) return this.refuse(server, CLOSE.boxOffline, "box offline");
     const devices = this.live("device").map((ws) => /** @type {any} */ (this.role(ws)));
     const waiting = devices.filter((r) => !r.piped).length;
@@ -1104,7 +1104,9 @@ export class RouteRelay {
     this.ctx.acceptWebSocket(server, ["device", `dev:${c}`]);
     server.serializeAttachment({ k: "device", c, piped: false, n: 0 });
     const control = this.control();
-    if (control) this.json(control, { t: "open", c });
+    // the visitor's address as Cloudflare saw it (the one p.req carries too): the box counts each visitor on its own, and an old box ignores the field
+    const ip = request?.headers.get("cf-connecting-ip") || "";
+    if (control) this.json(control, { t: "open", c, ...(ip ? { ip } : {}) });
   }
 
   async onBoxData(c, ticket, server) {

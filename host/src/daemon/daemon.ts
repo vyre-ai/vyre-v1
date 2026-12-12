@@ -799,7 +799,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   bootBegin();
   ignoreTestSwitches();
   const cfg = o.config;
-  // the hops whose forwarded headers are believed, read once; a wrong entry stops the boot with its name (proxy-trust.ts)
+  // the hops whose forwarded headers are believed, read once (proxy-trust.ts)
   // A wrong entry never takes the server down and never widens trust: the server runs with no extra trust, says so in /healthz, and the doctor names the entry.
   let proxySettingInvalid = false;
   try {

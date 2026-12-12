@@ -72,3 +72,18 @@ test("doctor reports a trusted hop on an exposed daemon port as down, and says n
   const none = rig("0.0.0.0:8420");
   assert.doesNotMatch(none.run("cmd_doctor --json").stdout, /proxy_exposed/, "no trusted hop, nothing to refuse");
 });
+
+test("proxy trust refuses a network wider than /8 (IPv4) or /16 (IPv6), and takes the ones at the floor", () => {
+  for (const wide of ["0.0.0.0/0", "0.0.0.0/1", "128.0.0.0/1", "10.0.0.0/7", "::/0", "::/1", "2000::/15"]) {
+    const r = rig("127.0.0.1:8420");
+    const out = r.run(`cmd_proxy trust ${wide}`);
+    assert.notEqual(out.status, 0, wide);
+    assert.match(out.stderr, /would trust every address/, `${wide}: ${out.stderr}`);
+    assert.doesNotMatch(r.env(), /VYRE_TRUSTED_PROXIES/, wide);
+  }
+  for (const ok of ["10.0.0.0/8", "fd00::/16"]) {
+    const r = rig("127.0.0.1:8420");
+    const out = r.run(`cmd_proxy trust ${ok}`);
+    assert.equal(out.status, 0, `${ok}: ${out.stderr}`);
+  }
+});
