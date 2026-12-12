@@ -16,6 +16,7 @@ import { ctx, chunked, fakeClock, fakeFetch, fixture } from "../src/drivers/api/
 import { createTurnEngine } from "../src/turn-engine/index.ts";
 import type { ToolRunner } from "../src/turn-engine/index.ts";
 import { createApiTools } from "../src/drivers/open/index.ts";
+import { createMemoryStore } from "../src/engine/store.ts";
 import { makeSession } from "../src/tools/harness.ts";
 import type { EngineAgent, SessionSpec, TurnRow } from "../src/turn-engine/index.ts";
 import type { Lookup, ValueSource } from "../src/vault-use/index.ts";
@@ -414,7 +415,7 @@ test("an API-key account runs on the HTTP driver; the key is in the request head
   await g.opener.close();
 });
 
-function toolRig(rules?: { deny?: string[] }) {
+function toolRig(rules?: { deny?: string[] }, over: Partial<SessionOpenerDeps> = {}) {
   const t = makeSession();
   const name = [...t.loaded.defaults].find((n) => {
     const d = t.loaded.catalog.byName(n);
@@ -439,9 +440,27 @@ function toolRig(rules?: { deny?: string[] }) {
   const f = fakeFetch((_r, n) => ({
     chunks: chunked(fixture(n === 0 ? "anthropic-tool" : "anthropic-tool-answer").replaceAll("records_list", name), 64),
   }));
-  const g = rig({ fetch: f.fetch, clock: fakeClock(), apiContext: tools.context }, tools.runner);
+  const g = rig({ fetch: f.fetch, clock: fakeClock(), apiContext: tools.context, ...over }, tools.runner);
   return { g, f, name, invokes: t.calls };
 }
+
+test("with a log store an API-key session keeps its own log: the next turn sends the earlier tool call and result, which the chat alone does not hold", async () => {
+  const store = createMemoryStore();
+  const { g, f } = toolRig(undefined, { api: { store } });
+  const a = agent("#Team_Anthropic_Key", { model: "claude-sonnet-5-5" });
+  const first = await ask(g, "who are my newest leads?", a);
+  assert.equal(first.turn.state, "completed");
+  assert.equal(store.rows.size, 1, "one log for the chat, agent and person");
+  g.engine.receive({ threadId: "T1", author: { kind: "person", id: "dana" }, body: "email the first one" });
+  await g.engine.idle("T1");
+  assert.equal(g.engine.turns("T1").at(-1)?.state, "completed");
+  assert.equal(f.requests.length, 3);
+  const third = JSON.stringify(f.requests[2]?.body);
+  assert.ok(third.includes("tool_result"), "the first turn's tool result is in the second turn's conversation");
+  assert.equal(third.split("who are my newest leads?").length - 1, 1, "the first ask is sent once");
+  assert.equal(third.split("email the first one").length - 1, 1, "the new message is sent once");
+  await g.opener.close();
+});
 
 test("an API-key turn is offered the agent's tools, runs a call as the agent for the asker, and gives the model the result", async () => {
   const { g, f, name, invokes } = toolRig();

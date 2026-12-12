@@ -68,6 +68,7 @@ export interface ApiDriverDeps {
   onNoFirstToken?: SessionDeps["onNoFirstToken"];
   maxSteps?: number;
   random?: () => number;
+  store?: SessionDeps["store"];
   /** The account a session runs on: the agent's accountRef (the accounts module resolved it before the engine opened the session), with the address the account names for itself. */
   accountOf?: (spec: SessionSpec) => AccountRef;
 }
@@ -214,6 +215,7 @@ export function createApiDriver(adapter: ProviderAdapter, deps: ApiDriverDeps): 
           ...(deps.onNoFirstToken ? { onNoFirstToken: deps.onNoFirstToken } : {}),
           ...(deps.maxSteps !== undefined ? { maxSteps: deps.maxSteps } : {}),
           ...(deps.random ? { random: deps.random } : {}),
+          ...(deps.store ? { store: deps.store } : {}),
         },
         spec,
       );

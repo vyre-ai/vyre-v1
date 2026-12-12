@@ -252,6 +252,8 @@ export const agent = (model: string, extra: Partial<EngineAgent> = {}): EngineAg
 });
 export const spec = (model: string, extra: Partial<EngineAgent> = {}): SessionSpec => ({
   threadId: "T1",
+  turnId: "turn1",
+  traceId: "trace1",
   agent: agent(model, extra),
   asker: "dana",
 });
