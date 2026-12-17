@@ -35,7 +35,7 @@ import { shellDesktopLinkBridge } from "../../../../../client/src/connection/des
 import { aiHomeOf } from "../../ai-signin/own-ai.ts";
 import { spaceLabel } from "../spaces/space-label.ts";
 import { createDeferred } from "../../../../../client/src/runtime/deferred.ts";
-import { createLiveLink } from "./live.ts";
+import { createSharedLiveLink } from "./live-share.ts";
 import { realScheduler } from "../../../../../client/src/connection/scheduler.ts";
 
 import { createTurnStreams } from "./turn-streams.ts";
@@ -517,7 +517,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   const turns = createTurnStreams();
   let sendFrame: (f: unknown) => boolean = () => false;
   const typing = createTyping({ send: (f) => sendFrame(f), me: () => who.principal.id });
-  const link: LiveLink = createLiveLink({
+  const link: LiveLink = createSharedLiveLink({
     baseUrl: o.baseUrl,
     token: () => token,
     deviceId: who.deviceId ?? "web",

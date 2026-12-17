@@ -119,7 +119,7 @@ export class BoxChannel extends Channel {
     } else if (type === FRAME.data) s.ondata(payload.slice());
     else if (type === FRAME.end) {
       s.remoteEnded = true;
-      s.onend();
+      s.onend(payload.slice());
       s.gc();
     } else if (type === FRAME.reset) {
       this.streams.delete(id);

@@ -42,6 +42,12 @@ export interface LiveLinkOptions {
    * session may drop what it kept for the device (its epoch) and, if it can, sign this device in again for a new device id (that is the session's to do: a socket cannot change who it is).
    */
   onRestart?(): void;
+  /**
+   * A call that tells the link when this page is used again (the tab comes to the front, the window is focused): it returns what undoes it. A link whose socket was taken over ("replaced by a newer
+   * connection from this device": another tab, another browser profile, the desktop app on the same device key) goes quiet and waits for this call before it dials again, so two pages never take the
+   * socket from each other in turn. The default listens to the page's visibilitychange and focus events.
+   */
+  wake?(cb: () => void): () => void;
   /** Injectable for tests. */
   dial?: Dial;
   scheduler?: Scheduler;
@@ -154,6 +160,27 @@ export const WEB_FLAP_BACKOFF_MS = 2_000;
 const toLive = (s: Status): LiveStatus =>
   s === "live" ? "live" : s === "connecting" || s === "reconnecting" ? "connecting" : "offline";
 
+/** The page is used again: its tab is shown or its window is focused. */
+function pageWake(cb: () => void): () => void {
+  const g = globalThis as {
+    document?: { visibilityState?: string; addEventListener?: Function; removeEventListener?: Function };
+    addEventListener?: Function;
+    removeEventListener?: Function;
+  };
+  const onVisible = (): void => {
+    if (g.document?.visibilityState === "visible") cb();
+  };
+  g.document?.addEventListener?.("visibilitychange", onVisible);
+  g.addEventListener?.("focus", cb);
+  return () => {
+    g.document?.removeEventListener?.("visibilitychange", onVisible);
+    g.removeEventListener?.("focus", cb);
+  };
+}
+
+/** The close reason the server gives a socket that a newer connection of the same device replaced (host/src/ws.ts). */
+const REPLACED = /^replaced/;
+
 export function createLiveLink(o: LiveLinkOptions): LiveLink {
   let status: LiveStatus = "offline";
   let cursor = 0;
@@ -168,13 +195,46 @@ export function createLiveLink(o: LiveLinkOptions): LiveLink {
     }
   };
 
+  const now = (): number => o.scheduler?.now() ?? Date.now();
+  let unwake: (() => void) | null = null;
+  let passiveAt = 0;
+  const passive = (): void => {
+    if (!conn) return;
+    const old = conn;
+    conn = null;
+    old.stop();
+    set("offline");
+    passiveAt = now();
+    unwake?.();
+    unwake = (o.wake ?? pageWake)(() => {
+      // the event that made the other page win (a focus change at the same moment) is not "used again"
+      if (now() - passiveAt < 1000) return;
+      unwake?.();
+      unwake = null;
+      if (!conn) link.start();
+    });
+  };
   const link: LiveLink = {
     start() {
       if (conn) return;
+      const baseDial = o.dial ?? webSocketDial(o.token);
       conn = createConnection({
         space: o.baseUrl,
         endpoints: [endpoint("direct", socketBase(o.baseUrl))],
-        dial: o.dial ?? webSocketDial(o.token),
+        // a socket the server closed because a newer one of this device took its place is not redialled at once (the other page would take it back, and so on, fifty times a second): this link
+        // goes quiet and dials again when the page is used (see `wake`)
+        dial: async (ep, signal) => {
+          const t = await baseDial(ep, signal);
+          return {
+            ...t,
+            onClose: (cb: (reason: string) => void) =>
+              t.onClose((reason: string) => {
+                // quiet first: the manager's own handling of this close would dial again at once
+                if (REPLACED.test(reason)) passive();
+                cb(reason);
+              }),
+          };
+        },
         // a page redialing a link that is cut young waits 2 s, then 4, 8 ... up to 30 s, not two seconds for as long as it is open
         flapBackoffMs: WEB_FLAP_BACKOFF_MS,
         hello: () => ({
@@ -236,6 +296,8 @@ export function createLiveLink(o: LiveLinkOptions): LiveLink {
     },
     send: (f) => conn?.send(f) ?? false,
     stop() {
+      unwake?.();
+      unwake = null;
       conn?.stop();
       conn = null;
       set("offline");

@@ -417,7 +417,7 @@ export function createLiveHub(o: LiveOptions): LiveHub {
     if (frame["t"] === "hello_ok" && c.helloAt === undefined) c.helloAt = now();
     c.socket.write(encodeFrame(0x1, Buffer.from(JSON.stringify(frame))));
   };
-  const close = (c: Conn, code: number, why: string): void => {
+  const close = (c: Conn, code: number, why: string, peer?: { code: number; reason: string }): void => {
     if (c.closed) return;
     c.closed = true;
     const reason = Buffer.from(why).subarray(0, 100);
@@ -442,6 +442,8 @@ export function createLiveHub(o: LiveOptions): LiveHub {
       result: String(code),
       attrs: {
         reason: why,
+        // what the other side said when it closed (a page's own code and a short reason; the box's "bye" alone does not say who or why)
+        ...(peer ? { peerCode: peer.code, peerReason: peer.reason } : {}),
         openMs: Math.max(0, now() - c.openedAt),
         ...(c.helloAt !== undefined ? { helloOkMs: Math.max(0, c.helloAt - c.openedAt) } : { helloOk: false }),
       },
@@ -687,7 +689,14 @@ export function createLiveHub(o: LiveOptions): LiveHub {
               if (m.opcode === 0x1) onFrame(c, m.data.toString("utf8"));
               else if (m.opcode === 0x9) socket.write(encodeFrame(0xa, m.data));
               else if (m.opcode === 0x8) {
-                close(c, 1000, "bye");
+                // the peer's close frame: its code and a short reason (letters, digits and a few marks only, 40 characters) go into the row
+                const peerCode = m.data.length >= 2 ? m.data.readUInt16BE(0) : 1005;
+                const peerReason = m.data
+                  .subarray(2)
+                  .toString("utf8")
+                  .replace(/[^A-Za-z0-9 ._:-]/g, "")
+                  .slice(0, 40);
+                close(c, 1000, "bye", { code: peerCode, reason: peerReason });
                 return;
               }
             }
