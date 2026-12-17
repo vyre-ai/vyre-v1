@@ -1197,6 +1197,15 @@ export function guardGateSlots(ctx: TasksCtx, t: Task): void {
     });
 }
 
+/**
+ * A working note is read by the agents on the task as instructions (the brief, the plan), so who may write or delete one is who may change the task: someone on it, its creator or manager, or the server.
+ * Seeing a task is not enough: another member, or a guest of something else, could otherwise plant instructions for someone else's agent.
+ */
+function mustMayNote(ctx: TasksCtx, t: Task): void {
+  if (!mayEdit(ctx, t))
+    raise(ctx, "validation.precondition_failed", "Only someone on this task can change its notes.", { reason: "wrong_actor" });
+}
+
 export async function notesSet(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   const key = String(input.key ?? "");
@@ -1215,6 +1224,8 @@ export async function notesSet(ctx: TasksCtx, input: In): Promise<unknown> {
   // which Automation and trigger made the task: written by the Run's step when it makes the task, never changed after (an agent that rewrote the trigger would leave the outside-content rules)
   if (key.startsWith(AUTOMATION_NOTES) && !isTrustedService(ctx.principal))
     raise(ctx, "validation.field_locked", "That is set when the task is made, and never changed.", { field: key });
+  // the keys above are never anyone's to write; any other note is the task's own people's
+  mustMayNote(ctx, t);
   // a writer that names the value it started from is refused when someone changed the note meanwhile: nothing is overwritten, and the refusal says what the note holds now and who changed it.
   // An agent that names none may only append (the note was empty, or its new value starts with what it holds): anything else could erase what a person saved after the agent read it. A list note
   // (Done means, the ticks) an agent changed from a stale read is merged, as the page does for people: both changes stay.
@@ -1295,6 +1306,7 @@ export async function notesDelete(ctx: TasksCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.field_locked", "Only the person it names, or the server, removes that.", { field: key });
   if (key === BATON_WAITING && !isTrustedService(ctx.principal))
     raise(ctx, "validation.field_locked", "Only the server removes that.", { field: key });
+  mustMayNote(ctx, t);
   if (key in t.workingNotes) {
     const rest = { ...t.workingNotes };
     delete rest[key];

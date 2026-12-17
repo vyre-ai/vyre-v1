@@ -453,17 +453,21 @@ test("followers and working notes", async () => {
   await h.call("tasks.followers.remove", { taskId: id, follower: bob.id }, me);
   assert.equal(h.events.length, 0);
 
-  const n = await h.call("tasks.working_notes.set", { taskId: id, key: "client", value: "Lee" }, { id: alice.id });
+  // notes are instructions the agents on the task read: only someone on the task (here its assignee and its creator) writes or deletes them; someone else who can see it does not
+  const nid = await mk(h, { assigned: { kind: "person", id: alice.id } });
+  h.events.length = 0;
+  await refused(h.call("tasks.working_notes.set", { taskId: nid, key: "brief", value: "x" }, { id: bob.id }), "validation.precondition_failed");
+  await refused(h.call("tasks.working_notes.set", { taskId: nid, key: "brief", value: "x" }, { id: bot.id, kind: "agent" }), "validation.precondition_failed");
+  assert.equal(h.events.length, 0, "a refused note changes nothing");
+  const n = await h.call("tasks.working_notes.set", { taskId: nid, key: "client", value: "Lee" }, { id: alice.id });
   assert.deepEqual(n.task.workingNotes, { client: "Lee" });
-  assert.deepEqual(h.events[0]!.payload, { taskId: id, key: "client", by: alice.id });
-  await h.call(
-    "tasks.working_notes.set",
-    { taskId: id, key: "court", value: "Superior" },
-    { id: bot.id, kind: "agent" },
-  );
-  const d = await h.call("tasks.working_notes.delete", { taskId: id, key: "client" }, { id: alice.id });
+  assert.deepEqual(h.events[0]!.payload, { taskId: nid, key: "client", by: alice.id });
+  await h.call("tasks.working_notes.set", { taskId: nid, key: "court", value: "Superior" }, me);
+  await refused(h.call("tasks.working_notes.delete", { taskId: nid, key: "client" }, { id: bob.id }), "validation.precondition_failed");
+  const d = await h.call("tasks.working_notes.delete", { taskId: nid, key: "client" }, { id: alice.id });
   assert.deepEqual(d.task.workingNotes, { court: "Superior" });
-  await h.call("tasks.working_notes.delete", { taskId: id, key: "client" }, { id: alice.id });
+  h.events.length = 0;
+  await h.call("tasks.working_notes.delete", { taskId: nid, key: "client" }, { id: alice.id });
   assert.equal(h.events.length, 0);
   await refused(h.call("tasks.working_notes.set", { taskId: id, key: "  ", value: "x" }, me), "validation.bad_input");
 });
