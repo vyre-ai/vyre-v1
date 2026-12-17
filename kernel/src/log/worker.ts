@@ -30,7 +30,9 @@ try {
   });
 }
 
-let queue: { req: number; ev: NewEvent }[] = [];
+// one entry per message: a single append, or the events of one call (append_group), which are written as one unit and never split across two commits
+let queue: { req: number; evs: NewEvent[]; many: boolean }[] = [];
+let queued = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 function flush(): void {
@@ -41,16 +43,36 @@ function flush(): void {
   if (!queue.length) return;
   const batch = queue;
   queue = [];
-  const results = store.appendBatch(batch.map((b) => b.ev));
-  batch.forEach((b, i) => port.postMessage({ req: b.req, ok: true, value: results[i], batch: batch.length }));
+  queued = 0;
+  const evs: NewEvent[] = [];
+  const groups: (number | undefined)[] = [];
+  for (const b of batch)
+    for (const ev of b.evs) {
+      evs.push(ev);
+      groups.push(b.many ? b.req : undefined);
+    }
+  const results = store.appendBatch(evs, groups);
+  let at = 0;
+  for (const b of batch) {
+    const mine = results.slice(at, at + b.evs.length);
+    at += b.evs.length;
+    port.postMessage({ req: b.req, ok: true, value: b.many ? mine : mine[0], batch: evs.length });
+  }
 }
 
 port.on("message", (m: { req: number; op: string; args?: any }) => {
   try {
     switch (m.op) {
       case "append":
-        queue.push({ req: m.req, ev: m.args });
-        if (queue.length >= init.maxBatch) flush();
+        queue.push({ req: m.req, evs: [m.args], many: false });
+        queued += 1;
+        if (queued >= init.maxBatch) flush();
+        else if (!timer) timer = setTimeout(flush, init.windowMs);
+        return;
+      case "append_group":
+        queue.push({ req: m.req, evs: m.args, many: true });
+        queued += m.args.length;
+        if (queued >= init.maxBatch) flush();
         else if (!timer) timer = setTimeout(flush, init.windowMs);
         return;
       case "flush":

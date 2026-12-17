@@ -1,0 +1,1 @@
+- A call whose announcement is refused no longer leaves half its events in the log. The events of one call are now written as one unit, all or none, so a record can no longer become visible without its announcement (issue 956).
