@@ -9,6 +9,8 @@ export interface PersonalChrome {
     space: string;
     thread?: string;
     timeoutMs: number;
+    /** Whose Chrome: the person the agent works for. A route that serves more than one person's Chrome refuses a call that names none. */
+    person?: string;
   }): Promise<Record<string, unknown>>;
   /** What the extension said about a held item (the page's own To, From, Subject, Message), not what the agent said. The event can reach the daemon a moment after the tool's answer, so this waits a short while for it. */
   held(

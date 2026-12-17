@@ -56,6 +56,7 @@ export async function chromeAct(
           args: { heldId: input.heldId, ...(input.edits ? { edits: input.edits } : {}) },
           agent: { id: input.agentId, name: input.agentId },
           space: ctx.space,
+          person: ctx.principal.id,
           ...(input.threadId ? { thread: input.threadId } : {}),
           timeoutMs: 60_000,
         });
