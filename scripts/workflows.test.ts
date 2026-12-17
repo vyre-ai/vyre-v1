@@ -316,6 +316,11 @@ test("no npm install, docker pull or curl outside prewarm", () => {
               l.trim(),
             )));
       // The relay deploy runs by hand and installs wrangler from its own lockfile with scripts off, so every byte is pinned by the lockfile's integrity hashes.
+      // The relay live-link walk (test/relay-live-link.live.test.ts) runs the relay Worker in workerd from the same pinned wrangler lockfile: in chrome-real (120 s, check.yml) and walks-c (600 s, shots.yml) only.
+      const walkWrangler = (l: string) =>
+        ((w.file === "check.yml" && j.name === "chrome-real") ||
+          (w.file === "shots.yml" && j.name === "release-evidence-walks-c")) &&
+        /npm ci --ignore-scripts --no-audit --no-fund --prefix tools\/wrangler/.test(l);
       const lockedWrangler = (l: string) =>
         w.file === "relay-deploy.yml" &&
         (/npm ci --ignore-scripts --no-audit --no-fund --prefix tools\/wrangler/.test(l) ||
@@ -331,6 +336,7 @@ test("no npm install, docker pull or curl outside prewarm", () => {
             macSandboxProof(l) ||
             macFrameProof(l) ||
             winProof(l) ||
+            walkWrangler(l) ||
             lockedWrangler(l),
         ),
         `${w.file}: job ${j.name} installs or downloads`,
