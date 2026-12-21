@@ -1117,6 +1117,7 @@ async function personalCall(ctx: CompCtx, spec: ToolSpec, args: ToolArgs): Promi
       args,
       agent: { id: ctx.principal.id, name: ctx.principal.id },
       space: ctx.space,
+      ...(ctx.actingFor ? { person: ctx.actingFor } : {}),
       ...(ctx.thread ? { thread: ctx.thread } : {}),
       timeoutMs: Math.min(spec.timeoutMs ?? DEFAULT_TOOL_MS, MAX_TOOL_MS),
     });

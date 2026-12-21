@@ -43,10 +43,10 @@ export function createRemotePort(d: RemoteDeps): {
       chosen.delete(key(space, person));
       return false;
     },
-    async call({ tool, args, agent, space, thread, timeoutMs }) {
-      // the person is the one the agent works for: the daemon on that computer re-checks it is signed in there
-      const person = [...chosen.keys()].find((k) => k.startsWith(`${space}|`))?.split("|")[1] ?? "";
-      const node = nodeFor(space, person);
+    async call({ tool, args, agent, space, thread, timeoutMs, person = "" }) {
+      // the person is the one the agent works for, named on the call: it goes to the computer that answered for THAT person, never to another person's in the same Space, and a call that names no person
+      // goes nowhere. (The daemon on that computer checks the person it is told, so the Space must tell it the right one.)
+      const node = person ? nodeFor(space, person) : null;
       if (!node) throw Object.assign(new Error("Your Chrome is not reachable from here."), { code: "offline" });
       const out = await d.ask(
         node,
@@ -106,21 +106,27 @@ export function createRemotePort(d: RemoteDeps): {
 
 /** Local first, then the person's own computer: the one that says yes is the one the rest of the work goes to. */
 export function composePorts(local: PersonalChrome, remote: PersonalChrome): PersonalChrome {
+  // the route that said yes, for each person in each Space: one person's route never serves another's
   const via = new Map<string, PersonalChrome>();
-  const pick = (space: string): PersonalChrome => via.get(space) ?? local;
+  const key = (space: string, person: string): string => `${space}|${person}`;
   return {
     async available(a) {
       if (await local.available(a)) {
-        via.set(a.space, local);
+        via.set(key(a.space, a.person), local);
         return true;
       }
       if (await remote.available(a)) {
-        via.set(a.space, remote);
+        via.set(key(a.space, a.person), remote);
         return true;
       }
+      via.delete(key(a.space, a.person));
       return false;
     },
-    call: (a) => pick(a.space).call(a),
+    call: (a) => {
+      const route = a.person ? via.get(key(a.space, a.person)) : undefined;
+      if (!route) return Promise.reject(Object.assign(new Error("Your Chrome is not reachable from here."), { code: "offline" }));
+      return route.call(a);
+    },
     async held(id) {
       return (await local.held(id)) ?? (await remote.held(id));
     },
