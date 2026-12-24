@@ -1,4 +1,4 @@
-// The taken-over terminal sheet in a real browser (owner, 1 Dec 2026, #931, rc.45 on MLA): the first line was cut at the sheet's top edge, the text started a quarter of the way in, and the chat's right pane
+// The taken-over terminal sheet in a real browser (owner, 1 Dec 2026, #931, rc.45 on Larkin): the first line was cut at the sheet's top edge, the text started a quarter of the way in, and the chat's right pane
 // showed past the sheet's right edge. rc.46 fixed each with a unit test of its arithmetic; this walks the real sheet at 1440 x 900 with a real tmux, from the desk and from the chat's right pane, and
 // measures what a person sees. Needs the production web export (VYRE_APP_DIST) and Chromium; without them it skips and says why.
 import test from "node:test";

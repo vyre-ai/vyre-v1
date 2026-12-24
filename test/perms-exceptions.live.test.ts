@@ -9,7 +9,7 @@ import { outsideAgent, tool } from "./support/vault-matrix.ts";
 
 let h: Hour;
 let m: Person; // Aina, Member
-let b: Person; // Bilal, Member
+let b: Person; // Boris, Member
 let g: Person; // Gus, Guest
 let a: Person; // Maya, Admin
 const roles: Record<string, string> = {};
@@ -26,7 +26,7 @@ before(async () => {
   for (const r of (await h.owner.call("access.roles.list")).roles as { id: string; name: string }[])
     roles[r.name] = r.id;
   m = h.person("Aina", "aina", "aina@firm.test", "aina horse battery staple 9");
-  b = h.person("Bilal", "bilal", "bilal@firm.test", "bilal horse battery staple 9");
+  b = h.person("Boris", "boris", "boris@firm.test", "boris horse battery staple 9");
   g = h.person("Gus", "gus", "gus@firm.test", "gus horse battery staple 9");
   a = h.person("Maya", "maya", "maya@firm.test", "maya horse battery staple 9");
   await join(h, m, await invite(h, m.email), { device: "web" });
@@ -56,7 +56,7 @@ test("a Deny on a member: her own automations are refused, whoami drops the perm
   );
   const why = await h.owner.call("access.exceptions.explain", { principal: m.personId, perm: "automations.personal" });
   assert.equal(why.allowed, false);
-  assert.match(why.words, /^Exception set by Imran on .*, overrides Member: Allowed\. Reason: First week$/);
+  assert.match(why.words, /^Exception set by Ilian on .*, overrides Member: Allowed\. Reason: First week$/);
   await h.owner.call("access.exceptions.remove", { exceptionId: x.exceptionId });
   assert.ok((await perms(m)).includes("automations.personal"));
   await m.call("automations.create", { name: "Back", definition: { triggers: [{ key: "manual" }], nodes: [] } });
@@ -164,7 +164,7 @@ test("a group Deny takes a permission from its members; a member's own Allow bea
   await h.owner.call("agents.create", { name: "Owner bot", role: "x" });
 });
 
-test("an admin gives only what they hold: with automations.space taken from her, Maya cannot give it to Bilal", async () => {
+test("an admin gives only what they hold: with automations.space taken from her, Maya cannot give it to Boris", async () => {
   await set(h.owner, { subject: { kind: "person", id: a.personId }, perms: ["automations.space"], effect: "deny" });
   const err = await a.refused(
     "access.exceptions.set",
@@ -242,20 +242,32 @@ test("an agent acting for a person follows her Allow exception, within what an a
   // checked on something both hold: an agent Aina owns (the outside agent holds Edit on the Space; she owns it), so only the permission decides
   const mine = (await m.call("agents.create", { name: "Aina's checker", role: "Checks." })).agent.agentId as string;
   const agent = await outsideAgent(h.d, m.token!, false);
-  const check = async (perm: string) =>
+  // Aina asks: both agents are private to her, and to anybody else, the owner too, they do not exist
+  const check = async (perm: string, by: Person = m) =>
     (
-      await h.owner.call("access.check", {
+      await by.call("access.check", {
         principal: { kind: "agent", id: agent.agentId },
         actingFor: { kind: "person", id: m.personId },
         resource: { type: "agent", id: mine },
         action: { level: "view", perm },
       })
     ).decision.effect as string;
+  // only who manages access may ask what another may do, so she holds that first
+  await set(h.owner, { subject: { kind: "person", id: m.personId }, perms: ["access.manage"], effect: "allow" });
+  assert.ok((await perms(m)).includes("access.manage"), "Aina holds it herself");
+  // renaming a journey needs this one permission and nothing else (making one also makes a record type, which is another permission)
+  const journey = (await h.owner.call("journeys.create", { name: "Intake", subjectType: "contact" })).journey as { id: string };
+  const renames = (name: string) => tool(agent.c, "journeys_rename", { journeyId: journey.id, name, idempotencyKey: `agent-${name}` });
+  const before = await renames("Too early");
+  assert.equal(before.isError, true, before.text);
+  assert.match(before.text, /person you act for cannot do this either/i, before.text);
   assert.equal(await check("journeys.manage"), "deny", "neither her role nor her agent's carries it");
   await set(h.owner, { subject: { kind: "person", id: m.personId }, perms: ["journeys.manage"], effect: "allow" });
   assert.equal(await check("journeys.manage"), "allow", "her agent follows her Allow exception");
-  await set(h.owner, { subject: { kind: "person", id: m.personId }, perms: ["access.manage"], effect: "allow" });
-  assert.ok((await perms(m)).includes("access.manage"), "Aina holds it herself");
+  await m.call("journeys.rename", { journeyId: journey.id, name: "By Aina" });
+  const now = await renames("Client intake");
+  assert.equal(now.isError, false, `her agent does it for real: ${now.text}`);
+  assert.equal(await check("journeys.manage", h.owner), "deny", "the owner learns nothing of her private agent");
   assert.equal(
     await check("access.manage"),
     "deny",

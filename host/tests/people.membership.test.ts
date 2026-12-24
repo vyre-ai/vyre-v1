@@ -12,7 +12,7 @@ function checkWith(stale: (id: string) => boolean): Check {
   snap.putPrincipal({ id: "usr_active", kind: "person", status: "active", name: "Active" });
   snap.putPrincipal({ id: "usr_suspended", kind: "person", status: "suspended", name: "Suspended" });
   snap.putPrincipal({ id: "usr_removed", kind: "person", status: "removed", name: "Removed" });
-  const extras = createPeopleExtras({ access: () => snap, db: { all: () => [] }, call: async () => null, stale });
+  const extras = createPeopleExtras({ now: () => 1, access: () => snap, db: { all: () => [] }, call: async () => null, stale });
   return (extras("identity", {}) as { membership: { check: Check } }).membership.check;
 }
 

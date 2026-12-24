@@ -1,5 +1,6 @@
 // A Space admin with no Manage on a project changes its roles in a real browser (issue 877, lane l-addsheet-22): against the production export and a claimed daemon, the owner makes a project and leads it,
-// Ada joins as an Admin (no grant on the project), Maya as a Member. Ada opens the project, changes Maya's role from the people popover, removes her, and adds her back with the Add people sheet; the grants
+// Ada joins as an Admin (no grant on the project), Maya as a Member. Ada opens the project, changes Maya's role from the people popover and removes her. She can not bring her back while the closed chat is not
+// hers; once the owner put Ada in it, she adds Maya with the Add people sheet. The grants
 // are read back as the owner and Maya's own access follows. Shots (paper and graphite, 1440 wide) go to VYRE_ADMIN_ROLES_SHOTS. A crash or a failed step makes the run red.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -128,11 +129,12 @@ test("Space admin without Manage: change a role, remove, and add people on a pro
       .catch(() => undefined);
     await p.waitForTimeout(800);
     await guard.check("after the project opened");
-    // Ada is not in the project's invite-only chat: a calm line with Join chat, never an error with Retry
+    // Ada is not in the project's invite-only chat: a calm line that says who can add her, never an error with Retry, and no way to let herself in
     await p.getByTestId("project-chat-gate").waitFor({ timeout: 20_000 });
     assert.equal(await p.getByText("Retry").count(), 0, "no Retry on the not-in-chat state");
     assert.equal(await p.getByText("Couldn't load this chat").count(), 0, "no error on the not-in-chat state");
-    await p.getByTestId("project-chat-join").waitFor({ timeout: 5_000 });
+    await p.getByTestId("project-chat-ask").waitFor({ timeout: 5_000 });
+    assert.equal(await p.getByTestId("project-chat-join").count(), 0, "an admin has no Join chat");
 
     // the people popover with a row's role menu open: the controls an admin gets
     const openRoleMenu = async (): Promise<void> => {
@@ -204,7 +206,23 @@ test("Space admin without Manage: change a role, remove, and add people on a pro
     );
     assert.deepEqual(await levelOf(maya.id), [], "and her grants are gone");
 
-    // add her back with the Add people sheet from More
+    // the project's chat is closed to Ada, so she brings nobody into it, and nothing is half written
+    await callAs(
+      ada.ctx,
+      ada.token,
+      "projects.members.set",
+      { projectId: pid, principal: maya.id, role: "member", idempotencyKey: "pj-maya-outside" },
+      403,
+    );
+    assert.deepEqual(await levelOf(maya.id), [], "the refused add left no grant");
+    await call("projects.members.set", {
+      projectId: pid,
+      principal: ada.id,
+      role: "member",
+      idempotencyKey: "pj-ada",
+    });
+
+    // now that she is in it, she adds Maya back with the Add people sheet from More
     await p.keyboard.press("Escape");
     await p.getByTestId("project-more").click();
     await p.getByTestId("menu-item-Add People…").click();

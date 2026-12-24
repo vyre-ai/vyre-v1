@@ -8,6 +8,7 @@ import {
   askerOf,
   channelBy,
   ensure,
+  inheritedMode,
   addAgent,
   addMember,
   insertMessage,
@@ -22,7 +23,8 @@ import {
   membersOf,
 } from "../projections.ts";
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
-import { canSpeak } from "./post.ts";
+import { startsWith } from "../../../host/src/seams/answer-reads.ts";
+import { canSpeak } from "./may-read.ts";
 import { sealedThread } from "./g26.ts";
 import { readFileSync } from "node:fs";
 import { ensurePrivate } from "./private.ts";
@@ -114,12 +116,15 @@ export async function fork(ctx: ChatCtx, input: { threadId: string; messageId?: 
     title: (input.title?.trim() || `Fork of ${srcTitle}`).slice(0, 120),
     starter: asker,
     listed: true,
-    planMode: src.planMode,
-    mode: src.mode,
+    // the level the chat really has, which may be that of a chat above it; Never ask is not copied
+    mode: inheritedMode(ctx.db, src).mode,
+    // a copy an agent makes is no freer than the chat the agent works in
+    levelFrom: ctx.principal.kind === "agent" ? ctx.thread : undefined,
     ...(src.folderId !== undefined ? { folderId: src.folderId } : {}),
     ...(src.recordId !== undefined ? { recordId: src.recordId } : {}),
   });
   addMember(ctx, t.id, asker, "owner");
+  startsWith(src.id, t.id);
   const others =
     src.kind === "channel" ||
     src.channelId !== undefined ||
@@ -251,7 +256,10 @@ export async function search(
         "SELECT m.thread AS thread FROM chat_thread_member m JOIN chat_thread t ON t.id = m.thread WHERE m.principal = ? AND m.deleted_at IS NULL AND t.deleted_at IS NULL",
         asker,
       ) as Row[]
-    ).map((r) => String(r["thread"]));
+    )
+      .map((r) => threadBy(ctx.db, String(r["thread"])))
+      // an agent's own look at the Forum is in no list (thread.ts), so search does not offer it either
+      .flatMap((t) => (t && !(t.kind === "chat" && t.scopeType === "forum" && !t.listed) && canSpeak(ctx, t) ? [t.id] : []));
   const sealed = new Set(
     threadIds.filter((id) => (ctx.db.all("SELECT 1 AS x FROM chat_private WHERE thread = ?", id) as Row[]).length > 0),
   );

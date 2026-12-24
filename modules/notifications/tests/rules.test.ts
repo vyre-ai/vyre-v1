@@ -83,7 +83,7 @@ const SAMPLE: Record<string, Record<string, unknown>> = {
   },
   "space.deletion_cancelled": { title: "The scheduled deletion of the Space was cancelled." },
   "ci.paused": { title: "CI paused: this month's cap of $10 is reached" },
-  "item.shared": { from: "Imran", title: "Dex" },
+  "item.shared": { from: "Ilian", title: "Dex" },
 };
 for (const def of KINDS.filter((k) => k.key !== "vault.rotation_due")) {
   test(`kind ${def.key}: lands at ${def.level} in ${def.place} with its actions and a readable line`, async () => {
@@ -147,10 +147,10 @@ test("working hours: inside them an Interrupt interrupts; outside only calls, in
     const r = await h.call("notifications.send", sendInput({ kind, data: { title: "x", from: "Bob" } }), sender);
     assert.equal(r.outcome, "interrupt", kind);
   }
-  const urgent = await h.call(
-    "notifications.send",
-    sendInput({ kind: "approval.requested", title: "Wire", data: { urgent: true } }),
-    sender,
+  // the fanout files an ask with the hold's own expiry as a fact; the capability never takes it from a caller
+  const urgent = await send(
+    h.ctxFor("notifications.send", sender),
+    { ...sendInput({ kind: "approval.requested", title: "Wire" }), costsBy: h.now() + HOUR } as never,
   );
   assert.equal(urgent.outcome, "interrupt");
   const normal = await h.call(
@@ -279,17 +279,16 @@ test("collapse is per person and a louder repeat raises the row", async () => {
     sender,
   );
   assert.equal(quiet.outcome, "badge");
-  const loud = await h.call(
-    "notifications.send",
-    sendInput({ kind: "approval.requested", title: "x", collapseKey: "u", data: { urgent: true } }),
-    sender,
+  const loud = await send(
+    h.ctxFor("notifications.send", sender),
+    { ...sendInput({ kind: "approval.requested", title: "x", collapseKey: "u" }), costsBy: h.now() + HOUR } as never,
   );
   assert.equal(loud.notificationId, quiet.notificationId);
   assert.equal(loud.outcome, "interrupt");
   assert.equal(row(h, quiet.notificationId).level, "interrupt");
   const again = await h.call(
     "notifications.send",
-    sendInput({ kind: "approval.requested", title: "x", collapseKey: "u", data: { urgent: false } }),
+    sendInput({ kind: "approval.requested", title: "x", collapseKey: "u", data: {} }),
     sender,
   );
   assert.equal(again.outcome, "interrupt", "a repeat never lowers a row that was louder");
@@ -538,18 +537,22 @@ test("the fanout consumer files a row for the events that name a kind and ignore
     "task.due",
     "task.nudged",
     "run.failed",
+    "automation.trouble",
+    "automation.time_missed",
     "run.succeeded",
     "member.joined",
     "member.join_requested",
     "access.granted",
     "access.declined",
     "machine.alert",
+    "numbers.review_due",
     "access.shared_with",
     "space.deletion_scheduled",
     "space.deletion_cancelled",
     "ci.paused",
     "ci.blocked",
     "hook.admin_asked",
+    "mcp.setup_used",
     "health.changed",
     "backup.failed",
     "update.failed",
@@ -574,14 +577,14 @@ test("the fanout consumer files a row for the events that name a kind and ignore
       to: alice.id,
       resource: { type: "agent", id: "agt_dex" },
       level: "use",
-      byName: "Imran",
+      byName: "Ilian",
       title: "Dex",
       message: "Take a look",
     },
   });
   assert.equal(shared.length, 1);
   assert.equal(row(h, shared[0]!).kind, "item.shared");
-  assert.match(String(row(h, shared[0]!).title), /Imran shared Dex with you/);
+  assert.match(String(row(h, shared[0]!).title), /Ilian shared Dex with you/);
   const a = await fan.run(ctx, {
     name: "task.requested",
     payload: { taskId: "tsk_1", kind: "approve", title: "Retainer", assigned: { kind: "person", id: alice.id } },
@@ -625,6 +628,56 @@ test("the fanout consumer files a row for the events that name a kind and ignore
   assert.deepEqual(await fan.run(ctx, { name: "something.else", payload: {} }), []);
 });
 
+test("a planned time that passed without a run is told to the owner, and opens the automation", async () => {
+  const h = harness();
+  const ctx = h.ctxFor(null, sender);
+  const tell = async (over: Record<string, unknown>) => {
+    const ids = await consumers["notifications.fanout"].run(ctx, {
+      name: "automation.time_missed",
+      payload: { automationId: "aut_1", name: "Hourly count", ownerId: alice.id, shared: false, reason: "late", why: "Vyre was not running or was too busy at that time", ...over },
+    });
+    assert.equal(ids.length, 1);
+    return row(h, ids[0]!);
+  };
+  const late = await tell({});
+  assert.equal(late.person, alice.id);
+  assert.equal(late.title, "Hourly count failed: it did not run at its planned time, because Vyre was not running or was too busy at that time");
+  assert.deepEqual([late.subject_type, late.subject_id, late.run_id ?? null], ["automation", "aut_1", null]);
+  const unreadable = await tell({ automationId: "aut_2", reason: "unreadable", why: "its time or time zone is not valid" });
+  assert.equal(unreadable.title, "Hourly count failed: its time or time zone is not valid");
+});
+
+test("the third failure in a row reaches the owner as urgent, the first does not", async () => {
+  const h = harness();
+  const ctx = h.ctxFor(null, sender);
+  for (const [failures, urgent] of [[1, 0], [3, 1]] as const) {
+    const ids = await consumers["notifications.fanout"].run(ctx, {
+      name: "automation.trouble",
+      payload: { automationId: "aut_1", runId: `run_${failures}`, name: "Weekly", ownerId: alice.id, shared: false, code: "", message: "x", failures },
+    });
+    assert.equal(Number(row(h, ids[0]!).urgent), urgent, `${failures}`);
+  }
+});
+
+test("an automation that failed over a saved key tells its owner which key and which site; words from a site stay out", async () => {
+  const line = "#Notely is not allowed to go to agent.notely.example. Allow it on the key's page, or change this step.";
+  const told = async (code: string, message: string) => {
+    const h = harness();
+    const out = await consumers["notifications.fanout"].run(h.ctxFor(null, sender), {
+      name: "automation.trouble",
+      payload: { automationId: "aut_1", runId: "run_1", ownerId: alice.id, name: "Weekly", code, message, shared: false },
+    });
+    assert.equal(out.length, 1);
+    assert.equal(row(h, out[0]!).person, alice.id);
+    return JSON.stringify(row(h, out[0]!));
+  };
+  assert.ok((await told("permission.no_grant", line)).includes(line));
+  for (const [code, message] of [["run.stopped", line], ["permission.no_grant", `${line} secret words`], ["permission.no_grant", "secret words"]] as const) {
+    const said = await told(code, message);
+    assert.ok(!said.includes("#Notely") && !said.includes("secret words"), said);
+  }
+});
+
 test("a request to join files one line for each admin, naming the person who asked and the Space", async () => {
   const h = harness();
   h.callee("access.roles.list", () => ({
@@ -660,7 +713,7 @@ test("a request to join files one line for each admin, naming the person who ask
 test("probe: the turn of a person on handed-in work is a notification naming the task and who handed it in", async () => {
   const h = harness();
   h.callee("access.principals.get", (i: { principal: { id: string } }) => ({
-    principal: { name: i.principal.id === "agt_scout" ? "Imran Ibarra (Agent)" : "Maya" },
+    principal: { name: i.principal.id === "agt_scout" ? "Ilian Ibarra (Agent)" : "Maya" },
   }));
   h.callee("tasks.get", () => ({
     task: {
@@ -698,7 +751,7 @@ test("probe: the turn of a person on handed-in work is a notification naming the
   });
   assert.equal(
     row(h, back[0]!).title,
-    'Imran Ibarra (Agent) sent "Draft the letter" back: Fix the date',
+    'Ilian Ibarra (Agent) sent "Draft the letter" back: Fix the date',
     "a private agent is named as its person",
   );
   const given = await fan.run(ctx, {
@@ -921,4 +974,20 @@ test("plainReason keeps one short line and drops long tokens", async () => {
   assert.equal(plainReason("Email is invalid.\nsecond line"), "Email is invalid");
   assert.ok(plainReason("x".repeat(400)).length <= 160);
   assert.doesNotMatch(plainReason("token ghp_abcdefghijklmnop1234 refused"), /ghp_/);
+});
+
+test("the reminder about a task somebody has not seen waits for working hours and follows a mute", async () => {
+  const h = harness();
+  h.callee("tasks.get", () => ({ task: { id: "tsk_g1", title: "Send the bill", assigned: { kind: "person", id: alice.id }, state: "todo", createdBy: "usr_asker" } }));
+  const fan = consumers["notifications.fanout"];
+  const ctx = h.ctxFor(null, sender);
+  const nudge = () => fan.run(ctx, { name: "task.nudged", actor: "svc_host", payload: { taskId: "tsk_g1", title: "Send the bill", why: "unseen", notify: alice.id } });
+  await h.call("notifications.rules.set", { workingHours: { days: [1], from: "00:00", to: "00:01", tz: "UTC" } }, me);
+  const out = await nudge();
+  assert.equal(row(h, out[0]!).level, "badge", "outside working hours it does not ring");
+  assert.equal(row(h, out[0]!).title, "Still waiting on you: Send the bill");
+  h.sqlite.prepare("DELETE FROM notifications_items").run();
+  await h.call("notifications.mute.set", { target: { kind: "person", id: "usr_asker" } }, me);
+  await nudge();
+  assert.equal(rows(h).filter((r) => (r as { level: string }).level === "interrupt").length, 0, "muting whoever asked keeps it from ringing");
 });

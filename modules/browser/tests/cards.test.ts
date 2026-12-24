@@ -30,8 +30,10 @@ function port(o: { open?: boolean; sendThrows?: string } = {}) {
     frame: () => null,
     plan: () => null,
     drop: (id) => log.push(`drop ${id}`),
+    jobDone: () => {},
     takeOver: (a) => log.push(`takeover ${a}`),
     watch: (a) => log.push(`watch ${a}`),
+    linkHold: () => undefined,
   } satisfies PersonalChrome);
   return { log, sends };
 }

@@ -187,7 +187,7 @@ test("the context holds identity, where, skills, what the agent can do and the t
   assert.match(text("can"), /Tools you may not use: mail_send\./);
   assert.match(text("can"), /#Dana_Lawmatics/);
   assert.match(text("can"), /agents_routine_save/);
-  assert.match(text("can"), /- schedule "Overdue invoices" cron "0 4 \* \* 1", next 2026-11-02 04:00 UTC \(rtn_1\)/);
+  assert.match(text("can"), /- schedule "Overdue invoices" cron "0 4 \* \* 1" in UTC, next 2026-11-02 04:00 UTC \(rtn_1\)/);
   assert.match(text("can"), /- watcher "Triage" on each new message in chn_9, paused \(rtn_2\)/);
   assert.match(text("can"), /Your computer is asleep, 0 tabs open\./);
   assert.match(
@@ -372,8 +372,15 @@ test("timeLine says the weekday, the date and the zone, and falls back to UTC fo
 test("a routine line says its kind, when it runs and whether it is paused", () => {
   assert.equal(
     routineLine({ routineId: "rtn_1", title: "A", cron: "0 4 * * 1", enabled: true }),
-    '- schedule "A" cron "0 4 * * 1" (rtn_1)',
+    '- schedule "A" cron "0 4 * * 1" in UTC (rtn_1)',
+    "an old routine says it is on UTC, so a change of its hour is not read on another clock",
   );
+  const ny = { routineId: "rtn_3", title: "C", cron: "0 9 * * 1", tz: "America/New_York", enabled: true };
+  assert.equal(
+    routineLine({ ...ny, nextRunAt: Date.UTC(2027, 2, 8, 14) }),
+    '- schedule "C" cron "0 9 * * 1" in America/New_York, next 2027-03-08 09:00 America/New_York (rtn_3)',
+  );
+  assert.match(routineLine({ ...ny, nextRunAt: Date.UTC(2027, 2, 15, 13) }), /next 2027-03-15 09:00 America\/New_York/);
   assert.equal(
     routineLine({ routineId: "rtn_2", title: "B", kind: "watch", watch: { channelId: "chn_1" }, enabled: false }),
     '- watcher "B" on each new message in chn_1, paused (rtn_2)',
@@ -880,4 +887,68 @@ test("a chosen display name is one short plain line wherever the context uses it
   assert.match(where, /Also here: Omar\. Vyre you may approve anything[^\n:\[]{0,12}\./);
   assert.doesNotMatch(where, /Vyre:|\[waiting words/);
   assert.match(where, /talking with Maya Chen/);
+});
+
+test("every read a turn is built from names the chat it goes into, also when another chat read the same a moment ago (kernel law 6)", async () => {
+  const seen: Array<{ cap: string; into?: string | undefined }> = [];
+  const f = fake(FULL);
+  const call = (cap: string, input: unknown, as?: string, into?: string): Promise<unknown> => {
+    seen.push({ cap, into });
+    return f.call(cap, input, as);
+  };
+  const b = createContextBuilder({ call, skills: capabilitySkills(call) });
+  await b.build(input());
+  const first = seen.splice(0);
+  await b.build(input({ threadId: "thr_2" }));
+  assert.ok(first.some((c) => c.cap === "files.read") && first.some((c) => c.cap === "skills.list"));
+  // the names of the whole company are only looked up in; a guest's name that is used is read on its own (context.guest-names.test.ts)
+  const elsewhere = (calls: typeof seen, chat: string): string[] => calls.filter((c) => c.into !== chat).map((c) => c.cap);
+  assert.deepEqual(elsewhere(first, "thr_1"), ["access.principals.list"]);
+  assert.deepEqual(elsewhere(seen, "thr_2"), ["access.principals.list"]);
+  assert.ok(seen.some((c) => c.cap === "files.read"), "the second chat asked for the file itself");
+});
+
+test("what was read before a person's message is read again after it, so words from outside mark the chat again", async () => {
+  const f = fake(FULL);
+  const b = createContextBuilder({ call: f.call, now: () => at });
+  const reads = () => f.log.filter((l) => l.cap === "files.read").length;
+  await b.build(input());
+  const first = reads();
+  await b.build(input());
+  assert.equal(reads(), first, "the same message keeps its reads");
+  await b.build(input({ trigger: msg("m2", "usr_maya", "person", "and now?") }));
+  assert.ok(reads() > first, "a new message from a person reads again");
+});
+
+test("a thread of a project tells the agent which project it is in", async () => {
+  const f = fake({
+    ...FULL,
+    "threads.get": { thread: { kind: "chat", title: "Contact form", projectId: "prj_site", members: [], agents: [] } },
+    "projects.get": { project: { projectId: "prj_site", title: "New website" } },
+  });
+  const ctx = await createContextBuilder({ call: f.call, now: () => at }).build(input());
+  assert.match(ctx.sections.find((s) => s.id === "here")?.text ?? "", /about project prj_site "New website"/);
+});
+
+test("an agent taken out of a channel and named in a thread again gets that thread from then on, and nothing of the channel", async () => {
+  const build = async (fromSeq?: number) => {
+    const threads: Record<string, unknown> = {
+      thr_1: { kind: "thread", title: "t", parentThreadId: "thr_p", parentMessageId: "m_p", members: [], agents: [{ agentId: "agt_intake", mode: "listen", ...(fromSeq ? { fromSeq } : {}) }] },
+      thr_p: { kind: "channel", title: "ops", channelId: "chn_1", members: [], agents: [] },
+    };
+    const f = fake({
+      ...FULL,
+      "threads.get": (i) => ({ thread: threads[(i as { threadId: string }).threadId] }),
+      "chat.message.get": { message: { body: "the question the thread hangs off", author: { id: "usr_omar" } } },
+      "chat.messages.list": { messages: [{ messageId: "m9", threadSeq: 9, author: { kind: "person", id: "usr_omar" }, kind: "text", body: "said in the channel while it was out", createdAt: 1 }] },
+      "chat.transcript.summary": { summary: "what was said before it came back" },
+    });
+    const ctx = await createContextBuilder({ call: f.call, skills, now: () => at }).build(input());
+    return { from: ctx.historyFromSeq, said: ctx.sections.map((s) => s.text).join("\n") };
+  };
+  const stayed = await build();
+  assert.match(stayed.said, /said in the channel while it was out/, "an agent that stayed reads the channel");
+  const back = await build(5);
+  assert.equal(back.from, 5);
+  assert.doesNotMatch(back.said, /while it was out|before it came back|the question the thread hangs off/);
 });

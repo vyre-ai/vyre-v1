@@ -24,10 +24,10 @@ function memoryLocal(): Pick<Storage, "getItem" | "setItem"> & { data: Map<strin
   const data = new Map<string, string>();
   return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) };
 }
-const IMRAN = { baseUrl: "https://northwind.example", personId: "usr_imran", spaceId: "spc_north" };
+const ILIAN = { baseUrl: "https://northwind.example", personId: "usr_ilian", spaceId: "spc_north" };
 const ANDREA = { baseUrl: "https://northwind.example", personId: "usr_andrea", spaceId: "spc_north" };
 const BOOT = {
-  who: { principal: { id: "usr_imran" } },
+  who: { principal: { id: "usr_ilian" } },
   space: { id: "spc_north" },
   switcher: null,
   kit: null,
@@ -71,7 +71,7 @@ test("only reads a person sees in a list or on a page are kept: never the Vault,
     "providers.list",
     "devices.list",
     "automations.webhook_url.get",
-    "files.share_external",
+    "files.revoke_external",
     "chat.post",
   ])
     assert.equal(mayKeep(cap), false, cap);
@@ -79,18 +79,18 @@ test("only reads a person sees in a list or on a page are kept: never the Vault,
 
 test("an answer kept in one launch is there in the next, for the same person and Space only", async () => {
   const a = keeper();
-  const s = a.k.session(IMRAN);
+  const s = a.k.session(ILIAN);
   s.saveBoot(BOOT);
   s.wrote("chats.sidebar", {}, { rail: 2 }, 10);
   s.wrote("vault.items.list", {}, { items: ["a secret's name"] }, 30);
   a.run();
   await tick();
-  assert.equal(a.k.has(IMRAN), true, "the mark that a first screen is kept");
+  assert.equal(a.k.has(ILIAN), true, "the mark that a first screen is kept");
   // the next launch: a new keeper over the same store
   const b = keeper({ store: a.store, local: a.local });
-  assert.equal(b.k.ready(IMRAN), null, "nothing is used before the store has been read");
-  await b.k.warm(IMRAN);
-  const again = b.k.session(IMRAN);
+  assert.equal(b.k.ready(ILIAN), null, "nothing is used before the store has been read");
+  await b.k.warm(ILIAN);
+  const again = b.k.session(ILIAN);
   assert.deepEqual(again.read("chats.sidebar", {}), { data: { rail: 2 } });
   assert.equal(again.read("vault.items.list", {}), undefined, "a Vault read was never kept");
   assert.deepEqual((again.boot() as { who: unknown }).who, BOOT.who);
@@ -98,7 +98,7 @@ test("an answer kept in one launch is there in the next, for the same person and
   await b.k.warm(ANDREA);
   assert.equal(b.k.session(ANDREA).read("chats.sidebar", {}), undefined);
   assert.equal(b.k.has(ANDREA), false);
-  const other = { ...IMRAN, spaceId: "spc_other" };
+  const other = { ...ILIAN, spaceId: "spc_other" };
   await b.k.warm(other);
   assert.equal(b.k.session(other).read("chats.sidebar", {}), undefined);
 });
@@ -116,7 +116,7 @@ test("a Space on this computer is the same record on whatever port it answers; a
 
 test("forgetting takes effect at once: the record is void before the stored copy is deleted, and a session opened before it writes nothing more", async () => {
   const a = keeper();
-  const s = a.k.session(IMRAN);
+  const s = a.k.session(ILIAN);
   s.saveBoot(BOOT);
   s.wrote("chats.sidebar", {}, { rail: 2 }, 10);
   a.run();
@@ -128,39 +128,39 @@ test("forgetting takes effect at once: the record is void before the stored copy
     clear: () => new Promise<void>(() => undefined),
   };
   const b = keeper({ store: stuck, local: a.local });
-  await b.k.warm(IMRAN);
-  const open = b.k.session(IMRAN);
+  await b.k.warm(ILIAN);
+  const open = b.k.session(ILIAN);
   assert.deepEqual(open.read("chats.sidebar", {}), { data: { rail: 2 } });
-  b.k.forget(IMRAN);
-  assert.equal(b.k.has(IMRAN), false);
+  b.k.forget(ILIAN);
+  assert.equal(b.k.has(ILIAN), false);
   assert.equal(open.read("chats.sidebar", {}), undefined, "the open session reads nothing of it any more");
   open.wrote("chats.sidebar", {}, { rail: 9 }, 10); // an answer that arrives after sign-out
   b.run();
   await tick();
   // the stored copy is still there (the delete never finished), and the next launch does not use it
-  assert.ok(a.store.rows.has(keptKey(IMRAN)));
+  assert.ok(a.store.rows.has(keptKey(ILIAN)));
   const c = keeper({ store: stuck, local: a.local });
-  assert.equal(await c.k.warm(IMRAN), null);
-  assert.equal(c.k.session(IMRAN).read("chats.sidebar", {}), undefined);
-  assert.equal(c.k.session(IMRAN).boot(), null);
+  assert.equal(await c.k.warm(ILIAN), null);
+  assert.equal(c.k.session(ILIAN).read("chats.sidebar", {}), undefined);
+  assert.equal(c.k.session(ILIAN).boot(), null);
 });
 
 test("forgetting everything voids every record", async () => {
   const a = keeper();
-  a.k.session(IMRAN).wrote("chats.sidebar", {}, { rail: 2 }, 10);
+  a.k.session(ILIAN).wrote("chats.sidebar", {}, { rail: 2 }, 10);
   a.k.session(ANDREA).wrote("chats.sidebar", {}, { rail: 5 }, 10);
   a.run();
   await tick();
   a.k.forget();
   const b = keeper({ store: { ...a.store, clear: async () => undefined }, local: a.local });
-  assert.equal(await b.k.warm(IMRAN), null);
+  assert.equal(await b.k.warm(ILIAN), null);
   assert.equal(await b.k.warm(ANDREA), null);
 });
 
 test("an answer not read again for 7 days goes, and the record is capped, oldest first", async () => {
   let t = 1_000_000;
   const a = keeper({ now: () => t });
-  const s = a.k.session(IMRAN);
+  const s = a.k.session(ILIAN);
   s.wrote("chat.thread", { threadId: "old" }, { title: "old" }, 10);
   t += KEPT_MAX_AGE_MS + 1;
   for (let i = 0; i < KEPT_MAX_READS + 20; i++) {
@@ -170,8 +170,8 @@ test("an answer not read again for 7 days goes, and the record is capped, oldest
   a.run();
   await tick();
   const b = keeper({ store: a.store, local: a.local, now: () => t });
-  await b.k.warm(IMRAN);
-  const again = b.k.session(IMRAN);
+  await b.k.warm(ILIAN);
+  const again = b.k.session(ILIAN);
   assert.equal(again.read("chat.thread", { threadId: "old" }), undefined);
   assert.equal(
     again.read("chat.thread", { threadId: "t0" }),
@@ -185,22 +185,22 @@ test("an answer not read again for 7 days goes, and the record is capped, oldest
 
 test("a refused read is dropped from the record, and a browser without a store keeps nothing and breaks nothing", async () => {
   const a = keeper();
-  const s = a.k.session(IMRAN);
+  const s = a.k.session(ILIAN);
   s.wrote("chat.thread", { threadId: "t1" }, { title: "Plans" }, 10);
   s.drop("chat.thread", { threadId: "t1" });
   a.run();
   await tick();
   const b = keeper({ store: a.store, local: a.local });
-  await b.k.warm(IMRAN);
-  assert.equal(b.k.session(IMRAN).read("chat.thread", { threadId: "t1" }), undefined);
+  await b.k.warm(ILIAN);
+  assert.equal(b.k.session(ILIAN).read("chat.thread", { threadId: "t1" }), undefined);
 
   const none = createKept({ store: null, local: undefined });
-  assert.equal(await none.warm(IMRAN), null);
-  const ns = none.session(IMRAN);
+  assert.equal(await none.warm(ILIAN), null);
+  const ns = none.session(ILIAN);
   ns.wrote("chats.sidebar", {}, { rail: 1 }, 10);
   ns.flush();
-  assert.equal(none.has(IMRAN), false);
-  none.forget(IMRAN);
+  assert.equal(none.has(ILIAN), false);
+  none.forget(ILIAN);
   none.forget();
 });
 
@@ -248,12 +248,12 @@ function slowStore(): KeptStore & { rows: Map<string, KeptSpace>; open(): void; 
 test("sign-out wins over a write still being sealed: it never lands", async () => {
   const store = slowStore();
   const { k, run } = keeper({ store });
-  const s = k.session(IMRAN);
+  const s = k.session(ILIAN);
   s.saveBoot(BOOT);
   s.wrote("tasks.list", {}, [{ title: "a" }], 10);
   run(); // the flush starts the write; the copy is being sealed
   await tick();
-  k.forget(IMRAN);
+  k.forget(ILIAN);
   store.open(); // sealed after sign-out
   await tick();
   store.land();
@@ -264,13 +264,13 @@ test("sign-out wins over a write still being sealed: it never lands", async () =
 test("sign-out wins over a write already writing: the keeper wipes again once it has settled", async () => {
   const store = slowStore();
   const { k, run } = keeper({ store });
-  const s = k.session(IMRAN);
+  const s = k.session(ILIAN);
   s.saveBoot(BOOT);
   s.wrote("tasks.list", {}, [{ title: "a" }], 10);
   run();
   store.open(); // sealed, checked alive, now landing
   await tick();
-  k.forget(IMRAN); // the delete runs now; the write lands after it
+  k.forget(ILIAN); // the delete runs now; the write lands after it
   await tick();
   store.land();
   await tick();
@@ -281,7 +281,7 @@ test("sign-out wins over a write already writing: the keeper wipes again once it
 test("forgetting everything also wins over a write in flight", async () => {
   const store = slowStore();
   const { k, run } = keeper({ store });
-  const s = k.session(IMRAN);
+  const s = k.session(ILIAN);
   s.saveBoot(BOOT);
   run();
   store.open();

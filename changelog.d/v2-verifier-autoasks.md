@@ -1,0 +1,4 @@
+- An agent that read something closed can save or start an automation without asking first, as long as every step that carries words is checked again when it runs: a chat post, a task, a mail. Steps that write into a file, a list or a form, or give instructions to AI, still ask first. Starting one with words is quiet only while its owner alone can open it.
+- When an agent wants to change a file behind a page others can see, it is told at once to publish the page instead. Before, a person could be asked for a yes that then could not work.
+- An agent may write back the words it read in a file or an automation into that same file or automation without asking.
+- Somebody with the Guest role no longer makes agents ask after every lookup, also when that role has a few rights of its own. Words that go to a guest by name or handle still wait for a yes.

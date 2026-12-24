@@ -1,0 +1,114 @@
+// The page the shell's own tests serve: mounts the shell on the shared sample provider and test clock, with a few stand-in surfaces for the windows.
+// (The shared harness mounts a surface alone; the shell also needs a registry to fill its windows, which is why it has this page.)
+import { TEST_START, createTestClock } from "../../clock.ts";
+import type { TestClock } from "../../clock.ts";
+import { createSampleProvider } from "../../provider/sample.ts";
+import type { Surface, SurfaceCtx } from "../../surface.ts";
+import { mount } from "../index.ts";
+import { sample } from "../sample.ts";
+import type { Counts, Project, ShellCtx } from "../types.ts";
+
+export interface Started {
+  surface: Surface;
+  /** Messages the shell sent up through onAction. */
+  actions: Array<Record<string, unknown>>;
+  /** Targets the shell asked to open. */
+  opened: Array<Record<string, unknown>>;
+  /** Actions the shell took through ctx.data.act, in order. */
+  acts: Array<{ a: string; input: unknown }>;
+  /** Surfaces mounted and unmounted by name, in order ("mount room", "unmount room"), and what each was told ("say mail: text"). */
+  log: string[];
+  /** Actions and reads that fail, by name; a test empties it to let them work again. */
+  fail: string[];
+  /** The context a surface was mounted with, by name (the last one). */
+  ctxOf: Record<string, SurfaceCtx>;
+  clock: TestClock;
+}
+
+declare global {
+  interface Window {
+    vyreShell: { start(el: HTMLElement, theme: "light" | "dark", patch?: Record<string, Partial<Project>>, counts?: Partial<Counts>, place?: string, spend?: Record<string, number | null>, reads?: Record<string, unknown>, fail?: string[]): Started };
+    __shell: Started;
+    __second?: Started;
+  }
+}
+
+/** The surfaces the stand-in registry knows. Others are "not registered yet" and show their name. */
+const KNOWN = new Set(["room", "work", "mail", "goal", "forum", "team", "data"]);
+
+window.vyreShell = {
+  start(el, theme, patch, counts, place, spend, reads, fail) {
+    const actions: Started["actions"] = [];
+    const opened: Started["opened"] = [];
+    const acts: Started["acts"] = [];
+    const log: string[] = [];
+    const ctxOf: Record<string, SurfaceCtx> = {};
+    const clock = createTestClock(TEST_START);
+    const failing = fail ?? [];
+    const base = createSampleProvider(sample, clock);
+    const data: ShellCtx["data"] = {
+      ...base,
+      watch: (q, i, on) => {
+        if (failing.includes(q)) return () => {};
+        if (!reads || !(q in reads)) return base.watch(q, i, on);
+        queueMicrotask(() => on(reads[q] as never));
+        return () => {};
+      },
+      stream: (n, i, h) => base.stream(n, i, h),
+      act: (a, input) => {
+        acts.push({ a, input });
+        if (failing.includes(a)) return Promise.reject(Object.assign(new Error(a), { sentence: "The server said no." }));
+        return base.act(a, input);
+      },
+      get: async (q, i) => {
+        if (failing.includes(q)) throw new Error(q);
+        const v = await base.get(q, i);
+        if (reads && reads[q] === "test.never") return new Promise<never>(() => {}); // a server that has not answered this one yet
+        if (reads && q in reads) return reads[q];
+        if (q === "shell.spend" && spend) {
+          const s = spend[(i as { projectId: string }).projectId];
+          if (s === null) throw new Error("no such capability: engine.spend.by_project");
+          if (s !== undefined) return { totalMicros: s };
+        }
+        if (q === "shell.projects" && patch) return (v as Project[]).map((p) => ({ ...p, ...(patch[p.id] ?? {}) }));
+        const key = /^shell\.count\.(running|needs|messages)$/.exec(q)?.[1] as keyof Counts | undefined;
+        if (key && counts && counts[key] !== undefined) return { count: counts[key] };
+        return v;
+      },
+    };
+    const ctx: ShellCtx & { place?: string } = {
+      ...(place !== undefined ? { place } : {}),
+      /* a test names the old pages this person has, and which of them need a computer */
+      ...(reads && "test.older" in reads ? { older: (id: string) => ((reads["test.older"] as string[]).includes(id) ? "computer" : () => void log.push("older " + id)) } : {}),
+      view: "home",
+      theme,
+      data,
+      now: () => clock.now(),
+      later: (ms, fn) => clock.later(ms, fn),
+      onAction: (a) => void actions.push(a),
+      onOpen: (t) => void opened.push({ ...t }),
+      pickFile: async () => [new File(["hello"], "plan.txt", { type: "text/plain" })],
+      mountSurface: (name, box, c) => {
+        if (!KNOWN.has(name)) return null;
+        log.push("mount " + name);
+        ctxOf[name] = c;
+        box.innerHTML = `<div class="stub" data-stub="${name}">${name} ${c.id ?? ""}</div>`;
+        return {
+          update: (n) => {
+            if (n.view !== undefined) log.push(`update ${name} view=${n.view}`);
+            if (n.id !== undefined) log.push(`update ${name} id=${n.id}`);
+            if (n.ownBox !== undefined) log.push(`update ${name} ownBox=${n.ownBox}`);
+          },
+          say: (text, files) => {
+            log.push(`say ${name}: ${text}${files?.length ? ` [${files.map((f) => f.name).join(", ")}]` : ""}`);
+            return name === "mail" || name === "forum";
+          },
+          ...(name === "data" && (c.id ?? "").includes("~") ? { hint: () => "Write to Mira" } : {}),
+          ...(name === "forum" ? { files: () => "Everyone who works here can open this. Guests cannot.", hint: () => box.querySelector("[data-words]")?.textContent ?? "Post to everyone" } : {}),
+          unmount: () => void log.push("unmount " + name),
+        };
+      },
+    };
+    return { surface: mount(el, ctx), actions, opened, acts, log, ctxOf, clock, fail: failing };
+  },
+};

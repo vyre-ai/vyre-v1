@@ -3,7 +3,7 @@
 // goes back only to their own turn, and the line tells everyone who did it. Only the person themselves, never an agent for them.
 import { askerOf, ensure, isMember, membersOf, raise } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
-import { load } from "./g24a.ts";
+import { load } from "./load.ts";
 import { postLinkCard } from "./link-card.ts";
 
 /** What going back leaves alone, in the words the line carries. */

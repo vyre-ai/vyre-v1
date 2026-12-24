@@ -8,23 +8,23 @@ import {
   plainTools,
   redact,
   scopeRank,
-  targetsOf,
   validNext,
 } from "../../lib/hooks.ts";
 import type { HookFire, HookVerdict } from "../../lib/hooks.ts";
 import {
   applicable,
-  isAllowed,
+  allowsOf,
   logRun,
   helpersActive,
   link,
   lineage,
   parentOf,
   takeNotes,
-  takePass,
 } from "./projections.ts";
 import type { HooksCtx, Rec } from "./projections.ts";
 import { hostSeams } from "./seams.ts";
+import { actOf } from "./act.ts";
+import { isAllowed, keepStop, takePass } from "./stops.ts";
 import type { CheckAnswer } from "../../lib/hooks.ts";
 import type { PluginHook, Who } from "./seams.ts";
 
@@ -165,6 +165,7 @@ async function viaEngine(
   const out = (await ctx.call("engine.complete", {
     accountRef: acct.accountRef,
     system: CHECK_SYSTEM,
+    chats: [who.threadId],
     prompt: `Rule: ${instruction}\n\nEvent:\n${JSON.stringify(payload).slice(0, 6000)}`,
   })) as { text?: string } | undefined;
   return out?.text === undefined ? null : parseCheck(out.text);
@@ -181,10 +182,12 @@ async function say(
   tool?: string,
   next?: Array<{ label: string; ask: string }>,
   agentId?: string,
-): Promise<void> {
-  if (!ctx.call) return;
+  subject?: string,
+): Promise<string | null> {
+  if (!ctx.call) return null;
+  let line: string | null = null;
   try {
-    await ctx.call("chat.hook_line", {
+    const m = (await ctx.call("chat.hook_line", {
       threadId,
       body,
       kind,
@@ -196,7 +199,9 @@ async function say(
       ...(tool ? { tool } : {}),
       ...(next ? { next } : {}),
       ...(agentId ? { agentId } : {}),
-    });
+      ...(subject ? { subject } : {}),
+    })) as { messageId?: string } | undefined;
+    line = m?.messageId ?? null;
   } catch (e) {
     ctx.log?.warn("a hook line was not posted", { error: e instanceof Error ? e.message : String(e) });
   }
@@ -212,11 +217,13 @@ async function say(
         by: h.madeBy,
         byKind: h.madeByKind,
         ...(reason ? { reason } : {}),
+        ...(subject ? { subject } : {}),
       });
     } catch {
       /* the helper's own line stands */
     }
   }
+  return line;
 }
 
 /** Hooks that plugins brought, as agent-scope command hooks, so they take their place in the one order. They do not run for Claude Code: it loads the plugin's own hooks itself. */
@@ -269,8 +276,8 @@ export async function fire(ctx: HooksCtx, f: HookFire): Promise<HookVerdict> {
       a.seq - b.seq,
   );
   const payload = payloadOf(f);
-  // what this act is aimed at (a recipient, a host, a path, a program), so "Always allow" can carry it
-  const targets = targetsOf(f.tool, f.input);
+  // which act this is and whom it reaches: an answer on a stop line is good for that act only
+  const act = await actOf(f);
   const verdict: HookVerdict = {
     block: null,
     notes: f.event === "prompt.submit" ? takeNotes(ctx, f.threadId) : [],
@@ -278,8 +285,8 @@ export async function fire(ctx: HooksCtx, f: HookFire): Promise<HookVerdict> {
   };
   for (const h of order) {
     if (tooly && !names.some((n) => matches(h.matcher, n))) continue;
-    // a person pressed "Allow this once" on this hook in this chat: it lets this one through, and the pass is used up
-    if (BLOCKING.has(f.event) && !h.id.startsWith("plugin:") && takePass(ctx, h.id, f.threadId)) {
+    // a person pressed Allow on the line about this very act: it goes through, and the pass is used up
+    if (BLOCKING.has(f.event) && !h.id.startsWith("plugin:") && takePass(ctx, h.id, f, act)) {
       verdict.ran++;
       logRun(ctx, {
         hookId: h.id,
@@ -292,8 +299,8 @@ export async function fire(ctx: HooksCtx, f: HookFire): Promise<HookVerdict> {
       });
       continue;
     }
-    // a person pressed "Always allow" on a stop of this hook for this kind of act: the hook lets it go by and keeps guarding everything else
-    if (BLOCKING.has(f.event) && !h.id.startsWith("plugin:") && isAllowed(ctx, h.id, f.tool, targets)) {
+    // a person pressed "Always allow" on a stop for this act and everyone it reaches: the hook lets it go by and keeps guarding everything else
+    if (BLOCKING.has(f.event) && !h.id.startsWith("plugin:") && isAllowed(allowsOf(ctx, h.id), f.tool, act)) {
       verdict.ran++;
       logRun(ctx, {
         hookId: h.id,
@@ -351,7 +358,6 @@ export async function fire(ctx: HooksCtx, f: HookFire): Promise<HookVerdict> {
         threadId: f.threadId,
         agentId: f.agentId,
         ...(f.tool ? { tool: f.tool } : {}),
-        ...(targets.length > 0 ? { targets } : {}),
         outcome: o.outcome,
         ...(o.detail || o.block ? { detail: o.detail ?? o.block ?? "" } : {}),
         ms,
@@ -388,7 +394,16 @@ export async function fire(ctx: HooksCtx, f: HookFire): Promise<HookVerdict> {
         scope: h.scope,
         by: h.madeBy,
       });
-      await say(ctx, f.threadId, `A hook stopped this: ${o.block}`, "blocked", h, o.block, f.tool, o.next, f.agentId);
+      const words = `A hook stopped this: ${o.block}`;
+      const line = await say(ctx, f.threadId, words, "blocked", h, o.block, f.tool, o.next, f.agentId, act.words);
+      if (line && !h.id.startsWith("plugin:")) {
+        try {
+          keepStop(ctx, line, h.id, f, act);
+        } catch (e) {
+          // the stop stands; its line just can not be allowed
+          ctx.log?.warn("a stop was not kept", { error: e instanceof Error ? e.message : String(e) });
+        }
+      }
       break;
     }
   }

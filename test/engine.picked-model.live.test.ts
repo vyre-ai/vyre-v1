@@ -27,9 +27,9 @@ test(
       await setSpaceKey(d, d.token, stub);
       const agentId = (await ok(d, d.token, "agents.create", { name: "Spark", role: "You help the team." })).agent
         .agentId as string;
-      const rubab = await join(d, "rubab");
-      assert.equal((await door(d, rubab.token, "unlock", rubab.personKey)).status, 204);
-      const mine = await connectClaude(d, rubab.token, "Rubab_Claude");
+      const rhoda = await join(d, "rhoda");
+      assert.equal((await door(d, rhoda.token, "unlock", rhoda.personKey)).status, 204);
+      const mine = await connectClaude(d, rhoda.token, "Rhoda_Claude");
 
       const pickedChat = async (token: string, body: string): Promise<string> => {
         const threadId = (await ok(d, token, "chat.start", { kind: "chat", agentIds: [agentId] })).thread
@@ -60,24 +60,24 @@ test(
       };
 
       // unlocked: her own Claude runs the picked model
-      const t1 = await pickedChat(rubab.token, "hello");
+      const t1 = await pickedChat(rhoda.token, "hello");
       const reply = await waitFor(
-        async () => (await thread(rubab.token, t1)).reply ?? null,
+        async () => (await thread(rhoda.token, t1)).reply ?? null,
         40_000,
         () => hostLog(d),
       );
-      assert.equal(reply, `ran for ${rubab.personId} on subscription ${mine}`);
+      assert.equal(reply, `ran for ${rhoda.personId} on subscription ${mine}`);
 
       // locked: another session of hers that never handed the key over, after she signed out of the first
       const browser = (
         await api(d, null, "identity.sign_in", {
-          username: "rubab",
+          username: "rhoda",
           password: "correct horse battery staple 9",
           deviceName: "Chrome",
           deviceClass: "web",
         })
       ).data.session.token as string;
-      await ok(d, rubab.token, "identity.sign_out", {});
+      await ok(d, rhoda.token, "identity.sign_out", {});
       const t2 = await pickedChat(browser, "hello again");
       const failed = await waitFor(
         async () => (await thread(browser, t2)).status.find((s) => s.code === "engine.model_unavailable") ?? null,

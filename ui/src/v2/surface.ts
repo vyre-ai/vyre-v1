@@ -1,0 +1,107 @@
+// The contract every Vyre 2.0 surface keeps. Owned by lane s0-host; the surface lanes declare the same shape locally until they merge.
+// A surface is a folder ui/src/v2/<mod>/ whose index.ts exports `mount`. See team/v1/BUILD-2.0-SURFACE-LANES.md.
+
+/** The state of a live stream, as a surface sees it. */
+export type StreamState = "connecting" | "open" | "reconnecting" | "closed" | "unavailable";
+
+export interface StreamHandlers {
+  /** One message from the other end, already parsed. */
+  frame(f: unknown): void;
+  state(s: StreamState): void;
+}
+
+export interface StreamHandle {
+  /** Send one message up. Dropped, not queued, while the stream is not open. */
+  send(msg: unknown): void;
+  close(): void;
+}
+
+/** What a surface asks of the product: reads, a subscription, one effect, and live streams. Every effect goes through `act`; a surface never opens a socket or holds a token. */
+export interface SurfaceData {
+  /** One read. A name the product cannot answer yet resolves to null (the surface leaves that part out). A failure rejects with a DataError whose `sentence` is plain words. */
+  get<K extends string>(q: K, input?: unknown): Promise<unknown>;
+  watch<K extends string>(q: K, input: unknown, on: (v: unknown) => void): () => void;
+  /** One effect. An action the product cannot do yet rejects with a NotAvailableError, never pretends it worked. */
+  act<K extends string>(a: K, input?: unknown): Promise<unknown>;
+  stream<K extends string>(name: K, input: unknown, on: StreamHandlers): StreamHandle;
+}
+
+/** What a surface tells the shell. */
+export interface SurfaceAction {
+  type: string;
+  [k: string]: unknown;
+}
+
+/** Where a surface asks the shell to go. */
+export interface SurfaceTarget {
+  kind: string;
+  id?: string;
+  view?: string;
+  /** a name to show when a thing is opened by name (a chat with an agent) */
+  title?: string;
+  /** It takes the place of the screen that asked, so Back does not stop there again. */
+  swap?: boolean;
+}
+
+export interface SurfaceCtx {
+  /** which screen of the module */
+  view: string;
+  /** of what */
+  id?: string;
+  theme: "light" | "dark";
+  /** Words waiting in the message box when the surface opens: the goal typed during setup. */
+  draft?: string | undefined;
+  /** Half-written messages by chat, kept by a host that opens each chat as a new surface, so they are there on return. */
+  drafts?: Map<string, string> | undefined;
+  /** start tokens, as in the prototype */
+  start?: string[];
+  data: SurfaceData;
+  /** The time, in ms since the epoch. The only clock a surface reads: the app's in the product, a settable one in the harness. */
+  now(): number;
+  /** Run `fn` after `ms` on the same clock; the returned function cancels it. The only timer a surface starts. */
+  later(ms: number, fn: () => void): () => void;
+  /** Where the shell is, as an address ("" is Home, "p/<project>", "p/<project>/t/<thread>", "c/<id>", "w/<kind>[/<id>]"). Only the shell reads it; the host keeps it in the browser's address. */
+  place?: string;
+  /** Ask the person for a file. Host-owned: it works only on a person's gesture (a press or key that is still fresh) and rejects without one; resolves the files, or null when they cancel. */
+  pickFile?: ((o?: { accept?: string; multiple?: boolean }) => Promise<File[] | null>) | undefined;
+  /** Host-owned: a socket to a speech service, on the short-lived address talk.session gave out (never a path of this Space, which is what `data` is for). Absent: nothing can listen. */
+  speechSocket?: ((url: string, protocols: string[]) => import("../Composer/talk.ts").TalkSocket) | undefined;
+  /** True when the shell's one box is not there for this window (a conversation is beside it): a surface that takes words shows its own. */
+  ownBox?: boolean;
+  /** Host-owned: fetch a picture the Space serves ("/spaces/...") with the person's sign-in and give back an address an image can draw. A picture tag sends no sign-in of its own. Absent on sample data. */
+  blobUrl?: ((path: string) => Promise<string>) | undefined;
+  /** Host-owned: put words on the clipboard, on a person's gesture. Absent where the host has none. */
+  copy?: import("./copy.ts").Copy | undefined;
+  /** Host-owned: open a screen of the app as it was, for what 2.0 does not do yet. Absent where there is none (sample data). */
+  older?: import("./older.ts").Older | undefined;
+  /** Host-owned: send bytes to a one-time upload address the Space handed out, with the person's sign-in. Absent where there is no Space. */
+  putBlob?: ((path: string, bytes: Uint8Array) => Promise<void>) | undefined;
+  /** tell the shell (open, away, count changed) */
+  onAction(a: SurfaceAction): void;
+  onOpen(target: SurfaceTarget): void;
+  /** Given by the host to a surface that holds other surfaces (the shell's windows): mount a registered surface by name into an element. Answers at once; null when the name is not registered. */
+  mountSurface?: ((name: string, el: HTMLElement, ctx: SurfaceCtx) => Surface | null) | undefined;
+}
+
+export interface Surface {
+  update(ctx: Partial<SurfaceCtx>): void;
+  /** the one composer speaks to the focused surface; true when the surface handled the sentence */
+  say?(text: string, files?: File[]): boolean;
+  /** Given by a surface that takes files with a sentence: the line that says who will be able to open them. Null while it takes none. */
+  files?(): string | null;
+  /** Given by a surface that keeps files: the composer's plus adds straight into it. Called inside the person's press; false when nothing can be added where they are. */
+  addFiles?(): boolean;
+  hint?(): string;
+  unmount(): void;
+}
+
+/** What a surface folder's index.ts exports. */
+export interface SurfaceModule {
+  mount(el: HTMLElement, ctx: SurfaceCtx): Surface;
+}
+
+/** One query of a surface, typed. A surface's queries.ts declares `type Queries = Record<string, QueryShape>`-compatible maps. */
+export interface QueryShape {
+  in: unknown;
+  out: unknown;
+}

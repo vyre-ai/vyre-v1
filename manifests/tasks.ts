@@ -24,6 +24,8 @@ const assignee = t.obj({
 const slot = t.enm("assigned", "reviewer", "approver");
 const taskState = t.enm("todo", "doing", "in_review", "awaiting_approval", "done", "canceled");
 const taskKindKey = t.enm("work", "approve", "review", "answer", "unblock", "signature");
+/** Who moved a task: the principal, and the person an agent acted for. Goals read it to raise a budget only on the owner's own press. */
+const movedBy = t.obj({ id: t.str(), kind: t.str(), actingFor: t.opt(t.str()), approvedBy: t.opt(t.str()) });
 const blockIn = t.obj({ type: t.str({ examples: ["record_card"] }), v: t.opt(t.int({ minimum: 1 })), data: t.json() });
 const source = t.obj({
   kind: t.enm("chat", "run", "gate", "journey", "meeting", "goal", "manual"),
@@ -64,6 +66,8 @@ const taskRow = t.obj({
   key: t.opt(t.str({ examples: ["VY-123"] })),
   kind: taskKindKey,
   title: t.str(),
+  digest: t.opt(t.str()),
+  askThreadId: t.opt(t.str()),
   summary: t.opt(t.str()),
   why: t.opt(t.str()),
   state: taskState,
@@ -263,14 +267,14 @@ export default defineManifest({
       trigger: { title: "A task is assigned", fields: ["/slot"] },
     }),
     ev("task.transitioned", "A task changed status", {
-      p: { taskId: id.task, kind: taskKindKey, from: taskState, to: taskState, note: t.opt(t.str()) },
+      p: { taskId: id.task, kind: taskKindKey, from: taskState, to: taskState, note: t.opt(t.str()), movedBy: t.opt(movedBy) },
       subject: ["task", "/taskId"],
       vis: "participants",
       label: "subject",
       trigger: { title: "A task changed status", fields: ["/to", "/from", "/kind"] },
     }),
     ev("task.completed", "A task reached Done", {
-      p: { taskId: id.task, kind: taskKindKey, recordId: t.opt(id.record), source: t.opt(source) },
+      p: { taskId: id.task, kind: taskKindKey, recordId: t.opt(id.record), source: t.opt(source), movedBy: t.opt(movedBy) },
       subject: ["task", "/taskId"],
       vis: "participants",
       label: "subject",
@@ -412,7 +416,7 @@ export default defineManifest({
       p: {
         taskId: id.task,
         title: t.str(),
-        why: t.enm("unblock_waiting", "idle_agent", "waiting_on_decision"),
+        why: t.enm("unblock_waiting", "idle_agent", "waiting_on_decision", "unseen", "still_unseen"),
         notify: t.str(),
       },
       subject: ["task", "/taskId"],
@@ -464,7 +468,7 @@ export default defineManifest({
       },
       out: { task: taskRow },
       make: ["task", "/recordId"],
-      emits: ["task.created", "task.requested", "task.assigned"],
+      emits: ["task.created", "task.requested", "task.assigned", "task.updated"],
       tool: "tasks",
       offline: "queue",
       hook: true,
@@ -488,6 +492,7 @@ export default defineManifest({
         recordId: t.opt(id.record),
         runId: t.opt(id.run),
         assignee: t.opt(assignee),
+        sourceId: t.opt(t.str()),
         includeSnoozed: t.opt(t.bool()),
         ...pageIn,
       },
@@ -580,6 +585,7 @@ export default defineManifest({
       "tasks.update",
       "Edit title, summary, why, due, effort or blocks, or link its thread if none (status: tasks.transition)",
       {
+        gate: { act: "authority", scope: "access", when: "tasks.update_asks(input)" },
         in: {
           ...target,
           title: t.opt(t.str()),
@@ -616,6 +622,7 @@ export default defineManifest({
       "tasks.held_revise",
       "Rewrite the card of a held act and the hash its approval is bound to (the Gate's edit of a held message; not for a person or an agent to call)",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: { ...target, blocks: t.arr(blockIn), payloadHash: t.str() },
         out: { ok: t.bool() },
         on: ["task", "/taskId"],
@@ -629,6 +636,8 @@ export default defineManifest({
       "tasks.transition",
       "Move a task to a new status (the only writer of status); checks the state table and reviewer/approver rules",
       {
+        // Done on a goal's budget card raises the goal's budget, so it is the owner's press as a person: held for any other caller; canceling a request that waits for somebody else, or marking it done, asks first (tasks.move_asks); finishing a review or an approval is refused to an agent, which decides it through tasks.act; every other move is the caller's own work
+        gate: { act: "authority", scope: "money", when: "tasks.move_asks(input)" },
         in: { ...target, to: taskState, note: t.opt(t.str()), expectedFrom: t.opt(taskState) },
         out: { task: taskRow },
         on: ["task", "/taskId"],
@@ -654,9 +663,11 @@ export default defineManifest({
       "tasks.act",
       "Act on a request at its source: approve, reject, send back, answer or resolve, with a note; the chat or run goes on at once",
       {
+        gate: { act: "authority", scope: "rules", when: "tasks.act_decides(input)" },
         in: {
           ...target,
           action: t.str({ examples: ["approve"] }),
+          digest: t.opt(t.str({ description: "Allow only: the digest of the task as it was read, when it has one" })),
           note: t.opt(t.str()),
           answer: t.opt(t.json()),
           edits: t.opt(t.rec()),
@@ -699,7 +710,7 @@ export default defineManifest({
     ),
     write(
       "tasks.ask",
-      "Ask a question while you work: an Answer task opens for the requester or a named person, the work waits and the answer wakes you",
+      "Ask a question while you work: an Answer task opens for the requester or a named person and your work waits. You are woken when it is answered or cancelled",
       {
         in: {
           ...target,
@@ -735,6 +746,7 @@ export default defineManifest({
       "tasks.review",
       "Review submitted work: approve, or send back with numbered fixes (after the loop limit a person decides)",
       {
+        gate: { act: "authority", scope: "rules", when: "tasks.approves_hold(input)" },
         in: {
           ...target,
           verdict: t.enm("approve", "send_back"),
@@ -759,6 +771,7 @@ export default defineManifest({
       },
     ),
     write("tasks.decide", "Decide on reviewed work: approve (Done, held actions release) or reject with a reason", {
+      gate: { act: "authority", scope: "rules", when: "tasks.approves_hold(input)" },
       in: { ...target, verdict: t.enm("approve", "reject"), reason: t.opt(t.str()) },
       out: { task: taskRow, next: t.enm("done", "fixes") },
       on: ["task", "/taskId"],
@@ -770,6 +783,7 @@ export default defineManifest({
       errors: ["validation.precondition_failed"],
     }),
     write("tasks.assign", "Set or clear Assigned, Reviewer or Approver (person, agent, group, role or automation)", {
+      gate: { act: "authority", scope: "rules", when: "tasks.sets_approver(input)" },
       in: { ...target, slot, to: t.nullable(assignee) },
       out: { task: taskRow },
       on: ["task", "/taskId"],
@@ -782,6 +796,7 @@ export default defineManifest({
       "tasks.delegate",
       "Hand a request to someone else with a note; never widens access: walks the delegate chain to the first who can act",
       {
+        gate: { act: "authority", scope: "rules", when: "tasks.hands_on_anothers(input)" },
         in: { ...target, to: assignee, note: t.opt(t.str()) },
         out: { task: taskRow, passedTo: assignee },
         on: ["task", "/taskId"],
@@ -801,6 +816,7 @@ export default defineManifest({
       },
     ),
     write("tasks.snooze", "Snooze an open task until a time; null clears the snooze", {
+      gate: { act: "authority", scope: "rules", when: "tasks.puts_off(input)" },
       in: { ...target, until: t.nullable(ms()) },
       out: { task: taskRow },
       on: ["task", "/taskId"],
@@ -871,6 +887,7 @@ export default defineManifest({
       },
     ),
     write("tasks.delete", "Delete a task (Undo restores it); a held act or a task a Run waits on is canceled", {
+      gate: { act: "authority", scope: "rules", when: "tasks.takes_off_list(input)" },
       in: target,
       out: { deleted: t.bool() },
       on: ["task", "/taskId"],
@@ -880,6 +897,7 @@ export default defineManifest({
       errors: ["validation.precondition_failed"],
     }),
     write("tasks.archive", "Put away a task that no longer matters, with why; back: true puts it back. Not deleted", {
+      gate: { act: "authority", scope: "rules", when: "tasks.takes_off_list(input)" },
       in: { ...target, why: t.opt(t.str({ maxLength: 300 })), back: t.opt(t.bool()) },
       out: { task: taskRow },
       on: ["task", "/taskId"],
@@ -1020,7 +1038,9 @@ export default defineManifest({
       tool: "tasks",
       offline: "patch",
     }),
-    write("tasks.links.add", "Link a record or file to a task", {
+    write("tasks.links.add", "Link a record or file to a task. In a project, everybody who can open the project sees the task and its chat", {
+      idem: "natural",
+      gate: { act: "authority", scope: "access", when: "tasks.files_private(input)" },
       in: { ...target, recordId: t.opt(id.record), fileId: t.opt(id.file) },
       out: { task: taskRow },
       on: ["task", "/taskId"],
@@ -1040,6 +1060,7 @@ export default defineManifest({
       "tasks.dependencies.add",
       "Make a task wait on another; Blocked comes from unmet dependencies and open Unblocks",
       {
+        gate: { act: "authority", scope: "rules", when: "tasks.takes_off_list(input)" },
         in: { ...target, dependsOnId: id.task },
         out: { task: taskRow },
         on: ["task", "/taskId"],

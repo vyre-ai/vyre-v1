@@ -1,8 +1,10 @@
 // A chat turn parked at the Gate (turn.waiting { task }) goes on once the person answers: approved, with what the call answered (the Gate keeps it on the hold), or turned down. Without this the
 // turn would wait for ever, because the approval runs the held call but nothing told the engine. A host that does not hold the thread leaves it to the host that does (resume returns null).
 import { boundEngine } from "../projections.ts";
+import { noteParked } from "../projections.ts";
 import type { EngineCtx } from "../projections.ts";
-import { openFor } from "../runtime.ts";
+import { engineHost, openFor } from "../runtime.ts";
+import { noteScriptAnswer } from "../script-host.ts";
 
 interface GateEvent {
   name: string;
@@ -38,6 +40,23 @@ export const gateResumeConsumers = {
       } catch {
         return { skipped: "engine_not_running" };
       }
+      const approved = event.name === "gate.approved";
+      // a turn whose own AI key use was held for approval (engine.key_held): approved, the Gate's answer is kept for it and it runs again; turned down or let lapse, it stays as it failed
+      if (engine.parkedOn(event.payload.taskId)) {
+        if (approved) {
+          try {
+            const got = (await ctx.call("gate.result.take", { holdId: event.payload.holdId })) as { found?: boolean; result?: unknown };
+            if (got.found === true) engineHost()?.session?.approveUse?.(event.payload.taskId, got.result);
+          } catch (e) {
+            ctx.log.warn("the approved key use could not be read back, so the turn asks again", {
+              holdId: event.payload.holdId,
+              error: e instanceof Error ? e.message : String(e),
+            });
+          }
+        }
+        noteParked(event.payload.taskId); // engine.hold_answered hears the same approval and must not wake the agent a second time
+        return { queued: engine.resume(event.payload.taskId, { approved }) };
+      }
       // only a turn that parked on this hold (an API engine's) is resumed here; a CLI engine's held call over MCP ended its turn, and engine.hold_answered wakes it with the answer (held-notes.ts)
       try {
         if (ctx.db.all("SELECT 1 AS x FROM engine_waits WHERE task_id = ?", event.payload.taskId).length === 0)
@@ -45,7 +64,6 @@ export const gateResumeConsumers = {
       } catch {
         /* the table is made with the first parked turn */ return { skipped: "no_parked_turn" };
       }
-      const approved = event.name === "gate.approved";
       let result: { ok: boolean; content: unknown } | undefined;
       if (approved) {
         try {
@@ -66,6 +84,13 @@ export const gateResumeConsumers = {
         event.name === "gate.denied" && typeof event.payload.note === "string" ? event.payload.note.trim() : "";
       if (!approved && note !== "")
         result = { ok: false, content: { code: "denied", message: `A person did not approve this: ${note}` } };
+      // the held call was a step of a script: the answer goes into the saved script, and the agent is told how to go on
+      // a hold moved on to someone else may still get a yes, so the script keeps waiting
+      const goOn = (event.payload as { outcome?: string }).outcome === "escalated" ? undefined : noteScriptAnswer(event.payload.taskId, approved, (result?.content as { data?: unknown } | undefined)?.data, note || undefined);
+      if (goOn) {
+        const content = (result?.content ?? (approved ? {} : { code: "denied", message: "A person did not approve this." })) as object;
+        result = { ok: result?.ok ?? approved, content: { ...content, next: goOn } };
+      }
       // a server that restarted while the turn was parked has not opened its thread again: the wait row says whose it is
       await openFor(ctx, event.payload.taskId).catch((e: unknown) =>
         ctx.log.warn("a parked turn's thread could not be opened", {

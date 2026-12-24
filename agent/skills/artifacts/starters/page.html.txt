@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weekly update</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1b1d21;--muted:#5d636e;--line:#e2e4e9;--card:#f6f7f9;--accent:#2f5fd0}
+@media (prefers-color-scheme: dark){:root{--bg:#15171b;--fg:#e8eaee;--muted:#a0a6b1;--line:#30343c;--card:#1e2126;--accent:#8fb0ff}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,sans-serif}
+main{max-width:52rem;margin:auto;padding:24px 16px}
+h1{font-size:1.6rem;margin:0}h2{font-size:1.1rem;margin:28px 0 8px}
+.muted{color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:12px;margin-top:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.card b{display:block;font-size:1.5rem;color:var(--accent)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+</style>
+<main>
+<!-- EDIT: everything inside <main> is the content. Keep the classes, change the words. -->
+<h1>Weekly update</h1>
+<p class="muted">Sample content. Replace it with yours.</p>
+
+<div class="cards">
+  <div class="card"><b>12</b>Tasks done</div>
+  <div class="card"><b>3</b>Waiting on you</div>
+  <div class="card"><b>1</b>At risk</div>
+</div>
+
+<h2>What happened</h2>
+<ul>
+  <li>The first thing that changed.</li>
+  <li>The second thing that changed.</li>
+</ul>
+
+<h2>Next</h2>
+<div class="scroll">
+<table>
+  <tr><th>Item</th><th>Owner</th><th>Due</th></tr>
+  <tr><td>Draft the plan</td><td>Sam</td><td>Friday</td></tr>
+  <tr><td>Review it</td><td>Alex</td><td>Monday</td></tr>
+</table>
+</div>
+<!-- EDIT ends -->
+</main>
+</html>

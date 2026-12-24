@@ -50,17 +50,30 @@ export async function ensureThread(ctx: TasksCtx, t: Task, origin?: string): Pro
     if (origin !== undefined && origin !== id) t.workingNotes = { ...t.workingNotes, "thread.origin": origin };
     t.threadId = id;
   }
-  await seat(ctx, t.threadId, seats);
+  await seat(ctx, t.id, t.threadId, seats);
   return t.threadId;
 }
 
-/** Add the people and agents of the slots to a thread that exists. Adding someone already in it changes nothing. */
+/** Is this the chat that belongs to the task itself. A task can also sit in somebody else's chat (a question or a plan asked there, a task made there): who is in that chat is never the task's to change. */
+async function ownChat(ctx: TasksCtx, taskId: string, threadId: string): Promise<boolean> {
+  try {
+    const got = (await ctx.call!("threads.get", { threadId })) as {
+      thread?: { scopeType?: string; scopeId?: string };
+    } | null;
+    return got?.thread?.scopeType === "task" && got.thread.scopeId === taskId;
+  } catch {
+    return false;
+  }
+}
+
+/** Add the people and agents of the slots to the task's own chat. Adding someone already in it changes nothing. */
 export async function seat(
   ctx: TasksCtx,
+  taskId: string,
   threadId: string,
   seats: { people: string[]; agents: string[] },
 ): Promise<void> {
-  if (!ctx.call) return;
+  if (!ctx.call || !(await ownChat(ctx, taskId, threadId))) return;
   for (const personId of seats.people) await attempt(() => ctx.call!("threads.members.add", { threadId, personId }));
   for (const agentId of seats.agents)
     await attempt(() => ctx.call!("threads.add_agent", { threadId, agentId, mode: "listen" }));
@@ -72,7 +85,7 @@ export async function unseat(
   t: Task,
   gone: { kind: string; id: string } | null | undefined,
 ): Promise<void> {
-  if (!gone || t.threadId === undefined || !ctx.call) return;
+  if (!gone || t.threadId === undefined || !ctx.call || !(await ownChat(ctx, t.id, t.threadId))) return;
   const still = seatsOf(t);
   if (gone.kind === "person" && gone.id.startsWith("usr_")) {
     if (
@@ -92,7 +105,7 @@ export async function unseat(
 /** After a slot changed: the new holder is in the thread. */
 export async function syncThread(ctx: TasksCtx, t: Task): Promise<void> {
   if (t.threadId === undefined || !ctx.call) return;
-  await seat(ctx, t.threadId, seatsOf(t));
+  await seat(ctx, t.id, t.threadId, seatsOf(t));
 }
 
 /** One line in the task's thread, written by whoever is acting. It carries no mention, so no agent runs because of it. */

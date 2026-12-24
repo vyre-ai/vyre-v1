@@ -11,7 +11,7 @@ Set or clear the never-fill and never-save rule for one site; personal, follows 
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

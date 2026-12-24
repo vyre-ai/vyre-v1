@@ -11,6 +11,7 @@ import type { RowRule } from "../handlers/accounts.ts";
 import { sha256hex } from "../handlers/accounts.ts";
 import { extraHandlers, redeemFileLink } from "../handlers/extra/index.ts";
 import { handlers } from "../impl.ts";
+import { HOST_SERVICE } from "../../../lib/trust.ts";
 import { SITE, harness } from "../fixtures/world.ts";
 import type { World } from "../fixtures/world.ts";
 
@@ -81,7 +82,8 @@ function rig() {
     ["chn_other", { mainThreadId: "thr_other", archived: false }],
   ]);
   const posts: { threadId: string; body: string; principal: string }[] = [];
-  const state = { failPost: false };
+  const asked: Record<string, unknown>[] = [];
+  const state: { failPost: boolean; may: { ok: boolean; why?: string } } = { failPost: false, may: { ok: true } };
   const base = w.ctx.call.bind(w.ctx);
   w.ctx.call = async (cap, input, opts) => {
     const i = input as Record<string, unknown>;
@@ -103,8 +105,15 @@ function rig() {
             traceId: "0123456789abcdef0123456789abcdef",
             next: [{ kind: "edit_input", label: "Fix the input" }],
           });
-        return { file: { fileId: i.fileId, label: f.label, ...(f.deletedAt ? { deletedAt: f.deletedAt } : {}) } };
+        return {
+          file: { fileId: i.fileId, name: `${String(i.fileId)}.txt`, label: f.label, ...(f.deletedAt ? { deletedAt: f.deletedAt } : {}) },
+        };
       }
+      case "access.client_link":
+        asked.push(i);
+        return state.may;
+      case "files.read":
+        return { base64: Buffer.from(`bytes of ${String(i.fileId)}`).toString("base64"), mime: "text/plain" };
       case "channels.get": {
         const c = channels.get(String(i.channelId));
         return { channel: { channelId: i.channelId, ...(c ?? { mainThreadId: "thr_x", archived: false }) } };
@@ -118,7 +127,7 @@ function rig() {
         return base(cap, input, opts);
     }
   };
-  return { w, files, posts, state };
+  return { w, files, posts, state, asked };
 }
 
 type Rig = ReturnType<typeof rig>;
@@ -156,10 +165,14 @@ test("file_link: a file named by the linked record or a row it may see gets a sh
   assert.equal(c.expiresAt, r.w.ctx.now() + 5 * MINUTE);
   const token = a.url.split("/").pop()!;
   const rows = r.w.db.rows("portal_magic").filter((m) => String(m.purpose).startsWith("file:"));
-  assert.deepEqual(rows.map((m) => m.purpose).sort(), ["file:fil_a", "file:fil_c"]);
+  assert.deepEqual(rows.map((m) => m.purpose).sort(), ["file:fil_a|usr_owner|", "file:fil_c|usr_owner|"]);
   for (const row of rows) for (const v of Object.values(row)) assert.notEqual(v, token);
-  assert.equal(rows.find((m) => m.purpose === "file:fil_a")!.token_hash, await sha256hex(token));
-  assert.deepEqual(await redeemFileLink(r.w.ctx, token), { fileId: "fil_a", accountId: id });
+  assert.equal(rows.find((m) => m.purpose === "file:fil_a|usr_owner|")!.token_hash, await sha256hex(token));
+  assert.deepEqual(await redeemFileLink(r.w.ctx, token), {
+    fileId: "fil_a",
+    accountId: id,
+    maker: { madeBy: "usr_owner", actingFor: undefined },
+  });
   assert.equal(r.w.names().filter((n) => n.includes("file")).length, 0, "no event: opening files is read access");
 });
 
@@ -262,7 +275,7 @@ test("file_link: expired links of the account are dropped on the next call", asy
     r.w.db
       .rows("portal_magic")
       .filter((m) => String(m.purpose).startsWith("file:"))
-      .map((m) => m.purpose)
+      .map((m) => String(m.purpose).split("|")[0])
       .sort(),
     ["file:fil_a", "file:fil_c"],
   );
@@ -271,6 +284,72 @@ test("file_link: expired links of the account are dropped on the next call", asy
     1,
     "other tokens are left alone",
   );
+});
+
+test("file_link: whoever made the link is asked about again each time it is opened", async () => {
+  const r = rig();
+  const id = await linked(r);
+  const token = (await link(r, id, "fil_a")).url.split("/").pop()!;
+  const open = () => extra({ ...r.w.ctx, principal: { kind: "service", id: HOST_SERVICE } }, "portal.file_open", { token });
+  await open();
+  assert.deepEqual(r.asked.at(-1), { madeBy: "usr_owner", target: { type: "file", id: "fil_a" } });
+  for (const [why, want] of [
+    ["sees", "permission.no_grant"],
+    ["label", "permission.above_clearance"],
+    ["setting", "permission.role_lacks_permission"],
+  ] as const) {
+    r.state.may = { ok: false, why };
+    assert.equal(await code(open()), want, `opening, ${why}`);
+    assert.equal(await code(link(r, id, "fil_a")), want, `making, ${why}`);
+  }
+});
+
+test("file_link: the link of a switched-off account does not open, even if the link itself is still stored", async () => {
+  const r = rig();
+  const id = await linked(r);
+  const token = (await link(r, id, "fil_a")).url.split("/").pop()!;
+  r.w.db.run("UPDATE portal_account SET state = ? WHERE id = ?", "disabled", id);
+  assert.equal(await code(redeemFileLink(r.w.ctx, token)), "auth.invalid_code");
+});
+
+test("file_link: the code in a file link signs nobody in", async () => {
+  const r = rig();
+  const id = await linked(r);
+  const token = (await link(r, id, "fil_a")).url.split("/").pop()!;
+  const signIn = run(r.w.ctx, "portal.sign_in", { siteId: SITE, email: "dana@client.example", token });
+  assert.notEqual(await code(signIn), "none");
+});
+
+test("file_link: a link an agent made remembers who it worked for, and that person is asked about when it opens", async () => {
+  const r = rig();
+  const id = await linked(r);
+  const made = await extra<{ url: string }>({ ...r.w.ctx, actingFor: "usr_behind" }, "portal.file_link", {
+    accountId: id,
+    fileId: "fil_a",
+    expiresInMinutes: 30,
+  });
+  const token = made.url.split("/").pop()!;
+  await extra({ ...r.w.ctx, principal: { kind: "service", id: HOST_SERVICE } }, "portal.file_open", { token });
+  assert.equal(r.asked.at(-1)!.actingFor, "usr_behind");
+});
+
+test("file_link: a link that does not say who made it, or a code made for something else, opens nothing", async () => {
+  const r = rig();
+  const id = await linked(r);
+  const put = async (token: string, purpose: string) =>
+    r.w.db.run(
+      "INSERT INTO portal_magic (token_hash, account_id, purpose, expires_at, used_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      await sha256hex(token),
+      id,
+      purpose,
+      r.w.ctx.now() + 60_000,
+      null,
+      r.w.ctx.now(),
+    );
+  await put("old-link", "file:fil_a");
+  await put("other-code", "sign:fil_a|usr_owner|");
+  assert.equal(await code(redeemFileLink(r.w.ctx, "old-link")), "auth.invalid_code");
+  assert.equal(await code(redeemFileLink(r.w.ctx, "other-code")), "auth.invalid_code");
 });
 
 // ---- post -----------------------------------------------------------------------------------------------------
@@ -365,4 +444,36 @@ test("post: a chat failure posts nothing, fires nothing and uses no allowance", 
   r.state.failPost = false;
   assert.equal(posted(r).length, 0);
   assert.equal((await post(r, id, "rec_m1")).messageId, "msg_1");
+});
+
+// ---- file_open: what the page behind a file link reads -------------------------------------------------------
+
+const asHost = (r: Rig): Ctx => ({ ...r.w.ctx, principal: { ...r.w.ctx.principal, kind: "service", id: HOST_SERVICE } });
+const open = (ctx: Ctx, token: string) => extra<{ name: string; mime: string; base64: string }>(ctx, "portal.file_open", { token });
+const tokenFor = async (r: Rig, accountId: string, fileId: string) => (await link(r, accountId, fileId)).url.split("/").pop()!;
+
+test("file_open: gives the host the bytes behind a good link, and nobody else", async () => {
+  const r = rig();
+  const token = await tokenFor(r, await linked(r), "fil_a");
+  assert.deepEqual(await open(asHost(r), token), {
+    name: "fil_a.txt",
+    mime: "text/plain",
+    base64: Buffer.from("bytes of fil_a").toString("base64"),
+  });
+  assert.equal(await code(open(r.w.ctx, token)), "permission.role_lacks_permission");
+});
+
+test("file_open: what the account may see is checked again when the link is opened", async () => {
+  const gone = async (change: (r: Rig) => void): Promise<string> => {
+    const r = rig();
+    const token = await tokenFor(r, await linked(r), "fil_a");
+    change(r);
+    return code(open(asHost(r), token));
+  };
+  assert.equal(await gone((r) => r.files.set("fil_a", { label: 2 })), "permission.above_clearance");
+  assert.equal(await gone((r) => r.files.set("fil_a", { label: 0, deletedAt: 9 })), "validation.not_found");
+  assert.equal(
+    await gone((r) => (r.w.records.get("rec_dana")!.fields.documents = [])),
+    "permission.not_found",
+  );
 });

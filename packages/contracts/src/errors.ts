@@ -75,9 +75,11 @@ export const ERROR_CODES: ErrorCodeDef[] = [
   e("permission.above_clearance", 403, false, "The label is above the caller clearance."),
   e("permission.on_hold", 403, false, "A hold blocks this change."),
   e("permission.suspended", 403, false, "The principal is suspended."),
+  e("permission.license_required", 403, false, "The Space has no active license, so this call cannot start work."),
   e("permission.provider_label", 403, false, "Restricted: not available to this AI provider."),
   e("permission.limit", 403, false, "A spend or usage limit stops the call."),
   e("permission.plan_mode", 403, false, "Plan mode: propose the change with plan_propose."),
+  e("permission.never_ask", 403, false, "Never ask: this needs a person's yes, so it was not done. Do not try it again another way; carry on with other work."),
   e("permission.not_found", 404, false, "Not found or not visible (existence is not leaked)."),
   e("permission.not_contained", 403, false, "A delegated grant must stay inside its parent grant."),
   e("permission.expired", 403, false, "The grant or approval token expired."),
@@ -123,4 +125,19 @@ export class VyreErr extends Error {
     this.name = "VyreErr";
     this.error = error;
   }
+}
+
+/** The chats the Space's AI rule refused, from a failed one-off model request (engine.complete); null when it failed for another reason. Leave those out and ask again. */
+export function refusedChats(e: unknown): string[] | null {
+  type Failure = { code?: unknown; details?: { chats?: unknown } };
+  const at = (e as { error?: Failure } | null)?.error ?? (e as Failure | null);
+  if (at?.code !== "permission.provider_label") return null;
+  return Array.isArray(at.details?.chats) ? at.details.chats.filter((x): x is string => typeof x === "string") : [];
+}
+
+/** True when a one-off model request (engine.complete) was refused because somebody paused all AI in the Space: nothing is wrong with the account or the model, so ask again later. */
+export function aiPaused(e: unknown): boolean {
+  type Failure = { code?: unknown; details?: { reason?: unknown } };
+  const at = (e as { error?: Failure } | null)?.error ?? (e as Failure | null);
+  return at?.details?.reason === "spend_paused";
 }

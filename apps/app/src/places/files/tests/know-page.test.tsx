@@ -203,13 +203,13 @@ test("Notes pieces: [[links]] with a page are links, a link to a title with no p
 });
 
 test("who a fact credits, the words under a name, the Visible to choices, the crumbs", () => {
-  const f = { by: "usr_imran", byKind: "person" } as KFact;
+  const f = { by: "usr_ilian", byKind: "person" } as KFact;
   assert.equal(
-    whoText(f, { id: "usr_imran" }, () => "x"),
+    whoText(f, { id: "usr_ilian" }, () => "x"),
     "you",
   );
   assert.equal(
-    whoText({ by: "agt_billing", byKind: "agent" } as KFact, { id: "usr_imran" }, (id) =>
+    whoText({ by: "agt_billing", byKind: "agent" } as KFact, { id: "usr_ilian" }, (id) =>
       id === "agt_billing" ? "Billing" : id,
     ),
     "Billing",

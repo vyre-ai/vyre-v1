@@ -1,0 +1,2 @@
+- Something shared with Everyone is for the team. A guest gets in only where somebody added them by name, or through a smaller group they are in.
+- An agent that a guest may ask no longer uses a password or key shared only with Everyone. It says why, and that sharing the item with the agent makes it work.

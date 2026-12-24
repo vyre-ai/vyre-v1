@@ -253,9 +253,32 @@ test("the runtime stage copies the daemon's workspaces, leaves tests out and nam
   assert.equal(binaryName("x86_64-pc-windows-msvc"), "vyred-x86_64-pc-windows-msvc.exe");
 });
 
+// What building the app needs and this machine lacks. On Linux that is also the system libraries Tauri links against; a Mac and Windows bring their own.
+const LINUX_LIBS = ["glib-2.0", "gtk+-3.0", "webkit2gtk-4.1", "dbus-1", "openssl"];
+function rustMissing(platform: string, works: (cmd: string, args: string[]) => boolean): string[] {
+  if (!works("cargo", ["--version"])) return ["cargo"];
+  if (platform !== "linux") return [];
+  if (!works("pkg-config", ["--version"])) return ["pkg-config"];
+  return LINUX_LIBS.filter((lib) => !works("pkg-config", ["--exists", lib]));
+}
+
+test("the Rust unit tests are left out only for something named that is missing", () => {
+  const has =
+    (...there: string[]) =>
+    (cmd: string, args: string[]): boolean =>
+      there.includes(args[0] === "--exists" ? args[1]! : cmd);
+  assert.deepEqual(rustMissing("linux", has()), ["cargo"]);
+  assert.deepEqual(rustMissing("linux", has("cargo")), ["pkg-config"]);
+  assert.deepEqual(rustMissing("linux", has("cargo", "pkg-config", "openssl")), LINUX_LIBS.slice(0, -1));
+  assert.deepEqual(rustMissing("linux", has("cargo", "pkg-config", ...LINUX_LIBS)), [], "all there: they run");
+  assert.deepEqual(rustMissing("darwin", has("cargo")), [], "a Mac needs no pkg-config");
+  assert.deepEqual(rustMissing("win32", has("cargo")), [], "nor does Windows");
+});
+
+const missing = rustMissing(process.platform, (cmd, args) => spawnSync(cmd, args).status === 0);
 test(
   "the Rust unit tests pass where a Rust toolchain exists",
-  { skip: spawnSync("cargo", ["--version"]).status !== 0 && "no cargo on this machine; the desktop job runs them" },
+  { skip: missing.length > 0 && `NOT RUN: this machine has no ${missing.join(", ")}; the desktop job runs them` },
   () => {
     const r = spawnSync("cargo", ["test", "--lib", "--manifest-path", path.join(TAURI, "Cargo.toml")], {
       encoding: "utf8",

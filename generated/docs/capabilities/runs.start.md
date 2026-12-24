@@ -42,6 +42,11 @@ type In = {
     threadId: string;
     channelId?: string;
   };
+  read?: {
+    type: string;
+    recordId: string;
+    fields: Array<string>;
+  };
   idempotencyKey: string;
 };
 ```
@@ -75,6 +80,13 @@ type Out = {
     "name": "example",
     "owner": "example",
     "parentRun": "run_a1b2c3",
+    "read": {
+      "fields": [
+        "example"
+      ],
+      "recordId": "example",
+      "type": "example"
+    },
     "subject": {
       "id": "rec_a1b2c3",
       "type": "space"

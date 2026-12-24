@@ -1,0 +1,1 @@
+- An agent that checks the steps of an automation and finds nothing wrong is no longer asked about it as if it had read something. A check that finds something still counts.

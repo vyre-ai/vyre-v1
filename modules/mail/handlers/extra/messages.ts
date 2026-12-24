@@ -2,6 +2,7 @@
 // One message record sits in every inbox that received it (inboxIds); reading it needs view access on any one of them. Reading a person's own
 // mailbox as someone else writes a per-person read log row (spec 2.18: reads are logged per person).
 // Search is a word match over subject, snippet, addresses and body inside the caller's visible mail; the host's FTS index serves the sync window.
+import { draftRead, stampOf } from "../draft-read.ts";
 import { fail } from "../../../../host/src/routes/errors.ts";
 import {
   bad,
@@ -11,6 +12,7 @@ import {
   logRead,
   missing,
   num,
+  readParties,
   readStrings,
   rowsOf,
   str,
@@ -173,6 +175,10 @@ export interface MessageDetail {
   message: MessageRow;
   text?: string;
   html?: string;
+  /** The hidden copies of a mail that has not gone out yet: the send pins them. */
+  bcc?: ReturnType<typeof readParties>;
+  /** On a mail that has not gone out yet: hand it back to mail.send or mail.draft, which refuse if it changed. */
+  stamp?: string;
   attachments: { attachmentId: string; name: string; mime: string; size: number; fileId?: string }[];
   provider: {
     providerId?: string;
@@ -193,7 +199,7 @@ export async function messageGet(ctx: MailCtx, input: { messageId: string }): Pr
   viewer.read(door);
   viewer.flush();
 
-  const body = first(ctx.db.all(`SELECT text, html FROM mail_body WHERE "messageId" = ?`, id));
+  const body = first(ctx.db.all(`SELECT text, html, bcc FROM mail_body WHERE "messageId" = ?`, id));
   const out: MessageDetail = {
     message: messageRow(ctx, row),
     attachments: (await describeFiles(ctx, readAttachments(str(row, "attachments")))).map((a) => {
@@ -213,6 +219,17 @@ export async function messageGet(ctx: MailCtx, input: { messageId: string }): Pr
   if (text !== null) out.text = text;
   else if (html === null && str(row, "body")) out.text = str(row, "body");
   if (html !== null) out.html = html;
+  if (str(row, "direction") === "out" && ["draft", "queued"].includes(str(row, "status"))) {
+    const hidden = readParties(strOrNull(body, "bcc") ?? "[]");
+    if (hidden.length) out.bcc = hidden;
+  }
+  // a draft reads as its words even when it only has a formatted version, and carries the mark a Send hands back
+  if (str(row, "direction") === "out" && ["draft", "queued", "cancelled"].includes(str(row, "status"))) {
+    // a cancelled one keeps its mark, so a waiting yes does not read the cancel as changed words
+    const read = draftRead(ctx.db, id);
+    if (read.text !== undefined) out.text = read.text;
+    out.stamp = await stampOf(read);
+  }
   const providerId = strOrNull(row, "providerId");
   if (providerId) out.provider.providerId = providerId;
   // DNS state is shown for mail that left through a Space sending domain.

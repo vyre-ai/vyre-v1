@@ -4,7 +4,7 @@ import { createScrubber, runWithVault, WITHHELD } from "../../vault-use/index.ts
 import type { Scrubber, Secret, Used, ValueSource, VaultRunDeps, Where } from "../../vault-use/index.ts";
 import { LaunchError } from "../cli/launcher.ts";
 import { lines } from "../cli/lines.ts";
-import type { CliProcess, LaunchSpec, Launcher } from "../cli/types.ts";
+import type { CliProcess, EdgeKey, LaunchSpec, Launcher } from "../cli/types.ts";
 import { CRED_FILES_ENV } from "./credentials.ts";
 
 /**
@@ -36,11 +36,34 @@ export function credentialLeaves(json: string): string[] {
   return [...out];
 }
 
+/**
+ * The hosts each engine's own key goes to, for an item that names none: the vendor's API, fixed by the engine. An account the Vault made for one of these engines (a sign-in, a pasted key) has no list of
+ * its own, and the engine can reach nothing else with it. A secret that is not one of these (a plugin's) has no fallback and is refused until a person sets the item's Allowed hosts.
+ */
+export const VENDOR_HOSTS: Readonly<Record<string, readonly string[]>> = {
+  CLAUDE_CODE_OAUTH_TOKEN: ["api.anthropic.com"],
+  ANTHROPIC_API_KEY: ["api.anthropic.com"],
+  CODEX_API_KEY: ["api.openai.com"],
+  XAI_API_KEY: ["api.x.ai"],
+};
+
+/**
+ * What an engine's own key may do at its vendor's host, for an item that names nothing narrower. An API key is for the vendor's /v1 API only. A sign-in token is not narrowed: the vendor's program calls
+ * its own account endpoints with it, which are not listed here and cannot be tested without the vendor, so a narrower default would break it.
+ */
+export const VENDOR_PATHS: Readonly<Record<string, readonly string[]>> = {
+  ANTHROPIC_API_KEY: ["/v1"],
+  CODEX_API_KEY: ["/v1"],
+  XAI_API_KEY: ["/v1"],
+};
+
 export interface FillWho {
   agentId: string;
   asker: string;
   where: Where;
   traceId: string;
+  /** The chat the turn is in: a use held for approval is then a card in that chat, and its answer comes back to the turn. */
+  threadId?: string;
 }
 
 export interface FillLauncherDeps {
@@ -50,6 +73,11 @@ export interface FillLauncherDeps {
   who: FillWho;
   /** Environment variable name to the Vault handle whose value goes there. */
   env: Readonly<Record<string, string>>;
+  /**
+   * Keys at the network edge (K4): the process is given a placeholder and the value goes to the sandbox's egress proxy through `spec.edge`, for the hosts the item allows (or, for an item that names none,
+   * VENDOR_HOSTS). Sign-in files (VYRE_CRED_FILES) cannot be a placeholder and still travel as before. A key with no hosts is refused with the field to set. Set this only where the launcher honours `spec.edge`.
+   */
+  keysAtEdge?: boolean;
   /** Items the fill used (ids and handles only): for the audit and the usage record. */
   onUsed?(used: readonly Used[]): void;
   /**
@@ -66,6 +94,7 @@ export interface FillLauncherDeps {
 
 /** What a refusal from the Vault is called to the engine: the Vault's own permission codes pass through, the rest is the account being unusable. */
 export function fillErrorCode(code: string): string {
+  if (code === "permission.needs_approval") return "engine.key_held";
   return code === "permission.no_grant" || code === "permission.provider_label" ? code : "engine.account_unavailable";
 }
 
@@ -91,6 +120,31 @@ async function* scrubbedLines(
 }
 
 export function createFillLauncher(d: FillLauncherDeps): Launcher {
+  /** What the Vault said about each handle this launcher asked for: the item and where it may be sent. Never the value. */
+  const seen = new Map<
+    string,
+    {
+      itemId: string;
+      allowedHosts: readonly string[];
+      allowedPaths: readonly string[];
+      allowedMethods: readonly string[];
+      allowedPlaces: readonly string[];
+    }
+  >();
+  const source: ValueSource = {
+    async lookup(handle, who) {
+      const r = await d.source.lookup(handle, who);
+      if (r.kind === "value")
+        seen.set(handle, {
+          itemId: r.itemId,
+          allowedHosts: r.allowedHosts ?? [],
+          allowedPaths: r.allowedPaths ?? [],
+          allowedMethods: r.allowedMethods ?? [],
+          allowedPlaces: r.allowedPlaces ?? [],
+        });
+      return r;
+    },
+  };
   return {
     async spawn(spec: LaunchSpec): Promise<CliProcess> {
       // Set from inside the executor; held in an object so the code after the await sees them as they are.
@@ -113,7 +167,7 @@ export function createFillLauncher(d: FillLauncherDeps): Launcher {
       let run: Awaited<ReturnType<typeof runWithVault>>;
       try {
         run = await runWithVault(
-          { source: d.source, reportMiss: d.reportMiss },
+          { source, reportMiss: d.reportMiss },
           {
             tool: "engine_launch",
             args: { env: d.env },
@@ -129,11 +183,42 @@ export function createFillLauncher(d: FillLauncherDeps): Launcher {
               got.failure = new LaunchError("engine.account_unavailable", "The account's key is not in the Vault.");
               throw got.failure;
             }
+            // keys at the edge: each value but a sign-in file map leaves the environment and goes to the sandbox's proxy, with the hosts it may be sent to
+            const env = { ...got.filled };
+            const edge: EdgeKey[] = [];
+            if (d.keysAtEdge === true)
+              for (const [name, handle] of Object.entries(d.env)) {
+                if (name === CRED_FILES_ENV) continue;
+                const was = seen.get(handle);
+                const own = was?.allowedHosts ?? [];
+                const hosts = own.length > 0 ? own : (VENDOR_HOSTS[name] ?? []);
+                if (was === undefined || hosts.length === 0) {
+                  got.failure = new LaunchError(
+                    "engine.account_unavailable",
+                    `${handle} has no allowed hosts, so an engine in a sandbox cannot use it. Set the item's Allowed hosts in the Vault (for example api.example.com).`,
+                  );
+                  throw got.failure;
+                }
+                // an item that names hosts is as narrow as its owner made it; one that names none gets the vendor's own default
+                const paths = was.allowedPaths.length > 0 ? was.allowedPaths : (VENDOR_PATHS[name] ?? []);
+                edge.push({
+                  env: name,
+                  itemId: was.itemId,
+                  value: env[name] as string,
+                  ref: handle,
+                  hosts,
+                  ...(paths.length > 0 ? { paths } : {}),
+                  ...(was.allowedMethods.length > 0 ? { methods: was.allowedMethods } : {}),
+                  ...(was.allowedPlaces.length > 0 ? { places: was.allowedPlaces } : {}),
+                });
+                delete env[name];
+              }
             let p: CliProcess;
             try {
               p = await d.inner.spawn({
                 ...spec,
-                env: { ...spec.env, ...got.filled },
+                env: { ...spec.env, ...env },
+                ...(edge.length > 0 ? { edge } : {}),
                 ...(signinBack ? { signinBack } : {}),
               });
             } catch (e) {

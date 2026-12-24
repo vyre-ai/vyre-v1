@@ -1,0 +1,9 @@
+- When a goal's budget is used up, "Raise to ..." sits on the question, on the goal's page and in the chat. Pressing it, or Carry on, wakes the agent at once.
+- A goal's page shows what its budget counted, with cents, and calls agents by their names.
+- When you count a goal by hand, you set the number on its page. The history shows who changed it.
+- A goal that is over says "Done", "Deadline missed" or "Stopped" with the day, counts no more days, and calls unfinished work "left open".
+- The card about paused check-ins names the reason that is true now. If you press Done and it still fails, you are asked again.
+- Search shows a task and its own chat as one line.
+- Goals: when Vyre stops at a bad moment, a goal's pause, its question to the owner, the counted money and a pressed Done are saved together, so nothing is asked twice or lost.
+- Money: when one open AI connection answers several chats, each answer is checked against the budget of its own chat and booked there. A private chat no longer opens a way around a project's budget, nor gets stopped by it.
+- Goals: when a goal gets a new owner, the budget question goes to the new owner and leaves the old one, also when Vyre stops halfway. A goal paused on its budget says so once.

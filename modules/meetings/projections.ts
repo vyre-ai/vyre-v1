@@ -32,7 +32,7 @@ export interface MeetCtx {
     payload: unknown,
     opts?: { vis?: "space" | "participants" | "owner" | "private" },
   ): unknown;
-  call(cap: string, input: unknown): Promise<unknown>;
+  call(cap: string, input: unknown, opts?: { madeFrom?: readonly string[] }): Promise<unknown>;
   schedule?(at: number, cap: string, input: unknown): Promise<string>;
   log: {
     info(msg: string, attrs?: Record<string, unknown>): void;

@@ -1,0 +1,2 @@
+- A routine that runs every few minutes or every hour no longer falls silent for an hour on the night the clocks go back.
+- An agent that sets a routine has to name a place for its time zone, not a clock like "EST" or "GMT+5" that never changes.

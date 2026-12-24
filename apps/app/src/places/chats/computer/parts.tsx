@@ -147,7 +147,7 @@ export function Desk({
           <View style={s.tbDot} />
           <View style={s.tbUrl}>
             <Text numberOfLines={1} style={s.tbUrlText}>
-              forms.northwind.example/intake/rivera
+              forms.example.com/intake
             </Text>
           </View>
         </View>
@@ -159,10 +159,10 @@ export function Desk({
             </Text>
           </View>
           <View style={s.fld}>
-            <Text style={s.fldText}>elena@riveraholdings.example</Text>
+            <Text style={s.fldText}>name@example.com</Text>
           </View>
           <View style={s.fld}>
-            <Text style={s.fldText}>•••••••• #Northwind_Forms</Text>
+            <Text style={s.fldText}>••••••••</Text>
           </View>
           <View style={[s.ln, { width: "70%" }]} />
           <View style={[s.ln, { width: "52%" }]} />

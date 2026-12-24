@@ -21,6 +21,9 @@ import { issueSessionToken } from "../src/daemon/session.ts";
 import type { Handler } from "../src/invoke.ts";
 import { isHostService, isSystemCall, isTenantService, isTrustedService } from "../../lib/trust.ts";
 
+// these tests send details an action does not declare on purpose, as an attacker would: they are taken off, as in the product, instead of failing the call
+process.env["VYRE_TEST_UNDECLARED"] = "allow";
+
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
     ok: true,
@@ -221,16 +224,19 @@ test("every module trust of kind service is reviewed: the sites below are the wh
   assert.deepEqual(
     found.sort(),
     [
+      "access/handlers/check.ts", // names what kind of member somebody in a chat is, for the check of who may read there; it gives a service nothing. Read by checker and the lead, 23 Dec 2026
       "automations/handlers/triggers.ts", // an Automation's own Run: which vault names a tenant service may use (a restriction, not a power)
       "chat/handlers/private.ts", // the engine runtime opens a private chat only for its owner (asker equals owner, and only an agent or the host)
       "devices/handlers/register.ts", // devices.register: kind service AND id svc_host
       "forms/handlers/submit.ts", // a public form submits as its own svc_form_<id> and may not use another form's
+      "gate/handlers/hold-places.ts", // names who a share is for on the card that asks a person; every name is read as that person, and a service gets nothing from it
       "engine/step-turn.ts", // an AI step run by a service caller may use only the Space's shared accounts, never a person's own (a restriction, not a power)
       "git/handlers/ops.ts", // a label in a log line, not a decision
       "goals/projections.ts", // display only: whether an Activity sentence names who did it; no access or trust decision. Reviewed by the lead, 13 Nov 2026.
       "members/handlers/invite.ts", // the join retry reads the audit log for role and group changes made to the invited person since the step failed; read only (lane f-revoke, signed: lead, 12 Nov 2026)
       "spaces/handlers/extra/core.ts", // spaces.delete_due runs only for the host's minute job, so a person or agent cannot trigger a due deletion early
       "tasks/handlers/state.ts", // automation.* notes are taken at create only from a service; every reader honours them only when createdBy is that automation's own svc_<id>, so any other service's note is inert, and after create they are server-only (r-runsas, 12 Nov)
+      "tv/handlers/show.ts", // a TV reads the slides as itself: kind service AND the id of a screen a person let in. Read by checker and the lead, 23 Dec 2026
       "telephony/projections.ts", // classifies who started a call for the log, not a decision
     ].sort(),
   );

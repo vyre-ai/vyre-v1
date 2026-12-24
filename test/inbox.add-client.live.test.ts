@@ -11,6 +11,7 @@ import type { FetchFn } from "../host/src/platform/probes.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../host/src/daemon/daemon.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
+import { mailArrives } from "./mail-arrives-kit.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -92,7 +93,7 @@ test("add as a client: the contact, the linked conversation, both attachments in
         privacy: "space",
       })
     ).mailbox;
-    const ingested = (await as(d, "usr_olivia", "mail.ingest", {
+    const ingested = (await mailArrives(d, async () => as(d, "usr_olivia", "mail.ingest", {
       source: "imap",
       mailboxId: box.id,
       providerId: "prov-1",
@@ -107,7 +108,7 @@ test("add as a client: the contact, the linked conversation, both attachments in
         { name: "id.txt", mime: "text/plain", size: 8, blobId: await blob(d, "ID PAPER") },
         { name: "letter.txt", mime: "text/plain", size: 11, blobId: await blob(d, "SIGNED LETT") },
       ],
-    })) as { messageId: string; linked: string; conversationId: string };
+    }))) as { messageId: string; linked: string; conversationId: string };
     assert.equal(ingested.linked, "none", "a stranger stays unmatched");
     assert.ok(ingested.conversationId);
     await d.hooks?.pump?.();
@@ -151,6 +152,17 @@ test("add as a client: the contact, the linked conversation, both attachments in
       "usr_noah",
     );
     assert.notEqual(again.status, 200);
+  } finally {
+    await d.stop();
+  }
+});
+
+test("the conversation of a mail thread opens on a started server, and an unknown thread finds nothing", async () => {
+  const d = await boot();
+  try {
+    const box = await as(d, "usr_olivia", "mail.mailbox.create", { kind: "shared", address: "hello@acme.test", title: "Hello", privacy: "space" });
+    assert.ok(box);
+    assert.deepEqual(await as(d, "usr_olivia", "inbox.thread_conversation", { threadId: "nothing_here" }), {});
   } finally {
     await d.stop();
   }

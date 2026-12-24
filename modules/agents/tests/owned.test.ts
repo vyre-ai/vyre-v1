@@ -85,13 +85,18 @@ test("a person who owned nothing else still loses their assistant: it ends with 
   assert.equal(hn.named("agent.deleted").length, 1, "a second delivery does nothing");
 });
 
-test("someone who leaves by themselves hands nothing on: their agents pause with the reason shown and their routines stop", async () => {
+test("an agent that was not handed on when its owner left pauses with the reason shown; their routines stop, a colleague's stays on", async () => {
   const hn = harness();
   const a = (await H["agents.create"]!(hn.person(DANA), { name: "Bookkeeper" })).agent;
   hn.db.run(
     `INSERT INTO agents_routine (id, agentId, ownerId, title, cron, prompt, enabled, createdAt, updatedAt) VALUES ('rtn_1', ?, ?, 'Morning', '0 9 * * *', 'Go', 1, 1, 1)`,
     a.agentId,
     DANA,
+  );
+  hn.db.run(
+    `INSERT INTO agents_routine (id, agentId, ownerId, title, cron, prompt, enabled, createdAt, updatedAt) VALUES ('rtn_leo', ?, ?, 'Morning', '0 9 * * *', 'Go', 1, 1, 1)`,
+    a.agentId,
+    LEO,
   );
   await left(hn.ctx, { payload: { personId: DANA } });
   const row = hn.rows("SELECT paused, pausedReason FROM agents_agent WHERE id = ?", a.agentId)[0]!;
@@ -101,6 +106,7 @@ test("someone who leaves by themselves hands nothing on: their agents pause with
     [a.agentId],
   );
   assert.equal(hn.rows("SELECT enabled FROM agents_routine WHERE id = 'rtn_1'")[0]!["enabled"], 0);
+  assert.equal(hn.rows("SELECT enabled FROM agents_routine WHERE id = 'rtn_leo'")[0]!["enabled"], 1);
 });
 
 test("the wizard's delete goes the one way: the agents leave with agent.deleted, and a private assistant is never among those it moves", async () => {
@@ -144,4 +150,39 @@ test("a person cannot delete their own assistant: they have one for as long as t
     () => H["agents.delete"]!(hn.person(DANA), { agentId: id }),
     (e: any) => e?.error?.code === "validation.precondition_failed",
   );
+});
+
+test("a routine that is kept back is neither handed on, paused nor deleted by the wizard, and each names the agent it runs on", async () => {
+  const hn = harness();
+  const a = (await H["agents.create"]!(hn.person(DANA), { name: "Bookkeeper" })).agent;
+  for (const id of ["rtn_open", "rtn_hush"])
+    hn.db.run(
+      `INSERT INTO agents_routine (id, agentId, ownerId, title, cron, prompt, enabled, createdAt, updatedAt) VALUES (?, ?, ?, 'Morning', '0 9 * * *', 'Go', 1, 1, 1)`,
+      id,
+      a.agentId,
+      DANA,
+    );
+  const on = hostCalls["agents.owned_by"](hn.ctx as never, { person: DANA }).routines.on;
+  assert.deepEqual(
+    on.map((r) => [r.routineId, r.agentId, r.ownerId]),
+    [
+      ["rtn_open", a.agentId, DANA],
+      ["rtn_hush", a.agentId, DANA],
+    ],
+  );
+  const act = (action: string, to?: string) =>
+    hostCalls["agents.reassign_owned"](hn.ctx as never, {
+      person: DANA,
+      kind: "routines",
+      action,
+      ...(to ? { to } : {}),
+      keep: ["rtn_hush"],
+    });
+  const hush = () => ({ ...hn.rows("SELECT ownerId, enabled FROM agents_routine WHERE id = 'rtn_hush'")[0] });
+  assert.equal(await act("pause"), 1);
+  assert.deepEqual(hush(), { ownerId: DANA, enabled: 1 });
+  assert.equal(await act("delete"), 1);
+  assert.deepEqual(hush(), { ownerId: DANA, enabled: 1 });
+  assert.equal(await act("reassign", LEO), 0);
+  assert.deepEqual(hush(), { ownerId: DANA, enabled: 1 });
 });

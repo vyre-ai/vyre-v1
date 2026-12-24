@@ -11,7 +11,7 @@ Start signing in again; returns the provider sign-in address when one is needed
 | Grant level | manage |
 | Risk | medium |
 | Resource | connection (/connectionId) |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

@@ -39,7 +39,7 @@ const wordsOf = (json, fallback) =>
   json && json.error && typeof json.error.message === "string" ? json.error.message : fallback;
 
 function show(...nodes) {
-  app.replaceChildren(...nodes);
+  app.replaceChildren(...nodes.filter((n) => n != null && n !== false));
   const head = app.querySelector("h1");
   if (head) {
     head.setAttribute("tabindex", "-1");

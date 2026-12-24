@@ -23,6 +23,7 @@ import {
   strOrNull,
 } from "../projections.ts";
 import type { MailCtx, Party, Row } from "../projections.ts";
+import { draftRead, htmlAsWords, mustBeAsRead, stampOf, wordsAsHtml } from "./draft-read.ts";
 
 export interface DraftIn {
   mailboxId: string;
@@ -36,12 +37,15 @@ export interface DraftIn {
   replyToMessageId?: string;
   contactId?: string;
   draftId?: string;
+  /** The mark from mail.message.get: the save is refused when the draft changed since. */
+  stamp?: string;
   idempotencyKey: string;
 }
 
 export interface DraftOut {
   draftId: string;
   gateLine?: string;
+  stamp?: string;
 }
 
 export interface MessageRowOut {
@@ -104,7 +108,8 @@ export async function draft(ctx: MailCtx, input: DraftIn): Promise<DraftOut> {
     first(ctx.db.all(`SELECT "refId" FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, input.idempotencyKey, "draft")),
     "refId",
   );
-  if (prior) return answer(ctx, prior);
+  if (prior) return { ...answer(ctx, prior), stamp: await stampOf(draftRead(ctx.db, prior)) };
+  if (input.stamp !== undefined && input.draftId !== undefined) await mustBeAsRead(ctx, input.draftId, input.stamp);
 
   let existing = input.draftId === undefined ? null : loadDraft(ctx, input.draftId);
   if (input.draftId !== undefined) {
@@ -176,8 +181,14 @@ export async function draft(ctx: MailCtx, input: DraftIn): Promise<DraftOut> {
 
   const subject =
     input.subject ?? (existing ? str(existing, "subject") : parent ? replySubject(str(parent, "subject")) : "");
-  const bodyText = text ?? (existing ? textOf(ctx, str(existing, "id")) : undefined);
-  const bodyHtml = input.html ?? (existing ? htmlOf(ctx, str(existing, "id")) : undefined);
+  // one text, not two: the formatted version and the plain one always say the same
+  const oldText = existing ? textOf(ctx, str(existing, "id")) : undefined;
+  const oldHtml = existing ? htmlOf(ctx, str(existing, "id")) : undefined;
+  const fromHtml = input.html !== undefined && (text === undefined || ctx.principal.kind === "agent");
+  const bodyText = fromHtml ? htmlAsWords(input.html ?? "") : (text ?? (input.html === undefined ? oldText : undefined));
+  const rewritten =
+    text !== undefined && oldHtml !== undefined && text !== (oldText ?? htmlAsWords(oldHtml)) ? text : undefined;
+  const bodyHtml = input.html ?? (rewritten === undefined ? oldHtml : wordsAsHtml(rewritten));
   const contactId = contactFor(
     ctx,
     [input.contactId ?? null, strOrNull(existing, "contactId"), strOrNull(parent, "contactId")],
@@ -215,7 +226,7 @@ export async function draft(ctx: MailCtx, input: DraftIn): Promise<DraftOut> {
       partyJson(lists.to),
       partyJson(lists.cc),
       subject,
-      snippetOf(bodyText, subject),
+      snippetOf(bodyText ?? (bodyHtml === undefined ? undefined : htmlAsWords(bodyHtml)), subject),
       bodyText ?? bodyHtml ?? "",
       now,
       contactId,
@@ -251,7 +262,7 @@ export async function draft(ctx: MailCtx, input: DraftIn): Promise<DraftOut> {
       partyJson(lists.to),
       partyJson(lists.cc),
       subject,
-      snippetOf(bodyText, subject),
+      snippetOf(bodyText ?? (bodyHtml === undefined ? undefined : htmlAsWords(bodyHtml)), subject),
       bodyText ?? bodyHtml ?? "",
       now,
       contactId,
@@ -309,7 +320,7 @@ export async function draft(ctx: MailCtx, input: DraftIn): Promise<DraftOut> {
   if (draftedBy) payload.byAgent = draftedBy;
   if (contactId) payload.contactId = contactId;
   ctx.emit("mail_draft.saved", `mail_message/${draftId}`, payload);
-  return answer(ctx, draftId);
+  return { ...answer(ctx, draftId), stamp: await stampOf(draftRead(ctx.db, draftId)) };
 }
 
 export async function draftsList(
@@ -511,7 +522,7 @@ function rowOut(row: Row, ctx?: MailCtx): MessageRowOut {
 /**
  * The contact a draft belongs to (By contact shows only messages and drafts to or from that contact). A recipient that already carries a contact says which; otherwise the contact the draft came
  * with (the agent's own, or the thread's) holds only if a TO recipient is an address that contact has written from or been written to at; a draft to someone else belongs to no one's view but its thread.
- * Only the people a draft is addressed to count: someone on Cc (Aliza, copied on two contacts' threads) never files it under herself or under the other contact.
+ * Only the people a draft is addressed to count: someone on Cc (Alina, copied on two contacts' threads) never files it under herself or under the other contact.
  */
 export function contactFor(
   ctx: MailCtx,

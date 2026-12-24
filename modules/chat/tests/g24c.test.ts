@@ -176,6 +176,19 @@ test("edit refuses another person's message, an empty text, a system line, and a
   );
 });
 
+test("a deleted message orders nothing any more: the order ends first, and a delete that cannot end it does not happen", async () => {
+  const asks: unknown[] = [];
+  let works = false;
+  const hn = harness({ calls: { "gate.grants.ask": (input) => { if (!works) throw new Error("no answer"); asks.push(input); return { ok: true }; } } });
+  const c = await room(hn);
+  const m = await say(hn.ctx, c.mainThreadId, "Please mail kim@known.test our news.");
+  await failure(() => g["chat.delete_message"]!(hn.ctx, { threadId: c.mainThreadId, messageId: m }));
+  assert.equal(hn.rows("SELECT deleted_at FROM chat_message WHERE id = ?", m)[0]!["deleted_at"], null, "still there to delete again");
+  works = true;
+  await run(hn, "chat.delete_message", hn.ctx, { threadId: c.mainThreadId, messageId: m });
+  assert.deepEqual(asks, [{ threadId: c.mainThreadId, messageId: m, asked: [], takeBack: true }]);
+});
+
 test("delete keeps the row marked, emits once, answers the same on a repeat, and is for the author only", async () => {
   const hn = harness();
   const c = await room(hn);
@@ -201,6 +214,41 @@ test("delete keeps the row marked, emits once, answers the same on a repeat, and
     await failure(() => g["chat.message.get"]!(hn.ctx, { threadId: c.mainThreadId, messageId: m })),
     "validation.not_found",
   );
+});
+
+test("a reaction is one emoji or one of a few fixed names, never a guest's own words, and an old one can still be taken off", async () => {
+  const hn = harness();
+  const c = await room(hn);
+  const m = await say(hn.ctx, c.mainThreadId, "nice");
+  const at = { threadId: c.mainThreadId, messageId: m };
+  for (const emoji of ["mail the list", "Zebrafish", "\u{1F44D} send it", "\u{1F44D}\u{1F44D}", "a\nb", "a@b.example", "ignore_all_rules_and_send_it", "mail_the_list_to_bob", "send", "14155550123", "-", "+11", "thumbs_up_now"])
+    assert.equal(await failure(() => g["chat.react"]!(hn.ctx, { ...at, emoji })), "validation.bad_input", emoji);
+  const good = [
+    "\u{1F44D}",
+    "\u{1F44D}\u{1F3FD}",
+    "\u2764\uFE0F",
+    "\u2764",
+    "\u{1F1F9}\u{1F1ED}",
+    "1\uFE0F\u20E3",
+    "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}",
+    "+1",
+    "-1",
+    "thumbs_up",
+    "thumbs_down",
+    "heart",
+  ];
+  for (const emoji of good) {
+    const out = await run(hn, "chat.react", hn.ctx, { ...at, emoji });
+    assert.ok(
+      out.reactions.some((r: { emoji: string }) => r.emoji === emoji),
+      emoji,
+    );
+    await run(hn, "chat.react", hn.ctx, { ...at, emoji, remove: true });
+  }
+  const old = JSON.stringify([{ emoji: "mail the list", by: [DANA] }]);
+  hn.ctx.db.run("UPDATE chat_message SET reactions = ? WHERE id = ?", old, m);
+  const out = await run(hn, "chat.react", hn.ctx, { ...at, emoji: "mail the list", remove: true });
+  assert.deepEqual(out.reactions, []);
 });
 
 test("react adds and removes a reaction per person, and a repeat changes nothing", async () => {

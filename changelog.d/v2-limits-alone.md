@@ -1,0 +1,1 @@
+An agent working in an invite-only channel or a closed project, or in a chat copied, carried on or taken out from one, can no longer take its words outside without a question when only one person is in there.

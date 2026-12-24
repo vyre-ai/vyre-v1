@@ -11,7 +11,7 @@ Finish connecting my GitHub: GitHub sent me back with a code; trade it, learn wh
 | Grant level | use |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

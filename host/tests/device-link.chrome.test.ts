@@ -142,6 +142,7 @@ test("the Space's port asks the person's computer, sends what follows to the one
     space: "spc_a",
     thread: "thr_1",
     timeoutMs: 30_000,
+    person: "usr_olivia",
   });
   assert.equal(out["heldId"], "hld_ab12");
   assert.deepEqual(
@@ -156,10 +157,13 @@ test("the Space's port asks the person's computer, sends what follows to the one
     { nodeId: "device:d1", person: "usr_olivia" },
     { event: "frame", agent: "agt_scout", site: "mail.test", thumb: "data:image/jpeg;base64,AA==" },
   );
-  assert.equal((await remote.port.held("hld_ab12"))!.card!["to"], "d@x.test");
-  assert.equal(remote.port.frame("agt_scout")!.site, "mail.test");
-  remote.port.drop("hld_ab12");
-  remote.port.takeOver("agt_scout");
+  assert.equal((await remote.port.held("hld_ab12", "usr_olivia"))!.card!["to"], "d@x.test");
+  assert.equal(await remote.port.held("hld_ab12", "usr_noah"), null, "it is Olivia's card and nobody else's");
+  assert.equal(remote.port.frame("agt_scout", "usr_olivia")!.site, "mail.test");
+  assert.equal(remote.port.frame("agt_scout", "usr_noah"), null, "nor her picture");
+  remote.port.drop("hld_ab12", "usr_noah"); // not his: nothing is asked of her computer
+  remote.port.drop("hld_ab12", "usr_olivia");
+  remote.port.takeOver("agt_scout", "usr_olivia");
   await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(
     asked.slice(2).map((a) => [a[0], a[1]]),
@@ -184,16 +188,18 @@ test("the server uses its own Chrome first and the person's computer second, and
     drop: () => {
       log.push(`${name} drop`);
     },
+    jobDone() {},
     takeOver() {},
     watch() {},
+    linkHold() {},
   });
   const p = composePorts(mk("local", false), mk("remote", true));
   assert.equal(await p.available({ space: "spc_a", person: "usr_olivia" }), true);
-  await p.call({ tool: "chrome_snapshot", args: {}, agent: { id: "a", name: "a" }, space: "spc_a", timeoutMs: 1 });
+  await p.call({ tool: "chrome_snapshot", args: {}, agent: { id: "a", name: "a" }, space: "spc_a", timeoutMs: 1, person: "usr_olivia" });
   assert.deepEqual(log, ["remote call"]);
   const q = composePorts(mk("local", true), mk("remote", true));
   await q.available({ space: "spc_a", person: "usr_olivia" });
-  await q.call({ tool: "chrome_snapshot", args: {}, agent: { id: "a", name: "a" }, space: "spc_a", timeoutMs: 1 });
+  await q.call({ tool: "chrome_snapshot", args: {}, agent: { id: "a", name: "a" }, space: "spc_a", timeoutMs: 1, person: "usr_olivia" });
   assert.equal(log.at(-1), "local call");
   assert.equal(await composePorts(mk("l", false), mk("r", false)).available({ space: "s", person: "p" }), false);
 });

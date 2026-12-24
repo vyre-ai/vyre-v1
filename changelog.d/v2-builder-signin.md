@@ -1,0 +1,1 @@
+- A new company with only a Claude or ChatGPT plan can sign in with it from the first screen, not only paste a key.

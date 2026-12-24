@@ -8,9 +8,9 @@ import { AutomationsDataProvider } from "../canvas/data.tsx";
 import { createSampleAutomations, northwind } from "../sidebar/sample.ts";
 import { BuilderPage } from "./BuilderPage.tsx";
 
-const open = async (id: string, extra: Record<string, unknown> = {}) => {
+const open = async (id: string, extra: Record<string, unknown> = {}, space = northwind) => {
   installDom();
-  const s = createSampleAutomations(northwind);
+  const s = createSampleAutomations(space);
   const root = await mount(
     createRoot,
     <AutomationsDataProvider value={s.data}>
@@ -198,4 +198,25 @@ test("Rename on the page asks for the name and writes it with one update", async
   const { s, root } = await open("aut_digest");
   await menu(root, "Rename…");
   assert.ok(find(root, "text-ask"), "the name is asked for");
+});
+
+test("an automation from before writers were kept asks once whether its steps are yours; another one does not", async () => {
+  const old = { ...northwind, specs: northwind.specs.map((x) => (x.id === "aut_digest" ? { ...x, unkept: true } : x)) };
+  const { s, root } = await open("aut_digest", {}, old);
+  assert.match(textOf(find(root, "steps-unkept")!), /Read them/);
+  await press(find(root, "steps-are-mine"));
+  await flush();
+  assert.deepEqual(calls(s, "automations.confirm_mine").map((c) => c.input), [{ automationId: "aut_digest", expectedVersion: 2 }]);
+  assert.equal(find(root, "steps-unkept"), null, "answered");
+  assert.equal(textOf(find(root, "builder-note")!), "These steps are yours now.");
+  const other = await open("aut_digest");
+  assert.equal(find(other.root, "steps-unkept"), null);
+});
+
+test("the question about the steps waits while an edit is open: it is about the live steps", async () => {
+  const old = { ...northwind, specs: northwind.specs.map((x) => (x.id === "aut_digest" ? { ...x, unkept: true } : x)) };
+  const { root } = await open("aut_digest", { initialSelected: "post" }, old);
+  assert.ok(find(root, "steps-unkept"));
+  await press(find(root, "delete-step"));
+  assert.equal(find(root, "steps-unkept"), null);
 });

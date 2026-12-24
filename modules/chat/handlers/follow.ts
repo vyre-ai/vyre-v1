@@ -4,7 +4,7 @@
 //   chat_thread_follow   (thread, principal, mode)   mode 'mute' or 'left'; no row is plain following (or not being in it at all)
 import { addMember, askerOf, isMember, membersOf, messageBy, raise, refOf, threadBy } from "../projections.ts";
 import type { ChatCtx, ThreadRec } from "../projections.ts";
-import { load } from "./g24a.ts";
+import { load } from "./load.ts";
 
 type Row = Record<string, unknown>;
 type Mode = "mute" | "left";

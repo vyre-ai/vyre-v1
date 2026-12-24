@@ -154,8 +154,9 @@ test("a wait step parks the Run, the clock resumes it, and the steps after it ru
 
 test("a Run the last server left queued is driven to its end when the next one starts", async () => {
   const dir = seededDir();
-  // the first server has no hooks, so nothing drives: the Run is made and left queued, as if the server had stopped right after it started
-  let d = await boot(dir, { hooks: [] });
+  // the first server's timers never come round, so nothing drives: the Run is made and left queued, as if the server had stopped
+  // right after it started
+  let d = await boot(dir, { intervals: { fast: 3_600_000, slow: 3_600_000, encryption: 3_600_000, commands: 3_600_000, hooks: 3_600_000, tick: 3_600_000 } });
   let runId = "";
   try {
     const id = await automation(d, "recover-note", [mk("note", "Made after a restart")]);
@@ -196,6 +197,8 @@ async function lostAccessMidRun(
       [{ id: "pause", key: "wait", input: { forDuration: "2s" } }, mk("after", title)],
       NOAH,
     );
+    // a personal automation is its owner's alone, so the owner lets Olivia follow it to watch what happens
+    await ok(d, "/v1/automations/followers/add", { automationId: id, follower: "usr_olivia", idempotencyKey: `follow-${name}` }, NOAH);
     const runId = await runOf(d, id, `run-${name}`, NOAH);
     await until("the run to wait", 10_000, async () => ((await statusOf(d, runId)) === "waiting" ? true : undefined));
     await lose(d);
@@ -244,22 +247,34 @@ test("a step is authorized when it runs: a person suspended while their Run wait
     false,
   ));
 
-// members.remove cannot remove a person of the seeded Space yet: it unassigns the roles by the names the seed stores, and access.roles.unassign wants rol_ ids (reported to the lead). The refusal of a removed
-// person is proven below on the executor itself (runs.queue.test.ts) until then; this is the booted version, a todo that runs and prints.
-test("a step is authorized when it runs: a person removed while their Run waits has the Run fail by name", () =>
-  lostAccessMidRun(
-    "removed",
-    async (d) => {
-      const preview = await ok(d, "/v1/members/remove_preview", { personId: "usr_noah" });
-      const items = preview["items"] as { kind: string; defaultAction: string; options: string[] }[];
-      // keep what Noah owns with Olivia, so the Run is not stopped by the wizard: it must fail on its own step
-      const plan = items.map((i) =>
-        i.options.includes("reassign")
-          ? { kind: i.kind, action: "reassign", to: "usr_olivia" }
-          : { kind: i.kind, action: i.defaultAction },
-      );
-      await ok(d, "/v1/members/remove", { personId: "usr_noah", plan, reason: "test" });
-    },
-    /no longer a member/,
-    true,
-  ));
+test("a step is authorized when it runs: a person removed while their Run waits has the Run fail by name", async () => {
+  const d = await boot(seededDir());
+  try {
+    const title = "Made by removed";
+    const id = await automation(d, "removed-note", [{ id: "pause", key: "wait", input: { forDuration: "2s" } }, mk("after", title)], NOAH);
+    await ok(d, "/v1/automations/followers/add", { automationId: id, follower: "usr_olivia", idempotencyKey: "follow-removed" }, NOAH);
+    const runId = await runOf(d, id, "run-removed", NOAH);
+    await until("the run to wait", 10_000, async () => ((await statusOf(d, runId)) === "waiting" ? true : undefined));
+    const preview = await ok(d, "/v1/members/remove_preview", { personId: "usr_noah" });
+    const items = preview["items"] as { kind: string; defaultAction: string; options: string[] }[];
+    // keep what Noah owns with Olivia, so the Run is not stopped by the wizard: it must fail on its own step
+    const plan = items.map((i) =>
+      i.options.includes("reassign")
+        ? { kind: i.kind, action: "reassign", to: "usr_olivia" }
+        : { kind: i.kind, action: i.defaultAction },
+    );
+    await ok(d, "/v1/members/remove", { personId: "usr_noah", plan, reason: "test" });
+    // what it did for Noah stays his, so the new owner cannot open that Run: she is told by a task that it stopped, and why
+    const told = await until("the new owner to be told the run stopped", 20_000, async () =>
+      ((await ok(d, "/v1/tasks/list", { scope: "mine" }))["tasks"] as { summary?: string; source?: { id?: string } }[]).find(
+        (t) => t.source?.id === runId,
+      ),
+    );
+    assert.match(String(told.summary), /no longer a member/);
+    assert.equal((await call(d, "/v1/runs/get", { runId })).status, 404, "a Run from before stays with the person who left");
+    await new Promise((r) => setTimeout(r, 1_500)); // time for a stray step to show itself
+    assert.equal(await hasNote(d, title), false, "the step after the wait never ran");
+  } finally {
+    await d.stop();
+  }
+});

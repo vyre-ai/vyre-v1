@@ -1,0 +1,2 @@
+- On a Vyre server, a command can use a saved key without the agent ever holding it, inside its own computer too. A new small service beside Vyre (key-helper) puts the key into requests to the sites the key is allowed for, only while the command runs.
+- The approval card for such a key says how long it can be used and by whom.

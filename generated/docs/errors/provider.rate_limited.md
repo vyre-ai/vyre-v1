@@ -11,6 +11,7 @@ HTTP 502. Retryable: yes.
 - engine.step_turn
 - google.gmail.send_message
 - google.user.send_message
+- huddles.say
 - mail.send
 - mail.send_as
 - mailgun.send_email
@@ -20,6 +21,7 @@ HTTP 502. Retryable: yes.
 - talk.connect
 - talk.session
 - talk.space.connect
+- talk.speak
 - telephony.send_sms
 - twilio.call.create
 - twilio.sms.send

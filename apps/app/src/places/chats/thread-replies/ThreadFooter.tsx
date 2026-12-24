@@ -212,7 +212,7 @@ export function ThreadFooter({
         <View style={st.face}>
           <Face name={nameOf(s?.lastBy?.id ?? "")} seedId={s?.lastBy?.id} kind="agent" size={18} />
         </View>
-        {/* two lines, so on a phone the act stays readable ("Waiting for your OK · message Aliza Rizvi" was cut to "messag...") */}
+        {/* two lines, so on a phone the act stays readable ("Waiting for your OK · message Alina Ashby" was cut to "messag...") */}
         <Text testID={`${testID}-waiting`} numberOfLines={2} style={st.doneText}>
           <Text style={st.warn}>{f.head}</Text>
           {f.waiting.line !== "" ? ` \u00b7 ${f.waiting.line}` : ""}

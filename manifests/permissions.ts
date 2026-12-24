@@ -87,7 +87,7 @@ export const PERMISSIONS: PermissionDef[] = [
   perm(
     "files.share_external",
     "files",
-    "Share files outside the Space",
+    "Take back outside links to files",
     "medium",
     ["owner", "admin"],
     ["file", "folder"],

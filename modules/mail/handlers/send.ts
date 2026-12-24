@@ -16,6 +16,7 @@
 // DECISION: with no public address there is no link to give. A mailing to several people is refused in those words; one email to one person (an appointment confirmation) goes out without the link.
 // DECISION: consent 'unknown' sends (opt-out regime: STOP, UNSUBSCRIBE and bounces write the suppression list). Only an explicit
 // 'denied', Do-not-contact or an email opt-out refuses.
+import { saidNo } from "../../../lib/provider-no.ts";
 import { HostError, fail } from "../../../host/src/routes/errors.ts";
 import { isTenantService } from "../../../lib/trust.ts";
 import {
@@ -58,6 +59,13 @@ import { footerHtml, footerText, hasPublicAddress, unsubscribeLink } from "./uns
 import { MAX_HELD, autoReplyGuard, noteAutoSend, openHeld, recordHeld } from "./extra/inbound.ts";
 import { adoptChild, ownRetry, providerKeyOf, recordSentBy, recordTrail } from "./extra/delivery.ts";
 import { fillSend } from "./extra/template.ts";
+import { isPinned, keepDraft, readWords } from "./read-words.ts";
+import { draftRead, htmlAsWords, mustBeAsRead, wordsAsHtml } from "./draft-read.ts";
+import { cleanCall } from "../../../lib/clean-mail.ts";
+import { draft } from "./drafts.ts";
+import { keepForUndo } from "./undo.ts";
+import { refusedSend } from "./shown-all.ts";
+import { noEffect } from "../../../kernel/src/idempotency/index.ts";
 
 // ---- shapes
 
@@ -85,7 +93,11 @@ export interface SendIn {
   replyToMessageId?: string;
   contactId?: string;
   draftId?: string;
+  /** The mark from mail.message.get on that draft. With it the stored draft is what goes out, and nothing goes when it changed. `text` then is a person's last edit, saved first. */
+  stamp?: string;
   sendAt?: number;
+  /** Seconds to hold the message before it goes, so the sender can undo it (mail.send_cancel). 0 sends now. Unset: 10 for a person at a screen, 0 for everyone else. 30 at most. */
+  holdFor?: number;
   /** Carry an unsubscribe link and the List-Unsubscribe headers. */
   unsubscribe?: boolean;
   /** A named template (mail.template.*) in place of subject and text, filled from the record and vars; the document's own version wins when documentId names one. */
@@ -99,6 +111,8 @@ export interface SendIn {
 export interface SendOut {
   messageId?: string;
   status: "queued" | "sent" | "held" | "suppressed";
+  /** When a queued message leaves; until then it can be undone. */
+  holdUntil?: number;
   taskId?: string;
   suppressed: string[];
   /** Why a message is queued when the Space's sending window or speed limit held it, and when it leaves. */
@@ -134,6 +148,9 @@ export interface PreviewOut {
   providerRoute: Route;
 }
 
+/** How long a person's send waits at a screen before it goes, and the most anyone may ask for. */
+export const DEFAULT_HOLD_S = 10;
+export const MAX_HOLD_S = 30;
 export const TRACE_HEADER = "X-Vyre-Trace";
 export const AGENT_LINE = "Drafted by an agent";
 const AGENT_TEXT = `\n\n-- \n${AGENT_LINE}`;
@@ -321,7 +338,11 @@ function compose(ctx: SendCtx, input: SendAsIn | SendIn, draft: Row | null): Com
   const lists = dedupe(to, cleanParties(ctx, input.cc, "Cc"), cleanParties(ctx, input.bcc, "Bcc"));
   const body = draft ? bodyOf(ctx, str(draft, "id")) : null;
   const textBody = input.text ?? strOrNull(body, "text") ?? undefined;
-  const htmlBody = input.html ?? strOrNull(body, "html") ?? undefined;
+  const kept = strOrNull(body, "html") ?? undefined;
+  // words typed over a formatted draft make its formatted version new, so both say the same
+  const typed = input.html === undefined && input.text !== undefined && kept !== undefined;
+  const htmlBody =
+    input.html ?? (typed && input.text !== (strOrNull(body, "text") ?? htmlAsWords(kept)) ? wordsAsHtml(input.text ?? "") : kept);
   if (!textBody && !htmlBody) bad(ctx, "A message needs a text or an html body.");
   const files = input.attachments ?? [];
   for (const f of files) if (!isId("fil", f)) bad(ctx, "Attachment id is not valid.");
@@ -339,6 +360,19 @@ function compose(ctx: SendCtx, input: SendAsIn | SendIn, draft: Row | null): Com
   };
 }
 
+/**
+ * The Gate and the approval card judge the recipients the request names, and a stored draft goes to its own. When an agent or an automation sends one, the request must name everybody the draft reaches,
+ * or a yes for one person would carry the mail to another. The same for a request a person approved on a card: the card showed the request, not the draft. A person pressing Send sees the draft itself.
+ */
+function namesAll(ctx: SendCtx, asked: SendIn, stored: SendIn): SendIn {
+  if (actorOf(ctx.principal.kind, ctx.origin) === "person" && ctx.approvedBy === undefined) return stored;
+  const named = new Set(addressesOf(asked).map(normalizeEmail));
+  const unnamed = addressesOf(stored).filter((a) => !named.has(normalizeEmail(a)));
+  if (unnamed.length > 0)
+    refuse(ctx, `Not sent. This draft also goes to ${unnamed.join(", ")}. Name everyone it goes to, or change the draft.`);
+  return stored;
+}
+
 /** A body that ends in a cut-off marker: a preview or a draft cut short, never a finished email. */
 const CUT_OFF = /(?:\.\.\.|\u2026)\s*$/;
 
@@ -349,14 +383,16 @@ const CUT_OFF = /(?:\.\.\.|\u2026)\s*$/;
 function asStored(ctx: SendCtx, input: SendIn, draft: Row): SendIn {
   const body = bodyOf(ctx, str(draft, "id"));
   const text = strOrNull(body, "text") ?? strOrNull(body, "html") ?? "";
-  if (CUT_OFF.test(text) && num(draft, "version") <= 1)
+  if (CUT_OFF.test(text) && num(draft, "version") <= 1 && strOrNull(draft, "draftedByAgent"))
     refuse(
       ctx,
       "This draft ends in a cut-off marker, so it looks like a preview, not a finished email. Open it, finish it and send again. Nothing was sent.",
     );
-  const { text: _t, html: _h, ...rest } = input;
+  const { text: _t, html: _h, stamp: _s, attachments: _a, ...rest } = input;
+  const { files } = draftRead(ctx.db, str(draft, "id"));
   return {
     ...rest,
+    ...(files.length ? { attachments: files } : {}),
     to: readParties(str(draft, "toAddresses")),
     cc: readParties(str(draft, "ccAddresses")),
     bcc: readParties(strOrNull(body, "bcc") ?? "[]"),
@@ -365,6 +401,51 @@ function asStored(ctx: SendCtx, input: SendIn, draft: Row): SendIn {
     ...(strOrNull(body, "html") ? { html: str(body, "html") } : {}),
     ...(strOrNull(draft, "contactId") ? { contactId: str(draft, "contactId") } : {}),
   };
+}
+
+/** Refuses a Send that would take out more than the request shows (shown-all.ts). */
+function mustHaveShownAll(ctx: SendCtx, asked: SendIn, leaving: SendIn, draftId: string): void {
+  const read = draftRead(ctx.db, draftId);
+  const why = refusedSend(asked, {
+    to: leaving.to ?? [],
+    cc: leaving.cc ?? [],
+    bcc: leaving.bcc ?? [],
+    subject: leaving.subject ?? "",
+    text: leaving.text ?? read.text,
+    html: leaving.html ?? read.html,
+    files: leaving.attachments ?? [],
+  });
+  if (why) refuse(ctx, why);
+}
+
+/** The send with its words written out again (lib/clean-mail.ts), so no unseen sign, link, picture or second wording goes with them. */
+function asWords<T extends SendIn>(ctx: SendCtx, input: T, draftId: string): T {
+  const read = draftRead(ctx.db, draftId);
+  if ((input.html ?? read.html) === undefined) {
+    // a plain mail is written out too, so nothing unseen rides behind its words. No draft id on this call: it must not gain a formatted copy
+    const { draftId: _draft, ...plain } = { ...input, text: input.text ?? read.text ?? "" };
+    return { ...(cleanCall(plain as Record<string, unknown>) as unknown as T), draftId };
+  }
+  const text = input.text ?? (input.html === undefined ? (read.text ?? "") : undefined);
+  const call: object = { ...input, ...(text === undefined ? {} : { text, html: "" }) };
+  return cleanCall(call as Record<string, unknown>) as unknown as T;
+}
+
+/** Send pressed on a draft somebody read: refuse if it changed or already waits to go, and save what the person typed over it. */
+async function asShown(ctx: SendCtx, input: SendIn): Promise<void> {
+  const id = input.draftId;
+  if (id === undefined || input.stamp === undefined) return bad(ctx, "A stamp goes with a draft.");
+  if (str(loadPending(ctx, id, input.mailboxId), "status") !== "draft") refuse(ctx, "It is already on its way.");
+  await mustBeAsRead(ctx, id, input.stamp);
+  const typed = input.text;
+  if (typed === undefined || actorOf(ctx.principal.kind, ctx.origin) !== "person" || ctx.approvedBy !== undefined) return;
+  if (typed === draftRead(ctx.db, id).text) return;
+  await draft(ctx, { mailboxId: input.mailboxId, draftId: id, text: typed, idempotencyKey: `${input.idempotencyKey}:edit` });
+}
+
+async function asRead(ctx: SendCtx, pending: Row | null): Promise<void> {
+  const same = pending && readWords(ctx, str(pending, "id"));
+  if (same && !(await same())) refuse(ctx, "This draft changed after you read it. Nothing was sent. Open it and send it again.");
 }
 
 function bodyOf(ctx: SendCtx, id: string): Row | null {
@@ -382,6 +463,8 @@ function loadMailbox(ctx: SendCtx, id: string): Row {
 
 /** Use of the mailbox, plus comms.shared_send on a shared inbox. An agent acting for a person sends from what that person may send from (the kernel's ceiling); a Space rule can turn agent sending off. */
 function authorizeSender(ctx: SendCtx, box: Row): void {
+  // the confirmation of a public booking: the module's own call, from one of the Space's addresses, for a visitor who holds no grant (callerCap is the pipeline's own)
+  if (ctx.callerCap === "bookings.book" && ["service", "shared"].includes(str(box, "kind"))) return;
   // a Space Automation holds `use` on the mailboxes a person's press gave it (modules/automations/grants.ts), so that grant is the whole answer: it has no role to carry comms.shared_send
   const perm = str(box, "kind") === "shared" && !isTenantService(ctx.principal) ? "comms.shared_send" : null;
   const resource = { type: "mailbox", id: str(box, "id") };
@@ -558,29 +641,65 @@ export async function send(ctx: SendCtx, input: SendIn): Promise<SendOut> {
   if (typeof input.idempotencyKey !== "string" || input.idempotencyKey.length === 0)
     bad(ctx, "Idempotency key is required.");
   if (input.sendAt !== undefined && !isInt(input.sendAt)) bad(ctx, "Send time is not valid.");
+  if (input.holdFor !== undefined && (!isInt(input.holdFor) || input.holdFor < 0 || input.holdFor > MAX_HOLD_S))
+    bad(ctx, `Hold time is a whole number of seconds, 0 to ${MAX_HOLD_S}.`);
   const prior = strOrNull(
     first(ctx.db.all(`SELECT "refId" FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, input.idempotencyKey, "send")),
     "refId",
   );
   if (prior) return JSON.parse(prior) as SendOut;
+  // the time to undo it passed or it was undone: a message that was cancelled comes back at its time and sends nothing
+  if (input.draftId !== undefined && isId("eml", input.draftId)) {
+    const undone = first(
+      ctx.db.all(`SELECT id, status FROM mail_message WHERE id = ? AND deleted_at IS NULL`, input.draftId),
+    );
+    if (undone && str(undone, "status") === "cancelled")
+      return remember(ctx, input.idempotencyKey, {
+        messageId: input.draftId,
+        status: "suppressed",
+        suppressed: [],
+        note: "Cancelled before it went out.",
+      });
+  }
   // a template becomes a subject and a body here, once, so a message held for later carries its words and does not fill again
   if (input.templateKey !== undefined) input = await fillSend(ctx, input);
   else if (typeof input.subject !== "string") bad(ctx, "Subject is required.");
+  const asked = input; // what the card or screen says it showed
 
+  if (input.stamp !== undefined) await asShown(ctx, input);
   const pending = input.draftId === undefined ? null : loadPending(ctx, input.draftId, input.mailboxId);
+  // only the scheduled call (its key ends :due) brings a waiting mail out. Send pressed again leaves it waiting, with its time to undo
+  const due = input.idempotencyKey.endsWith(":due");
+  if (pending && str(pending, "status") === "queued" && !due && input.holdFor === undefined && input.sendAt === undefined && !ownRetry(ctx, input.idempotencyKey))
+    return remember(ctx, input.idempotencyKey, { messageId: str(pending, "id"), status: "queued", suppressed: [] });
   // An agent's draft goes out as it is stored: its own words, recipients, Cc and subject, whatever a composer or a card holds at the moment of Send (the person edits it with mail.draft first). Never a preview.
-  if (pending && strOrNull(pending, "draftedByAgent") && str(pending, "status") === "draft")
-    input = asStored(ctx, input, pending);
+  if (pending && (strOrNull(pending, "draftedByAgent") || input.stamp !== undefined) && str(pending, "status") === "draft") {
+    const stored = asStored(ctx, input, pending);
+    // a yes on a card sends what the card showed, edits made there included, and the check below refuses a draft that changed since
+    if (!isPinned(str(pending, "id"))) input = namesAll(ctx, input, stored);
+  }
+  // a yes covers the files the draft held when it was read, so those are the files that go, whatever the request names
+  if (pending && str(pending, "status") === "draft" && isPinned(str(pending, "id"))) {
+    const { attachments: _named, ...rest } = input;
+    const { files } = draftRead(ctx.db, str(pending, "id"));
+    input = files.length ? { ...rest, attachments: files } : rest;
+  }
+  // a person who presses Send on a draft read words, so the formatted copy is written from those words and nothing else
+  if (pending && str(pending, "status") === "draft" && ctx.approvedBy === undefined && actorOf(ctx.principal.kind, ctx.origin) === "person") {
+    mustHaveShownAll(ctx, asked, input, str(pending, "id"));
+    input = asWords(ctx, input, str(pending, "id"));
+  }
   const parent = input.replyToMessageId === undefined ? null : loadParent(ctx, input.replyToMessageId, input.mailboxId);
   // an Automation or an agent never answers machine-made mail (an auto-reply, a delivery report, a list, a no-reply sender) by itself: that is how a loop starts
   // Exempt: our own retry in flight (a resend of what a person or Automation already sent), and a held message coming back at its time (the guard ran, with the real actor, when it was composed).
   const actor = actorOf(ctx.principal.kind, ctx.origin);
-  const comingBack = pending !== null && str(pending, "status") === "queued";
+  const comingBack = due && pending !== null && str(pending, "status") === "queued";
   let stop: string | null = null;
   if (!comingBack && !ownRetry(ctx, input.idempotencyKey)) {
     stop = autoReplyGuard(ctx, input.replyToMessageId, actor, addressesOf(input));
   }
   const composed = compose(ctx, input, pending);
+  await asRead(ctx, pending);
   const p = await makePlan(ctx, input, composed, input.route, true);
   const now = p.now;
   if (stop) {
@@ -652,7 +771,11 @@ export async function send(ctx: SendCtx, input: SendIn): Promise<SendOut> {
       input.replyToMessageId,
       p.allowed.map((a) => a.address),
     );
-  let when = Math.max(now, input.sendAt ?? now);
+  // the hold: a person at a screen gets a few seconds to undo (and only where a scheduled call can bring the message back); a message coming back at its time has had its hold
+  const holdS = comingBack
+    ? 0
+    : (input.holdFor ?? (ctx.origin === "user" && actor === "person" && ctx.schedule ? DEFAULT_HOLD_S : 0));
+  let when = Math.max(now + holdS * 1000, input.sendAt ?? now);
   const row = pending ? str(pending, "id") : newId("eml", now);
   // the Space's sending limits; a queued message coming back at its time already holds its slot
   let note: string | null = null;
@@ -676,10 +799,15 @@ export async function send(ctx: SendCtx, input: SendIn): Promise<SendOut> {
       idempotencyKey: `${input.idempotencyKey}:due`,
     };
     delete again.sendAt;
+    delete again.holdFor;
+    delete again.stamp; // checked when Send was pressed; the queued row is what was read
+    recordSentBy(ctx, row); // who asked, now: the one who may undo it is known before it leaves
     await ctx.schedule(when, "mail.send", again);
+    if (pending) keepForUndo(ctx, row, input.idempotencyKey, `${input.idempotencyKey}:due`);
     return remember(ctx, input.idempotencyKey, {
       messageId: row,
       status: "queued",
+      holdUntil: when,
       suppressed: refused,
       ...(note ? { note } : {}),
     });
@@ -781,6 +909,7 @@ async function deliver(
   const domain = p.domain ? str(p.domain, "name") : domainOf(str(p.box, "address"));
   const rfcId = p.route === "space_domain" ? `<${id}@${domain}>` : null;
   const now = ctx.now();
+  const putBack = pending ? keepDraft(ctx, id) : null;
   writeRow(ctx, p, final, parent, pending, id, "queued", now, rfcId);
   recordSentBy(ctx, id); // who asked, kept as data: the first record stands
   // our own retry: tied to what it retries and credited to the original sender before the provider is called, so a failure after the provider accepts it can be told from one before
@@ -792,13 +921,17 @@ async function deliver(
         ? await viaSpaceDomain(ctx, p, final, parent, id, rfcId, retryKey ? providerKeyOf(retryKey) : undefined)
         : await viaMailbox(ctx, p.box, final, id, parent);
   } catch (e) {
-    ctx.db.run(
-      `UPDATE mail_message SET status = ?, version = ?, updated_at = ? WHERE id = ?`,
-      "failed",
-      nextVersion(ctx, id),
-      ctx.now(),
-      id,
-    );
+    // the provider said no, so nothing left: the next yes may send. After anything else it may have gone, and the repeat stays refused.
+    if (e instanceof HostError && saidNo(e)) noEffect(e);
+    if (putBack) putBack();
+    else
+      ctx.db.run(
+        `UPDATE mail_message SET status = ?, version = ?, updated_at = ? WHERE id = ?`,
+        "failed",
+        nextVersion(ctx, id),
+        ctx.now(),
+        id,
+      );
     ctx.log.warn("mail.send failed", { messageId: id, route: p.route, traceId: ctx.trace.traceId });
     throw e;
   }
@@ -1148,6 +1281,7 @@ export async function sendAs(ctx: SendCtx, input: SendAsIn): Promise<{ messageId
     const asStop = autoReplyGuard(ctx, input.replyToMessageId, asActor, addressesOf(input));
     if (asStop) refuse(ctx, `Not sent. ${asStop}`);
     const composed = compose(ctx, input, pending);
+    await asRead(ctx, pending);
     const p = await makePlan(ctx, input, composed, "mailbox", true);
     if (p.suppressed.length > 0) {
       // nothing is sent and nothing is stored; the refusal names the addresses (mail.send_as declares no message.suppressed event)

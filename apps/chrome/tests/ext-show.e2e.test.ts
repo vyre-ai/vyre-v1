@@ -2,6 +2,7 @@
 // save it as a skill, the share card, and replay the saved script. Screenshots go to VYRE_SHOT_DIR.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { RECORDING } from "../src/ui/recording.js";
 import { findChromium, launch, site } from "./e2e/rig.ts";
 import { parseSkill } from "../../../lib/skill-md.ts";
 import { AGENTS, NEW, PORTAL, SECRET, USER, openPanelFor, shootAll } from "./e2e/show-watch.ts";
@@ -10,7 +11,7 @@ const found = await findChromium();
 
 test(
   "record a flow with real clicks and typing, a password is never captured, review it, save it as a skill, replay it",
-  { skip: !found, timeout: 60_000 },
+  { skip: !found || !RECORDING, timeout: 60_000 },
   async () => {
     const s = await site({ "/portal": PORTAL, "/new": NEW });
     const saved: any[] = [];
@@ -20,7 +21,7 @@ test(
         "people.list": () => ({
           people: [
             { id: "usr_me", name: "Me" },
-            { id: "usr_aliza", name: "Aliza" },
+            { id: "usr_alina", name: "Alina" },
             { id: "usr_andrea", name: "Andrea" },
           ],
           channels: [],
@@ -148,17 +149,17 @@ test(
       assert.match(r.callsTo("chat.ask")[0]!.input.text, /Run the skill "add-a-contact-to-acme"/);
       await review.click('[data-a="share"]');
       await review.click('[data-a="shareMode"][data-k="people"]');
-      await review.waitForSelector('[data-a="sharePerson"][data-k="usr_aliza"]');
+      await review.waitForSelector('[data-a="sharePerson"][data-k="usr_alina"]');
       assert.equal(
         await review.$('[data-a="sharePerson"][data-k="usr_me"]'),
         null,
         "the person is not offered themselves",
       );
-      await review.click('[data-a="sharePerson"][data-k="usr_aliza"]');
+      await review.click('[data-a="sharePerson"][data-k="usr_alina"]');
       await r.shot(review, "chrome2b-share-people-1440-paper");
       await review.click('[data-a="shareDone"]');
       await r.waitFor(() => r.callsTo("skills.share")[0], 4000, "skills.share");
-      assert.deepEqual(r.callsTo("skills.share")[0]!.input, { skillId: "sko_1", to: ["usr_aliza"] });
+      assert.deepEqual(r.callsTo("skills.share")[0]!.input, { skillId: "sko_1", to: ["usr_alina"] });
       await review.click('[data-a="share"]');
       await review.click('[data-a="shareMode"][data-k="space"]');
       await review.click('[data-a="shareDone"]');

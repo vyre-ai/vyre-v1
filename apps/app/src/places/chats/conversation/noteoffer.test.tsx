@@ -10,8 +10,8 @@ const data = (over: Record<string, unknown> = {}) => ({
   threadId: "thr_1",
   blockId: "blk_1",
   person: "usr_me",
-  title: "Weinberger form link",
-  body: "weinbergerlaw.com/intake-form",
+  title: "Halloway form link",
+  body: "halloway.example/intake-form",
   topic: "form",
   state: "offered",
   ...over,
@@ -35,7 +35,7 @@ function chat() {
 
 test("the block is read from its data, and anything else is not an offer", () => {
   assert.equal(isNoteOffer("note_offer"), true);
-  assert.equal(noteOfferOf(data())?.title, "Weinberger form link");
+  assert.equal(noteOfferOf(data())?.title, "Halloway form link");
   assert.equal(noteOfferOf({ blockId: "x" }), null);
   assert.equal(noteOfferOf(data({ state: "saved", noteId: "nte_9" }))?.noteId, "nte_9");
 });
@@ -47,7 +47,7 @@ test("the person it was made to sees the preview, Private to you, Save and Not n
     const root = await mount(createRoot, <NoteOfferCard id="b1" data={data()} mine chat={c} />);
     assert.match(textOf(find(root, "noteoffer-b1")), /Save as a note\?/);
     assert.match(textOf(find(root, "noteoffer-b1")), /Private to you/);
-    assert.match(textOf(find(root, "noteoffer-preview-b1")), /Weinberger form link/);
+    assert.match(textOf(find(root, "noteoffer-preview-b1")), /Halloway form link/);
     await press(find(root, "noteoffer-save-b1"));
     await flush();
     assert.deepEqual(calls, [
@@ -56,7 +56,7 @@ test("the person it was made to sees the preview, Private to you, Save and Not n
     assert.equal(find(root, "noteoffer-b1"), null);
     const line = textOf(find(root, "noteoffer-saved-b1"));
     assert.match(line, /Saved to Notes/);
-    assert.ok(!line.includes("Weinberger"), "the line never says what the note holds");
+    assert.ok(!line.includes("Halloway"), "the line never says what the note holds");
     await press(find(root, "noteoffer-open-b1"));
     assert.deepEqual(opened, ["nte_1"]);
   } finally {

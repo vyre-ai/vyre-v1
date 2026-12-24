@@ -100,19 +100,19 @@ export async function withdrawTold(ctx: AgentsCtx, routineId: string): Promise<v
 
 const MAX_COUNT = 1000;
 /** How many times of this cron came due after the first, up to now: what a server that was off missed. */
-export function missedAfterFirst(cron: string, due: number, now: number): number {
+export function missedAfterFirst(cron: string, due: number, now: number, zone = "UTC"): number {
   let count = 0;
-  for (let t: number | null = due; t !== null && t <= now && count < MAX_COUNT; t = nextRun(cron, t)) count += 1;
+  for (let t: number | null = due; t !== null && t <= now && count < MAX_COUNT; t = nextRun(cron, t, zone)) count += 1;
   return Math.max(0, count - 1);
 }
 
 export async function tellMissed(
   ctx: AgentsCtx,
-  r: { id: string; title: string; channelId: string | null; cron: string },
+  r: { id: string; title: string; channelId: string | null; cron: string; tz: string },
   due: number,
   now: number,
 ): Promise<void> {
-  const n = missedAfterFirst(r.cron, due, now);
+  const n = missedAfterFirst(r.cron, due, now, r.tz);
   if (n === 0) return;
   await sayInChat(
     ctx,

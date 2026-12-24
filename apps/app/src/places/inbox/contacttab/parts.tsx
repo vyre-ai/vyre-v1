@@ -26,6 +26,7 @@ import {
   withLine,
 } from "./model.ts";
 import type { DraftCard, FeedEntry, ThreadMsg } from "./model.ts";
+import type { FullDraft } from "./actions.ts";
 import { HeldCard } from "../../chats/conversation/held-card.tsx";
 import type { HeldEditor } from "../../chats/conversation/held-card.tsx";
 
@@ -367,7 +368,7 @@ export function DraftBlock({
   nameOf,
   onSend,
   onDrop,
-  loadText,
+  load,
   onSave,
   editor,
 }: {
@@ -376,31 +377,41 @@ export function DraftBlock({
   /** The name the threads give an address, so To reads as a person and not an address. */
   nameOf?(address: string): string | undefined;
   /** Send, with the words the card holds: answers the line the card ends on ("Sent from ...", "Waits for approval"); a refusal is the card's own error. */
-  onSend(text: string, subject: string): Promise<string>;
+  onSend(text: string, subject: string, stamp?: string): Promise<string>;
   /** Don't send, with the person's reason (empty when none). */
   onDrop(reason: string): Promise<void>;
-  /** The draft's full stored text: the list holds only a preview. */
-  loadText(): Promise<string>;
+  /** The draft as stored: every word, who it goes to, its files and the mark over them. The list holds only a preview. */
+  load(): Promise<FullDraft>;
   /** Keep an edit on the draft itself. A refusal (a cut-off body, a draft that is gone) is the card's own error, and the edit stays open. */
-  onSave(text: string, subject: string): Promise<void>;
+  onSave(text: string, subject: string, stamp?: string): Promise<void>;
   editor?: HeldEditor;
 }): ReactElement {
   const [text, setText] = useState(d.body);
   const [subject, setSubject] = useState(d.subject);
   const [edited, setEdited] = useState(false);
   const [done, setDone] = useState<string | undefined>(undefined);
+  const [read, setRead] = useState<FullDraft | undefined>(undefined);
+  // the read the open editor started from: Save answers to that one, so a correction made meanwhile is refused
+  const atEdit = useRef<FullDraft | undefined>(undefined);
+  // what the card shows and what Send hands back come from one read
+  const show = (full: FullDraft): void => {
+    setRead(full);
+    if (full.text) setText(full.text);
+    if (d.channel !== "sms") setSubject(full.subject);
+  };
+  const reload = async (): Promise<void> => show(await load());
   useEffect(() => {
     let live = true;
-    void loadText().then(
-      (t) => {
-        if (live && t) setText((cur) => (cur === d.body ? t : cur));
+    void load().then(
+      (full) => {
+        if (live) show(full);
       },
       () => undefined,
     );
     return () => {
       live = false;
     };
-  }, [d.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [d.id, d.updatedAt, d.body]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View testID={`draft:${d.id}`} style={s.drWrap}>
       <HeldCard
@@ -413,14 +424,21 @@ export function DraftBlock({
         peopleRows={[
           {
             label: "To",
-            people: d.toParties.map((p) => {
+            people: (read?.to ?? d.toParties).map((p) => {
               const name = p.name || nameOf?.(p.address) || p.address;
               return { name, seed: p.address, ...(name !== p.address ? { sub: p.address } : {}) };
             }),
           },
           {
             label: "Cc",
-            people: d.ccParties.map((p) => {
+            people: (read?.cc ?? d.ccParties).map((p) => {
+              const name = p.name || nameOf?.(p.address) || p.address;
+              return { name, seed: p.address, ...(name !== p.address ? { sub: p.address } : {}) };
+            }),
+          },
+          {
+            label: "Bcc",
+            people: (read?.bcc ?? []).map((p) => {
               const name = p.name || nameOf?.(p.address) || p.address;
               return { name, seed: p.address, ...(name !== p.address ? { sub: p.address } : {}) };
             }),
@@ -430,7 +448,10 @@ export function DraftBlock({
         subject={d.channel === "sms" ? undefined : subject}
         body={text}
         edited={edited}
-        fields={d.via ? [["From", d.via]] : []}
+        fields={[
+          ...(d.via ? [["From", d.via] as const] : []),
+          ...(read?.files.length ? [["Files", read.files.join(", ")] as const] : []),
+        ]}
         state="waiting"
         doneLine={done ?? "Sent"}
         editable
@@ -438,15 +459,32 @@ export function DraftBlock({
         {...(d.earlier ? { earlier: { text: d.earlier.text } } : {})}
         {...(editor ? { editor } : {})}
         stoppedNote={sendsLine(d.from)}
+        onEdit={() => {
+          atEdit.current = read;
+        }}
         onSave={async ({ body, subject: sj }) => {
+          const from = atEdit.current;
+          if (!from) throw new Error("The draft was still opening. Press Cancel, then Edit again.");
           const nextSubject = sj ?? subject;
-          await onSave(body, nextSubject);
+          try {
+            await onSave(body, nextSubject, from.stamp);
+          } catch (e) {
+            await Promise.allSettled([reload()]); // Cancel then shows the draft as it is now
+            throw e;
+          }
           setText(body);
           setSubject(nextSubject);
           setEdited(true);
+          await reload();
         }}
         onSend={async () => {
-          setDone(await onSend(text, subject));
+          if (!read) throw new Error("The draft is still opening. Try again in a moment.");
+          try {
+            setDone(await onSend(text, subject, read.stamp));
+          } catch (e) {
+            await Promise.allSettled([reload()]); // the refusal is what the person must see, also if reading again fails
+            throw e;
+          }
         }}
         onDrop={onDrop}
       />

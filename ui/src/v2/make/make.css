@@ -1,0 +1,86 @@
+@import "../faces/faces.css";
+/* Names the prototype used that the shared tokens call something else. No colour of its own. */
+.v2-make{--ink4:color-mix(in srgb,var(--ink3) 60%,transparent);--field:var(--hover);--side:var(--strip);--ui:var(--font)}
+/* What a project is made of (round 7, lane next-make). Scoped under .v2-make at build time, with the round 3 palette. */
+.v2-make{font:15px/1.45 var(--ui);color:var(--ink);-webkit-font-smoothing:antialiased;container-type:inline-size;background:var(--main);height:100%;overflow-y:auto;overflow-x:hidden}
+.v2-make *{box-sizing:border-box}
+:where(.v2-make) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:default;text-align:inherit}
+.v2-make .ic{width:14px;height:14px;display:block;flex:none}
+.v2-make .vf{display:inline-flex;flex:none;line-height:0}.v2-make .vf svg{display:block}
+.v2-make button:focus-visible,.v2-make input:focus-visible{outline:2px solid var(--act);outline-offset:2px;border-radius:6px}
+.v2-make ::selection{background:var(--sel)}
+
+.mk-pane:is(.v2-make *){max-width:720px;margin:0 auto;padding:28px 36px 64px}
+.mk-eyebrow:is(.v2-make *){margin:0;font-size:13.5px;color:var(--ink3)}
+.mk-lead:is(.v2-make *){margin:6px 0 0;font-size:24px;line-height:1.3;font-weight:600;letter-spacing:-.025em;text-wrap:balance}
+.mk-sub:is(.v2-make *){margin:10px 0 0;font-size:14.5px;line-height:1.5;color:var(--ink2);text-wrap:pretty}
+
+.mk-sec:is(.v2-make *){margin-top:22px}
+.mk-sec:is(.v2-make *) h2{margin:0 0 2px;font-size:12.5px;font-weight:600;color:var(--ink3)}
+.mk-part:is(.v2-make *){border-top:1px solid var(--line)}
+.mk-sec:is(.v2-make *) h2+.mk-part{border-top:0}
+.mk-hd:is(.v2-make *){display:flex;align-items:center;gap:12px;width:100%;padding:9px 0;min-height:52px}
+.mk-hd:hover:is(.v2-make *){background:var(--hover);box-shadow:0 0 0 8px var(--hover);border-radius:2px}
+.mk-n:is(.v2-make *){flex:none;width:30px;font-size:22px;line-height:1;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.mk-tx:is(.v2-make *){flex:1;min-width:0;display:block}
+.mk-tx:is(.v2-make *) b{display:block;font-weight:500}
+.mk-tx:is(.v2-make *) span{display:block;margin-top:1px;font-size:12.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mk-hd:is(.v2-make *) .ic{color:var(--ink4);transition:transform .18s}
+.mk-part.open:is(.v2-make *) .mk-hd .ic{transform:rotate(90deg)}
+.mk-its:is(.v2-make *){padding:0 0 10px 42px;animation:mk-fade .2s ease-out}
+.mk-it:is(.v2-make *){display:flex;align-items:center;gap:10px;width:100%;padding:7px 0;font-size:14px;border-top:1px solid var(--line)}
+.mk-it:first-child:is(.v2-make *){border-top:0}
+button.mk-it:hover:is(.v2-make *){background:var(--hover);box-shadow:0 0 0 8px var(--hover);border-radius:2px}
+.mk-it:is(.v2-make *) .t{flex:1;min-width:0;display:block;text-wrap:pretty}
+.mk-it:is(.v2-make *) .d{flex:none;max-width:48%;font-size:12.5px;color:var(--ink3);text-align:right}
+.mk-it:is(.v2-make *) .ic{color:var(--ink4)}
+@keyframes mk-fade{from{opacity:0}to{opacity:1}}
+
+.mk-ask:is(.v2-make *){margin-top:34px}
+.mk-ask:is(.v2-make *) h2{margin:0 0 8px;font-size:12.5px;font-weight:600;color:var(--ink3)}
+.mk-fld:is(.v2-make *){display:flex;align-items:center;gap:8px;background:var(--field);border-radius:14px;padding:6px 6px 6px 16px}
+.mk-fld:is(.v2-make *) input{flex:1;min-width:0;border:0;background:none;font:inherit;font-size:14.5px;color:var(--ink);padding:8px 0;outline:0}
+.mk-fld:is(.v2-make *) input::placeholder{color:var(--ink3)}
+.mk-go:is(.v2-make *){flex:none;width:32px;height:32px;border-radius:50%;background:var(--act);color:var(--act-ink);display:grid;place-items:center;opacity:0;transform:scale(.8);pointer-events:none;transition:opacity .15s,transform .15s}
+.mk-fld.has:is(.v2-make *) .mk-go{opacity:1;transform:none;pointer-events:auto}
+.mk-fld:is(.v2-make *) .mk-go .ic{width:15px;height:15px}
+.mk-sent:is(.v2-make *){margin:10px 2px 0;font-size:13px;color:var(--ink3)}
+
+/* assemble */
+.mk-goal:is(.v2-make *){margin:6px 0 0;font-size:28px;line-height:1.22;font-weight:600;letter-spacing:-.028em;text-wrap:balance}
+.mk-ar-list:is(.v2-make *){margin-top:30px;border-top:1px solid var(--line)}
+.mk-ar:is(.v2-make *){display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--line);font-size:15px;animation:mk-in .35s ease-out}
+.mk-lead2:is(.v2-make *){flex:none;width:26px;height:26px;display:grid;place-items:center}
+.mk-tick:is(.v2-make *){width:20px;height:20px;border-radius:50%;background:var(--field);color:var(--ink2);display:grid;place-items:center}
+.mk-tick:is(.v2-make *) .ic{width:12px;height:12px;animation:mk-pop .25s ease-out}
+.mk-ar:is(.v2-make *) .t{flex:1;min-width:0;text-wrap:pretty;font-variant-numeric:tabular-nums}
+.mk-ar.done:is(.v2-make *) .t{color:var(--ink2)}
+.mk-ready:is(.v2-make *){margin-top:22px;animation:mk-in .35s ease-out}
+.mk-rd:is(.v2-make *){display:flex;align-items:center;gap:14px;width:100%;padding:6px 0}
+.mk-rd:is(.v2-make *) b{flex:1;font-size:17px;font-weight:600;letter-spacing:-.015em}
+.mk-btn:is(.v2-make *){flex:none;background:var(--act);color:var(--act-ink);font-size:14.5px;font-weight:500;padding:9px 18px;border-radius:12px}
+.mk-rd:hover:is(.v2-make *) .mk-btn{opacity:.9}
+.mk-again:is(.v2-make *){margin-top:10px;font-size:12.5px;color:var(--ink3);padding:4px 0}.mk-again:hover:is(.v2-make *){color:var(--ink)}
+@keyframes mk-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes mk-pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+.v2-make.still *,.v2-make.still *::before{animation:none!important;transition:none!important} /* standard-ok: kept from the prototype, overrides inline layout */
+@media (prefers-reduced-motion:reduce){.v2-make *{animation:none!important;transition:none!important}} /* standard-ok: kept from the prototype, overrides inline layout */
+
+/* parts */
+.mk-pl:is(.v2-make *){margin-top:26px}
+.mk-pr:is(.v2-make *){padding:11px 0;border-top:1px solid var(--line)}
+.mk-sec:is(.v2-make *) h2+.mk-pr{border-top:0}
+.mk-pr:is(.v2-make *) b{display:block;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.mk-pr:is(.v2-make *) p{margin:2px 0 0;font-size:14.5px;color:var(--ink2);text-wrap:pretty}
+.mk-pr:is(.v2-make *) small{display:block;margin-top:2px;font-size:12.5px;color:var(--ink3)}
+.mk-foot:is(.v2-make *){margin:36px 0 0;font-size:13px;color:var(--ink3);text-wrap:pretty}
+
+@container (max-width:560px){
+  .mk-pane:is(.v2-make *){padding:22px 18px 48px}
+  .mk-lead:is(.v2-make *){font-size:21px}.mk-goal:is(.v2-make *){font-size:23px}
+  .mk-its:is(.v2-make *){padding-left:42px}
+  .mk-it:is(.v2-make *) .d{max-width:42%}
+  .mk-rd:is(.v2-make *){flex-wrap:wrap}.mk-rd:is(.v2-make *) b{flex-basis:100%}
+}
+
+.mk-lead:is(.v2-make *){font-size:22px;line-height:1.3}

@@ -11,7 +11,7 @@ Set who may add Space connections (admins, or whoever manages agents) and the al
 | Grant level | manage |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

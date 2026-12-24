@@ -11,7 +11,7 @@ Inject a folder into one child process environment (vyre run --env folder -- com
 | Grant level | use |
 | Risk | medium |
 | Resource | vault_folder (/folderId) |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | sensitive |

@@ -19,6 +19,7 @@ import {
   askSignin,
   jobList,
   jobStart,
+  keyAllow,
   jobStop,
   request,
   stream,
@@ -52,6 +53,7 @@ export const handlers = {
   "terminal.read": read,
   "terminal.attach": attach,
   "terminal.run": run,
+  "terminal.key.allow": keyAllow,
   "terminal.workspace": workspace,
   "terminal.request": request,
   "terminal.stream": stream,
@@ -65,4 +67,4 @@ export const handlers = {
   "terminal.health": health,
 };
 export { isDangerCall } from "./sessions.ts";
-export { fetchesOutside, outwardOf } from "../risk.ts";
+export { outwardOf } from "../risk.ts";

@@ -13,7 +13,7 @@ function draw(initialSessionId?: string) {
         {
           sessionId: "ses_example",
           kind: "outside",
-          principal: "usr_imran",
+          principal: "usr_ilian",
           name: "Release review tool",
           startedAt: now - 5000,
           closedAt: now - 1000,

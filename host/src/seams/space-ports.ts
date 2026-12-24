@@ -2,6 +2,7 @@
 // gave these none refused every call that needed one, so delegation could not even match its members. They are built here from what the Space already holds, so a real server needs nothing
 // more than its own database and the Files module.
 import type { SpaceBlobs, SpaceFiles, SpaceMembers } from "./ports.ts";
+import { asPinned, isPinned } from "../../../lib/pinned-files.ts";
 
 /** The part of the database the member list reads. */
 export interface PortDb {
@@ -58,6 +59,10 @@ export function createFiles(d: Pick<SpacePortDeps, "call">): SpaceFiles {
       const meta = obj(obj(await d.call("files.get", { fileId }))["file"]);
       const size = typeof meta["size"] === "number" ? meta["size"] : 0;
       if (size > MAX_FILE) throw new Error("That file is too large to send.");
+      const moved = (now: Record<string, unknown>): void => {
+        if (!asPinned(fileId, now["version"], now["name"])) throw new Error("This file changed while the request waited, so it was not sent.");
+      };
+      moved(meta);
       const chunks: Buffer[] = [];
       let offset = 0;
       for (;;) {
@@ -67,6 +72,7 @@ export function createFiles(d: Pick<SpacePortDeps, "call">): SpaceFiles {
         offset += bytes.length;
         if (part["truncated"] !== true || bytes.length === 0 || offset > MAX_FILE) break;
       }
+      if (isPinned(fileId)) moved(obj(obj(await d.call("files.get", { fileId }))["file"])); // changed while the bytes were being read
       return {
         name: typeof meta["name"] === "string" ? meta["name"] : fileId,
         mime: typeof meta["mime"] === "string" ? meta["mime"] : "application/octet-stream",

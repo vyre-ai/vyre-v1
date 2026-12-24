@@ -129,6 +129,7 @@ test("Team: a held message to Noah shows his name and the words; Mia edits it an
     await say("check with Noah about Friday", "hm-p1");
     const t1 = await cardOf([]);
     const task = (await api("usr_mia", "tasks.get", { taskId: t1 })).data.task as {
+      digest: string;
       blocks: Array<{ type: string; data?: Record<string, any> }>;
     }; // eslint-disable-line @typescript-eslint/no-explicit-any
     const block = task.blocks.find((b) => b.data?.["outward"]);
@@ -155,6 +156,7 @@ test("Team: a held message to Noah shows his name and the words; Mia edits it an
     );
     assert.equal((await noahSees()).length, 0, "still held after the edit");
     const again = (await api("usr_mia", "tasks.get", { taskId: t1 })).data.task as {
+      digest: string;
       blocks: Array<{ data?: Record<string, any> }>;
     }; // eslint-disable-line @typescript-eslint/no-explicit-any
     assert.ok(
@@ -163,7 +165,12 @@ test("Team: a held message to Noah shows his name and the words; Mia edits it an
     );
 
     // 3. Send: Noah reads the edited words, once
-    assert.equal((await api("usr_mia", "tasks.act", { taskId: t1, action: "approve" })).status, 200);
+    // a Send that does not say which words were read, or names the ones before the edit, sends nothing
+    for (const digest of [undefined, task.digest])
+      assert.equal((await api("usr_mia", "tasks.act", { taskId: t1, action: "approve", digest })).data.error.details.reason, "changed");
+    assert.equal((await noahSees()).length, 0, "nothing went on words nobody read");
+    const sent = await api("usr_mia", "tasks.act", { taskId: t1, action: "approve", digest: again.digest });
+    assert.equal(sent.status, 200, JSON.stringify(sent.data));
     const got = await waitFor(
       async () => (await noahSees()).find((m) => /Friday at 3/.test(m.body ?? "")) ?? null,
       30_000,

@@ -38,7 +38,7 @@ export const NAMES: Record<string, string> = {
   agt_research: "Research",
   agt_scout: "Scout",
   agt_billing: "Billing",
-  usr_imran: "You",
+  usr_ilian: "You",
   usr_maya: "Maya Chen",
   usr_omar: "Omar Haddad",
 };
@@ -48,7 +48,7 @@ const KINDS: Record<string, "person" | "agent"> = {
   agt_research: "agent",
   agt_scout: "agent",
   agt_billing: "agent",
-  usr_imran: "person",
+  usr_ilian: "person",
   usr_maya: "person",
   usr_omar: "person",
 };
@@ -137,7 +137,7 @@ function build(variant: Variant): { thread: Thread; messages: Message[]; helpers
     listed: true,
     planMode: false,
     members: [
-      { kind: "person", id: "usr_imran" },
+      { kind: "person", id: "usr_ilian" },
       { kind: "agent", id: "agt_intake" },
       { kind: "agent", id: "agt_docs" },
     ],
@@ -181,7 +181,7 @@ function build(variant: Variant): { thread: Thread; messages: Message[]; helpers
     createdAt,
     ...o,
   });
-  const me = { kind: "person" as const, id: "usr_imran" };
+  const me = { kind: "person" as const, id: "usr_ilian" };
   const intake = { kind: "agent" as const, id: "agt_intake" };
   const docs = { kind: "agent" as const, id: "agt_docs" };
   const messages: Message[] = [];
@@ -278,7 +278,7 @@ function build(variant: Variant): { thread: Thread; messages: Message[]; helpers
     thread.title = "Harbor order form";
     thread.agents = [{ agentId: "agt_docs", mode: "lead", model: "opus" }];
     thread.members = [
-      { kind: "person", id: "usr_imran" },
+      { kind: "person", id: "usr_ilian" },
       { kind: "agent", id: "agt_docs" },
     ];
     messages.push(
@@ -449,7 +449,7 @@ function build(variant: Variant): { thread: Thread; messages: Message[]; helpers
                   "Steps",
                   "Opened the project folder · 0.4s, read order-form.docx · 0.2s, read price-list.csv · refused",
                 ],
-                ["Machine", "imran-macbook"],
+                ["Machine", "ilian-macbook"],
                 ["Model", "Opus · your Claude account"],
                 ["Key used", "Your Claude subscription"],
                 ["Denials", "price-list.csv: Restricted, not available to Anthropic"],
@@ -724,7 +724,7 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
         messageId: `srv_${++counter}`,
         threadId: i.threadId,
         threadSeq: (prev[prev.length - 1]?.threadSeq ?? 0) + 1,
-        author: { kind: "person", id: "usr_imran" },
+        author: { kind: "person", id: "usr_ilian" },
         kind: "text",
         body: i.body,
         blocks: [],
@@ -739,7 +739,7 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
     },
     // Rewind over the sample: a point for each of your messages, one rewind in force at a time, and the point that undoes it
     "engine.rewind.points": () => {
-      const mine = msgRows().filter((m) => m.author.id === "usr_imran" && m.kind === "text");
+      const mine = msgRows().filter((m) => m.author.id === "usr_ilian" && m.kind === "text");
       const points = mine
         .map((m, i) => ({
           pointId: `agt_intake.pt_${m.messageId}`,
@@ -756,7 +756,7 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
       return {
         available: true,
         points: [...undo, ...points],
-        active: rewound ? [{ ...rewound, by: "usr_imran", at: SAMPLE_NOW, undoPointId: "agt_intake.undo" }] : [],
+        active: rewound ? [{ ...rewound, by: "usr_ilian", at: SAMPLE_NOW, undoPointId: "agt_intake.undo" }] : [],
       };
     },
     "chat.rewind": (i: { pointId: string }) => {
@@ -772,7 +772,7 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
         messageId: `srv_${++counter}`,
         threadId: "c1",
         threadSeq: top + 1,
-        author: { kind: "person", id: "usr_imran" },
+        author: { kind: "person", id: "usr_ilian" },
         kind: "system",
         body: line,
         blocks: [
@@ -784,7 +784,7 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
               icon: "reply",
               lead: undoing ? "Came back" : "Went back",
               title: undoing ? "To where you were before going back" : line.replace("Went back to ", ""),
-              by: "usr_imran",
+              by: "usr_ilian",
               sub: "Messages stay. Anything already sent stays sent.",
             },
             state: "done",
@@ -816,7 +816,7 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
             ? mine && mine.by.length > 1
               ? [...others, { emoji: i.emoji, by: mine.by.slice(1) }]
               : others
-            : [...others, { emoji: i.emoji, by: [...(mine?.by ?? []), "usr_imran"] }],
+            : [...others, { emoji: i.emoji, by: [...(mine?.by ?? []), "usr_ilian"] }],
         });
       }
       return { ok: true };
@@ -879,7 +879,7 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
     "access.principals.list": () => ({
       principals: [
         {
-          id: "usr_imran",
+          id: "usr_ilian",
           kind: "person",
           name: "You",
           status: "active",
@@ -917,7 +917,7 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
         ...(id === "out_cc" ? { runtime: "outside" } : {}),
         face: id,
         status: "awake",
-        ownerId: "usr_imran",
+        ownerId: "usr_ilian",
         folderId: "fld",
         accountPolicy: "asker",
         accountFallback: [],
@@ -1026,7 +1026,7 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
         messageId: `poke_${++counter}`,
         threadId: thread.threadId,
         threadSeq: seq,
-        author: { kind: "person", id: "usr_imran" },
+        author: { kind: "person", id: "usr_ilian" },
         kind: "quiet",
         body: `You poked ${NAMES[i.agentId] ?? i.agentId}`,
         blocks: [
@@ -1034,7 +1034,7 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
             type: "poke",
             v: 1,
             id: `bp_${counter}`,
-            data: { agentId: i.agentId, by: "usr_imran" },
+            data: { agentId: i.agentId, by: "usr_ilian" },
             state: "done",
             traceId: "tr_poke",
           },
@@ -1057,7 +1057,7 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
             type: "poked",
             v: 1,
             id: `bq_${counter}`,
-            data: { agentId: i.agentId, by: "usr_imran" },
+            data: { agentId: i.agentId, by: "usr_ilian" },
             state: "done",
             traceId: "tr_poke",
           },
@@ -1198,7 +1198,7 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
           turnId: i.turnId,
           threadId: "c1",
           agentId: "agt_intake",
-          asker: "usr_imran",
+          asker: "usr_ilian",
           engine: "claude_code",
           model: "opus",
           state: "failed",
@@ -1215,7 +1215,7 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
             traceId: "tr_r9",
           },
           ranOn: [
-            { kind: "computer", name: "Imran's MacBook" },
+            { kind: "computer", name: "Ilian's MacBook" },
             { kind: "space", name: "the Northwind server" },
           ],
         },
@@ -1261,7 +1261,7 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
     },
     connection,
     threadId: thread.threadId,
-    me: { id: "usr_imran", name: "Imran Ibarra" },
+    me: { id: "usr_ilian", name: "Ilian Ibarra" },
     nameOf: (id) => NAMES[id] ?? id,
     kindOf: (id) => KINDS[id] ?? "person",
     nav,
@@ -1280,7 +1280,7 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
       ],
       commands: ["later", "memory", "fork"],
     },
-    directory: DIRECTORY.filter((c) => c.id !== "usr_imran"),
+    directory: DIRECTORY.filter((c) => c.id !== "usr_ilian"),
     newKey: () => `key_${++counter}`,
     streamOf: (id) => (variant === "streaming" && id === liveId ? stream : undefined),
     copy: (t) => void copied.push(t),

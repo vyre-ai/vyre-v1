@@ -65,6 +65,13 @@ function readingOf(db: Db, ref: string, window: LimitWindow, now: number): { pct
   return { pct: num(r["pct"]), ...(resetsAt !== undefined ? { resetsAt: Number(resetsAt) } : {}) };
 }
 
+/** A plan this full is left to the work: nothing optional is started on it. */
+export const NEARLY_FULL_PCT = 80;
+export function nearlyFull(db: Db, ref: string, now: number): boolean {
+  ensureLimits(db);
+  return (["session", "week"] as const).some((w) => (readingOf(db, ref, w, now)?.pct ?? 0) >= NEARLY_FULL_PCT);
+}
+
 // ---- a model that ran out of usage on an account (the Space AI key, OpenCode Go): the provider refused with a limit. Kept until the time it said, or MODEL_REST_MS when it said none,
 // and cleared by the next turn on that model that answers. The picker greys the model with the time; the meter of that model shows full.
 

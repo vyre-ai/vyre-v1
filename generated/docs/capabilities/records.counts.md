@@ -35,6 +35,7 @@ type In = {
 ```ts
 type Out = {
   count: number;
+  partial?: boolean;
 };
 ```
 
@@ -56,7 +57,8 @@ type Out = {
     "type": "contact"
   },
   "output": {
-    "count": 1
+    "count": 1,
+    "partial": true
   }
 }
 ```

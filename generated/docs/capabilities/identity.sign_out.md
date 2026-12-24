@@ -8,7 +8,7 @@ End this session; the device keeps nothing it should not
 | Version | 1 (since 1.0.0) |
 | Effects | write |
 | Permission | grant only |
-| Grant level | view |
+| Grant level | member |
 | Risk | medium |
 | Resource | space |
 | Gate | none |

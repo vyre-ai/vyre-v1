@@ -9,6 +9,8 @@ import { isHostService } from "../../../lib/trust.ts";
 import { fieldsOf } from "./parse.ts";
 
 export const ERRORS_SHOWN = 50;
+const HIDDEN = "[REDACTED]";
+export const HIDDEN_ROW = "This row has hidden parts, so it is left out.";
 const FIELD_KEY = /^[a-z][a-z0-9_]*$/;
 
 export interface Built {
@@ -53,7 +55,10 @@ export function buildRows(
       if (raw.trim() !== "") anyCell = true;
       const f = fields.get(m.field) as FieldInfo;
       const t = transforms.get(m);
-      const out = convert(f, t ? t.run(raw) : raw);
+      const given = t ? t.run(raw) : raw;
+      // what an agent reads of a file with hidden parts: saving it would make records called [REDACTED]
+      const hidden = raw.toUpperCase().includes(HIDDEN);
+      const out = hidden ? { ok: false as const, message: HIDDEN_ROW } : convert(f, given);
       if (!out.ok) errors.push({ row: i + 1, column: m.column, message: out.message });
       else if (!("empty" in out)) rec[m.field] = out.value;
     }
@@ -151,6 +156,11 @@ export async function classify(
     const k = match.length > 0 ? keyOf(b.fields, match) : undefined;
     const exists = k !== undefined && (have.has(k) || seen.has(k));
     if (k !== undefined) seen.add(k);
+    if (exists && onMatch === "update" && (have.get(k!)?.length ?? 0) > 1) {
+      b.errors.push({ row: out.length + 1, message: "More than one record matches this row, so it is left out." });
+      out += "e";
+      continue;
+    }
     if (exists && onMatch === "update" && !mayEdit(ctx, have.get(k!) ?? [])) {
       out += "r";
       continue;
@@ -160,18 +170,8 @@ export async function classify(
   return out;
 }
 
-/** The plan without its per-row actions: what the token covers. */
-export const planBase = (p: Plan): Omit<Plan, "actions"> => ({
-  table: p.table,
-  type: p.type,
-  mapping: p.mapping,
-  match: p.match,
-  onMatch: p.onMatch,
-  createFields: p.createFields,
-  runAutomations: p.runAutomations,
-  newFields: p.newFields,
-});
-export const tokenFor = (s: Pick<Session, "importId" | "dataHash">, plan: Omit<Plan, "actions">): string =>
+/** The token covers the whole plan, what each row would do included: a preview with other counts is another preview. */
+export const tokenFor = (s: Pick<Session, "importId" | "dataHash">, plan: Plan): string =>
   `pv_${hashOf(stable({ importId: s.importId, dataHash: s.dataHash, plan }))}`;
 
 export async function preview(ctx: ImportCtx, input: In): Promise<unknown> {
@@ -227,6 +227,20 @@ export async function preview(ctx: ImportCtx, input: In): Promise<unknown> {
       { fields: missing.map((f) => f.key) },
     );
 
+  // said now, not after a yes that could not be carried out: saving would first add these fields, and this caller may not
+  if (
+    newFields.length > 0 &&
+    !isHostService(ctx.principal) &&
+    ctx.authorize?.({ perm: "schema.manage", level: "manage", cap: "schema.apply" }, { type: "space", id: ctx.space })
+      .effect === "deny"
+  )
+    raise(
+      ctx,
+      "permission.no_grant",
+      `You may not add fields to ${input.type}. Leave out ${newFields.map((n) => n.title).join(", ")}, or ask a person who may to add ${newFields.length === 1 ? "that field" : "those fields"} first.`,
+      { fields: newFields.map((n) => n.key) },
+    );
+
   const rows = buildRows(table, mapping, fields, compileAll(ctx, mapping));
   const onMatch: Plan["onMatch"] = input.onMatch ?? "update";
   const actions = await classify(ctx, input.type, match, onMatch, rows);
@@ -242,7 +256,7 @@ export async function preview(ctx: ImportCtx, input: In): Promise<unknown> {
     runAutomations: input.runAutomations === true,
     newFields,
   };
-  const previewToken = tokenFor(s, base);
+  const previewToken = tokenFor(s, { ...base, actions });
   s.type = input.type;
   s.plan = { ...base, actions };
   s.previewToken = previewToken;

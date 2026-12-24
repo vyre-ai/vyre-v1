@@ -45,16 +45,7 @@ test("an empty note is left out of the request", () => {
   });
 });
 
-test("a second ask is the same request: a duplicate answers Waiting; other errors reach the caller", async () => {
-  const dup = await askForAccess(
-    () => {
-      throw Object.assign(new Error("exists"), { code: "validation.duplicate" });
-    },
-    frozenLockedStateProps,
-    "view",
-    "",
-  );
-  assert.equal(dup, "waiting");
+test("an ask that is refused reaches the caller", async () => {
   await assert.rejects(
     askForAccess(
       () => {
@@ -86,7 +77,7 @@ test("each status shows the right button and line", () => {
   assert.deepEqual(statusView("waiting", true, ""), {
     button: "Waiting",
     enabled: false,
-    line: "Asked. You will see the answer here.",
+    line: "If it exists, its owner has been asked. You will see the answer here.",
   });
   assert.deepEqual(statusView("granted", true, ""), {
     button: "Granted",
@@ -125,6 +116,7 @@ test("waiting disables the button and says Waiting; the level and note go away",
   assert.match(html, /aria-label="Waiting"/);
   assert.match(html, /aria-disabled="true"/);
   assert.doesNotMatch(html, /locked-level|locked-note/);
+  assert.match(html, /If it exists, its owner has been asked\./, "never says that the thing is there");
   assert.match(html, /You will see the answer here/);
 });
 

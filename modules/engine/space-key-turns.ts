@@ -15,6 +15,8 @@ import type {
   StoredMessage,
 } from "../../agent/src/turn-engine/types.ts";
 import type { Db } from "./projections.ts";
+import { readRule } from "./handlers/extra/config.ts";
+import { ruleRefusal, spaceAllows } from "./space-rule.ts";
 import { noteModelFallback } from "./model-fallback.ts";
 import type { PostAs } from "./handlers/bridge.ts";
 import { clearModelLimit, modelLimits, recordModelLimit } from "./handlers/usage.ts";
@@ -82,17 +84,28 @@ export function withSpaceKeyTurns(
           ...asked,
           agent: swap.to ? { ...asked.agent, model: swap.to } : (({ model: _asked, ...rest }) => rest)(asked.agent),
         }
-      : asked;
-    if (!watched(spec)) return swap ? stamped(await open(spec), () => spec.agent.model) : open(spec);
+      : asked.account?.useModel
+        ? { ...asked, agent: { ...asked.agent, model: asked.account.useModel } }
+        : asked;
+    const moved = spec !== asked;
+    if (!watched(spec)) return moved ? stamped(await open(spec), () => spec.agent.model) : open(spec);
     const ref = spec.account!.ref;
     const outNow = (): Set<string> => new Set(modelLimits(d.db, ref, d.now()).keys());
-    const served =
+    const listed =
       spec.account?.spaceKey === true
         ? await (d.call("providers.space_key.get", {}, spec.asker) as Promise<{ models?: string[] }>).then(
             (r) => r.models ?? [],
             () => [] as string[],
           )
         : [];
+    // only models the Space's rule allows are run or offered
+    const rule = readRule(d.db);
+    const company = spec.account!.provider;
+    const served = listed.filter((m) => spaceAllows(rule, { model: m, company }));
+    if (listed.length > 0 && served.length === 0)
+      throw Object.assign(new Error(ruleRefusal(rule, { model: listed[0], company })!), {
+        code: "engine.policy_model",
+      });
     const opened = async (
       model: string | undefined,
     ): Promise<{ session: EngineSession; model: string | undefined }> => {

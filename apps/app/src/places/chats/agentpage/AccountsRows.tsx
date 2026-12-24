@@ -18,7 +18,7 @@ import type { AccountPatch, HelperModels, PageDeps } from "./actions.ts";
 import { STATUS_NOTE, accountName, accountOptions, chatKeyNote, memoryKeyNote, moveRef, workKeyNote } from "./model.ts";
 import type { AccountChoice, AgentRow } from "./model.ts";
 
-const menuAt = (e: unknown): { x: number; y: number } => {
+export const menuAt = (e: unknown): { x: number; y: number } => {
   const ev = e as {
     currentTarget?: { getBoundingClientRect?: () => { left: number; bottom: number } };
     nativeEvent?: { pageX?: number; pageY?: number };

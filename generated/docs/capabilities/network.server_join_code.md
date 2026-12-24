@@ -25,6 +25,7 @@ Make a join code to add a cloud box or office Mac for compute
 
 ```ts
 type In = {
+  nickname?: string;
   idempotencyKey: string;
 };
 ```
@@ -53,7 +54,8 @@ type Out = {
 {
   "name": "example",
   "input": {
-    "idempotencyKey": "idem_1"
+    "idempotencyKey": "idem_1",
+    "nickname": "example"
   },
   "output": {
     "code": "VYRE-1234-ABCD",

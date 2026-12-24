@@ -9,6 +9,11 @@ export type RoundState = "working" | "waiting" | "replied" | "stopped";
 export interface RoundAgent {
   agentId: string;
   state: RoundState;
+  /** How far the message is with this agent, and since when: delivered to it, seen when a turn read it, picked up when that turn started to work, done when it ended. */
+  deliveredAt?: number;
+  seenAt?: number;
+  pickedAt?: number;
+  doneAt?: number;
 }
 
 const MAX_MESSAGES = 50;
@@ -21,15 +26,18 @@ export async function roundGet(
   const wanted = [...new Set(input.messageIds)].slice(0, MAX_MESSAGES);
   if (wanted.length === 0) return { rounds: [] };
   const rows = ctx.db.all(
-    "SELECT qseq, message_id, agent_id, state, stop_reason FROM engine_thread_queue WHERE thread_id = ? AND message_id IS NOT NULL ORDER BY qseq",
+    "SELECT qseq, message_id, agent_id, state, stop_reason, folded_into, enqueued_at, seen_at, picked_at, done_at FROM engine_thread_queue WHERE thread_id = ? AND message_id IS NOT NULL ORDER BY qseq",
     input.threadId,
   ) as Row[];
   const want = new Set(wanted);
   const by = new Map<string, Map<string, RoundAgent>>();
-  for (const r of rows) {
-    const messageId = String(r["message_id"]);
+  const rowOf = new Map(rows.map((r) => [Number(r["qseq"]), r]));
+  for (const own of rows) {
+    const messageId = String(own["message_id"]);
     if (!want.has(messageId)) continue;
-    const agentId = String(r["agent_id"]);
+    // a message read in the turn of a newer one is as far as that turn is
+    const r = (own["state"] === "consumed" && rowOf.get(Number(own["folded_into"] ?? -1))) || own;
+    const agentId = String(own["agent_id"]);
     const state = String(r["state"]);
     let agent: RoundAgent | undefined;
     if (state === "running") agent = { agentId, state: "working" };
@@ -41,6 +49,19 @@ export async function roundGet(
       agent = { agentId, state: "stopped" };
     if (!agent) continue;
     const m = by.get(messageId) ?? new Map<string, RoundAgent>();
+    const at = (column: string): number | undefined => (own[column] == null ? undefined : Number(own[column]));
+    const [deliveredAt, seenAt, pickedAt, doneAt] = [
+      m.get(agentId)?.deliveredAt ?? at("enqueued_at"),
+      at("seen_at"),
+      at("picked_at"),
+      at("done_at"),
+    ];
+    Object.assign(agent, {
+      ...(deliveredAt === undefined ? {} : { deliveredAt }),
+      ...(seenAt === undefined ? {} : { seenAt }),
+      ...(pickedAt === undefined ? {} : { pickedAt }),
+      ...(doneAt === undefined ? {} : { doneAt }),
+    });
     m.set(agentId, agent); // a later row of the same agent for the same message (a retry) is the newer state
     by.set(messageId, m);
   }

@@ -9,9 +9,11 @@ HTTP 404. Retryable: no.
 - access.agents_can_call.get
 - access.agents_can_call.set
 - access.clears
+- access.client_link
 - access.exceptions.remove
 - access.exceptions.set
 - access.make_owner
+- access.reach_grant
 - agents.builtin_skill.get
 - agents.config.get
 - agents.config.validate
@@ -20,6 +22,8 @@ HTTP 404. Retryable: no.
 - agents.delete_preview
 - agents.get
 - agents.instruction.append
+- agents.instruction.list
+- agents.instruction.remove
 - agents.limits.get
 - agents.memory_key.get
 - agents.pause
@@ -27,7 +31,3 @@ HTTP 404. Retryable: no.
 - agents.restore_version
 - agents.resume
 - agents.role_line.set
-- agents.routine.delegate
-- agents.routine.delete
-- agents.routine.run_now
-- agents.routines.list

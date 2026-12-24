@@ -10,6 +10,7 @@ export {
   thread,
   threads,
   unmatched,
+  threadConversation,
   guardConversation,
 } from "./views.ts";
 export {

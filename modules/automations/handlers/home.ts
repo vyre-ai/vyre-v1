@@ -4,6 +4,7 @@ import { connectorOffers } from "./connector-offer.ts";
 import { list } from "./defs.ts";
 import { getAutomation } from "../projections.ts";
 import type { AutoCtx } from "../projections.ts";
+import { HIDDEN } from "../shut.ts";
 
 interface Row {
   id: string;
@@ -28,7 +29,7 @@ export async function home(ctx: AutoCtx): Promise<unknown> {
       const failed = a.lastRun?.status === "failed";
       let why = "Its last run failed.";
       if (a.status === "paused") {
-        const reason = getAutomation(ctx, a.id).pausedReason;
+        const reason = a.name === HIDDEN ? undefined : getAutomation(ctx, a.id).pausedReason;
         why = reason && reason.trim() !== "" ? reason : "It is paused.";
       } else if (!failed && a.failedRuns > 1) why = `${a.failedRuns} runs failed.`;
       return {

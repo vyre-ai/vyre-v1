@@ -10,6 +10,8 @@ import type { ReviewCtx } from "../handlers/review.ts";
 import { MemoryDb } from "./db.ts";
 
 export const MIGRATION = fileURLToPath(new URL("../migrations/0003_requests_reviews.sql", import.meta.url));
+/** Columns the tables of that file got later. */
+const LATER = fileURLToPath(new URL("../migrations/0009_request_asked_for.sql", import.meta.url));
 
 type Cell = string | number | null;
 export type Row = Record<string, Cell>;
@@ -246,6 +248,8 @@ export class FakeSqlDb implements RawDb {
 
   constructor(migrationPath: string = MIGRATION) {
     this.tables = parseMigration(readFileSync(migrationPath, "utf8"));
+    for (const [, table, name] of readFileSync(LATER, "utf8").matchAll(/ALTER TABLE "(\w+)" ADD COLUMN "(\w+)"/g))
+      this.tables.get(table!)?.cols.push({ name: name!, notNull: false });
   }
 
   rows(table: string): Row[] {

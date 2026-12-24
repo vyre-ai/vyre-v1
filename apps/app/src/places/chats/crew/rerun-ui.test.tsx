@@ -320,6 +320,23 @@ test("someone who may not make agents is told so, in the words of agents.create'
   assert.match(textOf(find(root, "save-agent-error")), /not allowed to make agents/);
 });
 
+test("a member who picks Everyone reads that only an admin can, and what to pick instead", async () => {
+  const { view } = setup({
+    refuse: {
+      "runs.node.save_as_agent": {
+        code: "permission.role_lacks_permission",
+        details: { reason: "everyone_needs_admin" },
+      },
+    },
+  });
+  const root = await view();
+  await press(find(root, "crew-save-agent"));
+  await press(find(root, "save-agent-sharing-everyone"));
+  await press(find(root, "save-agent-go"));
+  await flush();
+  assert.match(textOf(find(root, "save-agent-error")), /Only an admin can share with everyone\. Pick Only me/);
+});
+
 test("someone who only watches the chat is offered nothing (the field missing counts as no): no Save, no Run again, no Compare read", async () => {
   for (const get of [{ node: { can: { manage: false } } }, { node: {} }, {}, new Error("down")]) {
     const { calls, view } = setup({ get });

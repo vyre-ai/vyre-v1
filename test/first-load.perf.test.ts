@@ -1,5 +1,5 @@
 // @tsx
-// SPEED BUDGETS for opening the app (r38: https://mla.vyre.run took 2.9 s to parse its page, the sign-in form typable at 3.0 s; r39: the shared chunk split and the next files preloaded). A perf file (test/slow.json
+// SPEED BUDGETS for opening the app (r38: https://larkin.vyre.run took 2.9 s to parse its page, the sign-in form typable at 3.0 s; r39: the shared chunk split and the next files preloaded). A perf file (test/slow.json
 // "perf": true): speed numbers count only on the v1-perf runners (ruling 46), each after a web export with Chromium (VYRE_APP_DIST). The export is served by the Space's own daemon (host/src/routes/app-files.ts:
 // compressed, hashed files cached for good, the page carrying the lists of files it will load next: app-hints.ts), over a link of 24 Mbps and 20 ms (the link the firm's complaint was measured on).
 //   cold sign-in   a fresh browser, nothing cached: the moment the form can be typed in (app.usable)

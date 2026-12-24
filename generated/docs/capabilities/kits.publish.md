@@ -11,7 +11,7 @@ Publish a Kit version; blocked on test failure, last good stays live
 | Grant level | manage |
 | Risk | high |
 | Resource | kit (/kitId) |
-| Gate | none |
+| Gate | post |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

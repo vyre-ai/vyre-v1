@@ -1,5 +1,5 @@
 // A person's computer links to a Team Space on Vyre's relay (side finding of #935): the device link dials the Space's address with a plain WebSocket and the engine it starts calls it with plain HTTP, and a
-// relay name such as meier.vyre.run answers both with its shell page. The Space is a stand-in behind the real relay Worker (fake Workers runtime); the daemon's relay-space proxy (host/src/peers/relay-space.ts)
+// relay name such as larkin.vyre.run answers both with its shell page. The Space is a stand-in behind the real relay Worker (fake Workers runtime); the daemon's relay-space proxy (host/src/peers/relay-space.ts)
 // gives the link a loopback address that carries each request and each WebSocket over the sealed channel, with the key the box signed in the name's info.json.
 import test from "node:test";
 import assert from "node:assert/strict";

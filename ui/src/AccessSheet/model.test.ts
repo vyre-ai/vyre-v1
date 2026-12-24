@@ -159,12 +159,12 @@ test("share lines group people by level, then guests, outside agents, the Space 
   const lines = shareLines({
     type: "file",
     name: "Q4 invoices",
-    ownerName: "Imran",
+    ownerName: "Ilian",
     picks: [
       sara("view"),
       sara("edit", "person", "Omar Reyes"),
       sara("view", "person", "Kai Lund"),
-      { ...sara("view", "guest", "joe@weinbergerlaw.com"), email: "joe@weinbergerlaw.com" },
+      { ...sara("view", "guest", "joe@halloway.example"), email: "joe@halloway.example" },
       sara("", "outside", "Claude Code"),
       sara("view", "space", "Anyone in the Space"),
     ],
@@ -172,11 +172,11 @@ test("share lines group people by level, then guests, outside agents, the Space 
   const text = lines.map((l) => l.text);
   assert.ok(text.includes("Sara Malik and Kai Lund can view “Q4 invoices”."));
   assert.ok(text.includes("Omar Reyes can view and edit “Q4 invoices”."));
-  assert.ok(text.includes("joe@weinbergerlaw.com sees only this folder, never what is around it."));
+  assert.ok(text.includes("joe@halloway.example sees only this folder, never what is around it."));
   assert.ok(
     text.some((x) =>
       x.startsWith(
-        "Claude Code reaches it through MCP tools scoped to exactly this folder, never wider. It shows as Imran (Agent), is audited, and removing it ends access at once.",
+        "Claude Code reaches it through MCP tools scoped to exactly this folder, never wider. It shows as Ilian (Agent), is audited, and removing it ends access at once.",
       ),
     ),
   );
@@ -189,7 +189,7 @@ test("a Vault pick that can only use it says so, and the value stays out of chat
   const lines = shareLines({
     type: "vault",
     name: "GHL API key",
-    ownerName: "Imran",
+    ownerName: "Ilian",
     picks: [sara("use", "person", "Dana Fox")],
   }).map((l) => l.text);
   assert.equal(lines[0], "Dana Fox can use “GHL API key” in actions without seeing its value.");
@@ -200,14 +200,14 @@ test("a Vault item given to an agent says that everyone who can ask the agent ca
   const one = shareLines({
     type: "vault",
     name: "GHL API key",
-    ownerName: "Imran",
+    ownerName: "Ilian",
     picks: [sara("use", "agent", "Scout")],
   }).map((l) => l.text);
   assert.ok(one.includes("Everyone who can ask Scout can use it through Scout."), JSON.stringify(one));
   const two = shareLines({
     type: "vault",
     name: "GHL API key",
-    ownerName: "Imran",
+    ownerName: "Ilian",
     picks: [sara("use", "agent", "Scout"), sara("use", "agent", "Dex")],
   }).map((l) => l.text);
   assert.ok(two.includes("Everyone who can ask Scout and Dex can use it through them."), JSON.stringify(two));
@@ -215,14 +215,14 @@ test("a Vault item given to an agent says that everyone who can ask the agent ca
     shareLines({
       type: "vault",
       name: "GHL API key",
-      ownerName: "Imran",
+      ownerName: "Ilian",
       picks: [sara("use", "person", "Dana Fox")],
     }).some((l) => l.id === "vault-agents"),
     false,
     "no agent, no line",
   );
   assert.equal(
-    shareLines({ type: "file", name: "Q4", ownerName: "Imran", picks: [sara("view", "agent", "Scout")] }).some(
+    shareLines({ type: "file", name: "Q4", ownerName: "Ilian", picks: [sara("view", "agent", "Scout")] }).some(
       (l) => l.id === "vault-agents",
     ),
     false,
@@ -234,7 +234,7 @@ test("sharing an agent: the pays-with-their-own-account note, named and never gu
   const picked = shareLines({
     type: "agent",
     name: "Ember",
-    ownerName: "Imran",
+    ownerName: "Ilian",
     picks: [sara("use", "person", "Omar Reyes")],
   }).map((l) => l.text);
   assert.equal(picked[0], "Omar Reyes can use Ember in Omar Reyes's chats, tasks and automations.");
@@ -244,12 +244,12 @@ test("sharing an agent: the pays-with-their-own-account note, named and never gu
   const two = shareLines({
     type: "agent",
     name: "Ember",
-    ownerName: "Imran",
+    ownerName: "Ilian",
     picks: [sara("use", "person", "Omar"), sara("use", "person", "Sara")],
   }).map((l) => l.text);
   assert.equal(two[0], "Omar and Sara can use Ember in their chats, tasks and automations.");
   assert.ok(!two.join(" ").match(/\b(he|she|him|her|his)\b/i), "pronouns are never guessed");
-  const idle = shareLines({ type: "agent", name: "Ember", ownerName: "Imran", picks: [] });
+  const idle = shareLines({ type: "agent", name: "Ember", ownerName: "Ilian", picks: [] });
   assert.equal(idle.length, 0, "no legend: each level describes itself in its picker menu");
   assert.equal(shareLines({ type: "note", name: "x", ownerName: "I", picks: [] }).length, 0);
 });
@@ -258,7 +258,7 @@ test("a limited giver is told they can give only what they have", () => {
   const lines = shareLines({
     type: "note",
     name: "Plan",
-    ownerName: "Imran",
+    ownerName: "Ilian",
     picks: [sara("view")],
     limited: true,
   }).map((l) => l.text);
@@ -380,18 +380,18 @@ test("a phone is under 640 px", () => {
 test("add lines: messages from now on or the start, files folder, records", () => {
   const picks = [sara("member")];
   assert.equal(
-    addLines({ target, picks, earlier: false, ownerName: "Imran" })[0]?.text,
+    addLines({ target, picks, earlier: false, ownerName: "Ilian" })[0]?.text,
     "They'll see this chat's messages from now on, its files folder Portal uploads, and records in Clients.",
   );
   assert.equal(
-    addLines({ target, picks, earlier: true, ownerName: "Imran" })[0]?.text,
+    addLines({ target, picks, earlier: true, ownerName: "Ilian" })[0]?.text,
     "They'll see the whole chat, its files folder Portal uploads, and records in Clients.",
   );
-  assert.deepEqual(addLines({ target, picks: [], earlier: false, ownerName: "Imran" }), []);
+  assert.deepEqual(addLines({ target, picks: [], earlier: false, ownerName: "Ilian" }), []);
 });
 
 test("add lines: guests, outside agents and chat-owned agents", () => {
-  const guest: AccessPick = { ...sara("gview", "guest", "dana@fox-legal.com"), email: "dana@fox-legal.com" };
+  const guest: AccessPick = { ...sara("gview", "guest", "dana@fox-legal.example"), email: "dana@fox-legal.example" };
   const texts = addLines({
     target,
     picks: [
@@ -400,16 +400,16 @@ test("add lines: guests, outside agents and chat-owned agents", () => {
       pickFromNew(1, { name: "Checker", brief: "", model: "Sonnet 5.5" }),
     ],
     earlier: false,
-    ownerName: "Imran",
+    ownerName: "Ilian",
   }).map((l) => l.text);
   assert.ok(
     texts.includes(
-      "dana@fox-legal.com sees only what this chat allows: messages from now on, no files folder, no records.",
+      "dana@fox-legal.example sees only what this chat allows: messages from now on, no files folder, no records.",
     ),
   );
   assert.ok(
     texts.includes(
-      "Claude Code reads and posts in this chat and reads its folder and the records folder, through MCP tools scoped to exactly these, never wider. It shows as Imran (Agent), is audited, and removing it ends access at once.",
+      "Claude Code reads and posts in this chat and reads its folder and the records folder, through MCP tools scoped to exactly these, never wider. It shows as Ilian (Agent), is audited, and removing it ends access at once.",
     ),
   );
   assert.ok(texts.includes("Checker belongs to the chat and is removed with it."));
@@ -417,7 +417,7 @@ test("add lines: guests, outside agents and chat-owned agents", () => {
     target: { ...target, kind: "project", name: "Lab 8" },
     picks: [sara("", "outside", "Codex")],
     earlier: false,
-    ownerName: "Imran",
+    ownerName: "Ilian",
   }).map((l) => l.text);
   assert.ok(
     proj.some((x) =>
@@ -486,19 +486,19 @@ test("typing narrows the lists; people already in or picked are left out", () =>
 });
 
 test("an address offers an invite, and Enter picks it before any row", () => {
-  const s = sections({ directory: dir, query: "joe@weinbergerlaw.com", mode: "add", taken: none });
-  assert.equal(s.invite, "joe@weinbergerlaw.com");
-  assert.deepEqual(topMatch(s), { invite: "joe@weinbergerlaw.com" });
+  const s = sections({ directory: dir, query: "joe@halloway.example", mode: "add", taken: none });
+  assert.equal(s.invite, "joe@halloway.example");
+  assert.deepEqual(topMatch(s), { invite: "joe@halloway.example" });
   assert.equal(isEmail("not an email"), false);
   assert.equal(isEmail(" a@b.co "), true);
   const gone = sections({
     directory: dir,
-    query: "joe@weinbergerlaw.com",
+    query: "joe@halloway.example",
     mode: "add",
-    taken: new Set(["guest:joe@weinbergerlaw.com"]),
+    taken: new Set(["guest:joe@halloway.example"]),
   });
   assert.equal(gone.invite, null);
-  assert.equal(noMatch(gone, "joe@weinbergerlaw.com"), true);
+  assert.equal(noMatch(gone, "joe@halloway.example"), true);
 });
 
 test("Enter takes the top match: the first suggestion, else the first person, group, agent, outside agent", () => {
@@ -563,9 +563,9 @@ test("picks start with the right role and settings", () => {
   const p = pickFromEntry(person("sara", "Sara Malik"), addCtx);
   assert.equal(p.role, "member");
   assert.equal(p.settings, undefined);
-  const g = pickFromEmail(" Dana@Fox-Legal.com ", addCtx);
-  assert.equal(g.key, "guest:dana@fox-legal.com");
-  assert.equal(g.email, "Dana@Fox-Legal.com");
+  const g = pickFromEmail(" Dana@Fox-Legal.example ", addCtx);
+  assert.equal(g.key, "guest:dana@fox-legal.example");
+  assert.equal(g.email, "Dana@Fox-Legal.example");
   assert.equal(g.role, "gview");
   const n = pickFromNew(2, { name: " Checker ", brief: "Checks every upload against the spec", model: "Sonnet 5.5" });
   assert.deepEqual(
@@ -700,8 +700,8 @@ test("threads.poke and the outside agent calls", () => {
 
 test("threads.invite_guest, threads.members.add, channels.members.add, projects.members.set", () => {
   assert.deepEqual(
-    inviteGuestInput("thr_1", " dana@fox-legal.com ", "gview", "k") satisfies CapMap["threads.invite_guest"]["in"],
-    { threadId: "thr_1", email: "dana@fox-legal.com", level: "view", idempotencyKey: "k" },
+    inviteGuestInput("thr_1", " dana@fox-legal.example ", "gview", "k") satisfies CapMap["threads.invite_guest"]["in"],
+    { threadId: "thr_1", email: "dana@fox-legal.example", level: "view", idempotencyKey: "k" },
   );
   assert.equal(inviteGuestInput("thr_1", "a@b.co", "greply", "k").level, "reply");
   assert.deepEqual(threadMemberInput("thr_1", "usr_sara") satisfies CapMap["threads.members.add"]["in"], {
@@ -732,7 +732,7 @@ test("a chat's picks become calls in order, with settings after any agent that a
       docs,
       pickFromEntry(outside, addCtx),
       pickFromNew(1, { name: "Checker", brief: "Checks", model: "Sonnet 5.5" }),
-      { ...pickFromEmail("dana@fox-legal.com", addCtx), role: "greply" },
+      { ...pickFromEmail("dana@fox-legal.example", addCtx), role: "greply" },
     ],
     (p) => `key-${p.key}`,
   );
@@ -768,9 +768,9 @@ test("a chat's picks become calls in order, with settings after any agent that a
     cap: "threads.invite_guest",
     input: {
       threadId: "thr_1",
-      email: "dana@fox-legal.com",
+      email: "dana@fox-legal.example",
       level: "reply",
-      idempotencyKey: "key-guest:dana@fox-legal.com",
+      idempotencyKey: "key-guest:dana@fox-legal.example",
     },
   });
   assert.deepEqual(plan.unsupported, []);
@@ -945,7 +945,7 @@ const r = (o: Partial<Row> & Pick<Row, "subjectKind" | "subjectId">): Row => ({
   fromFolderId: null,
   ...o,
 });
-const base = { itemType: "agent" as const, resourceId: "agt_dex", ownerId: "usr_me", ownerName: "Imran" };
+const base = { itemType: "agent" as const, resourceId: "agt_dex", ownerId: "usr_me", ownerName: "Ilian" };
 
 test("accessView: an item never lists itself", () => {
   const v = accessView({
@@ -987,8 +987,8 @@ test("accessView: a private agent is never listed by name, a Space agent folds i
     shares: [
       r({
         subjectKind: "agent",
-        subjectId: "agt_aliza",
-        name: "Aliza Rizvi (Agent)",
+        subjectId: "agt_alina",
+        name: "Alina Ashby (Agent)",
         level: "edit",
         via: "space",
         privateAgent: true,
@@ -1002,7 +1002,7 @@ test("accessView: a private agent is never listed by name, a Space agent folds i
     ["Scout"],
   );
   assert.equal(v.agents.on, true);
-  assert.equal(JSON.stringify(v).includes("Aliza"), false);
+  assert.equal(JSON.stringify(v).includes("Alina"), false);
 });
 
 test("accessView: Everyone is general access, not a person row, and its level is read from the grant", () => {
@@ -1103,16 +1103,16 @@ test("the what-they-get line names a folder and records only when the target has
   const picks = [sara("member")];
   const bare = { kind: "chat" as const, name: "Upload contract" };
   assert.equal(
-    addLines({ target: bare, picks, earlier: false, ownerName: "Imran" })[0]?.text,
+    addLines({ target: bare, picks, earlier: false, ownerName: "Ilian" })[0]?.text,
     "They'll see this chat's messages from now on.",
   );
   assert.equal(
-    addLines({ target: { ...bare, filesFolder: "Portal uploads" }, picks, earlier: false, ownerName: "Imran" })[0]
+    addLines({ target: { ...bare, filesFolder: "Portal uploads" }, picks, earlier: false, ownerName: "Ilian" })[0]
       ?.text,
     "They'll see this chat's messages from now on, and its files folder Portal uploads.",
   );
   assert.equal(
-    addLines({ target: { ...bare, recordsFolder: "Clients" }, picks, earlier: true, ownerName: "Imran" })[0]?.text,
+    addLines({ target: { ...bare, recordsFolder: "Clients" }, picks, earlier: true, ownerName: "Ilian" })[0]?.text,
     "They'll see the whole chat, and records in Clients.",
   );
   assert.equal(
@@ -1120,7 +1120,7 @@ test("the what-they-get line names a folder and records only when the target has
       target: { ...bare, filesFolder: "Portal uploads", recordsFolder: "Clients" },
       picks,
       earlier: true,
-      ownerName: "Imran",
+      ownerName: "Ilian",
     })[0]?.text,
     "They'll see the whole chat, its files folder Portal uploads, and records in Clients.",
   );
@@ -1134,23 +1134,23 @@ test("a project chat reads: the project's files, and its N linked records, with 
     project: { name: "Busy project", hasFiles, linkedRecords },
   });
   assert.equal(
-    addLines({ target: t(3), picks, earlier: false, ownerName: "Imran" })[0]?.text,
+    addLines({ target: t(3), picks, earlier: false, ownerName: "Ilian" })[0]?.text,
     "They'll see this chat's messages from now on, Busy project's files, and its 3 linked records.",
   );
   assert.equal(
-    addLines({ target: t(1), picks, earlier: false, ownerName: "Imran" })[0]?.text,
+    addLines({ target: t(1), picks, earlier: false, ownerName: "Ilian" })[0]?.text,
     "They'll see this chat's messages from now on, Busy project's files, and its 1 linked record.",
   );
   assert.equal(
-    addLines({ target: t(0), picks, earlier: false, ownerName: "Imran" })[0]?.text,
+    addLines({ target: t(0), picks, earlier: false, ownerName: "Ilian" })[0]?.text,
     "They'll see this chat's messages from now on, and Busy project's files.",
   );
   assert.equal(
-    addLines({ target: t(2), picks, earlier: true, ownerName: "Imran" })[0]?.text,
+    addLines({ target: t(2), picks, earlier: true, ownerName: "Ilian" })[0]?.text,
     "They'll see the whole chat, Busy project's files, and its 2 linked records.",
   );
   assert.equal(
-    addLines({ target: t(0, false), picks, earlier: false, ownerName: "Imran" })[0]?.text,
+    addLines({ target: t(0, false), picks, earlier: false, ownerName: "Ilian" })[0]?.text,
     "They'll see this chat's messages from now on.",
   );
 });
@@ -1171,7 +1171,7 @@ test("accessView lists the agent that made this among the people with access, on
     itemType: "file",
     resourceId: "fil_1",
     ownerId: "usr_me",
-    ownerName: "Imran",
+    ownerName: "Ilian",
     shares: [made, other],
   });
   assert.deepEqual(
@@ -1187,7 +1187,7 @@ test("records the newcomer will see whose name could not be read are still named
   const picks = [sara("member")];
   const bare = { kind: "chat" as const, name: "Upload contract", filesFolder: "Portal uploads" };
   const text = (target: Parameters<typeof addLines>[0]["target"]): string | undefined =>
-    addLines({ target, picks, earlier: true, ownerName: "Imran" })[0]?.text;
+    addLines({ target, picks, earlier: true, ownerName: "Ilian" })[0]?.text;
   assert.match(String(text({ ...bare, recordsUnnamed: true })), /and the records linked to this chat\.$/);
   assert.match(String(text({ ...bare, recordsFolder: "Clients", recordsUnnamed: true })), /records in Clients\.$/);
   assert.doesNotMatch(String(text(bare)), /record/);

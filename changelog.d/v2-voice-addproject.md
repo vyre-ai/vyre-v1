@@ -1,0 +1,1 @@
+- Add people in a project's chat now adds the person to the project, so they see the project and can write in its chat. Only someone who manages the project is offered it.

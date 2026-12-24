@@ -2,7 +2,7 @@
 // and the server (engine enqueue), so the label can never disagree with what happens.
 //
 //   1. m @mentions agents A: responders = A (minus the author).
-//   2. else m is addressed to a person who is in the chat (@person, or a reply to someone else's message, no agent mention): nobody, unless it also names the lead ("Dex, ask Aliza..."). A person who is not
+//   2. else m is addressed to a person who is in the chat (@person, or a reply to someone else's message, no agent mention): nobody, unless it also names the lead ("Dex, ask Alina..."). A person who is not
 //      in the chat is a reference, not an address: the message goes on to rules 3 and 4 as if they were not named.
 //   3. else a person speaks to every agent in the chat ("both of you", "each of you", "everyone"): every agent answers, each on its own (a discussion).
 //   4. else: the one lead agent of the thread, if any.
@@ -125,7 +125,8 @@ export function route(thread: RouteThread, m: RouteMessage, policy: RoutePolicy 
   const mentionedAgents = [...new Set(m.mentions.filter((x) => x.kind === "agent").map((x) => x.id))].filter(
     (id) => (job || !(fromAgent && id === m.author.id)) && !quietIds.has(id),
   );
-  if (mentionedAgents.length) return done(mentionedAgents, "mention");
+  // a person who calls an agent that is not in the chat wakes nobody: a turn for it could only fail, and the screen offers to add it
+  if (mentionedAgents.length) return done(fromAgent || job ? mentionedAgents : mentionedAgents.filter((id) => thread.agents.some((a) => a.id === id)), "mention");
   if (m.mentions.some((x) => x.kind === "agent")) return done([], "mention"); // only self-mentions: an agent never answers itself
 
   // a person in the chat who is named is spoken to; a person who is not in the chat is only talked about

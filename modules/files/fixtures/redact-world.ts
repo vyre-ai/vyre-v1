@@ -25,7 +25,8 @@ export interface SqlDb {
   prepare(q: string): { all(...a: never[]): unknown[]; run(...a: never[]): { changes: number | bigint } };
 }
 
-export function redactWorld(sql: SqlDb) {
+/** `others` answers calls to other modules (a contact list, a long document), so a test can page, cut or break them. */
+export function redactWorld(sql: SqlDb, others: Record<string, (input: Obj) => unknown> = {}) {
   for (const f of readdirSync(dir)
     .filter((x) => x.endsWith(".sql"))
     .sort())
@@ -55,6 +56,8 @@ export function redactWorld(sql: SqlDb) {
       }) as never,
       // a nested call goes to the module's own handlers (previews.text and mounts.open are not here: plain text files need neither)
       call: (async (cap: string, input: unknown) => {
+        if (others[cap]) return others[cap](input as Obj);
+        if (cap === "host.hook.call.governance.on_hold") return { held: [], overridden: false }; // nothing is on legal hold here
         const h = (handlers as unknown as Record<string, H>)[cap];
         if (!h) throw Object.assign(new Error(`no ${cap} here`), { error: { code: "internal.not_implemented" } });
         return h(ctx, input);
@@ -74,17 +77,17 @@ export function redactWorld(sql: SqlDb) {
     } as unknown as Ctx;
     return ctx;
   };
-  const imran = ctxFor({ kind: "person", id: "usr_imran" });
+  const ilian = ctxFor({ kind: "person", id: "usr_ilian" });
   const call = (ctx: Ctx, cap: string, input: unknown = {}): Promise<any> =>
     (handlers as unknown as Record<string, H>)[cap]!(ctx, input); // eslint-disable-line @typescript-eslint/no-explicit-any
 
   async function folder(parentId: string, name: string): Promise<string> {
-    return (await call(imran, "files.folder.create", { parentId, name, idempotencyKey: `f-${parentId}-${name}` }))
+    return (await call(ilian, "files.folder.create", { parentId, name, idempotencyKey: `f-${parentId}-${name}` }))
       .folder.folderId;
   }
   async function file(folderId: string, name: string, text: string, mime = "text/plain"): Promise<string> {
     return (
-      await call(imran, "files.create", {
+      await call(ilian, "files.create", {
         folderId,
         name,
         mime,
@@ -94,14 +97,14 @@ export function redactWorld(sql: SqlDb) {
     ).file.fileId;
   }
   async function write(fileId: string, text: string): Promise<void> {
-    const cur = (await call(imran, "files.get", { fileId })).file.version;
-    await call(imran, "files.write", { fileId, content: { text }, baseVersion: cur, reason: "new version" });
+    const cur = (await call(ilian, "files.get", { fileId })).file.version;
+    await call(ilian, "files.write", { fileId, content: { text }, baseVersion: cur, reason: "new version" });
   }
   async function roots(): Promise<Record<string, string>> {
-    const tree = (await call(imran, "files.tree", {})) as { roots: { key: string; folderId?: string }[] };
+    const tree = (await call(ilian, "files.tree", {})) as { roots: { key: string; folderId?: string }[] };
     return Object.fromEntries(tree.roots.filter((r) => r.folderId).map((r) => [r.key, r.folderId!]));
   }
-  return { sql, db, events, ctxFor, imran, call, folder, file, write, roots, done: () => configureFilesHost(null) };
+  return { sql, db, events, ctxFor, ilian, call, folder, file, write, roots, done: () => configureFilesHost(null) };
 }
 
 export const INTAKE = [

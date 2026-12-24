@@ -52,11 +52,11 @@ test("people the caller knows start the list, and a second person offers the ord
     <SignSheet
       fileId="fil_1"
       fileName="Northwind NDA.pdf"
-      suggest={[{ name: "Imran Ibarra", email: "imran@northwind.example" }, { name: "Andrea Lindahl" }]}
+      suggest={[{ name: "Ilian Ibarra", email: "ilian@northwind.example" }, { name: "Andrea Lindahl" }]}
       onClose={noop}
     />,
   );
-  assert.ok(out.includes("Imran Ibarra") && out.includes("imran@northwind.example") && out.includes("Andrea Lindahl"));
+  assert.ok(out.includes("Ilian Ibarra") && out.includes("ilian@northwind.example") && out.includes("Andrea Lindahl"));
   assert.ok(out.includes("One after another"));
 });
 
@@ -66,8 +66,8 @@ test("the sent links list each person with the address and a Copy that names the
       links={[
         {
           index: 0,
-          name: "Imran Ibarra",
-          email: "imran@northwind.example",
+          name: "Ilian Ibarra",
+          email: "ilian@northwind.example",
           url: "https://northwind.vyre.run/p/sign/abc/",
         },
         { index: 1, name: "Andrea Lindahl", url: "https://northwind.vyre.run/p/sign/def/" },
@@ -77,7 +77,7 @@ test("the sent links list each person with the address and a Copy that names the
   assert.ok(
     out.includes("https://northwind.vyre.run/p/sign/abc/") && out.includes("https://northwind.vyre.run/p/sign/def/"),
   );
-  assert.ok(out.includes('aria-label="Copy Imran&#x27;s link"') || out.includes("Copy Imran"));
+  assert.ok(out.includes('aria-label="Copy Ilian&#x27;s link"') || out.includes("Copy Ilian"));
   assert.ok(out.includes('data-testid="sign-copy-Andrea"'));
 });
 
@@ -89,7 +89,7 @@ test("a file waiting for signature says who, and offers Remind and Copy link (Ca
       env={env({
         status: "sent",
         signers: [
-          { name: "Imran Ibarra", status: "signed" },
+          { name: "Ilian Ibarra", status: "signed" },
           { name: "Andrea Lindahl", status: "sent" },
         ],
       })}
@@ -106,7 +106,7 @@ test("a signed file says the day and offers the signed copy; a declined one says
       env={env({
         status: "signed",
         signedFileId: "fil_2",
-        signers: [{ name: "Imran Ibarra", status: "signed", signedAt: Date.UTC(2026, 10, 14, 9) }],
+        signers: [{ name: "Ilian Ibarra", status: "signed", signedAt: Date.UTC(2026, 10, 14, 9) }],
       })}
       onChange={noop}
     />,
@@ -131,12 +131,12 @@ test("send: the input goes to esign.send as given, and the answer becomes links 
   calls.length = 0;
   server["esign.send"] = () => ({
     envelopeId: "env_9",
-    links: [{ index: 0, name: "Imran Ibarra", path: "/p/sign/tok/" }],
+    links: [{ index: 0, name: "Ilian Ibarra", path: "/p/sign/tok/" }],
     notice: "This Space has no sending mailbox, so nothing was emailed. Copy each link and send it yourself.",
   });
   const r = await sendForSignature(
     data.call,
-    { fileId: "fil_1", signers: [{ name: "Imran Ibarra", order: 1 }], idempotencyKey: "k" },
+    { fileId: "fil_1", signers: [{ name: "Ilian Ibarra", order: 1 }], idempotencyKey: "k" },
     "https://northwind.vyre.run",
   );
   assert.equal(calls[0]?.cap, "esign.send");

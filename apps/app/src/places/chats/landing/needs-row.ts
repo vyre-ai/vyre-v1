@@ -1,5 +1,6 @@
 // One row of the Needs you list under the composer on the Chats landing: what the task is, its action and whether it acts in place.
 import type { CapMap } from "../../../../../../generated/types.ts";
+import { isKeyAsk } from "../../../../../../lib/key-command.ts";
 
 export type NeedsItem = CapMap["tasks.needs_you"]["out"]["items"][number];
 
@@ -41,7 +42,7 @@ export function needsRow(item: NeedsItem, nameOf: (id: string) => string): Needs
     sub: `${sub}${handled}`,
     actionKey: first?.key ?? "open",
     actionLabel: first?.label ?? (t.kind === "unblock" ? "Unblock" : kind),
-    inline: t.kind === "approve" && first !== undefined && first.note !== "required",
+    inline: t.kind === "approve" && first !== undefined && first.note !== "required" && !isKeyAsk(t),
     requester: t.createdBy,
     reason: item.reason,
   };

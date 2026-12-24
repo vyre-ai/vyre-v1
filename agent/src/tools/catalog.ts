@@ -105,8 +105,14 @@ function shortTimes(v: unknown): unknown {
   return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, shortTimes(x)]));
 }
 
-/** Inputs a model is not shown though the server takes them (not version inputs: those are HIDDEN_FROM_MODEL). An agent edits a note's words, colour and link; a picture is put in by the person, and its schema is 350 characters on every call. */
-const NOT_SHOWN: Readonly<Record<string, readonly string[]>> = { "notes.update": ["image"] };
+/** Inputs a model is not shown though the server takes them (not version inputs: those are HIDDEN_FROM_MODEL). An agent edits a note's words, colour and link; a picture is put in by the person, and its schema is 350 characters on every call. The key of a handoff is for programs that ask again after no answer; a model has nothing to put there. */
+const NOT_SHOWN: Readonly<Record<string, readonly string[]>> = {
+  "notes.update": ["image"],
+  "chat.handoff": ["idempotencyKey"],
+  // agents can not attach files in the Forum
+  "forum.post": ["files"],
+  "forum.reply": ["files"],
+};
 
 export function modelSchema(schema: unknown, cap?: string): { schema: unknown; keyed: boolean; thread: boolean } {
   const raw = statesLimits(shortTimes(withoutPlaceholderExamples(schema))) as Obj | null;
@@ -138,11 +144,11 @@ export function modelSchema(schema: unknown, cap?: string): { schema: unknown; k
     props[whom] = { ...p, description: p.description ?? "Who it is for. Leave it out for the person you work for." };
     required = required.filter((r) => r !== whom);
   }
-  // a folder a new thing goes in is the person's own files unless the model names another (agent/src/tools/place.ts)
+  // a folder a new thing goes in is the chat's folder, else the person's own files, unless the model names another (agent/src/tools/place.ts)
   const place = cap === undefined ? undefined : placeField(cap);
   if (place !== undefined && place in props) {
     const p = props[place] as { description?: string };
-    props[place] = { ...p, description: p.description ?? "The folder. Leave it out for the person's own files." };
+    props[place] = { ...p, description: p.description ?? "Leave it out: the project's folder, else their own." };
     required = required.filter((r) => r !== place);
   }
   const { required: _was, ...rest } = raw;

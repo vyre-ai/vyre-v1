@@ -36,6 +36,9 @@ export interface TalkDeps {
 export interface TalkEvents {
   /** Everything heard so far in this session, the part still being corrected last. */
   words(text: string): void;
+  /** The part still being heard, and each sentence as it is finished (a huddle acts on these; the composer does not). */
+  hearing?(partial: string): void;
+  said?(sentence: string): void;
   level(value: number): void;
   listening(): void;
   /** The session is over: its last words are in. */
@@ -189,9 +192,15 @@ export function startTalk(deps: TalkDeps, ev: TalkEvents, opts: { warm: boolean 
         return;
       }
       if (heard.final) {
-        if (heard.text !== "") finals.push(heard.text);
+        if (heard.text !== "") {
+          finals.push(heard.text);
+          ev.said?.(heard.text);
+        }
         interim = "";
-      } else interim = heard.text;
+      } else {
+        interim = heard.text;
+        ev.hearing?.(interim);
+      }
       ev.words(joinWords(finals, interim));
     };
     s.onerror = () => {

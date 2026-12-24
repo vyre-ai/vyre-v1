@@ -84,8 +84,9 @@ test("one turn at a time per AGENT per thread, in queue order (ARCH 6.2: the sam
   });
   const engine = createTurnEngine({ holder: "host:s", openSession: p.openSession });
   engine.openThread(thread("T"));
+  // three people, so three turns: what one person sends while the agent is busy is read in one (turn-engine.one-wake.test.ts)
   engine.receive({ threadId: "T", author: person("dana"), body: "one" });
-  engine.receive({ threadId: "T", author: person("dana"), body: "two" });
+  engine.receive({ threadId: "T", author: person("sam"), body: "two" });
   engine.receive({ threadId: "T", author: person("dana"), body: "three" });
   await engine.idle("T");
   assert.equal(peak, 1, "three messages to the same agent never run together");
@@ -441,7 +442,7 @@ test("account: the starter pays by default, whoever steers pays for the turn the
   engine.openThread(thread("T", { starter: "dana" }));
   engine.receive({ threadId: "T", author: person("dana") });
   engine.receive({ threadId: "T", author: person("sam") });
-  engine.wake("T", "intake");
+  engine.wake("T", "intake", { about: "test" });
   await engine.idle("T");
   assert.deepEqual(
     engine.turns("T").map((t) => [t.asker, t.payerReason]),
@@ -804,7 +805,7 @@ test("a wake that was running when the host died is not replayed either: its ans
   const b = createTurnEngine({ holder: "host:b", openSession: pb.openSession, queue, leases, now: clock.now });
   a.openThread(thread("T"));
   b.openThread(thread("T"));
-  a.wake("T", "intake");
+  a.wake("T", "intake", { about: "test" });
   await until(() => pa.sessions.length === 1);
   clock.advance(21_000);
   b.recover("T");
@@ -894,18 +895,14 @@ test("heartbeat: a lease store that is gone ends the beat quietly instead of thr
   await engine.stop("T");
 });
 
-test("crash after the reply: a turn that posted its answer and died before the row closed is not run again", async () => {
+test("crash after the reply: the answer and the end of its row are saved in one step, so the turn is not run again", async () => {
   const clock = manualClock();
   const queue = createMemoryQueue();
   const leases = createMemoryLeases();
   const messages = createMemoryMessages();
-  const hold = gate();
-  const pa = scriptedProvider({
-    script: ok,
-    beforeEvent: async (i) => {
-      if (i === 0) await hold.wait;
-    },
-  });
+  const pa = scriptedProvider({ script: ok });
+  let steps = 0;
+  const states: string[][] = [];
   const a = createTurnEngine({
     holder: "host:a",
     openSession: pa.openSession,
@@ -913,6 +910,16 @@ test("crash after the reply: a turn that posted its answer and died before the r
     leases,
     messages,
     now: clock.now,
+    atomic: (fn) => {
+      const had = messages.recent("T", 10).length;
+      const out = fn();
+      const saved = messages.recent("T", 10);
+      if (saved.length > had && saved.at(-1)?.author.kind === "agent") {
+        steps++;
+        states.push(queue.list("T").map((r) => r.state));
+      }
+      return out;
+    },
   });
   const pb = scriptedProvider({ script: ok });
   const b = createTurnEngine({
@@ -924,21 +931,18 @@ test("crash after the reply: a turn that posted its answer and died before the r
     now: clock.now,
   });
   a.openThread(thread("T"));
-  b.openThread(thread("T"));
   a.receive({ threadId: "T", author: person("dana") });
-  await until(() => pa.sessions.length === 1);
-  // the agent's answer reached the thread (the host posts it as it streams), then the host died before closing the row
-  messages.append({ id: "msg_answer", threadId: "T", author: agent("intake"), mentions: [], depth: 1, body: "ok" });
+  await a.idle("T");
+  assert.deepEqual([steps, states], [1, [["done"]]], "the step that saved the answer also closed the row");
+  b.openThread(thread("T"));
   clock.advance(21_000);
-  assert.equal(b.recover("T"), true);
+  b.recover("T");
   await b.idle("T");
   assert.equal(pb.sessions.length, 0, "no second session is opened for the same message");
   assert.deepEqual(
     queue.list("T").map((r) => r.state),
     ["done"],
   );
-  hold.open();
-  await a.stop("T");
 });
 
 test("placement: an item that belongs on a device is handed off, and the device engine runs it", async () => {
@@ -1220,7 +1224,7 @@ test("stopTurn stops one turn by its queue row: a queued row is cancelled on the
   e.openThread(thread("T"));
   e.receive({ threadId: "T", author: person("dana") });
   await until(() => p.sessions.length === 1);
-  const second = e.wake("T", "intake", { routine: true, from: "dana" });
+  const second = e.wake("T", "intake", { about: "test", routine: true, from: "dana" });
   assert.equal(await e.stopTurn("T", second, "stop"), "queued");
   assert.equal(queue.list("T").find((r) => r.qseq === second)?.state, "cancelled");
   assert.equal(await e.stopTurn("T", 999, "stop"), null);

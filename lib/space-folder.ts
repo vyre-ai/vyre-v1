@@ -32,6 +32,15 @@ export const EVERYONE_GROUP = "grp_everyone";
 export const NOT_SHARED =
   "The key was not saved: its folder could not be shared with everyone in the Space. Ask an owner or admin to add it, or to share the folder with everyone.";
 
+/** A folder that could not be shared with the Space. A known refusal: the host passes its words on (host/src/routes/errors.ts), it is not a fault of the server. */
+export class FolderNotShared extends Error {
+  code = "validation.precondition_failed" as const;
+  constructor(cause: unknown) {
+    super(NOT_SHARED, { cause });
+    this.name = "FolderNotShared";
+  }
+}
+
 interface ListedFolder {
   id: string;
   name: string;
@@ -91,6 +100,6 @@ export async function shareWithEveryone(call: Call, folderId: string, idem: stri
       () => false,
     );
     if (personal) return;
-    throw Object.assign(new Error(NOT_SHARED), { code: "validation.precondition_failed", cause: e });
+    throw new FolderNotShared(e);
   }
 }

@@ -29,6 +29,8 @@ export type Route =
   /** Tasks and one task's page: the routes the Tasks lane fills. */
   | { view: "tasks" }
   | { view: "task"; taskId: string }
+  /** Every goal the person can open, as a list (the Goals head of the sidebar). */
+  | { view: "goals" }
   /** One goal's page, with its chat under it. */
   | { view: "goal"; goalId: string }
   /** One project, in its own tab, with Chat, Plan, Overview, Linked and Knows. `tab` is the one it is on (null: its first). */
@@ -99,6 +101,7 @@ export type Act =
   | { t: "new"; with?: { agentId: string; name: string } }
   | { t: "tasks" }
   | { t: "task"; taskId: string }
+  | { t: "goals" }
   | { t: "goal"; goalId: string }
   | { t: "project"; projectId: string; tab?: string }
   | { t: "artifacts" }
@@ -166,6 +169,8 @@ export function step(s: Shown, a: Act): Shown {
       return { ...s, side: null };
     case "new":
       return { ...s, route: { view: "new", ...(a.with ? { with: a.with } : {}) }, layer: null };
+    case "goals":
+      return { ...s, route: { view: "goals" }, pane: false, terminalId: null, layer: null };
     case "goal":
       return { ...s, route: { view: "goal", goalId: a.goalId }, pane: false, terminalId: null, layer: null };
     case "project":
@@ -392,7 +397,9 @@ export function routeKeyOf(r: Shown["route"]): string {
           ? "new"
           : r.view === "task"
             ? `k:${r.taskId}`
-            : r.view === "tasks"
+            : r.view === "goals"
+              ? "goals"
+              : r.view === "tasks"
               ? "tasks"
               : r.view === "threads"
                 ? "threads"
@@ -408,11 +415,13 @@ export function routeKeyOf(r: Shown["route"]): string {
 }
 
 export const TASKS_HASH = "screen=tasks.my-work";
+export const GOALS_HASH = "screen=goals.list";
 
 /** The first `Shown` for a link from another place, or the start when the link is not for this place. */
 export function fromHash(hash: string): Shown {
   // the route of Tasks: the Chats sidebar links here, and tabKey keeps it one tab of its own
   if (hash === TASKS_HASH || hash === "tasks") return step(START, { t: "tasks" });
+  if (hash === GOALS_HASH || hash === "goals") return step(START, { t: "goals" });
   const p = new URLSearchParams(hash.replace(/^#/, ""));
   const screen = p.get("screen") ?? "";
   const arg = (k: string): string => p.get(k) ?? "";

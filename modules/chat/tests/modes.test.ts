@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
-import { DANA, DRAFTER, INTAKE, MAYA, assertEventsConform, codeOf, harness } from "../fixtures/harness.ts";
+import { DANA, DRAFTER, INTAKE, MAYA, assertEventsConform, codeOf, harness as bare } from "../fixtures/harness.ts";
 import { threadBy, threadOut } from "../projections.ts";
 import type { Harness } from "../fixtures/harness.ts";
 
@@ -21,6 +21,19 @@ const failure = async (p: Promise<unknown>): Promise<string> => {
   }
   return "none";
 };
+
+/** The Space allows working without asking, as it ships; its switch has its own tests in never.test.ts. */
+const harness = (o: NonNullable<Parameters<typeof bare>[0]> = {}) =>
+  bare({
+    ...o,
+    calls: {
+      "settings.get": (i) => {
+        if (i["key"] === "gate.work_without_asking") return { row: { value: true } };
+        throw new Error("no such setting here");
+      },
+      ...o.calls,
+    },
+  });
 
 test("a new chat is Auto (owner, 1 Nov 2026); threads.get says so, and planMode stays false", async () => {
   const hn = harness();
@@ -171,6 +184,7 @@ test("threads.agent.configure sets model, provider, effort and account for this 
     provider: "anthropic",
     effort: "high",
     accountRef: "#Dana_Anthropic",
+    accountPickedBy: DANA,
   });
   assert.deepEqual(hn.named("thread.updated")[0]!.payload, { threadId: id, fields: ["agents"] });
   const effort = await h["threads.agent.configure"]!(hn.ctx, { threadId: id, agentId: INTAKE, effort: "max" });
@@ -299,4 +313,73 @@ test("a thread under a chat is never looser than the chat, read live", async () 
   assert.equal(threadOut(hn.db, threadBy(hn.db, job)!)["planMode"], true);
   await h["threads.set_mode"]!(hn.ctx, { threadId: id, mode: "auto" });
   assert.equal(await mode(), "auto");
+});
+
+const press = (hn: Harness, id: string = DANA): Harness["ctx"] =>
+  ({ ...hn.person(id), origin: "user", depth: 0 }) as Harness["ctx"];
+
+test("only a person's own press turns on Never ask, and the chat keeps whose it is", async () => {
+  const hn = harness();
+  const id = await chatOf(hn);
+  const never = { threadId: id, mode: "never" };
+  const own = press(hn);
+  for (const [who, ctx] of [
+    ["an agent", { ...hn.agent(), origin: "user", depth: 0 }],
+    ["an outside agent working as its person", { ...own, origin: "mcp" }],
+    ["a call the server made as the person", { ...own, origin: "module" }],
+    ["a call with no known beginning", { ...own, origin: undefined }],
+    ["a call made inside another call", { ...own, depth: 1 }],
+    ["a call passed on for the person", { ...own, forwarded: true }],
+    ["a person on another's behalf", { ...press(hn, MAYA), actingFor: DANA }],
+  ] as unknown as Array<[string, Harness["ctx"]]>)
+    assert.equal(await failure(h["threads.set_mode"]!(ctx, never)), "permission.role_lacks_permission", who);
+  assert.equal((await h["threads.get"]!(hn.ctx, { threadId: id })).thread.mode, "auto", "nothing changed");
+  const on = await h["threads.set_mode"]!(own, never);
+  assert.deepEqual([on.thread.mode, on.thread.neverBy, on.thread.planMode], ["never", DANA, false]);
+  const off = await h["threads.set_mode"]!(own, { threadId: id, mode: "auto" });
+  assert.deepEqual([off.thread.mode, off.thread.neverBy], ["auto", undefined]);
+  assert.equal(hn.rows("SELECT neverBy FROM chat_thread WHERE id = ?", id)[0]!["neverBy"], null, "no name stays behind");
+  assert.deepEqual(assertEventsConform(hn), []);
+});
+
+test("a second person who presses Never ask takes it over", async () => {
+  const hn = harness();
+  const id = await chatOf(hn);
+  await h["threads.set_mode"]!(press(hn), { threadId: id, mode: "never" });
+  hn.raw.run("UPDATE chat_thread SET neverBy = ? WHERE id = ?", MAYA, id);
+  assert.equal((await h["threads.set_mode"]!(press(hn), { threadId: id, mode: "never" })).thread.neverBy, DANA);
+});
+
+test("a helper started under Never ask has it too, and loses it the moment the chat does", async () => {
+  const hn = harness();
+  const id = await chatOf(hn);
+  const helper = async (): Promise<string> =>
+    String(
+      (
+        await h["chat.helper.start"]!(hn.agent(), {
+          threadId: id,
+          title: "Dates",
+          instruction: "List the dates.",
+          agentId: DRAFTER,
+        })
+      ).helper.threadId,
+    );
+  const mode = (t: string): unknown => threadOut(hn.db, threadBy(hn.db, t)!)["mode"];
+  const before = await helper();
+  await h["threads.set_mode"]!(press(hn), { threadId: id, mode: "never" });
+  const after = await helper();
+  assert.deepEqual([mode(before), mode(after)], ["auto", "never"], "a helper that was there before stays on Auto");
+  for (const m of ["auto", "ask", "plan"]) {
+    await h["threads.set_mode"]!(press(hn), { threadId: id, mode: m });
+    assert.equal(mode(after), m);
+  }
+});
+
+test("a fork of a chat on Never ask starts on Auto: nobody pressed it there", async () => {
+  const hn = harness();
+  const id = await chatOf(hn);
+  const m = await h["chat.post"]!(hn.ctx, { threadId: id, body: "hello", idempotencyKey: `p${++n}` });
+  await h["threads.set_mode"]!(press(hn), { threadId: id, mode: "never" });
+  const forked = await h["chat.fork"]!(hn.ctx, { threadId: id, messageId: m.message.messageId, idempotencyKey: `f${++n}` });
+  assert.deepEqual([forked.thread.mode, forked.thread.neverBy], ["auto", undefined]);
 });

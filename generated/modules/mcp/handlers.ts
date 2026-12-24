@@ -14,9 +14,12 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "mcp.oauth.decline": Handler<"mcp.oauth.decline", X>;
   "mcp.oauth.replayed": Handler<"mcp.oauth.replayed", X>;
   "mcp.oauth.request": Handler<"mcp.oauth.request", X>;
+  "mcp.oauth.waiting": Handler<"mcp.oauth.waiting", X>;
+  "mcp.script.run": Handler<"mcp.script.run", X>;
   "mcp.session.close": Handler<"mcp.session.close", X>;
   "mcp.session.mint": Handler<"mcp.session.mint", X>;
   "mcp.sessions.list": Handler<"mcp.sessions.list", X>;
+  "mcp.setup.note": Handler<"mcp.setup.note", X>;
   "mcp.setup.set": Handler<"mcp.setup.set", X>;
   "mcp.tool.describe": Handler<"mcp.tool.describe", X>;
   "mcp.tool.search": Handler<"mcp.tool.search", X>;

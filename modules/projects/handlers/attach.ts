@@ -2,6 +2,7 @@
 // Each link says where it came from (a person, an agent, or a rule). A state adapter per kind answers { state, label, url } live from the source; a source that is down gives the link as it was made.
 // Rules link matching new items by themselves (a repository, a record filter, an email domain), with ruleId set. A person unlinking one auto item stores an exception, so it never comes back.
 import {
+  msOf,
   LINK_KINDS,
   allRules,
   attachBy,
@@ -41,12 +42,7 @@ const day = (ms: unknown): string | undefined =>
 export function recordState(fields: Record<string, unknown>, now: number): string | undefined {
   const status = str(fields["status"]) ?? str(fields["state"]);
   const paid = fields["paid"] === true || (status !== undefined && /paid/i.test(status));
-  const due =
-    typeof fields["due"] === "number"
-      ? fields["due"]
-      : typeof fields["due_date"] === "number"
-        ? fields["due_date"]
-        : undefined;
+  const due = msOf(fields["due"]) ?? msOf(fields["due_date"]);
   if (!paid && due !== undefined && due < now && (status === undefined || /sent|open|unpaid|due|issued/i.test(status)))
     return "Overdue";
   if (paid && (status === undefined || /paid/i.test(status))) return "Paid";

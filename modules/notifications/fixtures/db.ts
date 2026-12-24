@@ -22,6 +22,8 @@ const migration = [
   "0004_fanout_sent.sql",
   "0005_fanout_email.sql",
   "0006_email_record.sql",
+  "0007_urgent.sql",
+  "0008_catchup.sql",
 ]
   .map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8"))
   .join("\n");
@@ -59,6 +61,8 @@ export interface HarnessOptions {
   noPort?: boolean;
   noScheduler?: boolean;
   noSeal?: boolean;
+  /** whether the caller may open a thing; not given: there is no door to ask */
+  opens?: (who: Caller, resource: { type: string; id: string | null }) => boolean;
   /** what the transport answers for a send */
   sendResult?: "ok" | "gone" | "throw";
 }
@@ -126,6 +130,7 @@ export function harness(o: HarnessOptions = {}) {
       ...(who.origin ? { origin: who.origin } : {}),
       ...(who.forwarded ? { forwarded: true } : {}),
       now: () => clock,
+      ...(o.opens ? { authorize: (_action, resource) => ({ effect: o.opens!(who, resource) ? "allow" : "deny" }) } : {}),
       db: scopedDb("notifications", raw, TRACE),
       emit(name, subject, payload) {
         if (allowed && !allowed.has(name)) throw new Error(`${cap} emitted ${name}, which it does not declare`);

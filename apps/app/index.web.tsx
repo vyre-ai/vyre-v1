@@ -10,6 +10,8 @@ import registerRootComponent from "expo/build/launch/registerRootComponent";
 import { AppRoot } from "./src/startup/AppRoot.tsx";
 import { webUiStateStore } from "./src/startup/persisted.ts";
 import { resolveLastPlace } from "./src/startup/places.ts";
+import { frontAddress } from "./src/v2/front.ts";
+import { settleNewLook } from "./src/v2/NewLook.tsx";
 import { guardFileDrops } from "../../ui/src/FileDrop/index.tsx";
 // Mermaid diagrams and KaTeX math in chat replies: each library is loaded the first time a reply holds one (ui/src/stream/enable-diagrams.ts, enable-math.ts)
 import "../../ui/src/stream/enable-diagrams.ts";
@@ -18,13 +20,19 @@ import "../../ui/src/stream/enable-math.ts";
 // Files dropped where no field takes them do nothing, rather than the window opening the file in place of the app (the Mac app's web view does that too).
 guardFileDrops();
 
-// "/" opens the last place (app/index.tsx redirects there in the router); the root draws the same frame for every address, so it is done before the first render
+// Vyre 2.0 is the front (src/v2/front.ts). The root draws the same frame for every address, so the address is settled before the first render.
 const loc = (globalThis as { location?: { pathname: string; search: string; hash: string } }).location;
 const hist = (
   globalThis as { history?: { state: unknown; replaceState(state: unknown, title: string, url: string): void } }
 ).history;
-if (loc && hist && loc.pathname === "/")
-  hist.replaceState(hist.state, "", `/${resolveLastPlace(webUiStateStore().read().lastPlace)}${loc.search}${loc.hash}`);
+settleNewLook(webUiStateStore().read().lastPlace, (globalThis as { localStorage?: Parameters<typeof settleNewLook>[1] }).localStorage);
+if (loc && hist) {
+  const front = frontAddress(loc);
+  if (front !== null) hist.replaceState(hist.state, "", front);
+  // "/?old" opens the last place of the old screens
+  else if (loc.pathname === "/")
+    hist.replaceState(hist.state, "", `/${resolveLastPlace(webUiStateStore().read().lastPlace)}${loc.search}${loc.hash}`);
+}
 
 const styles = StyleSheet.create({ container: { flex: 1 } });
 

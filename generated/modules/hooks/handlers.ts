@@ -6,6 +6,7 @@ export type Handler<C extends keyof CapMap, X extends HandlerCtx = HandlerCtx> =
 
 export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "hooks.allow_always": Handler<"hooks.allow_always", X>;
+  "hooks.allow_keep": Handler<"hooks.allow_keep", X>;
   "hooks.allow_once": Handler<"hooks.allow_once", X>;
   "hooks.allow_remove": Handler<"hooks.allow_remove", X>;
   "hooks.ask_admin": Handler<"hooks.ask_admin", X>;

@@ -9,12 +9,13 @@
 // DECISION: a Wait that is resumed and has no way to tell why (no startedAt from the engine) is over; a Wait that is cancelled by one of its cancel-on events is ended by the engine, not here.
 // A relative milestone that is already past succeeds with missed output so later outward steps can be skipped. An anchor id is re-read from the calendar when the wait resumes.
 import { registry } from "../../../generated/registry.ts";
+import { causedBy } from "../../../lib/run-origin.ts";
 import { missingInput } from "../../../lib/words/step-missing.ts";
-import { asksFirst } from "../../../lib/ask-first.ts";
 import { collectItems, groupItems, transformValue } from "./data-steps.ts";
 import { nextOpen } from "./hours.ts";
 import type { OpenHours } from "./hours.ts";
 import { SHEET_STEPS } from "./sheets.ts";
+import { asks, filledIn, stepRef, withStep } from "./step-ref.ts";
 import { readsOf, textsIn, triggerShapeOf, unresolvedLine, withoutSealed } from "../../../lib/flow-reads.ts";
 import { clean, durationMs, evalExpr, momentMs, raise, render, stepError, truthy } from "../projections.ts";
 import type { Scope, StepsCtx } from "../projections.ts";
@@ -107,9 +108,17 @@ export interface StepEnv {
     automation?: string;
     /** what kind of trigger started the Run (webhook, email_received, form_submit, schedule...) */ trigger?: string;
     defHash?: string;
+    /** a person wrote every step and no agent started the Run; absent means no */
+    byPerson?: boolean;
+    /** nobody kept who wrote it, and a person can say on its page that it is theirs */
+    unkept?: boolean;
     /** false: an Automation saved before the variable check; an unknown name stays empty. Absent or true: it fails the step. */
     strict?: boolean;
     depth?: number;
+    /** the agent that filled in what started this Run */
+    chosenBy?: { agentId?: string; person?: string; threadId?: string; reads?: { type: string; id: string | null; person: string }[] };
+    /** the agent that typed in what this step holds, when no person has said yes to it */
+    wrote?: { agentId?: string; person?: string; threadId?: string; reads?: { type: string; id: string | null; person: string }[] };
     /** The automation's own AI account: the key and backup an AI step uses when it chooses none. */ ai?: {
       keyId?: string;
       backupKeyId?: string;
@@ -523,7 +532,7 @@ async function approvalStep(env: StepEnv, node: StepNode, call: StepCall, i: In)
     idempotencyKey: call.key,
   };
   // the same key returns the same task, so a resumed step finds its task again
-  const made = (await env.ctx.call("tasks.create", create)) as {
+  const made = (await env.ctx.call("tasks.create", create, withStep(env, node))) as {
     task?: { id?: string; state?: string; expiresAt?: number };
   };
   const taskId = made?.task?.id;
@@ -575,10 +584,10 @@ const jsonOf = (v: string | undefined): unknown => {
  * Create a task, and with `wait` hold the Run until the task is Done or Canceled. What the task's doer handed in comes back as the step's output (`outputs`, `summary`), so an Automation can hand work to
  * a person or an agent and go on with the result. The same key returns the same task, so a woken step finds its task again. Without `wait` the step is the plain capability and returns at once.
  */
-async function createTaskStep(env: StepEnv, call: StepCall, i: In): Promise<StepResult> {
+async function createTaskStep(env: StepEnv, node: StepNode, call: StepCall, i: In): Promise<StepResult> {
   if (!env.ctx.call) throw stepError("internal.unavailable", "This step cannot run right now.", true);
   const create = await ADAPTERS.create_task!.input!(i, env, call);
-  const made = (await env.ctx.call("tasks.create", create)) as { task?: { id?: string } };
+  const made = (await env.ctx.call("tasks.create", create, withStep(env, node))) as { task?: { id?: string } };
   const taskId = made?.task?.id;
   if (!taskId) throw stepError("internal.unexpected", "The task was not created.", true);
   const waiting: StepResult = { wait: { reason: "approval", taskId, on: "a task", cancelOn: ["task.withdrawn"] } };
@@ -610,7 +619,7 @@ export async function callAutomation(env: StepEnv, call: StepCall, i: In): Promi
   if (!automationId || !trigger)
     throw stepError("validation.bad_input", "Run another automation needs an automation and a trigger.", false);
   const depth = (env.run.depth ?? 0) + 1;
-  const origin = env.run.automation ? `automation:${env.run.automation}` : undefined;
+  const origin = env.run.automation ? causedBy(env.run.automation, env.run.byPerson === true) : undefined;
   const fired = (await env.ctx.call(
     "automations.fire",
     clean({
@@ -684,7 +693,7 @@ function emptyRequired(key: string, input: In): string | null {
 const sandboxStubs = (def: { effects: string; kind: string; key: string }, i: In): boolean =>
   def.key === "http_request" ? !isRead(i) : def.effects !== "read" || def.kind === "wait" || def.key === "approval";
 
-const ADAPTERS: Record<string, Adapter> = {
+export const ADAPTERS: Record<string, Adapter> = {
   "records.create": { cap: "records.create", output: (o) => ({ recordId: o?.record?.id ?? o?.recordId }) },
   "records.find": {
     cap: "records.query",
@@ -772,7 +781,7 @@ const ADAPTERS: Record<string, Adapter> = {
   },
   send_sms: {
     cap: "telephony.send_sms",
-    input: (i, _env, call) => {
+    input: (i, env, call) => {
       const numberId = i.numberId;
       if (!numberId)
         throw stepError("validation.precondition_failed", "Send a text needs a number. Pick one in the step.", false);
@@ -787,7 +796,7 @@ const ADAPTERS: Record<string, Adapter> = {
         ...(i.recordId ? { contactId: i.recordId } : {}),
         idempotencyKey: call.key,
         // one text to one person about an appointment does not wait for the send window: the person who built the step said so, or a booking started this Run
-        ...(i.sendAtOnce === true || (call.trigger as { booking?: unknown } | null | undefined)?.booking === true
+        ...(i.sendAtOnce === true || (!env.run.chosenBy && (call.trigger as { booking?: unknown } | null | undefined)?.booking === true)
           ? { transactional: true }
           : {}),
       };
@@ -856,21 +865,6 @@ function gateHold(e: unknown): StepResult | undefined {
   return undefined;
 }
 
-/** The step goes along with its call, so the Gate can match the grants the automation holds: a Run acts as a person or a service, and neither says who wrote this step. */
-const stepRef = (env: StepEnv, node: StepNode) =>
-  env.run.automation && env.run.defHash
-    ? {
-        automationId: env.run.automation,
-        nodeId: node.id,
-        defHash: env.run.defHash,
-        ...(asks(node) ? { ask: true } : {}),
-      }
-    : undefined;
-
-/** Does this step wait for a yes before it goes out? What the step says, else the rule for its act: a signature request asks unless its author turned asking off (lib/ask-first.ts). */
-const asks = (node: StepNode): boolean =>
-  asksFirst(node.askBeforeSending, (STEPS.get(node.key) as { gateAct?: string } | undefined)?.gateAct);
-
 /**
  * A step set to ask whose own capability declares no Gate (a chat post) would go out without anyone being asked: the switch said On and nothing waited. It asks here first, through a capability that
  * does nothing but pass the Gate, the way a code step that names hosts does. Null means go on.
@@ -881,14 +875,14 @@ async function askFirst(
   cap: string,
   input: In,
   call: StepCall,
-): Promise<StepResult | null> {
+): Promise<StepResult | { yesOf?: string } | null> {
   const def = STEPS.get(node.key) as { effects?: string; gateAct?: string } | undefined;
   const own = (CAPS.get(cap) as { gate?: { act?: string } } | undefined)?.gate?.act;
-  if (!env.ctx.call || def?.effects !== "outward" || def.gateAct !== "post" || !asks(node) || (own && own !== "none"))
+  if (!env.ctx.call || def?.effects !== "outward" || def.gateAct !== "post" || !(asks(node) || (env.run.chosenBy && filledIn(node))) || (own && own !== "none"))
     return null;
   const step = stepRef(env, node);
   try {
-    await env.ctx.call(
+    const answer = (await env.ctx.call(
       "automations.step_ask",
       {
         act: "post",
@@ -898,13 +892,22 @@ async function askFirst(
         idempotencyKey: `${call.key}:ask`,
       },
       step ? { step } : undefined,
-    );
-    return null;
+    )) as { yesOf?: string } | null;
+    return answer?.yesOf ? { yesOf: answer.yesOf } : null;
   } catch (e) {
     const held = gateHold(e);
     if (held) return held;
     throw e;
   }
+}
+
+/** What the person asked about a code step can read: what it is given, and the lines of its code the Run wrote something into. */
+function handedToCode(node: StepNode, input: In): In {
+  const saved = node.input["source"];
+  const kept = new Set(typeof saved === "string" ? saved.split("\n") : []);
+  const source = input["source"];
+  const code = typeof source === "string" ? source.split("\n").filter((line) => line.trim() !== "" && !kept.has(line)) : [];
+  return { ...(input["input"] !== undefined ? { given: input["input"] } : {}), ...(code.length > 0 ? { code } : {}) };
 }
 
 /** A code step that names hosts reaches the network from a definition: it is an outward step like any other and passes the Gate before the sandbox opens. Null means go on. */
@@ -917,7 +920,7 @@ async function codeReach(env: StepEnv, node: StepNode, input: In, call: StepCall
   try {
     await env.ctx.call(
       "automations.code_reach",
-      { hosts, idempotencyKey: `${call.key}:reach` },
+      { hosts, idempotencyKey: `${call.key}:reach`, ...(step?.filled ? { handed: handedToCode(node, input) } : {}) },
       { gate: "admin_only", ...(step ? { step } : {}) },
     );
     return null;
@@ -954,11 +957,12 @@ async function capabilityStep(env: StepEnv, node: StepNode, i: In, call: StepCal
   )
     input = { ...input, idempotencyKey: call.key };
   const asked = await askFirst(env, node, cap, input, call);
-  if (asked) return asked;
+  const yesOf = asked && "yesOf" in asked ? asked.yesOf : undefined;
+  if (asked && yesOf === undefined) return asked as StepResult;
   try {
     // A step that does not ask goes out on its author's standing yes: the Gate then holds only when a Space admin rule requires approval for this act. A step that asks (it says On, or it is a
     // signature request nobody turned asking off for) is held every time.
-    const step = stepRef(env, node);
+    const step = stepRef(env, node, yesOf);
     const opts = {
       ...(def.effects === "outward" && !asks(node) ? { gate: "admin_only" as const } : {}),
       ...(step ? { step } : {}),
@@ -1149,7 +1153,7 @@ async function runStepCore(env: StepEnv, node: StepNode, call: StepCall, notes: 
     case "approval":
       return approvalStep(env, node, call, input);
     case "create_task":
-      if (input.wait === true) return createTaskStep(env, call, input);
+      if (input.wait === true) return createTaskStep(env, node, call, input);
       break;
     case "transform":
       return { output: { value: transformValue(input.value, input.mapping ?? {}) } };

@@ -19,6 +19,8 @@ export const MAX_REDIRECTS = 5;
 const MAX_NAME = 60;
 export const MAX_CLIENTS = 5000;
 const MAX_OPEN_REQUESTS = 500;
+/** One sender's own waiting requests: a further one takes the place of the oldest, so trying again always works and nobody fills the numbers. */
+const MAX_OPEN_FROM_ONE = 3;
 const MAX_STATE = 1024;
 export const UNUSED_CLIENT_MS = 86_400_000;
 
@@ -71,10 +73,15 @@ export const redirectHostOf = (uri: string): string | undefined =>
 export const challengeOf = (verifier: string): string => sha256b64(verifier);
 const verifierOk = (v: string): boolean => /^[A-Za-z0-9._~-]{43,128}$/.test(v);
 
-/** Numbers the person compares between the tab and Vyre, so a request they did not start stands out. */
-function matchCode(): string {
-  const n = globalThis.crypto.getRandomValues(new Uint32Array(1))[0] as number;
-  return String(1000 + (n % 9000));
+/**
+ * The number the sign-in tab shows and the person types in Vyre. It is what picks the request, so Vyre never says it: a request somebody did not start themselves has a number they do not know. No two waiting requests carry the same one.
+ */
+function matchCode(db: Db): string {
+  for (;;) {
+    const n = globalThis.crypto.getRandomValues(new Uint32Array(1))[0] as number;
+    const code = String(n % 1_000_000).padStart(6, "0");
+    if (db.all("SELECT 1 FROM mcp_oauth_requests WHERE status = 'open' AND match = ?", code).length === 0) return code;
+  }
 }
 
 // ---- metadata ---------------------------------------------------------------------------------------------------------------------------------------
@@ -181,7 +188,7 @@ export interface RequestRow {
   match: string;
   createdAt: number;
   expiresAt: number;
-  status: "open" | "taken" | "allowed" | "declined";
+  status: "open" | "taken" | "allowed" | "declined" | "pushed";
   person?: string;
   agentId?: string;
   grantId?: string;
@@ -212,6 +219,12 @@ export function requestBy(db: Db, requestId: string): RequestRow | null {
   return r ? requestOf(r) : null;
 }
 
+/** The waiting request with this number, if one is still open. */
+export function requestByNumber(db: Db, code: string, now: number): RequestRow | null {
+  const r = (db.all("SELECT * FROM mcp_oauth_requests WHERE status = 'open' AND match = ? AND expires_at > ?", code, now) as Row[])[0];
+  return r ? requestOf(r) : null;
+}
+
 /** Back to the client with an error, as the spec says, once the redirect is known to be the client's own. */
 export function errorRedirect(redirectUri: string, issuer: string, error: string, state?: string): string {
   const u = new URL(redirectUri);
@@ -235,6 +248,7 @@ export function beginAuthorize(
   q: Readonly<Record<string, string | undefined>>,
   origin: string,
   now: number,
+  source = "",
 ): Begin {
   const client = clientBy(db, str(q["client_id"]));
   if (!client)
@@ -264,6 +278,13 @@ export function beginAuthorize(
     MAX_OPEN_REQUESTS
   )
     return back("temporarily_unavailable");
+  // marked, not deleted: the number is still on somebody's screen, and typing it must not count as a guess
+  if (source !== "")
+    db.run(
+      "UPDATE mcp_oauth_requests SET status = 'pushed' WHERE request_id IN (SELECT request_id FROM mcp_oauth_requests WHERE status = 'open' AND source = ? ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?)",
+      source,
+      MAX_OPEN_FROM_ONE - 1,
+    );
   const requestId = mintId("oar", now);
   const proof = secret("vyp");
   const request: RequestRow = {
@@ -274,13 +295,13 @@ export function beginAuthorize(
     ...(state === undefined ? {} : { state }),
     resource,
     proofHash: hash(proof),
-    match: matchCode(),
+    match: matchCode(db),
     createdAt: now,
     expiresAt: now + REQUEST_MS,
     status: "open",
   };
   db.run(
-    "INSERT INTO mcp_oauth_requests (request_id, client_id, redirect_uri, code_challenge, state, resource, proof_hash, match, created_at, expires_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')",
+    "INSERT INTO mcp_oauth_requests (request_id, client_id, redirect_uri, code_challenge, state, resource, proof_hash, match, created_at, expires_at, source, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')",
     requestId,
     client.clientId,
     redirectUri,
@@ -291,6 +312,7 @@ export function beginAuthorize(
     request.match,
     now,
     request.expiresAt,
+    source,
   );
   const redirectHost = redirectHostOf(redirectUri);
   return { kind: "page", request, proof, client, ...(redirectHost ? { redirectHost } : {}) };
@@ -334,7 +356,7 @@ export function collect(db: Db, requestId: string, proof: string, issuer: string
     u.searchParams.set("iss", issuer);
     return { status: "allowed", redirect: u.href };
   }
-  if (r.expiresAt <= now)
+  if (r.status === "pushed" || r.expiresAt <= now)
     return { status: "expired", redirect: errorRedirect(r.redirectUri, issuer, "access_denied", r.state) };
   return { status: "waiting" };
 }

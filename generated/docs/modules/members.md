@@ -4,7 +4,7 @@ Lane L7a. Kind module. Version 0.1.0.
 
 Requires: access, home.
 
-## Capabilities (43)
+## Capabilities (44)
 
 - [company.access_log](../capabilities/company.access_log.md): Who reached whose mail, calendar or files: who made the call, the person an agent worked for, which mailbox, when
 - [company.check](../capabilities/company.check.md): Prove the key now in the Vault works, with no person involved. Answers what is wrong in plain words, or who it is; never the key. A key that works is remembered
@@ -35,6 +35,7 @@ Requires: access, home.
 - [members.join_requests.list](../capabilities/members.join_requests.list.md): People who asked to join through the Request to join link, newest first
 - [members.joins.list](../capabilities/members.joins.list.md): Joins that have not finished: each new member with the steps that did not work yet, in words, how often each was tried, and whether it is stuck (three tries or more)
 - [members.joins.retry](../capabilities/members.joins.retry.md): Retry a new member's join steps that did not work, now
+- [members.list](../capabilities/members.list.md): The people I can see in this Space (name, title, roles): a member sees the Space's people, a guest only themselves and who shares a channel with them
 - [members.reactivate](../capabilities/members.reactivate.md): Reactivate a suspended person
 - [members.remove](../capabilities/members.remove.md): Remove a person with the wizard plan: reassign owned things, pause routines, revoke mailbox connections, rotate the Space key epoch
 - [members.remove_preview](../capabilities/members.remove_preview.md): Removal wizard: each kind of thing the person owns, its default action and the transfer diff

@@ -1,7 +1,8 @@
 // What the host asks of this module for a computer that joined the Space (host/src/routes/compute.ts): hand out its jobs, take its answers, and say whether a job's token may reach an agent's home.
 // None of these is a capability: they are host calls, reachable only after the route has checked the node's credential, never from a session.
+import { seesAgent } from "../access.ts";
 import { claimJobs, jobForToken, submitJob } from "../jobs.ts";
-import { computerBy, ensure, redeemTicket } from "../projections.ts";
+import { computerBy, ensure, redeemTicket, takenByOther } from "../projections.ts";
 import type { CompCtx } from "../projections.ts";
 
 /** The calls a node's home mirror may make as the agent. Anything else is refused, whatever the token. */
@@ -76,11 +77,22 @@ export async function nodeStreamOpen(
   };
 }
 
-/** Is the person still at the controls of this computer? Asked before each input is passed on, so a give-back or a hand-over stops it at once. */
-export async function nodeStreamInput(ctx: CompCtx, input: { computerId: string; personId: string }): Promise<boolean> {
+/**
+ * May the person who makes this call see the agent whose computer this is? The host makes it as the person of the view: when a ticket is spent, and again every few seconds while the view is open, so a view ends
+ * when its person loses the agent. While somebody else has the controls it is a no: the screen may show their sign-in. Only ever a person: asked as the host itself it is a no, because the host may see every agent and its yes would say nothing about the viewer.
+ */
+export async function nodeStreamSees(ctx: CompCtx, input: { computerId: string }): Promise<boolean> {
+  ensure(ctx.db);
+  if (ctx.principal.kind !== "person") return false;
+  const c = computerBy(ctx.db, String(input.computerId));
+  return !!c && !takenByOther(c, ctx.principal.id) && (await seesAgent(ctx, c.agentId));
+}
+
+/** Is the person who makes this call still at the controls of this computer, and may they still see its agent? Asked before input is passed on, so a give-back, a hand-over or losing the agent stops it. */
+export async function nodeStreamInput(ctx: CompCtx, input: { computerId: string }): Promise<boolean> {
   ensure(ctx.db);
   const c = computerBy(ctx.db, String(input.computerId));
-  return !!c && c.state === "takeover" && c.takeoverBy === String(input.personId);
+  return !!c && c.state === "takeover" && c.takeoverBy === ctx.principal.id && (await nodeStreamSees(ctx, input));
 }
 
 /** Is this token a live saveRecording job of this node for this computer? The only job whose video may go up the recording route. */

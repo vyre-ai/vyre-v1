@@ -6,7 +6,6 @@ import {
   HOOK_EVENTS,
   HOOK_KINDS,
   HOOK_SCOPES,
-  actWithTarget,
   ruleWords,
   plainLine,
   plainTools,
@@ -20,10 +19,8 @@ import {
   addNote,
   allowById,
   allowsOf,
-  lastStopped,
   removeAllow,
-  addPass,
-  PASS_MS,
+  seeAllow,
   agentHooksOn,
   allHooks,
   ensure,
@@ -37,6 +34,8 @@ import {
   setAgentHooks,
 } from "../projections.ts";
 import type { HooksCtx, Rec, Spec } from "../projections.ts";
+import { PASS_MS, answerStop, reviewOf, stopOf } from "../stops.ts";
+import type { Stop } from "../stops.ts";
 
 type Row = Record<string, unknown>;
 export const MAX_AGENT_HOOKS = 30;
@@ -99,6 +98,7 @@ const outRow = (ctx: HooksCtx, h: Rec, actor: Actor): Row => ({
     what: ruleWords(r.tool, r.target),
     by: r.by,
     createdAt: r.createdAt,
+    ...(reviewOf(r) ? { review: reviewOf(r) } : {}),
   })),
   spec: h.spec,
   mine: h.madeBy === actor.id || (actor.admin && h.scope === "space"),
@@ -440,7 +440,25 @@ function mayDecide(ctx: HooksCtx, a: Actor, h: Rec): void {
   if (!a.admin && !mayChange(h, a))
     raise(ctx, "permission.no_grant", "That hook is not yours to decide about. You can ask an admin.");
 }
-/** Always allow: from now on this hook lets this kind of act go by, in its own scope, and keeps guarding everything else. The act is the one the newest stop of this hook in this chat was about. */
+/** The stop on the line the person pressed. No line, a line of another hook or chat, and a line this module never wrote are all refused: an answer never falls back to some other stop. */
+function pressed(ctx: HooksCtx, h: Rec, i: { threadId: string; messageId?: string }, no = false): Stop {
+  const s = i.messageId ? stopOf(ctx, i.messageId, h.id, i.threadId) : null;
+  if (!s)
+    raise(
+      ctx,
+      "validation.precondition_failed",
+      no
+        ? "This line can not be denied. Nothing was let through."
+        : "This line can not be allowed. Ask again, then press Allow on the new line.",
+    );
+  return s;
+}
+/** One answer for each line: the second press, or the second person, is told so. */
+function answer(ctx: HooksCtx, s: Stop, as: "allowed" | "always" | "denied", by: string): void {
+  if (!answerStop(ctx, s.id, as, by))
+    raise(ctx, "validation.precondition_failed", "This was already answered. Ask again if it is still needed.");
+}
+/** Always allow: from now on this hook lets the act on this line go by, for everyone it reaches, and keeps guarding everything else. Only for an act the line shows in full. */
 export async function allowAlways(
   ctx: HooksCtx,
   i: { id: string; threadId: string; messageId?: string },
@@ -451,19 +469,17 @@ export async function allowAlways(
   if (!h) raise(ctx, "validation.not_found", "That hook does not exist.");
   if (!(await mayUseThread(ctx, i.threadId))) raise(ctx, "permission.no_grant", "That chat is not one you can use.");
   mayDecide(ctx, a, h);
-  const stopped = lastStopped(ctx, h.id, i.threadId);
-  if (!stopped)
+  const stop = pressed(ctx, h, i);
+  // said before the line is answered, so Allow still works on it
+  if (!stop.readable && !stop.answered)
     raise(
       ctx,
       "validation.precondition_failed",
-      "This hook has not stopped anything here yet, so there is nothing to always allow.",
+      "This can not be always allowed, because the line can not show everything it does. Press Allow to let it go this time",
     );
-  const rules = addAllows(ctx, h.id, stopped.tool, stopped.targets, a.id);
-  // the act and everything it was aimed at, in plain words: "sending an email to sara@acme.com", or "every email" when it had no target
-  const what =
-    stopped.targets.length > 0
-      ? actWithTarget(stopped.tool, stopped.targets.join(" and "))
-      : ruleWords(stopped.tool, "");
+  answer(ctx, stop, "always", a.id);
+  const rules = addAllows(ctx, h.id, stop.act, stop.targets, a.id);
+  const what = stop.words;
   await resolveLine(ctx, i.threadId, i.messageId, "always", a.id, what);
   ctx.emit("hook.changed", i.threadId, {
     hookId: h.id,
@@ -474,6 +490,28 @@ export async function allowAlways(
     threadId: i.threadId,
   });
   return { allowed: { id: rules[0]!.id, what } };
+}
+/** Keep a rule made before the stop line named its act: somebody who may change the hook looked at it. A rule that was too wide lets nothing by and can not be kept. */
+export function allowKeep(ctx: HooksCtx, i: { id: string }): { kept: boolean } {
+  ensure(ctx.db);
+  const a = actorOf(ctx);
+  if (a.kind === "agent") raise(ctx, "permission.no_grant", "Only a person keeps an always-allow.");
+  const r = allowById(ctx, i.id);
+  const h = r ? hookById(ctx, r.hookId) : null;
+  if (!r || !h) raise(ctx, "validation.not_found", "That always-allow does not exist.");
+  mayTouch(ctx, a, h);
+  if (reviewOf(r) === "off")
+    raise(ctx, "validation.precondition_failed", "That one was too wide, so it no longer works and can not be kept.");
+  seeAllow(ctx, r.id, a.id);
+  ctx.emit("hook.changed", h.threadId ?? h.id, {
+    hookId: h.id,
+    scope: h.scope,
+    change: "allow_kept",
+    by: a.id,
+    line: h.line,
+    ...(h.threadId ? { threadId: h.threadId } : {}),
+  });
+  return { kept: true };
 }
 /** Take an always-allow rule away: the hook guards that kind of act again. Whoever may change the hook may remove it. */
 export async function allowRemove(ctx: HooksCtx, i: { id: string }): Promise<{ removed: boolean }> {
@@ -506,7 +544,10 @@ export async function deny(
   if (!h) raise(ctx, "validation.not_found", "That hook does not exist.");
   if (!(await mayUseThread(ctx, i.threadId))) raise(ctx, "permission.no_grant", "That chat is not one you can use.");
   mayDecide(ctx, a, h);
-  await resolveLine(ctx, i.threadId, i.messageId, "denied", a.id);
+  if (i.messageId) {
+    answer(ctx, pressed(ctx, h, i, true), "denied", a.id);
+    await resolveLine(ctx, i.threadId, i.messageId, "denied", a.id);
+  }
   addNote(
     ctx,
     i.threadId,
@@ -538,7 +579,7 @@ export async function allowOnce(
     raise(ctx, "permission.no_grant", "Only an admin can let a Space hook go by. You can ask one.");
   if (!a.admin && !mayChange(h, a))
     raise(ctx, "permission.no_grant", "That hook is not yours to let go by. You can ask an admin.");
-  addPass(ctx, h.id, i.threadId, a.id);
+  answer(ctx, pressed(ctx, h, i), "allowed", a.id);
   await resolveLine(ctx, i.threadId, i.messageId, "allowed", a.id);
   ctx.emit("hook.changed", i.threadId, {
     hookId: h.id,
@@ -678,18 +719,7 @@ export async function runsList(
     before = Number(rows[rows.length - 1]!["id"]);
   }
   return {
-    runs: out.map((r) => ({
-      id: r["id"],
-      hookId: r["hook_id"],
-      event: r["event"],
-      threadId: r["thread_id"] ?? undefined,
-      agentId: r["agent_id"] ?? undefined,
-      tool: r["tool"] ?? undefined,
-      outcome: r["outcome"],
-      detail: r["detail"] ?? undefined,
-      ms: r["ms"],
-      at: r["at"],
-    })),
+    runs: out.map(runOut),
   };
 }
 

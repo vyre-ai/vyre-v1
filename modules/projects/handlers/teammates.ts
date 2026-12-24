@@ -45,7 +45,7 @@ export async function teammatesCreate(ctx: ProjectsCtx, input: In): Promise<unkn
   if (again) return again;
   const name = String(input.name ?? "").trim();
   if (name === "") raise(ctx, "validation.bad_input", "Give the teammate a name.");
-  const made = await call<{ agent: { agentId: string } }>(
+  const made = await call<{ agent: { agentId: string; teammateOf?: string } }>(
     ctx,
     "agents.create",
     {
@@ -59,6 +59,9 @@ export async function teammatesCreate(ctx: ProjectsCtx, input: In): Promise<unkn
     },
     { idempotencyKey: `${input.idempotencyKey}:agent` },
   );
+  // the share below goes through with no second question (share-asks.ts), so it is only ever for a helper of this project: a key used before can answer with an agent that was there already
+  if (made.agent.teammateOf !== p.projectId)
+    raise(ctx, "validation.precondition_failed", "That key was already used. Try again with a new one.");
   await applyRole(ctx, p, made.agent.agentId, input.role);
   const res = { teammate: await rowFor(ctx, p.projectId, made.agent.agentId, input.role) };
   remember(ctx.db, input.idempotencyKey, "projects.teammates.create", res);

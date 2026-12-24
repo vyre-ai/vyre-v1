@@ -4,6 +4,7 @@ import { TEMPLATES, templateOf } from "../templates.ts";
 import { allAutomations, getAutomation, raise } from "../projections.ts";
 import type { AutoCtx, Automation } from "../projections.ts";
 import { canView, create } from "./defs.ts";
+import { HIDDEN, openAmong, shutAmong } from "../shut.ts";
 
 type In = Record<string, unknown>;
 
@@ -129,6 +130,8 @@ export async function analytics(ctx: AutoCtx, input: In): Promise<unknown> {
     return visible.get(id)!;
   };
 
+  const seen = new Set(runs.flatMap((r) => (r.subject?.type === "automation" && typeof r.subject.id === "string" ? [r.subject.id] : [])));
+  const shut = await shutAmong(ctx, [...seen].flatMap((id) => known(id) ?? []));
   for (const r of runs) {
     const status = r.status as string;
     const at = r.startedAt as number;
@@ -156,7 +159,7 @@ export async function analytics(ctx: AutoCtx, input: In): Promise<unknown> {
     if (subjectId) {
       const a = known(subjectId);
       const row = per.get(subjectId) ?? {
-        name: a?.name ?? (typeof r.name === "string" ? r.name : subjectId),
+        name: shut.has(subjectId) ? HIDDEN : a?.name ?? (typeof r.name === "string" ? r.name : subjectId),
         runs: 0,
         succeeded: 0,
         failed: 0,
@@ -182,6 +185,7 @@ export async function analytics(ctx: AutoCtx, input: In): Promise<unknown> {
       const code = typeof failed.error?.code === "string" ? failed.error.code : "unknown";
       const run = runs.find((r) => r.id === id);
       const owner = run?.subject?.type === "automation" && typeof run.subject.id === "string" ? run.subject.id : null;
+      if (owner && shut.has(owner)) continue; // the name of a step is a word in it
       const key = `${owner ?? ""}\u0000${failed.step}\u0000${code}`;
       const row = stops.get(key) ?? { automationId: owner, step: failed.step, code, count: 0 };
       row.count += 1;
@@ -254,8 +258,9 @@ function refsOf(value: unknown, at: string, out: (kind: string, ref: string, ste
 
 export async function dependencies(ctx: AutoCtx): Promise<unknown> {
   const mine = allAutomations(ctx.db).filter((a) => canView(ctx, a));
+  const open = await openAmong(ctx, mine);
   const index = new Map<string, { kind: string; ref: string; uses: Use[] }>();
-  for (const a of mine) {
+  for (const a of open) {
     const add = (kind: string, ref: string, step: string): void => {
       if (ref === a.id) return;
       const key = `${kind}:${ref}`;

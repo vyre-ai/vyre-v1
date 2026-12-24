@@ -11,7 +11,7 @@ Always allow: a rule the Gate reads, for one agent or one chat, one act and one 
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |
@@ -25,7 +25,7 @@ Always allow: a rule the Gate reads, for one agent or one chat, one act and one 
 
 ```ts
 type In = {
-  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   target: string;
   agentId?: string;
   threadId?: string;
@@ -41,7 +41,7 @@ type Out = {
   rule: {
     id: string;
     kind: "standing" | "always" | "goal";
-    act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+    act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
     target: string;
     agentId?: string;
     threadId?: string;
@@ -49,6 +49,7 @@ type Out = {
     stepId?: string;
     goalId?: string;
     expiresAt?: number;
+    broad?: boolean;
   };
 };
 ```
@@ -79,6 +80,7 @@ type Out = {
       "act": "send",
       "agentId": "agt_a1b2c3",
       "automationId": "aut_a1b2c3",
+      "broad": true,
       "expiresAt": 1760000000000,
       "goalId": "gol_a1b2c3",
       "id": "example",

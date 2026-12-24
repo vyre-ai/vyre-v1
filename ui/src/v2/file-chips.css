@@ -1,0 +1,8 @@
+/* Files waiting to be sent: one chip each. */
+.v2 .v-chips{display:flex;flex-wrap:wrap;gap:6px}
+.v2 .v-chips:empty{display:none}
+.v2 .v-chip{display:flex;align-items:center;gap:6px;max-width:260px;height:30px;padding:0 4px 0 12px;border-radius:var(--r-pill);background:var(--field);font-size:var(--fs-14);color:var(--ink)}
+.v2 .v-chip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2 .v-chip button{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:var(--ink2);flex:none}
+.v2 .v-chip button:hover{background:var(--line)}
+.v2 .v-chip button:focus-visible{outline:2px solid var(--act);outline-offset:1px}

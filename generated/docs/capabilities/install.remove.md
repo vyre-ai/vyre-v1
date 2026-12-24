@@ -11,7 +11,7 @@ Take back an install: its skill, plugin or connection is removed
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when gate.by_actor(input) |
 | Idempotency | none |
 | Offline | online |
 | Audit | always |

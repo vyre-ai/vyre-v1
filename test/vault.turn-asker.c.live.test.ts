@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { call, hostLog, waitFor } from "./memory-live-kit.ts";
 import type { DriverEvent, EngineSession, OpenSession, TurnInput } from "../agent/src/turn-engine/types.ts";
-import { ok, planned, webhookWorld } from "./vault-turn-asker-kit.ts";
+import { ok, okAs, planned, webhookWorld } from "./vault-turn-asker-kit.ts";
 
 test("(m) a Run moving a folder inside its own folder completes with no card: moves are not held from a marked thread (lead 12 Nov; a move into a wider folder is an rc.27 risk)", async () => {
   const ctx: { a?: string; b?: string } = {};
@@ -25,7 +25,7 @@ test("(m) a Run moving a folder inside its own folder completes with no card: mo
   }
 });
 
-test("(n) an ordinary chat where the agent reads in the same turn: sharing and creating an Automation on the person's ask need no card, as in rc.25 (pass 3 scope)", async () => {
+test("(n) an ordinary chat where the agent reads in the same turn: giving access waits for a yes, and creating an Automation on the person's ask needs no card", async () => {
   const waiting = new Map<string, (r: { ok: boolean; content: unknown }) => void>();
   const results: string[] = [];
   let q3 = "";
@@ -76,21 +76,29 @@ test("(n) an ordinary chat where the agent reads in the same turn: sharing and c
       body: "Now share Q3 with Tess and make the automation.",
       mentions: [{ kind: "agent", id: x.agent.id }],
     });
-    await waitFor(
-      async () => (results.length >= 3 ? true : null),
+    // the read marked the chat: the share stops on a card and nothing is given
+    const card = await waitFor(
+      async () => {
+        const r = (await okAs(x.d, "usr_olivia", "tasks.needs_you", {})) as {
+          items: Array<{ task: { id: string; title: string } }>;
+        };
+        return r.items.find((i) => /wants to (give someone access|let Tess)/.test(i.task.title))?.task ?? null;
+      },
       60_000,
       () => `${hostLog(x.d)} ${results.join(" / ")}`,
     );
-    assert.equal(
-      x.d.db!.all(
-        "SELECT 1 FROM gate_taint WHERE thread_id = ? AND cleared_at IS NULL AND source NOT LIKE 'automation:%'",
-        threadId,
-      ).length,
-      1,
-      "the read marked the chat in this turn",
+    const given = (): number =>
+      x.d.db!.all(`SELECT 1 FROM access_grants WHERE "resourceId" = ? AND "subjectId" = 'usr_tess'`, q3).length;
+    assert.equal(given(), 0, "nothing is shared before the yes");
+    await okAs(x.d, "usr_olivia", "tasks.act", { taskId: card.id, action: "approve" });
+    await waitFor(
+      async () => (results.some((r) => r.startsWith("create:")) ? true : null),
+      60_000,
+      () => `${hostLog(x.d)} ${results.join(" / ")}`,
     );
-    assert.match(results[1]!, /"ok":true/, results[1]);
-    assert.match(results[2]!, /"ok":true/, results[2]);
+    assert.equal(given(), 1, results.join(" / "));
+    assert.match(results.find((r) => r.startsWith("create:"))!, /^create:\{"ok":true/);
+    assert.equal(/Started by the automation/.test(await x.cards()), false, "no card naming an automation");
   } finally {
     await x.w.stop();
   }
@@ -253,7 +261,7 @@ test("(p) the webhook makes the agent read first, then try a listed call: the re
   }
 });
 
-test("(q) reads in a marked Run never spread its mark: an ordinary task and chat the Run's agent lists or finds stay unmarked, and an agent's share there goes through with no card (pass 4b)", async () => {
+test("(q) reads in a marked Run never spread its mark: an ordinary task and chat the Run's agent lists or finds stay unmarked, and the card for an agent's share there names no Automation (pass 4b)", async () => {
   const waiting = new Map<string, (r: { ok: boolean; content: unknown }) => void>();
   const done: string[] = [];
   let q3 = "";
@@ -325,12 +333,24 @@ test("(q) reads in a marked Run never spread its mark: an ordinary task and chat
     assert.equal(autoMark(chatThread), 0, "the ordinary chat the search could name is not marked");
     if (task.threadId)
       assert.equal(autoMark(task.threadId), 0, "the ordinary task's thread the list names is not marked");
-    // and in that chat an agent's share goes through with no card
+    // and in that chat an agent's share waits for a yes as in any chat, on a card that names no Automation
     await ok(x.d, "chat.post", {
       threadId: chatThread,
       body: "Please share Q3 with Tess here.",
       mentions: [{ kind: "agent", id: x.agent.id }],
     });
+    const card = await waitFor(
+      async () => {
+        const r = (await okAs(x.d, "usr_olivia", "tasks.needs_you", {})) as {
+          items: Array<{ task: { id: string; title: string } }>;
+        };
+        return r.items.find((i) => /wants to (give someone access|let Tess)/.test(i.task.title))?.task ?? null;
+      },
+      60_000,
+      () => `${hostLog(x.d)} ${done.join(" / ")}`,
+    );
+    assert.equal(/Started by the automation/.test(await x.cards()), false, "no card naming an automation");
+    await okAs(x.d, "usr_olivia", "tasks.act", { taskId: card.id, action: "approve" });
     await waitFor(
       async () => (done.some((d0) => d0.startsWith("share:")) ? true : null),
       60_000,

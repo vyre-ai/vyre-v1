@@ -21,7 +21,7 @@ const stored = {
   token: "fixture-token",
   def: { name: "Northwind Academy" },
 } as StoredSession;
-const owner = [{ id: "usr_owner", kind: "person", name: "Imran Ibarra", status: "active", roles: ["rol_owner"] }];
+const owner = [{ id: "usr_owner", kind: "person", name: "Ilian Ibarra", status: "active", roles: ["rol_owner"] }];
 
 function vaultFor(
   key: { set: boolean; name?: string; models?: string[] } | null,
@@ -85,7 +85,7 @@ export default function Mount(): ReactNode {
         stored={stored}
         ai={{ choice: "sub" }}
         home="none"
-        spaceAi={{ key: { set: false }, admin: "Imran Ibarra (owner)" }}
+        spaceAi={{ key: { set: false }, admin: "Ilian Ibarra (owner)" }}
         onOpen={noop}
         onClearSecret={noop}
       />

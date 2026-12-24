@@ -127,7 +127,7 @@ export async function runSite(live: readonly string[]): Promise<{ events: Observ
           "sites.artifact_open",
         );
         const r = await openArtifact(s.d.url, open);
-        assert.equal(r.body, "<p>42</p>");
+        assert.ok(r.body.includes(`<p>42</p>"></iframe>`), "the page, in its closed frame");
         assert.match(r.csp, /sandbox allow-scripts/);
         const other = s.signedIn("usr_noah");
         const seen = await s.call("sites.artifact_open", other, {
@@ -153,7 +153,7 @@ export async function runSite(live: readonly string[]): Promise<{ events: Observ
           200,
           "sites.artifact_open",
         );
-        assert.equal((await openArtifact(s.d.url, open2)).body, "<p>43</p>");
+        assert.ok((await openArtifact(s.d.url, open2)).body.includes(`<p>43</p>"></iframe>`), "the new page, in its closed frame");
       },
       ["a site is made, not yet served"],
     );

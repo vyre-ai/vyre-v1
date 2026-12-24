@@ -1,7 +1,7 @@
 // The status menu offers only the moves a person's seat allows, in the words of the move (l-tasks). Pure: the same table the server keeps.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canRelease, canTake, movesFor } from "./moves.ts";
+import { canRelease, canTake, movesFor, pressableMoves } from "./moves.ts";
 import type { MoveTask } from "./moves.ts";
 import { isHandIn } from "./actions.ts";
 
@@ -101,4 +101,14 @@ test("giving a task to a team reads the list again at once", async () => {
   await bulkAssign(env, ["tsk_1"], { kind: "group", id: "grp_ops" }, "Ops");
   assert.deepEqual(calls, ["tasks.assign"]);
   assert.equal(refreshed, 1);
+});
+
+test("a saved key is not allowed from a list: its row offers Deny but no Allow, its card offers both", () => {
+  const actions = [{ key: "approve", label: "Allow" }, { key: "reject", label: "Deny" }];
+  const me = "usr_me";
+  const ask = { kind: "approve", state: "awaiting_approval", createdBy: "agt_a", assigned: { kind: "person", id: me }, actions };
+  const key = { ...ask, blocks: [{ type: "gate.send", data: { cap: "terminal.key.allow" } }] };
+  assert.deepEqual(pressableMoves(key, me).map((m) => m.key), ["reject"]);
+  assert.deepEqual(movesFor(key, me).map((m) => m.key), ["approve", "reject"]);
+  assert.deepEqual(pressableMoves(ask, me).map((m) => m.key), ["approve", "reject"]);
 });

@@ -11,7 +11,7 @@ Make the draft the next live version; runs already started finish as they were
 | Grant level | edit |
 | Risk | medium |
 | Resource | automation (/automationId) |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
@@ -126,6 +126,7 @@ type Out = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -194,6 +195,12 @@ type Out = {
     baseVersion: number;
     by: string;
     at: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
 };
 ```
@@ -246,6 +253,7 @@ type Out = {
         ]
       },
       "createdAt": 1760000000000,
+      "createdBy": "example",
       "definition": {
         "ai": {
           "backupKeyId": "example",
@@ -338,6 +346,14 @@ type Out = {
     },
     "draft": {
       "at": 1,
+      "authors": [
+        {
+          "by": "example",
+          "outside": true,
+          "person": true,
+          "stepId": "example"
+        }
+      ],
       "baseVersion": 1,
       "by": "example",
       "definition": {

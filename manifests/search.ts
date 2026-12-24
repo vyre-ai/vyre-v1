@@ -12,6 +12,7 @@ const kind = t.enm(
   "inbox",
   "record",
   "file",
+  "folder",
   "automation",
   "app",
   "setting",
@@ -19,6 +20,8 @@ const kind = t.enm(
   "task",
   "channel",
   "note",
+  "goal",
+  "project",
 );
 const hit = t.obj({
   kind,
@@ -61,7 +64,7 @@ export default defineManifest({
   capabilities: [
     read(
       "search.query",
-      "Search everything the caller may see: people, agents, chats, inbox, records, files, automations, apps, settings, memory, and the caller's notes (answered by notes.search as the caller, never indexed)",
+      "Search all the caller may see: people, agents, chats, inbox, records, files, folders, automations, apps, settings, memory, notes, goals, projects",
       {
         in: {
           q: t.str(),

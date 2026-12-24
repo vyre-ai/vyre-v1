@@ -254,7 +254,7 @@ test("tools/list for an outside agent: common tools it may use, none of the vaul
 test("tools/list for a CLI engine's session is the whole default set (the agent's own rules apply), not the outside tool's cut", async () => {
   const r = rig();
   const names = new Set((await r.list("drv")).map((t) => t.name));
-  assert.equal(names.size, g.defaults.size + 10); // and helper_note (a helper and the agent that started it talk with it, l-crews), people_status, message_person: who is in and a message to a teammate (lane l-agentdm), task_submit and task_ask: how a helper hands in
+  assert.equal(names.size, g.defaults.size + 11); // run_script (many steps in one go), and helper_note (a helper and the agent that started it talk with it, l-crews), people_status, message_person: who is in and a message to a teammate (lane l-agentdm), task_submit and task_ask: how a helper hands in
   assert.ok(
     names.has("terminal_run") &&
       names.has("vault_use") &&
@@ -474,6 +474,17 @@ test("a result larger than the cap is cut with a note, not dropped", async () =>
   const text: string = out.result.content[0].text;
   assert.ok(text.length < MAX_RESULT_CHARS + 100);
   assert.match(text, /\[cut: \d+ more characters\]$/);
+});
+
+test("an engine of ours reads a long result shorter than an outside client does", async () => {
+  const long: Invoke = async () => ({ status: "ok", output: { text: "x".repeat(90_000) }, traceId: "t" });
+  const r = rig({ invoke: long });
+  const ours = await r.callTool("drv", "records_query", { type: "lead" });
+  assert.ok(ours.result.content[0].text.length < 31_000);
+  assert.match(ours.result.content[0].text, /characters out of the middle/);
+  assert.equal(ours.result.structuredContent, undefined, "the whole result is not sent beside the cut one");
+  const theirs = await r.callTool("out", "records_query", { type: "lead" });
+  assert.equal(theirs.result.structuredContent.data.text.length, 90_000);
 });
 
 test("tools/call with a missing name, bad arguments or an unknown tool is invalid params, not a tool error", async () => {

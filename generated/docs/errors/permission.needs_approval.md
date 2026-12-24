@@ -21,4 +21,5 @@ HTTP 403. Retryable: no.
 - telephony.dial
 - telephony.send_sms
 - terminal.job.start
+- terminal.key.allow
 - terminal.run

@@ -1,0 +1,1 @@
+- What a guest or anybody else outside the Space writes in a chat or channel is no longer kept as a fact in memory. The people of the Space are still heard in the same place. When memory can not learn where a message came from, it keeps nothing and asks again on the next pass.

@@ -41,7 +41,7 @@ async function github(): Promise<{ url: string; code(): Promise<string>; close()
     if (u.pathname === "/user") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(
-        JSON.stringify(req.headers.authorization === "Bearer stub-token" ? { id: GH_ID, login: "rubab-gh" } : {}),
+        JSON.stringify(req.headers.authorization === "Bearer stub-token" ? { id: GH_ID, login: "rhoda-gh" } : {}),
       );
       return;
     }
@@ -89,20 +89,20 @@ test("Team server: a member who signs in with GitHub types nothing and their own
   try {
     const agentId = (await ok(d, d.token, "agents.create", { name: "Spark", role: "You help the team." })).agent
       .agentId as string;
-    // Rubab joins with her password (the only time she types it); her client hands the key over at the Space's door, and the server keeps a sealed copy
-    const rubab = await join(d, "rubab");
-    assert.equal((await door(d, rubab.token, "unlock", rubab.personKey)).status, 204);
-    assert.deepEqual(await held(d, rubab.token), { held: true, remembered: true, forgotten: false });
-    const ref = await connectClaude(d, rubab.token, "Rubab_Claude");
-    assert.equal((await ok(d, rubab.token, "identity.github_link", { code: await gh.code() })).login, "rubab-gh");
-    await ok(d, rubab.token, "identity.sign_out", {});
+    // Rhoda joins with her password (the only time she types it); her client hands the key over at the Space's door, and the server keeps a sealed copy
+    const rhoda = await join(d, "rhoda");
+    assert.equal((await door(d, rhoda.token, "unlock", rhoda.personKey)).status, 204);
+    assert.deepEqual(await held(d, rhoda.token), { held: true, remembered: true, forgotten: false });
+    const ref = await connectClaude(d, rhoda.token, "Rhoda_Claude");
+    assert.equal((await ok(d, rhoda.token, "identity.github_link", { code: await gh.code() })).login, "rhoda-gh");
+    await ok(d, rhoda.token, "identity.sign_out", {});
 
     // later, from a browser, she signs in with GitHub: nothing to type, her Vault is open for this session and her own Claude answers
     const t2 = await signInWithGithub();
     assert.equal((await held(d, t2)).held, true, "the wrap opened into this session");
     assert.equal(
-      (await ask(d, agentId, { token: t2 }, "hello from rubab")).reply,
-      `ran for ${rubab.personId} on subscription ${ref}`,
+      (await ask(d, agentId, { token: t2 }, "hello from rhoda")).reply,
+      `ran for ${rhoda.personId} on subscription ${ref}`,
     );
     // the open is in the audit log: who, when, which provider
     const audit = (await ok(d, d.token, "audit.list", { limit: 50 })).rows as Array<{
@@ -113,7 +113,7 @@ test("Team server: a member who signs in with GitHub types nothing and their own
     }>;
     const opened = audit.filter((r) => r.action === "vault.key_opened_after_sign_in");
     assert.equal(opened.length, 1, JSON.stringify(audit.map((r) => r.action)));
-    assert.equal(opened[0]!.onBehalfOf?.id, rubab.personId);
+    assert.equal(opened[0]!.onBehalfOf?.id, rhoda.personId);
     assert.match(JSON.stringify(opened[0]!.after), /"provider":"github"/);
 
     // Forget on this server: the copy is gone, and a GitHub sign-in opens nothing (she types her password to open it)
@@ -127,11 +127,11 @@ test("Team server: a member who signs in with GitHub types nothing and their own
     const t3 = await signInWithGithub();
     assert.equal((await held(d, t3)).held, false, "forgotten: nothing opens after GitHub");
     // a password unlock while she has said Forget keeps no copy either
-    assert.equal((await door(d, t3, "unlock", rubab.personKey)).status, 204);
+    assert.equal((await door(d, t3, "unlock", rhoda.personKey)).status, 204);
     assert.deepEqual(await held(d, t3), { held: true, remembered: false, forgotten: true });
     // she takes it back; the next password unlock keeps one again
     assert.equal((await door(d, t3, "remember")).status, 204);
-    assert.equal((await door(d, t3, "unlock", rubab.personKey)).status, 204);
+    assert.equal((await door(d, t3, "unlock", rhoda.personKey)).status, 204);
     assert.equal((await held(d, t3)).remembered, true);
 
     // the owner turns "Members' AI sign-ins open after Google or GitHub sign-in" off: every copy goes, and GitHub opens nothing
@@ -151,7 +151,7 @@ test("Team server: a member who signs in with GitHub types nothing and their own
     );
     rows.close();
     assert.equal(
-      (await door(d, t4, "unlock", rubab.personKey)).status,
+      (await door(d, t4, "unlock", rhoda.personKey)).status,
       204,
       "her password still opens it for the session",
     );
@@ -166,9 +166,9 @@ test("Team server: a member who signs in with GitHub types nothing and their own
       "the wrap secret is only in its own file",
     );
     for (const needle of [
-      Buffer.from(rubab.personKey),
-      Buffer.from(Buffer.from(rubab.personKey).toString("base64")),
-      Buffer.from(Buffer.from(rubab.personKey).toString("base64url")),
+      Buffer.from(rhoda.personKey),
+      Buffer.from(Buffer.from(rhoda.personKey).toString("base64")),
+      Buffer.from(Buffer.from(rhoda.personKey).toString("base64url")),
     ])
       assert.deepEqual(filesHolding(dir, needle), [], "no person key in the clear");
   } finally {

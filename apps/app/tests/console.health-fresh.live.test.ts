@@ -78,12 +78,12 @@ test("production Console: a fresh Space is Server healthy, a real failure is not
       );
       if (!needsYou)
         await view
-          .getByText(/Olivia Owner added the AI providers/)
+          .getByText(/Olivia Owner added an AI account/)
           .first()
           .waitFor({ timeout: 15_000 }); // the glance loads after the page
       const text = await view.locator("body").innerText();
       // the glance lists what people changed, never that someone looked (the audit log's own views are left out): the owner's connecting the AI account is the change on the list
-      if (!needsYou) assert.match(text, /Olivia Owner added the AI providers/, `${name} ${size} ${skin}`);
+      if (!needsYou) assert.match(text, /Olivia Owner added an AI account/, `${name} ${size} ${skin}`);
       assert.doesNotMatch(text, /opened the audit log/, `${name} ${size} ${skin}`);
       if (name === "overview-fresh" && skin === "paper" && size === "desktop")
         assert.match(text, /claimed this Space/, "the claim is still among the last five acts on the first look");
@@ -143,11 +143,13 @@ test("production Console: a fresh Space is Server healthy, a real failure is not
     await guard.check("after the fresh Space");
 
     // A real failure: an agent computer exists and this host has no container runtime.
+    // the computer of an agent the owner may see: a check pressed by a person counts no others
+    const agentId = (await call("agents.list")).data.agents[0].agentId as string;
     const db = new DatabaseSync(path.join(space.dir, "modules.db"));
     db.exec("PRAGMA busy_timeout = 5000");
     db.prepare(
-      "INSERT INTO computers_computers (computer_id, agent_id, state, tabs, tab_limit, idle_sleep_minutes, host, created_at) VALUES ('cmp_shot1', 'agt_shot1', 'error', 0, 5, 30, 'server', ?)",
-    ).run(Date.now());
+      "INSERT INTO computers_computers (computer_id, agent_id, state, tabs, tab_limit, idle_sleep_minutes, host, created_at) VALUES ('cmp_shot1', ?, 'error', 0, 5, 30, 'server', ?)",
+    ).run(agentId, Date.now());
     db.close();
     await call("health.run");
     const broken = (await call("health.status")).data;

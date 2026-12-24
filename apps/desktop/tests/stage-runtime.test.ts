@@ -5,8 +5,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { generateKeyPairSync } from "node:crypto";
 import os from "node:os";
-import { ROOT_FILES, RUNTIME_DIRS, REPO, SKIP, STAGE_FILES, plan, stageAppWeb } from "../src-tauri/stage-runtime.ts";
+import { ROOT_FILES, RUNTIME_DIRS, REPO, SKIP, STAGE_FILES, plan, stageAppWeb, stampLicense, pruneRuntime } from "../src-tauri/stage-runtime.ts";
 
 const staged = (rel: string): boolean =>
   (RUNTIME_DIRS as readonly string[]).some((d) => rel === d || rel.startsWith(`${d}/`)) ||
@@ -97,4 +98,33 @@ test("the web export is staged where the bundled daemon looks for it, so a Space
   // the daemon's own default (host/src/routes/app-files.ts defaultAppDir), read from the staged host/src/routes, is that folder
   assert.equal(path.resolve(path.join(runtime, "host", "src", "routes"), "../../../apps/app/dist"), dest);
   assert.equal(stageAppWeb(path.join(tmp, "runtime2"), path.join(tmp, "none")), null);
+});
+
+test("the staged server is stamped with Vyre's license key, and a release build without it stops", () => {
+  const key = generateKeyPairSync("ed25519").publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("base64url");
+  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), "stage-lic-"));
+  const file = path.join(runtime, "kernel", "src", "license", "build.ts");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const fresh = () => fs.copyFileSync(path.join(REPO, "kernel", "src", "license", "build.ts"), file);
+
+  fresh();
+  assert.equal(stampLicense(runtime, {}), false, "a developer's build stays a development build");
+  assert.match(fs.readFileSync(file, "utf8"), /kind: "development"/);
+  assert.throws(() => stampLicense(runtime, { VYRE_LICENSE_REQUIRED: "1" }), /VYRE_LICENSE/);
+  assert.throws(() => stampLicense(runtime, { VYRE_LICENSE_PUBKEY: key }), /VYRE_LICENSE_URL/);
+  assert.equal(stampLicense(runtime, { VYRE_LICENSE_PUBKEY: key, VYRE_LICENSE_URL: "https://license.example", VYRE_LICENSE_REQUIRED: "1" }), true);
+  assert.match(fs.readFileSync(file, "utf8"), /kind: "release"/);
+});
+
+test("the staged server leaves out the phone-only sources whose paths are too long for the Windows installer", () => {
+  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-prune-"));
+  const native = path.join(runtime, "node_modules", "react-native", "ReactCommon", "react");
+  const kept = path.join(runtime, "node_modules", "react-native", "package.json");
+  fs.mkdirSync(native, { recursive: true });
+  fs.writeFileSync(path.join(native, "a.h"), "");
+  fs.writeFileSync(kept, "{}");
+  pruneRuntime(runtime);
+  assert.equal(fs.existsSync(path.dirname(native)), false);
+  assert.equal(fs.existsSync(kept), true);
+  fs.rmSync(runtime, { recursive: true, force: true });
 });

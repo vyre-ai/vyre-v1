@@ -1,0 +1,184 @@
+{
+  "_comment": "K1: today's direct network and process use in modules and agent (B9). Counts per file and name: a use above its count fails scripts/boundaries.ts, and a count above the use is stale and must be lowered. This list is the work to route through the door.",
+  "entries": {
+    "agent/fixtures/golden-streams/fake-cli.mjs": {
+      "fetch": 1,
+      "node:child_process": 1
+    },
+    "agent/fixtures/golden-streams/rig.ts": {
+      "node:http": 2,
+      "node:net": 1
+    },
+    "agent/src/drivers/api/driver.ts": {
+      "fetch used as a value": 1,
+      "globalThis.fetch": 1
+    },
+    "agent/src/drivers/cli/codex.ts": {
+      "node:child_process": 1
+    },
+    "agent/src/drivers/cli/errors.ts": {
+      "fetch used as a value": 1
+    },
+    "agent/src/drivers/cli/launcher.ts": {
+      "node:child_process": 2
+    },
+    "agent/src/drivers/cli/process-tree.ts": {
+      "node:child_process": 1
+    },
+    "agent/src/drivers/open/opener.ts": {
+      "fetch used as a value": 1
+    },
+    "modules/agents/handlers/plugins.ts": {
+      "fetch used as a value": 3
+    },
+    "modules/agents/handlers/skill-scopes.ts": {
+      "fetch used as a value": 2
+    },
+    "modules/automations/docs.ts": {
+      "fetch used as a value": 4
+    },
+    "modules/automations/handlers/draft-connector.ts": {
+      "fetch used as a value": 1,
+      "globalThis.fetch": 2,
+      "node:dns/promises": 1
+    },
+    "modules/automations/handlers/http-step.ts": {
+      "fetch used as a value": 2,
+      "globalThis.fetch": 1,
+      "node:dns/promises": 1
+    },
+    "modules/automations/handlers/open-document.ts": {
+      "fetch used as a value": 1,
+      "globalThis.fetch": 1,
+      "node:dns/promises": 1
+    },
+    "modules/automations/handlers/open-mcp.ts": {
+      "fetch used as a value": 1,
+      "globalThis.fetch": 1,
+      "node:dns/promises": 1
+    },
+    "modules/automations/handlers/read-docs.ts": {
+      "fetch used as a value": 1,
+      "globalThis.fetch": 1,
+      "node:dns/promises": 1
+    },
+    "modules/automations/handlers/try-read.ts": {
+      "fetch used as a value": 2,
+      "node:dns/promises": 1
+    },
+    "modules/automations/mcp-source.ts": {
+      "fetch used as a value": 2
+    },
+    "modules/automations/public-fetch.ts": {
+      "fetch used as a value": 1
+    },
+    "modules/computers/handlers/fill.ts": {
+      "node:http": 1
+    },
+    "modules/computers/handlers/tools/chrome.ts": {
+      "fetch used as a value": 1
+    },
+    "modules/computers/impl.ts": {
+      "node:http": 1,
+      "process.getBuiltinModule": 2
+    },
+    "modules/computers/png-fit-worker.ts": {
+      "node:worker_threads": 1
+    },
+    "modules/computers/png-fit.ts": {
+      "EventSource, sendBeacon, Worker": 1,
+      "node:worker_threads": 1
+    },
+    "modules/computers/sbrowser/docker.ts": {
+      "fetch used as a value": 1,
+      "node:http": 1
+    },
+    "modules/documents/handlers/docx.ts": {
+      "createRequire": 2
+    },
+    "modules/documents/handlers/fill.ts": {
+      "createRequire": 2
+    },
+    "modules/engine/bake-engines.ts": {
+      "node:child_process": 1
+    },
+    "modules/engine/engine-install.ts": {
+      "fetch used as a value": 3
+    },
+    "modules/engine/github-session.ts": {
+      "node:http": 2
+    },
+    "modules/engine/keep-awake.ts": {
+      "node:child_process": 1
+    },
+    "modules/engine/mcp-bridge.ts": {
+      "fetch used as a value": 7,
+      "node:net": 2
+    },
+    "modules/engine/plugin-runtime.ts": {
+      "fetch used as a value": 1
+    },
+    "modules/engine/runtime.ts": {
+      "fetch used as a value": 1
+    },
+    "modules/engine/sandbox-default.ts": {
+      "node:child_process": 1
+    },
+    "modules/engine/session.ts": {
+      "fetch used as a value": 2
+    },
+    "modules/esign/handlers/pdf.ts": {
+      "process.getBuiltinModule": 1
+    },
+    "modules/files/handlers/sheets.ts": {
+      "createRequire": 2
+    },
+    "modules/git/handlers/ops.ts": {
+      "fetch used as a value": 1,
+      "node:child_process": 1
+    },
+    "modules/kits/handlers/sandbox.ts": {
+      "EventSource, sendBeacon, Worker": 1,
+      "node:vm": 1,
+      "node:worker_threads": 1
+    },
+    "modules/mail/handlers/extra/dns.ts": {
+      "node:dns/promises": 1
+    },
+    "modules/mail/handlers/smtp.ts": {
+      "node:dns/promises": 1,
+      "nodemailer": 1
+    },
+    "modules/mail/impl.ts": {
+      "imapflow": 1
+    },
+    "modules/mcp/allow-page.ts": {
+      "fetch": 1
+    },
+    "modules/previews/handlers/render.ts": {
+      "node:child_process": 1
+    },
+    "modules/sites/handlers/builders.ts": {
+      "node:child_process": 1
+    },
+    "modules/sites/handlers/release.ts": {
+      "fetch used as a value": 1
+    },
+    "modules/sites/handlers/runner.ts": {
+      "fetch used as a value": 1,
+      "node:http": 1
+    },
+    "modules/sites/handlers/source.ts": {
+      "fetch used as a value": 1,
+      "node:child_process": 1
+    },
+    "modules/steps-core/code-sandbox.ts": {
+      "globalThis.fetch": 1,
+      "node:child_process": 1,
+      "node:dns/promises": 1
+    },
+    "agent/src/drivers/api/errors.ts": {
+      "fetch used as a value": 1
+    }
+  }
+}

@@ -1,0 +1,3 @@
+- Recording what a turn cost: anyone but the engine is now refused before Vyre looks whether the turn exists.
+- After a backup is restored, an erased person's words are no longer left in the unused space of the server's database files.
+- Your own Chrome: a send waiting for your approval no longer disappears after 20 seconds, and once you approve it, it goes out instead of being held a second time.

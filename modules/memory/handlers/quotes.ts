@@ -3,7 +3,7 @@
 // is paraphrased: no card, no recall. Access is the chat module's (chat.history.search), run as the asker, so a person who was not in a chat never gets a line from it, not even through an agent.
 import { actorOf, ensure, hereOf, loadFact, makeAccess, raise } from "../projections.ts";
 import { recallable } from "../../../lib/recall-intent.ts";
-import { chatAudience } from "../../../lib/audience.ts";
+import { chatAudience, othersRead } from "../../../lib/audience.ts";
 import type { MemCtx } from "../projections.ts";
 
 interface HistoryHit {
@@ -209,7 +209,7 @@ export async function quote(
         here !== undefined
           ? await chatAudience((cap, i) => ctx.call(cap, i), here)
           : { space: false, people: [actorOf(ctx)] };
-      if (room.space || room.people.some((p) => p !== s.starter)) continue;
+      if (othersRead(room, s.starter)) continue;
     }
     shown.push(q);
   }

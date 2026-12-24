@@ -90,3 +90,18 @@ test("a step with nothing behind it is not shown anywhere: no flow lists an unbu
   for (const f of ["personal", "team", "member"] as const)
     for (const s of stepsOf(f)) assert.ok(!UNBUILT.has(s.card), `${f}: ${s.key}`);
 });
+
+test("asking the setup screen for the AI step opens that step in every flow, and never the first one by mistake", async () => {
+  const { openKey } = await import("./flow.ts");
+  assert.equal(openKey("team", "ai"), "space_ai", "a team Space calls its AI step space_ai");
+  assert.equal(openKey("personal", "ai"), "ai");
+  assert.equal(openKey("member", "ai"), "ai");
+  assert.equal(openKey("team", "space_ai"), "space_ai");
+  assert.equal(openKey("team", "nothing_like_it"), null, "an unknown key opens the first step, as no key does");
+  assert.equal(openKey("team", undefined), null);
+  assert.equal(openKey(null, "ai"), "ai", "before the flow is known the key is kept");
+  for (const f of ["personal", "team", "member"] as const) {
+    const step = stepsOf(f).find((s) => s.key === openKey(f, "ai"));
+    assert.ok(step && (step.card === "space_ai" || step.card === "connect_ai"), f);
+  }
+});

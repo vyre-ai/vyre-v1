@@ -11,7 +11,7 @@ Invite chosen people from the directory: one invitation each with their work add
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

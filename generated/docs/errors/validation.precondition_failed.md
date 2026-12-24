@@ -17,6 +17,7 @@ HTTP 422. Retryable: no.
 - agents.routine.delegate
 - agents.routine.run_now
 - agents.suggestion.accept
+- automations.confirm_mine
 - automations.draft.propose
 - automations.draft.save
 - automations.http_read
@@ -30,4 +31,3 @@ HTTP 422. Retryable: no.
 - automations.watches.check
 - browser.sites.set
 - changesets.approve
-- changesets.edit

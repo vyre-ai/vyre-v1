@@ -58,7 +58,7 @@ export async function toTask(ctx: NotesCtx, input: TaskIn) {
     ...(input.due !== undefined ? { due: input.due } : {}),
     source: { kind: "manual", id: r.id },
     idempotencyKey: `${input.idempotencyKey}:task`,
-  })) as { task?: { id?: string } } | null;
+  }, { madeFrom: [r.id] })) as { task?: { id?: string } } | null;
   const taskId = out?.task?.id;
   if (!taskId) raise(ctx.trace.traceId, "internal.unexpected", "The task was not made.");
   const saved = link(ctx, r, { kind: "task", id: taskId, title, at: ctx.now() }, input.keep);
@@ -79,7 +79,7 @@ export async function toRecord(ctx: NotesCtx, input: RecordIn) {
     type: input.type,
     fields: input.fields,
     idempotencyKey: `${input.idempotencyKey}:record`,
-  })) as { record?: { id?: string } } | null;
+  }, { madeFrom: [r.id] })) as { record?: { id?: string } } | null;
   const recordId = out?.record?.id;
   if (!recordId) raise(ctx.trace.traceId, "internal.unexpected", "The record was not made.");
   const f = input.fields;

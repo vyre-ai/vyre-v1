@@ -27,6 +27,7 @@ import {
   str,
   versionRow,
 } from "./install.ts";
+import { isFileStep, runFileStep, type StepCtx } from "./steps.ts";
 import type { FixtureSpace, KitChannel, KitManifest, KitStep, ScriptTest, SpaceTest } from "./install.ts";
 import { runSandboxed } from "./sandbox.ts";
 import type { SandboxResult } from "./sandbox.ts";
@@ -73,10 +74,12 @@ const withKey = (input: unknown, key: string): unknown =>
     : input;
 
 async function applyKit(space: FixtureSpace, kit: KitManifest): Promise<string | null> {
+  const fileCtx: StepCtx = { call: (cap: string, input: unknown) => space.call(cap, input) as never, trace: { traceId: "kit-test" } as StepCtx["trace"] };
   for (const [i, it] of kit.items.entries()) {
     if (!it.apply) continue;
     try {
-      await space.call(it.apply.cap, withKey(it.apply.input, `kit-apply:${kit.key}@${kit.version}:${i}`));
+      if (isFileStep(it.apply)) await runFileStep(fileCtx, it.apply.input);
+      else await space.call(it.apply.cap, withKey(it.apply.input, `kit-apply:${kit.key}@${kit.version}:${i}`));
     } catch (e) {
       return `installing "${it.title}" failed: ${errorText(e)}`;
     }

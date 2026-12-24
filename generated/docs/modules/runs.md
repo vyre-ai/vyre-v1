@@ -54,14 +54,14 @@ Requires: nothing.
 - [runs.tree.find](../capabilities/runs.tree.find.md): The trees of agent work that ran in a chat or in a helper's own thread, newest first, with the root of each (only those the person may see; full says whether they see all of it or only that it goes on)
 - [runs.tree.get](../capabilities/runs.tree.get.md): Read a whole tree of agent work: every node, with what each has spent and what it waits for
 - [runs.undo](../capabilities/runs.undo.md): Undo this run: replay the inverse of its writes for events still at the Run version and report the rest
-- [runs.wait_for](../capabilities/runs.wait_for.md): Wait in the background for an event, another Run or a time; ends the turn and wakes the thread on a match (default timeout 30 days)
+- [runs.wait_for](../capabilities/runs.wait_for.md): Wait for an event, a Run, a time or any of several events; wakes this chat on a match. Default timeout 30 days
 
 ## Events (13)
 
 - [run.erased](../events/run.erased.md): A Run was erased for good with its steps (ids only)
 - [run.failed](../events/run.failed.md): A Run failed; it lands in the owner Needs you
 - [run.key_fallback](../events/run.key_fallback.md): A lost key fell back to the backup key (the Run chat records it)
-- [run.node_ended](../events/run.node_ended.md): A node of the agent work tree is over (done, failed or stopped); it carries no words, so everyone who may hear of it learns state only: read the node for what it found. Native nodes only: a routine, wait or terminal Run mirrored into the tree is waited for as a Run
+- [run.node_ended](../events/run.node_ended.md): A node of the agent work tree is over (done, failed or stopped); it carries no words except, for a terminal command, one line of how it ended (the exit and how long); read the node for what it found. Native nodes only: a routine, wait or terminal Run mirrored into the tree is waited for as a Run
 - [run.node_state](../events/run.node_state.md): A node of the agent work tree changed state
 - [run.resumed](../events/run.resumed.md): A waiting Run continued
 - [run.retried](../events/run.retried.md): A Run was retried; the new Run points at the old one

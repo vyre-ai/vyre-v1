@@ -93,8 +93,9 @@ test("an outside agent cannot change an agent's settings by writing its agent.to
     for (const [tool, args] of tries) {
       const r = await use(tool, args);
       assert.equal(r.isError, true, `${tool} is refused: ${JSON.stringify(r).slice(0, 400)}`);
-      assert.equal(r.structuredContent.error.details?.reason, "agent_settings", tool);
-      assert.match(r.structuredContent.error.message, /settings/i, tool);
+      // since the policy-files rule an agent writing agent.toml any way is held for the person it acts for (it changes who may do what), not refused outright
+      assert.equal(r.structuredContent.held, true, tool + JSON.stringify(r).slice(0, 300));
+      assert.match(String(r.structuredContent.taskId), /^tsk_/, tool);
     }
     const versions = expectStatus(
       await s.call("files.versions", owner, { fileId: before.fileId }),
@@ -104,7 +105,8 @@ test("an outside agent cannot change an agent's settings by writing its agent.to
     const first = versions.reduce((a, b) => (a.n < b.n ? a : b));
     const restore = await use("files_restore_version", { fileId: before.fileId, versionId: first.versionId });
     assert.equal(restore.isError, true, `files_restore_version is refused: ${JSON.stringify(restore).slice(0, 400)}`);
-    assert.equal(restore.structuredContent.error.details?.reason, "agent_settings");
+    assert.equal(restore.structuredContent.held, true, "the restore waits for the person too");
+    assert.match(String(restore.structuredContent.taskId), /^tsk_/);
 
     const after = await tomlOf(s, owner, agentId);
     assert.equal(after.text, before.text, "nothing was written to agent.toml");

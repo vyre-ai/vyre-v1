@@ -11,7 +11,7 @@ Export a graph as a file; personal layers are never included
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | sensitive |

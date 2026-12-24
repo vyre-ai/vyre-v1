@@ -77,6 +77,7 @@ type Out = {
     checks: boolean;
     untested?: boolean;
     checksWith?: string;
+    addedBy?: string;
     connectedBy?: string;
     connectionId?: string;
     usedBy: Array<{
@@ -107,6 +108,7 @@ type Out = {
   },
   "output": {
     "card": {
+      "addedBy": "example",
       "admin": {
         "askedAt": 1760000000000,
         "id": "usr_a1b2c3"

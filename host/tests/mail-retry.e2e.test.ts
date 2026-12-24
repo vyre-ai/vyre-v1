@@ -200,6 +200,7 @@ test("a soft bounce is retried by the host's own schedule, as the host service, 
 
     // 1. a person sends; Resend accepts it
     const sent = await post(d, "/v1/mail/send", {
+      holdFor: 0, // a person at a screen gets 10 seconds to undo a send; this test is about what happens after it left
       mailboxId,
       to: [{ address: "pat@acme.test" }],
       subject: "Hello",

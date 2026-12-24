@@ -11,6 +11,7 @@
 // The `profile` column on memory_facts: null for private, 'public', or 'suggested' (private, with an agent's suggestion waiting for the person's yes).
 import { chatAudience, othersRead } from "../../lib/audience.ts";
 import type { Audience } from "../../lib/audience.ts";
+import { openToAll } from "./read-words.ts";
 import { trail } from "./trail.ts";
 import { actorOf, ensure, factOut, readFact, rowsOf, sealText, str } from "./projections.ts";
 import type { Db, Fact, MemCtx, Row } from "./projections.ts";
@@ -138,9 +139,11 @@ export function setPlace(ctx: MemCtx, f: Fact, to: Place | "suggested"): void {
   });
 }
 
-/** A corrected fact keeps its place: the new version of a public fact is public too. */
-export function carryPlace(ctx: MemCtx, oldId: string, fresh: Fact): void {
+/** A corrected fact keeps its place: the new version of a public fact is public too. When an agent made it from something not open to everybody, it waits for the person's yes instead. */
+export async function carryPlace(ctx: MemCtx, oldId: string, fresh: Fact): Promise<void> {
   ensureProfile(ctx.db);
   const r = rowsOf(ctx.db, "SELECT profile FROM memory_facts WHERE id = ?", oldId)[0];
-  if (r && str(r["profile"]) === "public" && fresh.layer === "person") setPlace(ctx, fresh, "public");
+  if (!r || str(r["profile"]) !== "public" || fresh.layer !== "person") return;
+  const mayShow = ctx.principal.kind === "person" || (await openToAll(ctx, { kind: "fact", id: fresh.id }));
+  setPlace(ctx, fresh, mayShow ? "public" : "suggested");
 }

@@ -4,73 +4,80 @@
 // replaying "send the update" sends it twice. So every activation is classified before it is taken.
 //
 // v1 change (spec 3.12, manifests/computers.ts): in 0.6 the hands refused a consequential control outright because no Gate existed. Now it is HELD: the
-// act returns a heldId, nothing is pressed, and only chrome_send (gate: send, the person approves) presses it. And a readable name that matches nothing below
-// is free to press (a link called "Pricing"): in 0.6 it was refused, which made browsing unusable. The default for an unreadable control stays "matters".
+// act returns a heldId, nothing is pressed, and only chrome_send (gate: send, the person approves) presses it. And a readable name that matches nothing is free
+// to press (a link called "Pricing"): in 0.6 it was refused, which made browsing unusable. The default for an unreadable control stays "matters".
+//
+// 2.0 change (review of v2-door, finding 2): the judgement is judge.js, the one classifier the server-side browser uses too (a byte-identical copy in agentd). A control that submits a form that
+// is not a plain look-up is held whatever it is called; a name that says send, post, publish, pay, buy, delete, remove, confirm, transfer, invite or share is held (the words are
+// judge-words.js); what cannot be read is held. This file only turns a snapshot's control into the facts judge.js takes.
+import { judgeFacts, wordAct } from "./judge.js";
+import { PASSIVE_ROLES } from "./judge-words.js";
 
-// Matched against the control's name, case-insensitively, as whole words where it matters. "Resend" contains "send" and must still be consequential.
-export const CONSEQUENTIAL = Object.freeze([
-  { kind: "send", re: /\bsend\b|\bresend\b|\breply\b|\bforward\b/i },
-  { kind: "post", re: /\bpost\b|\bpublish\b|\bshare\b|\btweet\b/i },
-  {
-    kind: "payment",
-    re: /\bpay\b|\bcharge\b|\bpurchase\b|\bcheckout\b|\bsubscribe\b|\bbuy\b|\bplace order\b|\bdonate\b|\$\s?\d/i,
-  },
-  {
-    kind: "delete",
-    re: /\bdelete\b|\bremove\b|\btrash\b|\berase\b|\bdiscard\b|\bcancel (subscription|plan|account|order)\b|\bclose account\b/i,
-  },
-  {
-    kind: "submit",
-    re: /\bsubmit\b|\bconfirm\b|\bapprove\b|\bapply (now|for)\b|\bcomplete (order|purchase|payment|booking)\b|\bregister\b|\bsign up\b|\bagree and (continue|submit)\b/i,
-  },
-  { kind: "deploy", re: /\bmerge\b|\bpush\b|\bdeploy\b|\brelease\b|\btransfer\b|\bwire\b/i },
-  {
-    kind: "access",
-    re: /\bsign out\b|\blog ?out\b|\bsign (the|this|document|agreement|contract)\b|\binvite\b|\badd member\b|\bgrant\b|\bauthori[sz]e\b|\brevoke\b|\bconnect\b|\binstall\b|\bunsubscribe\b/i,
-  },
-]);
-
-/** A link that leaves for a consent, sign-in, payment or deletion page. */
-export const RISKY_HREF = /oauth|authori[sz]e|consent|checkout|payment|delete|logout|signout|sign-out|billing|grant/i;
-/** Input-like controls: clicking or toggling one only focuses or sets it, whatever its label says ("Send to", "Subscribe to updates"). The page names the role, so it is believed for these and for nothing else. */
-export const PASSIVE_ROLES = /^(?:textbox|searchbox|combobox|slider|spinbutton|checkbox|radio|switch|listbox)$/i;
-/** A form-submit control with one of these names moves on or looks something up; it does not send anything out. */
-export const BENIGN_SUBMIT =
-  /^(?:sign ?in|log ?in|search|next|continue|go|back|filter|apply filters?|update|refresh|reload|show results?|find)$/i;
+export { PASSIVE_ROLES };
 
 /**
- * @typedef {{ consequential: boolean, kind: "send" | "post" | "payment" | "delete" | "submit" | "deploy" | "access" | "unreadable" | "form" | "link" | "none", why: string }} Verdict
- * @param {{ name?: string | undefined, nameless?: boolean | undefined, role?: string | undefined, submit?: boolean | undefined, href?: string | undefined, formSubmit?: string | undefined }} ctl
+ * @typedef {{ consequential: boolean, kind: "send" | "post" | "payment" | "delete" | "submit" | "deploy" | "access" | "unreadable" | "form" | "link" | "none", why: string, act: "none" | "send" | "delete" | "pay" }} Verdict
+ * @typedef {{ name?: string | undefined, nameless?: boolean | undefined, role?: string | undefined, submit?: boolean | undefined, href?: string | undefined, formSubmit?: string | undefined, scripted?: boolean | undefined, inGetForm?: boolean | undefined, field?: boolean | undefined }} Ctl
+ */
+
+/** The facts judge.js takes, from a control the snapshot read. `submit` is set only for a control that submits a form that is not a GET (page.js reads the form's method from its attribute). @param {Ctl} ctl @returns {import("./judge.js").Facts} */
+function factsOf(ctl) {
+  const name = String((ctl && ctl.name) || "").trim();
+  const role = String((ctl && ctl.role) || "").trim().toLowerCase();
+  const inForm = Boolean(ctl && (ctl.submit || ctl.formSubmit));
+  return {
+    tag: "",
+    role,
+    type: "",
+    names: name ? [name] : [],
+    // a field is what the page reader says it natively is, never the role the page gave it (a div with role=switch is not a field); an older control with no such mark falls back to its role
+    passiveKind: ctl && typeof ctl.field === "boolean" ? ctl.field : PASSIVE_ROLES.includes(role),
+    nameless: !name || Boolean(ctl && ctl.nameless),
+    inForm,
+    formMethod: inForm ? "post" : "",
+    formAction: "",
+    actionOrigin: "",
+    pageOrigin: "",
+    submits: Boolean(ctl && ctl.submit),
+    hasPassword: false,
+    scripted: Boolean(ctl && ctl.scripted),
+    defaultSubmitNames: ctl && ctl.formSubmit ? [String(ctl.formSubmit)] : [],
+    // a press the page handles in script is judged by that, not by the address it also has (a "#" link with a listener)
+    href: ctl && ctl.scripted ? "" : String((ctl && ctl.href) || ""),
+    handlerRisk: false,
+    opaque: "",
+    signedIn: null,
+    origin: "",
+    path: "",
+    stable: "",
+  };
+}
+
+/** The old kind names the approval card and the held list use, for the act judge.js gave. @param {import("./judge.js").Verdict} j @param {string} name @returns {Verdict["kind"]} */
+function kindOf(j, name) {
+  if (j.act === "none") return "none";
+  if (j.act === "pay") return "payment";
+  if (j.act === "delete") return "delete";
+  if (j.kind === "unreadable" || j.kind === "form" || j.kind === "link") return /** @type {Verdict["kind"]} */ (j.kind);
+  const word = wordAct([name]).word.toLowerCase();
+  if (/^(post|publish|share|tweet)$/.test(word)) return "post";
+  if (/^(submit|confirm|approve|apply now|apply for|register|sign up|agree and (continue|submit))$/.test(word)) return "submit";
+  if (/^(merge|push|deploy|release)$/.test(word)) return "deploy";
+  if (/^(sign out|log out|logout|invite|add member|grant|authori[sz]e|revoke|connect|install|unsubscribe)$/.test(word)) return "access";
+  return "send";
+}
+
+/** @param {import("./judge.js").Verdict} j @param {string} name @returns {Verdict} */
+const verdictOf = (j, name) => ({ consequential: j.act !== "none", kind: kindOf(j, name), why: j.why, act: j.act });
+
+/**
+ * What pressing this control would do.
+ * @param {Ctl} ctl
  * @returns {Verdict}
  */
 export function of(ctl) {
   const name = String((ctl && ctl.name) || "").trim();
-  if (ctl && PASSIVE_ROLES.test(String(ctl.role || "").trim()))
-    return { consequential: false, kind: "none", why: "typing, focusing or setting a field" };
-  if (!name || (ctl && ctl.nameless)) {
-    return {
-      consequential: true,
-      kind: "unreadable",
-      why: "cannot read what this control does, so it is treated as one that matters",
-    };
-  }
-  for (const c of CONSEQUENTIAL) {
-    if (c.re.test(name))
-      return {
-        consequential: true,
-        kind: /** @type {Verdict["kind"]} */ (c.kind),
-        why: `${JSON.stringify(name)} looks like an action that cannot be undone by doing it again`,
-      };
-  }
-  if (ctl && ctl.submit === true && !BENIGN_SUBMIT.test(name))
-    return { consequential: true, kind: "form", why: `${JSON.stringify(name)} submits a form` };
-  if (ctl && typeof ctl.href === "string" && RISKY_HREF.test(ctl.href))
-    return {
-      consequential: true,
-      kind: "link",
-      why: `${JSON.stringify(name)} leads to a consent, sign-in, payment or deletion page`,
-    };
-  return { consequential: false, kind: "none", why: "navigating, focusing or selecting" };
+  return verdictOf(judgeFacts(factsOf(ctl), "press"), name);
 }
 
 /**
@@ -80,10 +87,33 @@ export function of(ctl) {
  */
 export function ofEnter(ctl) {
   if (!ctl || !ctl.formSubmit)
-    return { consequential: false, kind: "none", why: "Enter in a field with no form to submit" };
-  const v = of({ name: ctl.formSubmit, role: "button", submit: true });
+    return { consequential: false, kind: "none", why: "Enter in a field with no form to submit", act: "none" };
+  const v = verdictOf(judgeFacts(factsOf({ role: "textbox", formSubmit: ctl.formSubmit }), "enter"), ctl.formSubmit);
   return v.consequential ? { ...v, why: `Enter would press ${JSON.stringify(ctl.formSubmit)}: ${v.why}` } : v;
 }
 
 /** May this action be tried a second time if the first appeared to miss? @param {Parameters<typeof of>[0]} ctl */
 export const retryable = (ctl) => !of(ctl).consequential;
+
+const HELD_KEY = (/** @type {string} */ why) => /** @type {Verdict} */ ({ consequential: true, kind: "send", why, act: "send" });
+const TEXT_ROLES = /^(textbox|searchbox|combobox)$/;
+/**
+ * What a key does where the focus is. A key that cannot submit (letters, arrows, Tab, Escape) is free: typing text sends nothing. Enter with Control, Meta, Shift or Alt sends in many pages and nothing on the
+ * page says which, so it is held. A plain Enter or a Space on a button or link is the press of that control. A plain Enter in a field is the submit of its form (held when the form is not a look-up), and in a
+ * text field that has no form (a composer the page handles in script) it is held. With nothing focused no control is being pressed, and a modified Enter is the only one held.
+ * @param {Ctl | undefined} ctl the focused control @param {{ key: string, modifiers?: number }} k @param {boolean} activator is the focused control a button or a link
+ * @returns {Verdict}
+ */
+export function ofKey(ctl, k, activator) {
+  const enter = k.key === "Enter";
+  const space = k.key === " " && !k.modifiers;
+  if (!enter && !space) return { consequential: false, kind: "none", why: "a key that does not submit", act: "none" };
+  if (enter && k.modifiers) return HELD_KEY("Enter with Control, Meta, Shift or Alt sends in many pages, and nothing on the page says which");
+  if (!ctl) return { consequential: false, kind: "none", why: "a key with nothing focused", act: "none" };
+  if (activator) return of(ctl);
+  if (space) return { consequential: false, kind: "none", why: "Space in a field is a space", act: "none" };
+  if (ctl.formSubmit) return ofEnter(ctl);
+  if (ctl.inGetForm) return { consequential: false, kind: "none", why: "Return in a look-up form", act: "none" };
+  if (TEXT_ROLES.test(String(ctl.role || ""))) return HELD_KEY("Return in a text field that no form owns is handled by the page in script, which cannot be read from here");
+  return of(ctl);
+}

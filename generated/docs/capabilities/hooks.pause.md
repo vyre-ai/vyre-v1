@@ -58,6 +58,7 @@ type Out = {
         what: string;
         by: string;
         createdAt: number;
+        review?: "check" | "off";
       }>;
     canChange: boolean;
     endedAt?: number;
@@ -91,6 +92,7 @@ type Out = {
           "by": "example",
           "createdAt": 1760000000000,
           "id": "alw_a1b2c3",
+          "review": "check",
           "what": "example"
         }
       ],

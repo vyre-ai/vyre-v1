@@ -11,7 +11,7 @@ Apply schema changes. Additions go straight through; destructive items (delete o
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (data) when schema.destructive(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

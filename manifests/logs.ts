@@ -81,6 +81,7 @@ export default defineManifest({
   capabilities: [
     // ---- erase and purge (P-CC_39)
     write("logs.purge", "Remove log rows older than a time, a batch at a time (retention)", {
+      gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
       level: "manage",
       perm: "policy.manage",
       idem: "key",
@@ -186,6 +187,7 @@ export default defineManifest({
       tool: "engineer",
     }),
     write("logs.settings_set", "Change logging settings", {
+      gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
       in: { level: t.opt(level), fullDays: t.opt(t.int({ minimum: 1 })), aggregateDays: t.opt(t.int({ minimum: 1 })) },
       out: { ok: t.bool() },
       perm: "policy.manage",

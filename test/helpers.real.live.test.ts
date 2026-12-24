@@ -34,6 +34,7 @@ const git = (cwd: string, ...args: string[]): string => {
 const PASSWORD = "crew journey password 7731";
 
 test("REAL MODEL: helpers are one row each, the lead answers once, a helper chat shows its brief, and no tool names reach the person", async (t) => {
+  if (!process.env["OPENCODE_API_KEY"]) return void t.skip("OPENCODE_API_KEY is not set");
   const dist = process.env["VYRE_APP_DIST"];
   if (!dist) {
     if (process.env["VYRE_REQUIRE_CHROME"] === "1") assert.fail("VYRE_APP_DIST required");

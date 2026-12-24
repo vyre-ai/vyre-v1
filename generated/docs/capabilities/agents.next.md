@@ -1,6 +1,6 @@
 # agents.next
 
-Take your next job: a mention or a task. It names the chat to work in; what you do afterwards shows there. Nothing waiting answers job null. Only an outside agent has a queue
+Take your next job, a mention or a task. It names the chat to work in; what you do shows there. job null: none. wait: up to 45 s for one. Outside agents only
 
 | | |
 |---|---|
@@ -24,7 +24,9 @@ Take your next job: a mention or a task. It names the chat to work in; what you 
 ## Input
 
 ```ts
-type In = Record<string, unknown>;
+type In = {
+  wait?: boolean;
+};
 ```
 
 ## Output
@@ -58,7 +60,9 @@ type Out = {
 ```json
 {
   "name": "example",
-  "input": {},
+  "input": {
+    "wait": true
+  },
   "output": {
     "job": {
       "from": "example",

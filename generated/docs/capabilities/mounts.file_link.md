@@ -1,6 +1,6 @@
 # mounts.file_link
 
-Where a mounted file opens at its provider (Google Docs, Sheets, Slides, Word, Excel, PowerPoint, Dropbox) and what an agent can do to it in place
+Where a mounted file opens at its provider, and how an agent can edit it
 
 | | |
 |---|---|

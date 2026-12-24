@@ -4,12 +4,25 @@
 // DECISION: where a fact lands follows "who accepts what" in spec 2.15: channel facts go straight to the project layer, run and Journey facts wait in proposed for the agent owner,
 //   everything from a chat goes to the asker's own layer and merges on its own only for a kind in the setting memory.auto_merge_kinds (default preference), or when the person typed it themselves.
 // DECISION: search is local and has no model call: BM25 over words, character trigrams for the "semantic" side, a small recency lift. The vector table of ARCH 6.10 is the same call shape and slots in later.
+import {
+  chatFor,
+  forgetSources,
+  keepSources,
+  openToAll,
+  promotedTo,
+  readIn,
+  readNow,
+  refuseWide,
+  targetOf,
+  tooWide,
+} from "../read-words.ts";
 import { agentBound } from "../../../lib/redact.ts";
 import { IMPORTED_PREAMBLE } from "../../../lib/recall-intent.ts";
 import { extrasFor, factRows } from "../enrich.ts";
 import { LESSON, lessonsThatFit } from "../lessons.ts";
 import { meaningScores } from "../meaning.ts";
 import { carryPlace } from "../profile.ts";
+import { outsideOf } from "../outside.ts";
 import { postNoted, writeShared } from "../shared.ts";
 import { kindOf, placeOf, privateIntent } from "../place.ts";
 import { reviewRequired } from "../policy.ts";
@@ -19,8 +32,10 @@ import type { LearnIn, LearnOut, LearnThread } from "./learn.ts";
 import type { Who } from "../trail.ts";
 import { emitAccepted, emitLearned, emitProposed, insertFact, normal } from "../factcore.ts";
 import { loadPage, readPage } from "../pages.ts";
-import { touchIfTrashed, trashFact } from "./lifecycle.ts";
+import { canSee, touchIfTrashed, trashFact } from "./lifecycle.ts";
 import { erasePage } from "./pages.ts";
+import { factItems, pageItem, withCopies } from "../holds.ts";
+import { refuseHeld } from "../../../packages/contracts/src/legal-hold.ts";
 import { excerpt } from "../../../lib/md.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import {
@@ -114,8 +129,15 @@ function needFact(ctx: MemCtx, id: string, missing: ErrorKind = "validation.bad_
 }
 type ErrorKind = "validation.bad_input" | "validation.not_found";
 
+/** A fact the caller can not see gets the answer of one that is not there. */
+async function mustSee(ctx: MemCtx, access: Access, f: Fact): Promise<void> {
+  if (!(await canSee(ctx, access, f))) raise(ctx, "validation.bad_input", "There is no such fact.", { factId: f.id });
+}
+
 async function needEdit(ctx: MemCtx, access: Access, f: Fact): Promise<void> {
-  if (!(await mayEdit(access, f))) raise(ctx, "permission.no_grant", "You cannot change this memory.");
+  if (await mayEdit(access, f)) return;
+  await mustSee(ctx, access, f);
+  raise(ctx, "permission.no_grant", "You cannot change this memory.");
 }
 
 /** The facts the caller may read here: every fact read goes through the one check (makeAccess), which holds a read inside a chat to everyone who reads it. */
@@ -154,7 +176,7 @@ export async function proposeFact(ctx: MemCtx, input: ProposeIn) {
   const access = makeAccess(ctx, { write: true });
   const agentId = input.agentId ?? null;
   const projectId = input.projectId ?? null;
-  const layer: Layer =
+  let layer: Layer =
     input.layer ??
     (input.sourceKind === "channel" && projectId
       ? "project"
@@ -163,6 +185,15 @@ export async function proposeFact(ctx: MemCtx, input: ProposeIn) {
         : "person");
   if (layer === "agent" && !agentId) raise(ctx, "validation.bad_input", "Name the agent this fact belongs to.");
   if (layer === "project" && !projectId) raise(ctx, "validation.bad_input", "Name the project this fact belongs to.");
+  const byAgent = ctx.principal.kind === "agent";
+  const from = input.threadId ?? (byAgent ? ctx.thread : undefined);
+  const reads = readNow(ctx);
+  if (layer !== "person" && reads.length > 0) {
+    const chat = from === undefined ? {} : { chat: await chatFor(ctx, from) };
+    // not everyone who reads that memory may open what this came from: it is kept for the person who asked, and the answer says so
+    if (await tooWide(ctx, reads, { layer, owner: "", agentId, projectId, ...chat })) layer = "person";
+  }
+  if (layer === "person") await refuseWide(ctx, { layer, owner: actor, agentId, projectId });
   const owner = ownerOfLayer(ctx, layer, actor, agentId, projectId);
   if (!(await access.can(layer, owner, agentId, projectId, "view")))
     raise(ctx, "permission.no_grant", "You cannot add to this memory.");
@@ -175,13 +206,15 @@ export async function proposeFact(ctx: MemCtx, input: ProposeIn) {
     layer === "project" ? projectId : null,
     text,
   );
-  if (dup) return { fact: factOut(dup), merged: dup.status === "current" };
+  if (dup) {
+    keepSources(ctx, { kind: "fact", id: dup.id });
+    return { fact: factOut(dup), merged: dup.status === "current" };
+  }
 
   const low = input.kind !== undefined && (await autoMergeKinds(ctx)).includes(input.kind);
   // An agent that saves a fact follows its own capture mode: auto saves it (and it shows in the Learned feed with Undo), propose waits for a person.
   const modeAgent = ctx.principal.kind === "agent" ? ctx.principal.id : agentId;
   const mode = modeAgent ? await captureModeOf(ctx, modeAgent) : null;
-  const byAgent = ctx.principal.kind === "agent";
   const autoSave = mode === "auto" && byAgent;
   let status: FactStatus = "proposed";
   if (autoSave)
@@ -197,7 +230,6 @@ export async function proposeFact(ctx: MemCtx, input: ProposeIn) {
     status = "proposed";
 
   // shared memory saved from a chat other people read is kept for those people (agent-visibility gap 4): it never comes back in a chat whose people are not all among them
-  const from = input.threadId ?? (byAgent ? ctx.thread : undefined);
   const heard =
     layer !== "person" && from !== undefined ? await chatAudience((cap, i) => ctx.call(cap, i), from) : null;
   const common = {
@@ -228,7 +260,10 @@ export async function proposeFact(ctx: MemCtx, input: ProposeIn) {
       heard,
       ...(msg && msg !== from && msg.startsWith("msg_") ? { msgId: msg, span: text } : {}),
     });
-    if (w.deduped) return { fact: factOut(w.fact), merged: w.fact.status === "current" };
+    if (w.deduped) {
+      keepSources(ctx, { kind: "fact", id: w.fact.id });
+      return { fact: factOut(w.fact), merged: w.fact.status === "current" };
+    }
     f = w.fact;
     note = w;
   } else f = insertFact(ctx, common);
@@ -297,6 +332,7 @@ export async function factCorrect(ctx: MemCtx, input: { factId: string; text: st
   if (text === "") raise(ctx, "validation.bad_input", "A fact needs some text.");
   if (old.status !== "current" && old.status !== "proposed")
     raise(ctx, "validation.bad_input", "Only a live fact can be corrected.", { status: old.status });
+  await refuseWide(ctx, targetOf(old));
   const now = ctx.now();
   ctx.db.run("UPDATE memory_facts SET status = 'closed', valid_to = ?, closed_at = ? WHERE id = ?", now, now, old.id);
   const fresh = insertFact(ctx, {
@@ -318,7 +354,7 @@ export async function factCorrect(ctx: MemCtx, input: { factId: string; text: st
     how: "edit",
     why: "corrected",
   });
-  carryPlace(ctx, old.id, fresh);
+  await carryPlace(ctx, old.id, fresh);
   ctx.emit("memory.fact_corrected", fresh.id, { factId: fresh.id, closedFactId: old.id, by: actorOf(ctx) });
   return { fact: factOut(fresh), closed: factOut({ ...old, status: "closed", validTo: now, closedAt: now }) };
 }
@@ -356,7 +392,9 @@ export async function factsRemove(
     const f = readFact(ctx, r);
     if (f.status === "removed") continue;
     if (!(await mayEdit(access, f))) {
-      if (input.factIds) raise(ctx, "permission.no_grant", "You cannot change this memory.");
+      // one the caller can not see is passed over like one that is not there
+      if (input.factIds && (await canSee(ctx, access, f)))
+        raise(ctx, "permission.no_grant", "You cannot change this memory.");
       continue;
     }
     if (!trashFact(ctx, f, { reason: "removed" })) continue;
@@ -379,16 +417,23 @@ export async function erase(
   const me = actorOf(ctx);
   const access = makeAccess(ctx);
   // Pages named here are erased with their versions, links and mentions; open to a personal page's owner or an admin. Their trail line holds no words.
-  let pagesErased = 0;
-  for (const id of input.pageIds ?? []) {
+  // Nothing goes before it is known that none of it, page or fact, is on legal hold.
+  const pages: Page[] = [];
+  for (const id of new Set(input.pageIds ?? [])) {
     const page = loadPage(ctx, id);
     if (!page) continue;
     if (!(access.isAdmin() || (page.layer === "person" && page.ownerRef === me)))
       raise(ctx, "permission.no_grant", "Only an admin, or the owner of a personal page, can erase it.");
-    erasePage(ctx, page, input.reason);
-    pagesErased++;
+    pages.push(page);
   }
+  const pagesErased = pages.length;
+  const pageItems = pages.flatMap((p) => rowsOf(ctx.db, "SELECT * FROM memory_pages WHERE page_id = ?", p.id).map(pageItem));
+  const dropPages = (): void => {
+    for (const page of pages) erasePage(ctx, page, input.reason);
+  };
   if (pagesErased > 0 && !(input.factIds && input.factIds.length > 0) && !input.scope) {
+    await refuseHeld(ctx, pageItems, "memory");
+    dropPages();
     ctx.emit("memory.erased", me, { count: pagesErased, by: me, scope: "page" });
     return { erased: pagesErased };
   }
@@ -423,22 +468,9 @@ export async function erase(
   if (rows.length > 0 && ids.length === 0)
     raise(ctx, "permission.no_grant", "Only the person the fact came from, or an admin, can erase it.");
   // A promoted copy goes with its source, and every earlier version of it (the rows it replaced, which still hold the old words) goes with it too.
-  const all = new Set(ids);
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const id of [...all]) {
-      const linked = [
-        ...rowsOf(ctx.db, "SELECT id FROM memory_facts WHERE promoted_from = ?", id),
-        ...rowsOf(ctx.db, "SELECT replaces AS id FROM memory_facts WHERE id = ? AND replaces IS NOT NULL", id),
-      ];
-      for (const c of linked) {
-        if (!all.has(str(c["id"]))) {
-          all.add(str(c["id"]));
-          grew = true;
-        }
-      }
-    }
-  }
+  const all = withCopies(ctx.db, ids);
+  await refuseHeld(ctx, [...pageItems, ...factItems(ctx.db, all)], "memory");
+  dropPages();
   for (const id of all) {
     // The line the trail keeps says that a fact was erased, by whom, when and where it lived. It never holds the words.
     const r = rowsOf(ctx.db, "SELECT layer, owner_ref, agent_id, project_id FROM memory_facts WHERE id = ?", id)[0];
@@ -457,6 +489,7 @@ export async function erase(
     });
     ctx.db.run("DELETE FROM memory_fact_links WHERE fact_id = ?", id);
     ctx.db.run("DELETE FROM memory_promotions WHERE fact_id = ?", id);
+    forgetSources(ctx.db, { kind: "fact", id });
     ctx.db.run("DELETE FROM memory_vectors WHERE doc_kind = 'fact' AND doc_id = ?", id);
     ctx.db.run("DELETE FROM memory_questions WHERE fact_a = ? OR fact_b = ?", id, id);
     // where recall quoted it: the per-message record behind "Used N memories" and the thread's pointer log (the recall log is made on first use, so it may not be there yet)
@@ -508,6 +541,7 @@ export async function factsList(
     fromMe?: boolean;
     q?: string;
     kind?: string;
+    forEveryone?: boolean;
   },
 ) {
   ensure(ctx.db);
@@ -541,6 +575,12 @@ export async function factsList(
   if (input.q && input.q.trim() !== "") {
     const needle = input.q.trim().toLowerCase();
     facts = facts.filter((f) => f.text.toLowerCase().includes(needle));
+  }
+  if (input.forEveryone) {
+    const open: Fact[] = [];
+    for (const f of facts)
+      if (f.audience === null && (await openToAll(ctx, { kind: "fact", id: f.id }))) open.push(f);
+    facts = open;
   }
   const p = pageOf(facts, input.cursor, input.limit);
   return {
@@ -1629,7 +1669,7 @@ export async function promote(
   const access = makeAccess(ctx);
   const f = needFact(ctx, input.factId);
   if (!(await access.can(f.layer, f.ownerRef, f.agentId, f.projectId, "view")))
-    raise(ctx, "permission.no_grant", "You cannot see this fact.");
+    raise(ctx, "validation.bad_input", "There is no such fact.", { factId: f.id });
   if (f.status !== "current")
     raise(ctx, "validation.bad_input", "Only a current fact can be promoted.", { status: f.status });
   const agentId = input.toLayer === "agent" ? (input.agentId ?? f.agentId) : null;
@@ -1641,6 +1681,9 @@ export async function promote(
   const owner = ownerOfLayer(ctx, input.toLayer, me, agentId, projectId);
   if (f.layer === input.toLayer && f.ownerRef === owner)
     raise(ctx, "validation.bad_input", "The fact is already in that layer.");
+  await refuseWide(ctx, promotedTo(f, { layer: input.toLayer, owner, agentId, projectId }), [
+    { kind: "fact", id: f.id },
+  ]);
 
   const waiting = rowsOf(
     ctx.db,
@@ -1715,6 +1758,8 @@ export async function promotionApprove(ctx: MemCtx, input: { promotionId: string
   const owner = ownerOfLayer(ctx, p.toLayer, me, p.agentId, p.projectId);
   if (!(await makeAccess(ctx).can(p.toLayer, owner, p.agentId, p.projectId, "edit")))
     raise(ctx, "permission.no_grant", "Only someone who can edit this memory can approve it.");
+  const to = { layer: p.toLayer, owner, agentId: p.agentId, projectId: p.projectId };
+  await refuseWide(ctx, promotedTo(needFact(ctx, p.factId), to), [{ kind: "fact", id: p.factId }]);
   const copy = applyPromotion(ctx, p, me);
   await closeTask(ctx, p.taskId, "done", "Approved");
   return { fact: factOut(copy) };
@@ -1874,7 +1919,8 @@ export async function capture(
   // who read the words: shared memory learned where more than one person reads is kept for those people only (agent-visibility gap 4). A public channel is the Space's.
   const heard = await chatAudience((cap, i) => ctx.call(cap, i), input.threadId);
   // rule 1: what is learned where other people read is that place's memory and is read against who may open the place NOW, even when the place holds one person today
-  const keptFor = heard.space || heard.people.length < 2 ? null : heard;
+  const many = heard.people.length > 1 || heard.project !== undefined;
+  const keptFor = heard.space || !many ? null : heard;
   let agentId = (t.agents.find((a) => a.mode === "lead") ?? t.agents[0])?.agentId ?? null;
   // a thread has no agents of its own: the one that leads the chat or channel it hangs under is the one that remembers for it
   for (let up = t.parentThreadId, i = 0; agentId === null && up && i < 6; i++) {
@@ -1886,8 +1932,7 @@ export async function capture(
       break;
     }
   }
-  const shared =
-    t.kind === "channel" || t.kind === "thread" || (t.kind === "chat" && (heard.space || heard.people.length > 1));
+  const shared = t.kind === "channel" || t.kind === "thread" || (t.kind === "chat" && (heard.space || many));
   const fromRun = t.kind === "run";
   const projectId = shared && t.scopeType === "project" && t.scopeId ? t.scopeId : null;
   // The lead agent's captureMode decides what a chat may leave behind: auto (the default) saves everything it learns and shows it in the Learned feed with Undo, propose leaves every fact for a person
@@ -1904,8 +1949,14 @@ export async function capture(
   // a private chat that gained people: what was said before it was shared stays the starter's and is never learned into the room's memory (rule 8). A thread has no such time: its second person joins when they reply
   const sharedAt =
     typeof (t as { sharedAt?: unknown }).sharedAt === "number" ? (t as { sharedAt: number }).sharedAt : null;
+  // what a guest or anybody else outside wrote is never a fact of the Space: only those messages are left out, everybody else in the same place is still heard
+  const outside = await outsideOf(
+    ctx,
+    page.messages.map((m) => m.messageId),
+  );
   const unread = page.messages.filter(
     (m) =>
+      !outside.has(m.messageId) &&
       m.kind !== "system" &&
       m.kind !== "quiet" &&
       !IMPORTED_PREAMBLE.test(String((m as { body?: unknown }).body ?? "")) &&
@@ -1979,6 +2030,7 @@ export async function capture(
       links: [["capture", key] as [string, string]],
       how: "learn" as const,
       who,
+      reads: readIn(input.threadId, agentId),
       msgId: c.messageId,
       span: c.text,
     };

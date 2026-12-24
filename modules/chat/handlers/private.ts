@@ -18,7 +18,8 @@ import type { NextStep } from "../../../packages/contracts/src/types.ts";
 import { readFileSync } from "node:fs";
 import { askerOf, encOf, ensure, lastMessages, mintId, raise, threadBy } from "../projections.ts";
 import type { ChatCtx, Db, MessageRec, ThreadRec } from "../projections.ts";
-import { isDirect, post, rootOf } from "./post.ts";
+import { post } from "./post.ts";
+import { isDirect, rootOf } from "./may-read.ts";
 import type { PostInput } from "./post.ts";
 
 // ---- schema -----------------------------------------------------------------------------------------------------------------------------------------

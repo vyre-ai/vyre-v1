@@ -298,8 +298,8 @@ export function ClaimOwner(props: ClaimOwnerProps): ReactElement {
     ...(props.stage === "recovery"
       ? {
           stage: "recovery" as const,
-          name: "Dana Wills",
-          username: "dana",
+          name: "Alex Reed",
+          username: "alex",
           password: "correct horse",
           confirm: "correct horse",
         }

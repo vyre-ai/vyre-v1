@@ -31,6 +31,41 @@ test("an agent deleting another agent for good is held for a person (on itself i
       (await w.owner.call("agents.trash.list", {})).data.agents as Array<{ agentId: string; deleting: boolean }>
     ).find((a) => a.agentId === other);
     assert.ok(row && row.deleting === false, "nothing was deleted before a person allowed it");
+
+    // the question says which agent, and what goes with it for good
+    const taskId = String(hold["taskId"]);
+    const task = (await w.owner.call("tasks.get", { taskId })).data.task as { title: string; why: string };
+    assert.match(task.title, /delete Spare for good$/);
+    assert.match(task.why, /^Allow deletes Spare, its memory, .*It cannot be undone\.$/);
+
+    // nobody can turn it into a standing yes
+    const chatAllow = await w.owner.call("gate.allow.set", { act: "agent_erase", agentId: w.agent });
+    assert.notEqual(chatAllow.status, 200, "Always allow is not offered for this");
+
+    // the person's Allow deletes it
+    const yes = await w.owner.call("tasks.act", { taskId, action: "approve" });
+    assert.equal(yes.status, 200, JSON.stringify(yes.data));
+    await waitFor(async () => {
+      await w.d.hooks?.pump?.();
+      const rows = (await w.owner.call("agents.trash.list", {})).data.agents as Array<{ agentId: string }>;
+      return rows.some((r) => r.agentId === other) ? null : true;
+    }, 120_000);
+    assert.notEqual((await w.owner.call("agents.get", { agentId: other })).status, 200, "the agent is gone");
+
+    // and the log says who said yes: the release of this question, by the person, in the same trace as the deletion
+    const log = (await w.owner.call("audit.list", { limit: 200 })).data as Record<string, unknown>;
+    const lines = (Object.values(log).find(Array.isArray) ?? []) as Array<{
+      action: string;
+      actor: { kind: string; id: string };
+      resource: { id: string };
+      traceId: string;
+    }>;
+    const release = lines.find((l) => l.action === "gate.release" && l.resource.id === taskId);
+    assert.deepEqual(release?.actor, { kind: "person", id: w.owner.id }, "the log names the person who said yes");
+    assert.ok(
+      lines.some((l) => l.action === "agents.delete_for_good" && l.traceId === release?.traceId),
+      "the deletion is tied to that yes",
+    );
   } finally {
     await w.close();
   }

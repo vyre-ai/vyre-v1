@@ -1,0 +1,1 @@
+- A colleague can open an offer an agent wrote itself in the chat its person has alone with it, once it is named in a record they can open.

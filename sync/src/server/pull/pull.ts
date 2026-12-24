@@ -95,7 +95,7 @@ const cpuMs = (): number => {
 };
 /**
  * One slice of an access rescan: at most this much CPU (the rows' own work) and at most SCAN_ASK_MAX rows asked for. A slice of 25 ms and 175 asks, and the pull that follows it (which folds those
- * 175 hides or sends into its answer), is about 80 ms of CPU in all on the machine measured (Meier-shaped rows of 40 fields), inside the 100 ms a pull is held to; 175 is also what 12,000 revoked
+ * 175 hides or sends into its answer), is about 80 ms of CPU in all on the machine measured (Larkin-shaped rows of 40 fields), inside the 100 ms a pull is held to; 175 is also what 12,000 revoked
  * rows need to be all hidden in 81 pulls (about 2.3 s), the bound the revoke test holds it to.
  */
 const SCAN_SLICE_MS = 25;

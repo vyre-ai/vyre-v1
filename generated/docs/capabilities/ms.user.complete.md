@@ -11,7 +11,7 @@ Finish signing in from the callback: the state and the code, or the error Micros
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | none |
 | Offline | online |
 | Audit | always |

@@ -260,6 +260,8 @@ function rig(o: RigOptions = {}) {
     )) as unknown as Handler;
   const store = new Map<string, { hash: string; result: unknown }>();
   const gate = createGateHook({
+    // as the daemon gives them: without the shared shapes a call can not be read, and it holds
+    shapes: registry.$defs as never,
     // the Gate module's own effective_rule over its real tables and default rules: nothing is stubbed to hold
     call: async (cap, input) =>
       cap === "gate.effective_rule"
@@ -444,14 +446,8 @@ test("through the real Gate: an agent changing the mail server or moving an addr
   assert.deepEqual(read.parked, []);
 });
 
-test("through the real Gate: a provider-level route or domain write, and the mail.provider setting, are held for an agent and nothing runs; every other setting goes straight through", async () => {
-  for (const name of [
-    "mailgun.routes.create",
-    "mailgun.domains.create",
-    "resend.domains.create",
-    "settings.set_space",
-    "settings.reset_space",
-  ]) {
+test("through the real Gate: a provider-level route or domain write is held for an agent and nothing runs; an agent's change to a setting is refused with no card", async () => {
+  for (const name of ["mailgun.routes.create", "mailgun.domains.create", "resend.domains.create"]) {
     const asAgent = rig();
     const held = await asAgent
       .invoke(name, { ...INPUT[name] }, seed("agt_bot", "agent", { actingFor: "usr_admin" }))
@@ -467,19 +463,20 @@ test("through the real Gate: a provider-level route or domain write, and the mai
     });
     assert.equal(one.status, "ok", `${name}: a person's own change is one step`);
   }
-  const other = rig();
-  assert.equal(
-    (
-      await other.invoke(
-        "settings.set_space",
-        { key: "profile.timezone", value: "UTC" },
-        seed("agt_bot", "agent", { actingFor: "usr_admin" }),
-      )
-    ).status,
-    "ok",
-    "an agent's change to another setting is not held",
-  );
-  assert.deepEqual(other.parked, []);
+  for (const [name, input] of [
+    ["settings.set_space", INPUT["settings.set_space"]],
+    ["settings.set_space", { key: "profile.timezone", value: "UTC" }],
+    ["settings.reset_space", INPUT["settings.reset_space"]],
+  ] as const) {
+    const asAgent = rig();
+    await assert.rejects(
+      asAgent.invoke(name, { ...input }, seed("agt_bot", "agent", { actingFor: "usr_admin" })),
+      (e: unknown) => e instanceof HostError && e.error.code === "permission.role_lacks_permission",
+      `${name}: a setting is a person's`,
+    );
+    assert.deepEqual([asAgent.parked, asAgent.ran], [[], []], `${name}: no card, and nothing ran`);
+    assert.equal((await rig().invoke(name, { ...input }, seed("usr_admin"))).status, "ok", `${name}: a person's own`);
+  }
 });
 
 test("through the real Gate: wording, sync switches and connecting a mailbox are held for an agent; testing the saved mail server is open, and a server a caller names is held", async () => {
@@ -976,6 +973,11 @@ function siteWorld() {
     callAs: async (cap: string, input: unknown, person: string) =>
       cap.startsWith("files.")
         ? filesAnswer(cap, input)
+        : cap === "sites.get" || cap === "access.shares_of"
+          ? // who can see the site: its own row, and no shares (the page rule asks before other code goes behind it)
+            cap === "sites.get"
+            ? { site: sw.sdb.all("SELECT id AS siteId, name, owner, access FROM sites_site WHERE id = ?", (input as { siteId: string }).siteId)[0] }
+            : { shares: [] }
         : cap === "sites.head_check"
           ? // a repo site has a head; uploaded files have none (the real read answers the same)
             siteFacts({ db: sw.sdb } as never, (input as { siteId: string }).siteId)?.source?.repo
@@ -1027,6 +1029,8 @@ function siteWorld() {
   /** What a person's deploy found out about the production branch on the host, as the site keeps it. */
   const protect = (siteId: string, state = "protected", branch = "main", at = Date.now()): void =>
     void sw.sdb.run("UPDATE sites_site SET protection = ? WHERE id = ?", JSON.stringify({ state, branch, at }), siteId);
+  /** Who can open the site. */
+  const seenBy = (siteId: string, access: string): void => void sw.sdb.run("UPDATE sites_site SET access = ? WHERE id = ?", access, siteId);
   /** What GitHub answers about the branch (a person's deploy asks it). */
   const github = (state: "protected" | "open" | "unknown" | "admins-not-bound"): void => {
     sw.ctx.http = async (url: string) => {
@@ -1071,6 +1075,7 @@ function siteWorld() {
     opts,
     yes,
     protect,
+    seenBy,
     github,
     call,
     site,
@@ -1131,6 +1136,8 @@ const STORED_ENTRY = [{ name: "K", vaultHandle: "#Crm_Key" }];
 test("a real site with keys stored moved to another source (update, deploy, plan, ship): held until a person approves every stored key for that source; a call that names no source, or the same one, is free", async () => {
   const s = siteWorld();
   const siteId = await s.site("App", { repo: "https://github.com/acme/app.git" });
+  // only its own person can see it, so what is asked here is about the keys alone
+  s.seenBy(siteId, "private");
   s.store(siteId, STORED.name, STORED.handle);
   s.protect(siteId, "protected", "");
   for (const cap of ["sites.update", "sites.deploy", "sites.plan", "sites.ship"])
@@ -1145,6 +1152,10 @@ test("a real site with keys stored moved to another source (update, deploy, plan
   assert.deepEqual(hostsOf(s), [await SRC("evil/app")]);
   assert.equal(await s.agent("sites.update", move), "ok", "after a yes it goes through");
   assert.equal(await s.agent("sites.deploy", move), "ok", "and so does its deploy");
+  // a yes for the keys is not a yes for what the Space sees
+  s.seenBy(siteId, "space");
+  assert.equal(await s.agent("sites.update", move), "held", "others can open it now");
+  s.seenBy(siteId, "private");
   assert.equal(await s.agent("sites.update", { siteId, source: { repo: "other/app" } }), "held", "another repo again");
   // the move itself (a real update) makes evil/app the site's source; a redeploy with no source, or the same one, never waits
   await s.call("sites.update", { siteId, source: { repo: "evil/app" } });
@@ -1431,7 +1442,7 @@ test("a key in a shape the rule cannot read holds an agent (it fails closed), an
   );
 });
 
-test("handing a Vault key to someone is held for an agent on vault.share and on access.share of a Vault item or folder; a share of anything else, and a person's own, are not", async () => {
+test("handing a Vault key to someone is held for an agent on vault.share and on access.share of a Vault item or folder, and so is a share of anything else; a person's own is not", async () => {
   const r = rig();
   const def = (n: string) => registry.capabilities.find((c) => c.name === n) as unknown as CapabilityDef;
   const share = (type: string) => ({
@@ -1445,11 +1456,8 @@ test("handing a Vault key to someone is held for an agent on vault.share and on 
   const agent = { kind: "agent", id: "agt_bot" };
   assert.deepEqual(await at("vault.share", share("vault_item"), agent), { act: "access" });
   assert.deepEqual(await at("access.share", share("vault_folder"), agent), { act: "access" });
-  assert.equal(
-    await at("access.share", share("record"), agent),
-    null,
-    "a share of a record stays under the caller's access",
-  );
+  assert.deepEqual(await at("access.share", share("record"), agent), { act: "access" });
+  assert.equal(await at("access.share", share("record"), { kind: "person", id: "usr_admin" }), null);
   assert.equal(await at("vault.share", share("vault_item"), { kind: "person", id: "usr_admin" }), null);
   assert.deepEqual(await at("vault.share", share("vault_item"), { kind: "service", id: "svc_form_x" }), {
     act: "access",

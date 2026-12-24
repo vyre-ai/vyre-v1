@@ -193,8 +193,9 @@ export const messagesList = resolver<MessagesIn, { messages: Array<Record<string
         enc,
       };
       put(o, "replyTo", optStr(r["replyTo"]));
-      const via = json<{ routineOwner?: string } | null>(r["via"], null);
+      const via = json<{ routineOwner?: string; filledBy?: string } | null>(r["via"], null);
       if (via?.routineOwner) o["via"] = { routineOwner: via.routineOwner };
+      put(o, "filledBy", optStr(via?.filledBy));
       put(o, "editedAt", optNum(r["editedAt"]));
       return o;
     });

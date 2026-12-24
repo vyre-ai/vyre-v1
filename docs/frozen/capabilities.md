@@ -270,7 +270,7 @@ Signed: lead, 15 Nov 2026 23:37 PKT, after reading this note against the manifes
 - Why: on rc.26 the Automations first page suggested setting up Google_DWD, and the assistant could not do it (above its clearance, and without the Connector builder role). A suggestion is now shown only when the assistant can finish it, and the Vault row, the first page and the setup press all ask this one question.
 - Also moved, not a contract: `modules/automations/tests/golden-replay/golden.json` holds the new words for a step that is missing an input ("Update a record: choose the record."), and `automations.steps.list` lists Google, Microsoft and GitHub steps only for apps connected on the Space that the caller may use (same input and output, fewer rows).
 
-Signed: the lead (Simba), 14 Nov 2026 02:34 PKT, after reading the manifest diff: optional, additive fields only; no input, output or error removed.
+Signed: the lead, 14 Nov 2026 02:34 PKT, after reading the manifest diff: optional, additive fields only; no input, output or error removed.
 
 ## 13 Nov 2026: what a model reads when a tool fails, and `automations.steps.list` gains `all` (lane f-auto2)
 
@@ -278,7 +278,7 @@ Signed: the lead (Simba), 14 Nov 2026 02:34 PKT, after reading the manifest diff
 - `automations.steps.list@1` takes an optional `all` (boolean): every step the server can run, including apps not connected for the caller, for the editor of an Automation that already holds such a step. Without it the list is filtered to connected apps (the picker and the Assistant). Additive.
 - `automations.steps.list@1` also answers an optional `checked` (false only when the Space's connected apps could not be read, so an app missing from the list is unknown rather than unconnected; absent otherwise). Additive.
 
-Signed: the lead (Simba), 14 Nov 2026 02:34 PKT, after reading the manifest diff: optional, additive fields only; no input, output or error removed.
+Signed: the lead, 14 Nov 2026 02:34 PKT, after reading the manifest diff: optional, additive fields only; no input, output or error removed.
 
 ## 14 Nov 2026: `sites.update` emits the new event `site.access_changed`, and who may change a site's access (lane f-auto-ids, findings F56, F62 and F64)
 
@@ -368,7 +368,7 @@ Signed: lead, 15 Nov 2026 (written 14 Nov 2026; shipped in rc.28, main 2576811cc
 - What changed: no capability or event is added or changed. `events.since`, `events.list` and `events.get` (the read port in `host/src/seams/events-ports.ts`, `scan()` and `get()`) now drop an event unless the reader may VIEW the thing it is about: the kernel's authorize first, then, for a chat, an agent and a channel (an invite-only channel, and the channel a private project is created with), the owning module's own read as that person through the `moduleView` hook wired in `host/src/daemon/daemon.ts` (`threads.get`, `agents.get`, `channels.get` plus a read of the channel's main thread when the channel is invite-only: the Console's governance view of a channel never counts). An event about no resource keeps the visibility it was written with. The rule runs at read time, so stored history is covered.
 - Who keeps what: the PERSON who made an event, or the person it was made on behalf of, keeps it. An agent acting for Mia never keeps what the same agent made for Olivia: the keep is keyed on the person the reader is or acts for, never on the agent principal alone (`madeBy`). The host itself (svc_host, marked `system`) is not filtered; a guest is refused as before.
 - The 10 second cache: a module's verdict is kept per reader and per thing for 10 seconds (and per call for the kernel's). A person just removed from a chat or channel keeps reading its events for up to 10 seconds; a person just added reads them after up to 10 seconds.
-- What it does not hide: ids with no name (the record, folder and channel ids of a private project in `project.created` and `grant.created`; who was added to a private chat in `channel.member_added`).
+- What it does not hide: ids with no name (the record, folder and channel ids of a private project in `project.created` and `grant.created`). Who was added to a private chat (`channel.member_added`) stood here too until 22 Dec 2026: an event that is about no thing that can be judged, but names a chat or a channel in its payload (`threadId`, `channelId`), is now judged on those (`chatsNamed`), for stored events too.
 - Why: before this every member of a Space could read private things (a private chat's ids and timing, a private channel's name, what an agent made for someone else) through the feed.
 - Signed: lead, 15 Nov 2026 23:37 PKT, after reading this note against the manifests and snapshots on the rc.29 line.
 
@@ -563,13 +563,13 @@ Signed: lead, 16 Nov 2026 02:19 PKT, after reading the manifest diff: one option
 
 The summary of `sites.artifact_publish@1`, the words a model reads, now begins with what the call needs ("Needs a title and exactly one of html, fileId, folderId, path or port"), gives one example call, and says that a title left out is taken from the page's own `<title>`. No input, output or error changes. The handler's refusal for two sources at once now names the two given, in the same code (`validation.bad_input`, field `html`). The tool layer (agent/src/tools) no longer shows a model the `idempotencyKey` of a `create` capability or the `threadId` of a chat tool as required; the contract is unchanged and the server still validates the full input, so an outside caller sends the key as before.
 
-Signed: the lead (Simba), 14 Nov 2026 01:43 PKT, after reading the manifest diff: summaries only, no input, output or error change.
+Signed: the lead, 14 Nov 2026 01:43 PKT, after reading the manifest diff: summaries only, no input, output or error change.
 
 ## 13 Nov 2026: files.create and files.write summaries give the direct-write limit (lane f-firstcall)
 
 The summaries of `files.create@1` and `files.write@1`, the words a model reads, now say a direct write holds at most 256 KB (the limit the handlers already enforce, `MAX_INLINE`). The refusal for a larger one (`validation.too_large`, as before) now says the limit and to split the content into smaller files. No input, output or error code changes.
 
-Signed: the lead (Simba), 14 Nov 2026 01:43 PKT, after reading the manifest diff: summaries only, no input, output or error change.
+Signed: the lead, 14 Nov 2026 01:43 PKT, after reading the manifest diff: summaries only, no input, output or error change.
 
 ## 16 Nov 2026: files.create summary says a folder is optional for an agent, and an agent's duplicate name becomes "name (2)" (lane f-firstcall2)
 
@@ -592,6 +592,7 @@ Signed: lead, 16 Nov 2026 00:42 PKT, after reading the manifest diff: optional, 
 - `vault.connect_card.get`, `.options`, `.submit`, `.ask_admin`, `.reopen` and `.disconnect` drop `tool: "vault"` and set `agent: false`: they are a person's press on their own card and are no agent tools (item A). Inputs and outputs did not change. The agent's one connect tool is `vault_connect`, whose answer never says what a person has saved.
 - Not a contract change but a rule the tests pin: a saved key is offered back only from the card's own stamp (same service, same person, same hosts); a connection's key is sent only to the hosts its own record lists (a new table `cn_connection_hosts` in the connectors module, written when the connection is made); `connectors.for_service` finds a connector only when its declared domains are exactly the hosts its actions call (item B).
 - Snapshots: docs/frozen/snapshots/vault-requests.json, vault.json.
+- Signed: the lead, 23 Dec 2026, Forum 2ffrpj3z.
 
 ## 15 Nov 2026: more on the connect card (lane b-connect2, second review), for the lead to sign
 
@@ -599,6 +600,7 @@ Signed: lead, 16 Nov 2026 00:42 PKT, after reading the manifest diff: optional, 
 - A connection's host record now holds each host with its port (the default port when none is given), so the same host on another port gets no key. A connector that gains a host since the person approved does not send the key there; the refusal reads "<Service> now also sends to <host>. Allow it from the connection to send the key there." and `connections.approve_hosts` adds it. A connector that loses a host just stops calling it. A built-in connector wins over an agent-published one of the same name; two of equal standing answer "none", and the agent is told that more than one has the name.
 - In plain words, no code change: an agent that used the key may say its handle in a reply (a handle is a name, not the key). A connection whose action takes its host from the caller's input has no host record and is not checked; no shipped connector is like that (the built-ins from the registry have no action addresses of their own and Fathom's host is fixed).
 - Snapshots: docs/frozen/snapshots/chat.json, vault-requests.json, connectors.json, vault.json.
+- Signed: the lead, 23 Dec 2026, Forum 2ffrpj3z.
 
 ## 16 Nov 2026: the connect card is on by default, one added optional output, and the rule for where a key may go (lane b-connect3, for the lead to sign; reviewer to read)
 
@@ -952,6 +954,7 @@ Signed: lead, 19 Nov 2026
 - Not a contract change: the send is refused with `validation.version_conflict` when the bytes or the version moved, and with `validation.precondition_failed` when the answer names neither.
 - Tool size: `documents.signing` has no MCP tool (`esign.send` names the roles on a mismatch and `documents.make` answers `signers`); its HTTP, CLI and in-Space calls are unchanged. `documents.make_pdf` stays an agent tool. Some descriptions in the documents and esign tools are shorter, and the working-with-documents skill carries the detail, to keep the lane's tool text at or below main.
 - Snapshots: docs/frozen/snapshots/documents.json.
+- Signed: the lead, 23 Dec 2026, Forum 2ffrpj3z.
 
 ## 20 Nov 2026: the sites tools show an id by its example alone (lane r42-sites)
 
@@ -1001,7 +1004,7 @@ Signed: lead, 19 Nov 2026
 
 24 Nov 2026, lane r43-setup2, three findings from setting up a Space: (1) `vault.request` from a person who manages the target no longer waits on anyone. Who counts: a person with Manage on the named folder, or, when no folder is named or they do not manage it, an owner or admin of the Space (the same people `access.deciders` lists). For them the call makes the Vault item itself, now, with the fields asked for (or `value`) empty and secret, in the named folder, in the Restricted company folder for a company key, else in their own Mine, and answers a request that is already `fulfilled` with `itemId` and the new output field `placeholder: true`; no task and no card is made, no event is emitted, and nobody else is asked, so the request has no `taskId` (`taskId` on a request row is now optional, present whenever a task was made). The same idempotency key answers with the same request and makes no second item. Everyone else is unchanged: a person who does not manage it, an agent (even one acting for a manager), a name-only ask (`handleOnly`) and a request addressed to a teammate (`to`) still make a card for each manager, and a request nobody can decide still answers `validation.precondition_failed`. The description of `vault.request` says the manager case in one clause. Before, a manager who was the only one with Manage on the folder, in a Space with no other owner or admin, was refused "Nobody can decide this request". An owner or admin of the Space who is not a manager of the folder gets the item at once only when their own put into that folder would succeed; when it would fail, they ask the folder's managers as before. If the folder already keeps an item with that name, the request is fulfilled with that existing item (no `placeholder`), and nothing is overwritten. (2) No contract change: `agents.create` already takes `instructions` (up to 20,000 characters, since rc.42): it is written into the new agent's AGENT.md under its own "Instructions" heading above "Learned", so one call makes a working agent (name, role, instructions; tools and limits optional). Skills the Space has installed (`skills.space.install`) reach every agent in the Space, the new one included, with no per-agent step; nothing here changes that, and a test now checks it for an agent made with `instructions`. (3) Console, Teams, one team's Members tab: people invited into the team (open invites from `members.invites.list` whose `groups` name it) are listed after its members as "Invited", with their email (or "Invited person") and the date the invite ends; they become members when they accept, and an invite that was accepted, revoked or has expired is not shown. Only someone who may read invites sees them (`members.invites.list` needs `members.invite`; for anyone else the tab shows members only). Pressing an invited row opens Invites. No capability changes. Signed: 24 Nov 2026, lead.
 
-24 Nov 2026, lane meier-sync (r43-export), new capability `files.create_many` (tool `files`): up to 200 files in one folder in one call, each as `files.create` takes it (`name`, `content`); one commit and one update of access for all of them; all or none (a name already taken stops it); a folder under Review changes is refused (an agent adds there one at a time with `files.create`). Emits `file.created` and `file.version_added` for each file. The folder guard of a connector source and the Home confine treat it as `files.create` (guard: `folderId`; an agent confined to a home may not call it). Used by `connectors.export`. Signed: 24 Nov 2026, lead.
+24 Nov 2026, lane larkin-sync (r43-export), new capability `files.create_many` (tool `files`): up to 200 files in one folder in one call, each as `files.create` takes it (`name`, `content`); one commit and one update of access for all of them; all or none (a name already taken stops it); a folder under Review changes is refused (an agent adds there one at a time with `files.create`). Emits `file.created` and `file.version_added` for each file. The folder guard of a connector source and the Home confine treat it as `files.create` (guard: `folderId`; an agent confined to a home may not call it). Used by `connectors.export`. Signed: 24 Nov 2026, lead.
 
 ## 20 Nov 2026: `runs.steps` carries a step's notes (lead)
 
@@ -1029,7 +1032,7 @@ Signed: 24 Nov 2026, lead.
 
 Signed: 24 Nov 2026, lead.
 
-## 24 Nov 2026: a published connector says "untested" until a call to the app has succeeded (lane meier-apps, from the Meier connectors work)
+## 24 Nov 2026: a published connector says "untested" until a call to the app has succeeded (lane larkin-apps, from the Larkin connectors work)
 
 One optional, additive output field `untested` (a boolean, left out when false) on `connectors.list@1`, `connectors.get@1`, `connectors.for_service@1` and on the card of the five `vault.connect_card.*@1` calls; `connectors.publish@1` gains `untested` and `message` (one plain sentence). It is true for a connector that is not built in, is live, and has never had a call to its app answered with a success. One input change: `connectors.define@1` now refuses a key it does not name (at the top level, in `auth` and in each action) instead of storing it, and takes one new optional field, `rate` (`rps` 0.01 to 100 and `burst` 1 to 1000), the speed the app lets the connector call it. No error, event or permission change. The flag is read from one row per connector (`cn_tested`, set on the first 2xx or 3xx answer and filled once from the call log), never from a scan of the log. The tool-token counts go from 573,479 and 688,717 to 573,624 and 688,862 (+145 each, the `rate` field), under the limits 575,029 and 689,545.
 
@@ -1076,10 +1079,10 @@ Signed: 25 Nov 2026, lead.
 
 Signed: 26 Nov 2026, lead.
 
-## 27 Nov 2026: health.doctor lists every check, with its title and what it found, and names a service that is not set up (lane rc44-integration, Meier), for the lead to sign
+## 27 Nov 2026: health.doctor lists every check, with its title and what it found, and names a service that is not set up (lane rc44-integration, Larkin), for the lead to sign
 
 - What changed in contracts, additive in shape: the answer of health.doctor, `{ ok, findings }`. Each finding was `{ key, state, next }` and only for a check that was not healthy; it is now `{ key, title, state, detail?, notSetUp?, next }` and the list holds every check, the ones that are fine too. `detail` is what the check reported in words (absent when it said nothing). `notSetUp` is true on a finding whose service is not set up (its check answers healthy with "not set up" in its detail, or its capability is not wired in the Space). `ok` is true when no check is degraded or down. No new capability, no event, no permission, no change to any input.
-- Why: on Meier rc.42 the doctor showed 32 findings with an empty detail, many for services that are not set up, and listed nothing that was fine. A person could not tell a failure from a service that was never turned on.
+- Why: on Larkin rc.42 the doctor showed 32 findings with an empty detail, many for services that are not set up, and listed nothing that was fine. A person could not tell a failure from a service that was never turned on.
 - A health check that fails because the host refuses an unwired service (an `internal.not_implemented` whose details carry `reason: "not_set_up"`, set where the host refuses a service the Space does not have) reads as not set up (healthy, notSetUp) and no longer as down with "The check could not run"; it pauses nothing. Any other failure stays down with its message as the detail and still pauses its areas: `internal.unavailable` (a broken event chain, access being re-checked, approvals not available) and a capability with no handler included.
 - Snapshots: docs/frozen/snapshots/health.json.
 
@@ -1118,10 +1121,10 @@ Signed: 27 Nov 2026, lead.
 - Declared errors: unchanged (`validation.precondition_failed` was already declared on `terminal.job.start`). Snapshot: docs/frozen/snapshots/terminal.json.
 - Signed: 27 Nov 2026, lead.
 
-## 27 Nov 2026: health.doctor lists every check, with its title and what it found, and names a service that is not set up (lane rc44-integration, Meier), for the lead to sign
+## 27 Nov 2026: health.doctor lists every check, with its title and what it found, and names a service that is not set up (lane rc44-integration, Larkin), for the lead to sign
 
 - What changed in contracts, additive in shape: the answer of health.doctor, `{ ok, findings }`. Each finding was `{ key, state, next }` and only for a check that was not healthy; it is now `{ key, title, state, detail?, notSetUp?, next }` and the list holds every check, the ones that are fine too. `detail` is what the check reported in words (absent when it said nothing). `notSetUp` is true on a finding whose service is not set up (its check answers healthy with "not set up" in its detail, or its capability is not wired in the Space). `ok` is true when no check is degraded or down. No new capability, no event, no permission, no change to any input.
-- Why: on Meier rc.42 the doctor showed 32 findings with an empty detail, many for services that are not set up, and listed nothing that was fine. A person could not tell a failure from a service that was never turned on.
+- Why: on Larkin rc.42 the doctor showed 32 findings with an empty detail, many for services that are not set up, and listed nothing that was fine. A person could not tell a failure from a service that was never turned on.
 - A health check that fails because the host refuses an unwired service (an `internal.not_implemented` whose details carry `reason: "not_set_up"`, set where the host refuses a service the Space does not have) reads as not set up (healthy, notSetUp) and no longer as down with "The check could not run"; it pauses nothing. Any other failure stays down with its message as the detail and still pauses its areas: `internal.unavailable` (a broken event chain, access being re-checked, approvals not available) and a capability with no handler included.
 - Snapshots: docs/frozen/snapshots/health.json.
 
@@ -1135,10 +1138,113 @@ Signed: 27 Nov 2026, lead.
 - Declared errors: unchanged. Snapshot: docs/frozen/snapshots/files.json.
 - Signed: 30 Nov 2026, lead.
 
-## 10 Dec 2026: spaces.get tells a signed-in person every address the Space answers on (lane meier-direct, PR #965), for the lead to sign
+## 10 Dec 2026: spaces.get tells a signed-in person every address the Space answers on (lane larkin-direct, PR #965), for the lead to sign
 
 - What changed, additive in shape: the Space row that `spaces.get` returns, and that `spaces.update`, `spaces.timezone.set` and `spaces.switch_address` return, gains one optional field `addresses`: a list of origins (the Space's first public address and the extra addresses its admin allow-listed with VYRE_ALSO_ADDRESS). It is read from the server's own settings, never from the request, and it is returned only to a person (an agent, and a caller who is not signed in, never get it). Nothing removed, renamed or made required.
 - Why: a member who has a Space in the desktop app under its relay name and then adds its own address saw two rows of the same Space. The Space now says which addresses are its own, so the app merges a row by exact address and never by name.
 - Hashes (docs/frozen/snapshots/spaces.json), before 1.0.1 and after: `spaces.get@1` 3683f27160bf to c118b9a30034; `spaces.update@1` e1f9eac8ed6d to b424902394ea; `spaces.timezone.set@1` abff1fe655f5 to bbef2065612c; `spaces.switch_address@1` 5002f38b312d to 38dbc372c056 (all four share the Space row).
 - Declared errors: unchanged. Test: host/tests/own-addresses.test.ts (a signed-in person gets the list whatever Host asked; no session and an agent do not).
-- Signed: pending, the lead.
+- Signed: the lead, 23 Dec 2026, Forum f806mst1.
+
+## 22 Dec 2026: an automation that is on and fails says so once (lane v2-files-trouble), for the lead to sign
+
+- What changed, additive: one new event, `automation.trouble`, and `automations.run` now lists it among the events it may send. No capability input, output, permission or error changed.
+- Why: a failed automation is reported in the main chat by its keeper.
+- Snapshot: docs/frozen/snapshots/automations.json, regenerated with `node tools/gen/src/cli.ts --snapshots`.
+- Signed: the lead, 23 Dec 2026, Forum f806mst1.
+
+## 22 Dec 2026: the job list says what is listening, and jobs keep a computer awake on a lease (lane v2-tidy), for the lead to sign
+
+- What changed, one optional field and behaviour: `terminal.job.list` also answers `ports`, a list of `{port, program?}` something is listening on in that computer, lowest first, read without waking it. A background job keeps its computer awake for 7 days after the last command or keystroke there, not for ever; the jobs start again when it wakes. A computer holds at most 30 open terminal tabs per person.
+- Declared errors: as in the snapshot. Snapshot: docs/frozen/snapshots/terminal.json.
+- Signed: the lead, 23 Dec 2026, Forum f806mst1.
+
+## 22 Dec 2026: a waiting message is said under Vyre's own name, and how far a message is can be read (step 5kj3g5r4, core), for the lead to sign
+
+- New capability, not an agent tool: `chat.waiting_line` (the server says in a chat that an agent has not started on a message, and wakes the chat's lead). Input `threadId`, `agentId`, `name`, `personId`, `minutes`, `key`; output `{ told }`, false when no other agent leads the chat. Only the host service may call it, and only with nobody behind it. The words are fixed in the handler, the lead comes from the chat and never from the caller, `personId` must be able to read the chat, and a closed chat is refused. The line is written as `svc_host`; the lead's turn runs with the rights of `personId`.
+- Why: the line was posted with chat.post in the name of the person who had asked, so the chat showed words they never wrote.
+- `engine.round.get` answers four optional times for each agent: `deliveredAt`, `seenAt`, `pickedAt`, `doneAt`. Additive; who may read a round is unchanged.
+- No new event, no new permission. Snapshots: docs/frozen/snapshots/chat.json and engine.json.
+- Tests: modules/chat/tests/waiting-line.test.ts, modules/engine/tests/round.test.ts, test/handoff-closed-chat.live.test.ts.
+- Signed: the lead, 23 Dec 2026, Forum f806mst1.
+
+## 22 Dec 2026: an outside link for a file can no longer be made (Forum qt6bh1k0, lane v2-checker-noshare), for the lead to sign
+
+- Removed: `files.share_external`, for everyone (person, app, agent), with its tool and the viewer screen action `shareExternal`. It handed out `/x/<token>`, and no route ever answered that address.
+- Kept, unchanged: `files.external_links` and `files.revoke_external`, the permission key `files.share_external` (it now covers revoking only, and is labelled so), the event `file.shared_external` (old history reads it; nothing emits it now) and the table `files_external_link` with its rows.
+- Instead: a file goes to someone outside as an attachment of `mail.send`. The agent skill focus-files says so.
+- Snapshot: docs/frozen/snapshots/files.json.
+- Signed: the lead, 23 Dec 2026, Forum f806mst1 (ruled in Forum tme4n6pj).
+
+## 23 Dec 2026: the owner of a routine can always stop it (Forum bqbc1en6, lane v2-verifier-holder)
+
+- `agents.routine.save`, `agents.routine.delete` and `agents.routine.delegate` ask level `view` on the agent at the door, was `edit`. Same input, output, permission key, events, errors and Gate.
+- The handler asks the rest (`lib/routine-right.ts`): switching off an otherwise unchanged routine, deleting it and handing it back need no more than `view`; switching it on unchanged needs `use`; making one, changing one and handing it on need `edit`, as before. Only the routine's own owner gets that far; to anyone else it does not exist.
+- For an agent's call the same check runs before the question, so nobody approves what is refused afterwards.
+- Why: a person who was handed a routine and may only use the agent could not stop it.
+- Snapshot: docs/frozen/snapshots/agents.json.
+- Tests: test/routine.holder.live.test.ts, lib/routine-right.test.ts, host/tests/routine-refusal.test.ts.
+- Signed: the lead, 23 Dec 2026, Forum ggwk9q6q.
+
+## computers.browser.ask_signin@1 names one more refusal (23 Dec 2026)
+
+- What changed: `errors` gained `validation.precondition_failed`. Same input, output, level, permission and events. Why: a person who uses a shared agent is let into their own browser on it only from its first page on, so an agent that asks them to sign in before that is told to open the page first.
+- Snapshot: docs/frozen/snapshots/computers.json, regenerated with `node tools/gen/src/cli.ts --snapshots`.
+- Signed: the lead, 23 Dec 2026, Forum zjnp7sq5.
+
+## mail.draft@1, mail.send@1 and mail.message.get@1 carry a stamp of the draft (23 Dec 2026)
+
+- What changed: mail.send and mail.draft take one more optional input, `stamp`; mail.draft and mail.message.get answer one more optional output, `stamp`. Nothing was removed or made required. Why: what a person read is what goes out, so a draft that changed since is not sent.
+- Snapshot: docs/frozen/snapshots/mail.json, regenerated with `node tools/gen/src/cli.ts --snapshots`.
+- Signed: the lead, 23 Dec 2026, Forum 7z35wj5t.
+
+## Routines that change hands (23 Dec 2026)
+- No input, output, permission key, event or declared error changes. Behaviour changes:
+- `agents.routine.delegate` to a person switches the routine off; its new owner switches it on from one `unblock` item. To an agent it now asks `edit` on that agent. `undo` restores the state it had if nothing was changed; otherwise it comes back off.
+- `agents.routine.save` and `agents.routine.run_now` ask `edit` while a routine is back with words its owner has not agreed to; saving the owner's own old words asks `use`.
+- `agents.routine.delete` is also open to an editor of the agent once the routine's owner may no longer use it.
+- That item carries `person.only`. For every such item `tasks.archive` and `tasks.delete` are now also refused to anyone but the person it is asked of (`tasks.transition` and handing on already were).
+- `agents.reassign_owned` (somebody leaves): the routines that move arrive switched off, with the same item.
+- Tests: modules/agents/tests/routine-handed.test.ts, test/routine.handed.live.test.ts, test/routine.handed.cut.live.test.ts.
+- Signed: the lead, 23 Dec 2026, Forum 55p9xq84.
+
+## A suspended person's own question can be put away (23 Dec 2026)
+- No input, output, permission key, event or declared error changes. Behaviour of `tasks.archive`, `tasks.unarchive`, `tasks.delete` and `tasks.restore` on an item with `person.only`:
+- While the person it is asked of is suspended, the person who made it and the owner of the Space may archive it, delete it and bring it back, by their own press and only when they can see it. An agent in their name may not archive or delete it. The maker's agent may bring it back, which only puts it where it was. When the server cannot tell whether the person is suspended, the answer is no.
+- Answering, rewording and handing it on stay refused to everyone else, as before. The maker could take the question back (`tasks.withdraw`) before and still can. Apart from the maker and the person asked, nobody cancels it.
+- Why: such an item lay there with nobody able to clear it until the person came back or was removed.
+- Tests: modules/tasks/tests/person-only.test.ts, test/person-only-suspended.live.test.ts, test/person-only-suspended-more.live.test.ts.
+- Signed: the lead, 24 Dec 2026, Forum jx927253.
+
+## Who may change where a shared key goes (24 Dec 2026)
+- `vault.item.get@1` says one thing more in its output: `may`, what the caller may do with the item, so a screen offers only what will work.
+- No input, permission key, event or declared error changes elsewhere. Behaviour: `vault.item.rotate_field` needs edit (the connector renewing its own `refresh_token` still needs only use); `vault.fill` hands no value back to a person who may only use the key; `plugins.connection.add_mine` and the sites module refuse to send a key, for such a person, to a website nobody approved for it; `vault.item.update` asks for the key again when a website is newly allowed or a field that names where the key goes changes.
+- The same question is asked again each time the key is about to be used, so a key made or shared after the address was saved is covered. A person's own app connection or skill then says it needs that permission; reading, deploying or checking a site's code is refused.
+- Why: a member who could only use a shared key could get it sent to a server of their own.
+- Tests: test/member-key-aim.live.test.ts, modules/vault/tests/items.new-address.test.ts, modules/vault/tests/items.allowed-hosts.test.ts.
+- Signed: the lead, 24 Dec 2026, Forum d0t8eswa.
+
+## What the log keeps of an automation (24 Dec 2026)
+- The event `automation.created` no longer carries `name`, and `automation.time_missed` no longer carries `count` and `lastAt`. Nothing in the product read them there: search uses the id, the notice and the chat line use the name, the reason and the words for it.
+- Why: who may open an automation may read its old events. A name that only its owner may know was written while the automation was personal, and everybody could read it once it was shared.
+- Events written before this change keep what they have.
+- Tests: modules/automations/tests/name-told.test.ts, test/automation-words-ways.live.test.ts.
+- Asked for by guard, 24 Dec 2026, Forum 5jdwzwba. Signed by the lead, 24 Dec 2026 (Forum ry5ags8r).
+
+## A chat made into a channel says where the talk went (24 Dec 2026)
+- `threads.make_channel@1` now also lists `message.received` in what it emits. Input, output, level, permission and errors are the same.
+- Why: the old chat gets one line that opens the channel. Before, nothing was written there, though the screen said "This chat links to it". Found by examiner, Forum f5mv7fm6.
+- The line does not name the channel. The link shows the name only to those who may go in.
+- Snapshot: `docs/frozen/snapshots/chat.json`, regenerated with `node tools/gen/src/cli.ts --snapshots`.
+- Tests: modules/chat/tests/thread.channels.test.ts, test/chat-made-channel.live.test.ts.
+- Signed: the lead, 24 Dec 2026, Forum q80ek0nc.
+
+## An agent sharing anything asks its person (24 Dec 2026)
+
+`access.share@1` keeps its input, output, level, permission, events and errors. Its Gate condition changed from `gate.vault_share_by_actor(input)`, which asked only for a Vault key, to `access.share_gives(input)` (`host/src/daemon/share-asks.ts`), which asks for every kind of thing when an agent, an outside actor, an Automation step or a tenant service gives somebody access they did not have. A person who shares is not asked. Why: an Assistant could let a guest into a project, a folder or a chat with nobody asked. Test: `test/share-asks.live.test.ts`. Snapshot: `docs/frozen/snapshots/access.json`.
+
+## A loaded skill says whose words it holds (24 Dec 2026)
+
+`skills.load@1`: the output gains optional `agentId` (a skill in an agent's own library) and `fileId` (the SKILL.md of one in an agent's folder, and each of its files). Input, level, permission, events and errors are the same. Why: the check on an agent's words had nothing to go by, so any skill of its own an agent opened kept its next message out of every chat with others in it. A person's skill, private or shared, says nothing about itself and still does. Snapshot: `docs/frozen/snapshots/agents.json`, regenerated with `node tools/gen/src/cli.ts --snapshots`.
+
+- Signed: the lead, 24 Dec 2026, Forum 12w2r957.

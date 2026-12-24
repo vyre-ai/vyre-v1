@@ -5,6 +5,10 @@
 //   chat.recent / chat.composer.suggest                      the sidebar and the @ # / tables, built from chat rows only
 //   chat.open_tab                                            an agent opens a side tab for the person it acts for and leaves a line
 // Private chats and Ask panes (enc=2) hold what the device gave the server: edit stores the new text as given, reads return it as stored, and Recent shows no preview of it.
+import { theirMain } from "./agent-main.ts";
+import { heldAmong, onHold } from "../../../packages/contracts/src/legal-hold.ts";
+import { refuseClosedWords } from "./card-check.ts";
+import { threadHoldItem } from "./holds.ts";
 import { forgetMentions, mentionsOf } from "./pace.ts";
 import { attachReach } from "./reach-attach.ts";
 import { attachCards } from "./record-cards.ts";
@@ -24,14 +28,17 @@ import {
   mintId,
   raise,
   threadBy,
+  together,
 } from "../projections.ts";
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
 import { archivedIds } from "./archive-state.ts";
-import { canSpeak, deliver, mayView, seesSpace } from "./post.ts";
+import { deliver } from "./post.ts";
+import { canSpeak, closedSeats, mayView, seesSpace } from "./may-read.ts";
 
 type Row = Record<string, unknown>;
 const MAX_BODY = 100_000;
-const MAX_EMOJI = 64;
+/** One emoji (also without its variation mark), or one of a few fixed names. A guest may react and an agent reads it, so no word a person chooses may fit, not even a single one. */
+const REACTION = /^(?:\p{RGI_Emoji}|\p{Extended_Pictographic}|\+1|-1|thumbs_up|thumbs_down|heart)$/v;
 const MAX_REACTIONS = 50;
 const DAY = 86_400_000;
 
@@ -155,6 +162,7 @@ export async function edit(ctx: ChatCtx, input: { threadId: string; messageId: s
     raise(ctx, "validation.bad_input", "A message needs some text, a block or a file.");
   const enc = encOf(ctx.db, t);
   if (input.body === m.body) return { message: messageOut(m, enc, askerOf(ctx)) };
+  if ((await heldAmong(ctx, [threadHoldItem(ctx, t.id)])).held.size > 0) onHold(ctx, "message", "edited"); // an edit writes over the old words, and nothing keeps them
   const now = ctx.now();
   ctx.db.run(
     "UPDATE chat_message SET body = ?, editedAt = ?, version = version + 1, updated_at = ? WHERE id = ?",
@@ -179,6 +187,9 @@ export async function deleteMessage(ctx: ChatCtx, input: { threadId: string; mes
   if (String(row["author"]) !== ctx.principal.id)
     raise(ctx, "permission.no_grant", "You can only delete a message you wrote.");
   if (row["deleted_at"] !== null && row["deleted_at"] !== undefined) return { deleted: true };
+  // a deleted order is no order (design part 28). First, and here: the engine may forget the message before it hears of this, and an order nobody can read any more must not stay
+  if (ctx.call && ctx.principal.kind === "person")
+    await ctx.call("gate.grants.ask", { threadId: t.id, messageId: input.messageId, asked: [], takeBack: true });
   const now = ctx.now();
   ctx.db.run(
     "UPDATE chat_message SET deleted_at = ?, pinned = 0, version = version + 1, updated_at = ? WHERE id = ?",
@@ -212,8 +223,7 @@ export async function react(
   const t = openThread(ctx, input.threadId);
   const m = messageIn(ctx, t, input.messageId);
   const emoji = input.emoji.trim();
-  if (emoji === "" || emoji.length > MAX_EMOJI)
-    raise(ctx, "validation.bad_input", `A reaction is an emoji name of 1 to ${MAX_EMOJI} characters.`);
+  if (input.remove !== true && !REACTION.test(emoji)) raise(ctx, "validation.bad_input", "A reaction is one emoji.");
   const who = ctx.principal.id;
   const list = m.reactions.map((r) => ({ emoji: r.emoji, by: [...r.by] }));
   const entry = list.find((r) => r.emoji === emoji);
@@ -286,7 +296,10 @@ export async function recent(ctx: ChatCtx, input: { filter?: "all" | "unread" | 
   const rows: Array<{ lastAt: number; row: Record<string, unknown>; archived: boolean }> = [];
   const mine = archivedIds(ctx, asker);
   const whole = seesSpace(ctx);
+  const shut = closedSeats(ctx, asker);
+  const mains = new Map<string, string | null>();
   for (const r of threads) {
+    if (shut.has(String(r["id"]))) continue;
     const t = threadBy(ctx.db, String(r["id"]));
     if (!t) continue;
     // someone with no standing in the Space (a guest) lists a chat only while the access that let them in lasts
@@ -318,6 +331,14 @@ export async function recent(ctx: ChatCtx, input: { filter?: "all" | "unread" | 
     if (t.kind === "chat") row["people"] = people.filter((p) => p !== asker);
     // a goal's own chat says so: its door is the Goal row (lane l-polish L2)
     if (t.scopeType === "goal" && t.scopeId) row["goalId"] = t.scopeId;
+    // the project a chat is about, and the one agent whose main chat with the asker this is: an agent\x27s page groups by both
+    const projectId = t.projectId ?? (t.scopeType === "project" ? t.scopeId : undefined);
+    if (projectId) row["projectId"] = projectId;
+    const one = t.kind === "chat" && agents.length === 1 && people.every((p) => p === asker) ? agents[0]! : undefined;
+    if (one) {
+      if (!mains.has(one)) mains.set(one, theirMain(ctx, asker, one));
+      if (mains.get(one) === t.id) row["mainWith"] = one;
+    }
     // A sealed thread holds ciphertext: no preview of it.
     if (last && last.body.trim() !== "" && encOf(ctx.db, t) === 0) row["preview"] = last.body.trim().slice(0, PREVIEW);
     rows.push({ lastAt, row, archived: mine.has(t.id) });
@@ -360,12 +381,15 @@ export async function composerSuggest(ctx: ChatCtx, input: { symbol: "@" | "#" |
   if (input.symbol === "@") {
     let threadIds: string[];
     if (input.threadId !== undefined) threadIds = [openThread(ctx, input.threadId).id];
-    else
+    else {
+      const shut = closedSeats(ctx, asker);
       threadIds = (
         ctx.db.all("SELECT thread FROM chat_thread_member WHERE principal = ? AND deleted_at IS NULL", asker) as Row[]
       )
         .map((r) => String(r["thread"]))
+        .filter((id) => !shut.has(id))
         .slice(0, 200);
+    }
     const seen = new Set<string>();
     for (const id of threadIds) {
       for (const p of membersOf(ctx.db, id)) {
@@ -435,16 +459,18 @@ export async function openTab(
       traceId: ctx.trace.traceId,
     },
   ];
-  const m = insertMessage(ctx, t.id, { author: agentId, kind: "agent", body: "", blocks });
-  ctx.emit("tab.opened", t.id, { threadId: t.id, personId, targetType, targetId, agentId });
-  deliver(ctx, t, m, [], { kind: "agent", id: agentId }, { notify: false });
+  together(ctx, () => {
+    const m = insertMessage(ctx, t.id, { author: agentId, kind: "agent", body: "", blocks });
+    ctx.emit("tab.opened", t.id, { threadId: t.id, personId, targetType, targetId, agentId });
+    deliver(ctx, t, m, [], { kind: "agent", id: agentId }, { notify: false });
+  });
   return { opened: true };
 }
 
 export const g24cHandlers = {
   "chat.messages.list": messagesList,
   "chat.message.get": messageGet,
-  "chat.edit": edit,
+  "chat.edit": refuseClosedWords(edit),
   "chat.delete_message": deleteMessage,
   "chat.react": react,
   "chat.pin": pin,

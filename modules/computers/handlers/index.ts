@@ -17,6 +17,7 @@ import {
 } from "./lifecycle.ts";
 import { toolHandlers } from "./tools/index.ts";
 import { sbrowserHandlers } from "../sbrowser/handlers.ts";
+import { agentTabs } from "../sbrowser/agenttabs.ts";
 import {
   recordingDelete,
   recordingGet,
@@ -58,4 +59,5 @@ export const handlers = {
   "computers.skill_from_step": skillFromStep,
   ...toolHandlers,
   ...sbrowserHandlers,
+  "computers.agent_tabs": agentTabs,
 };

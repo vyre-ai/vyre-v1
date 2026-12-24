@@ -19,13 +19,13 @@ const FIELDS: FieldDef[] = [
 const TEMPLATE =
   "# Service agreement\n\nThis agreement is between {firm.name} and {client.name}, dated {signing_date}.\n\nThe fee is {matter.fee} for the first year.\n\n{sign:client} || {sign:firm}\n{date:client} || {date:firm}\n";
 const T1 = "2026-11-19T09:12:00Z";
-const SUGGESTED = `# Service agreement\n\nThis agreement is between Northwind Traders and Imran Ibarra, dated 19 November 2026.\n\nThe fee is {~~$4,000~>$4,800~~}{>>Docs agent|${T1}<<} for the first year{++, payable in two parts++}{>>Imran Ibarra|${T1}<<}.\n\n{--This agreement renews each year.--}{>>Docs agent|${T1}<<}\n`;
-const OPENING = "# Service agreement\n\nThis agreement is between Northwind Traders and Imran Ibarra.\n";
+const SUGGESTED = `# Service agreement\n\nThis agreement is between Northwind Traders and Ilian Ibarra, dated 19 November 2026.\n\nThe fee is {~~$4,000~>$4,800~~}{>>Docs agent|${T1}<<} for the first year{++, payable in two parts++}{>>Ilian Ibarra|${T1}<<}.\n\n{--This agreement renews each year.--}{>>Docs agent|${T1}<<}\n`;
+const OPENING = "# Service agreement\n\nThis agreement is between Northwind Traders and Ilian Ibarra.\n";
 const DRAFTED = `${OPENING}\n## Term\n\nThe term is twelve months from the signing date.\n\n## Fee\n\nThe fee is $4,800, payable in two parts.\n`;
 
 const RECORD: Record<string, string | null> = {
   "firm.name": "Northwind Traders",
-  "client.name": "Imran Ibarra",
+  "client.name": "Ilian Ibarra",
   "client.email": null,
   "matter.fee": null,
   signing_date: "19 November 2026",
@@ -52,7 +52,7 @@ export default function Mount(): ReactNode {
   const doc = useMemo(
     () => ({
       fields: FIELDS,
-      author: "Imran Ibarra",
+      author: "Ilian Ibarra",
       remoteAuthor: "Docs agent",
       controller,
       ...(part === "fill" || part === "suggest" || part === "agent"

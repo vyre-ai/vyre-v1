@@ -104,7 +104,7 @@ async function use(dir: string, ids: Ids): Promise<void> {
     // a guest of A naming B's threads first: refused, and nothing about B is left in a state that helps them
     for (const id of [ids.b.mainThreadId, ids.b.reply])
       for (const cap of ["threads.get", "chat.messages.list"])
-        assert.equal((await call(cap, { threadId: id })).status, 403, `${cap} on a thread of the other channel`);
+        assert.equal((await call(cap, { threadId: id })).status, 404, `${cap} on a thread of the other channel`);
     // several calls at once on A's reply thread, which names a thread nobody has opened since the upgrade
     const races = await Promise.all(Array.from({ length: 6 }, () => call("threads.get", { threadId: ids.a.reply })));
     assert.deepEqual(
@@ -119,7 +119,7 @@ async function use(dir: string, ids: Ids): Promise<void> {
       "and a reply guest posts in it",
     );
     for (const id of [ids.b.mainThreadId, ids.b.reply])
-      assert.equal((await call("threads.get", { threadId: id })).status, 403, "B is still closed after A was moved");
+      assert.equal((await call("threads.get", { threadId: id })).status, 404, "B is still closed after A was moved");
     // the guest invited on the old code, with no new invite: the table and nothing more
     const oldCall = (cap: string, input: Record<string, unknown>) =>
       api(d, ids.old.token, cap, { idempotencyKey: `o-${Math.random()}`, ...input });
@@ -165,7 +165,7 @@ async function use(dir: string, ids: Ids): Promise<void> {
     for (const id of [ids.a.mainThreadId, ids.a.reply])
       assert.equal((await again("threads.get", { threadId: id })).status, 200, "after a restart");
     for (const id of [ids.b.mainThreadId, ids.b.reply])
-      assert.equal((await again("threads.get", { threadId: id })).status, 403, "and B stays closed");
+      assert.equal((await again("threads.get", { threadId: id })).status, 404, "and B stays closed");
   } finally {
     await d.stop();
   }

@@ -1,0 +1,1 @@
+Goals in the sidebar opens a Goals page (a list with New goal on it) instead of the New goal form. A goal page shows the finish line only when it says more than the title. With no AI account the plan says the lead needs one and offers Connect an AI account.

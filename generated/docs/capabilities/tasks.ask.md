@@ -1,6 +1,6 @@
 # tasks.ask
 
-Ask a question while you work: an Answer task opens for the requester or a named person, the work waits and the answer wakes you
+Ask a question while you work: an Answer task opens for the requester or a named person and your work waits. You are woken when it is answered or cancelled
 
 | | |
 |---|---|
@@ -43,6 +43,8 @@ type Out = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -158,6 +160,7 @@ type Out = {
         "code": "hand",
         "why": "example"
       },
+      "askThreadId": "example",
       "assigned": {
         "id": "usr_a1b2c3",
         "kind": "person"
@@ -175,6 +178,7 @@ type Out = {
       "dependsOn": [
         "tsk_a1b2c3"
       ],
+      "digest": "example",
       "doneWhen": {
         "key": "example",
         "kind": "vault_item"

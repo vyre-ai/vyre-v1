@@ -16,10 +16,10 @@ import { TaskDetail } from "../../../apps/app/src/places/chats/tasks/TaskDetail.
 export const title = "Held send approval states and the sidebar's first row";
 
 const NOW = Date.UTC(2026, 10, 6, 10, 0, 0);
-const ME = "usr_imran";
+const ME = "usr_ilian";
 type Row = Record<string, unknown>;
 const PEOPLE = [
-  { id: ME, name: "Imran Ibarra", kind: "person" },
+  { id: ME, name: "Ilian Ibarra", kind: "person" },
   { id: "agt_scout", name: "Scout", kind: "agent" },
 ];
 const BLOCK = {
@@ -29,9 +29,9 @@ const BLOCK = {
     act: "send",
     cap: "chat.message_person",
     input: {
-      to: { name: "Aliza Cohen", handle: "aliza" },
+      to: { name: "Alina Cohen", handle: "alina" },
       subject: "Agency token",
-      body: "Hi Aliza, can you send the agency token when you have a minute? Thanks.",
+      body: "Hi Alina, can you send the agency token when you have a minute? Thanks.",
     },
   },
 };
@@ -39,7 +39,7 @@ const task = (o: Row): Row => ({
   id: "tsk_held",
   key: "NW-52",
   kind: "approve",
-  title: "Send a message to Aliza Cohen",
+  title: "Send a message to Alina Cohen",
   state: "awaiting_approval",
   blocked: false,
   blocks: [BLOCK],
@@ -94,7 +94,7 @@ function runtime(t: Row): unknown {
       return {};
     },
     principals: live(PEOPLE),
-    me: { id: ME, name: "Imran Ibarra" },
+    me: { id: ME, name: "Ilian Ibarra" },
     assistant: { id: "agt_assistant", name: "Assistant" },
     clock: () => ({ now: NOW, offsetMin: 300 }),
     recordTitle: () => undefined,
@@ -132,7 +132,7 @@ function Held({ part, skin }: { part: string; skin: string }): ReactNode {
       },
     };
     return createThemeController({
-      personId: "imran",
+      personId: "ilian",
       spaceId: "nw",
       spaceSkin: { nw: skin },
       prefersDark: skin === "graphite",

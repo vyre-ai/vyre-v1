@@ -120,6 +120,17 @@ export async function runMemoryApproval(live: readonly string[]): Promise<{ even
         200,
         "agents.create",
       );
+      // a member's agent is hers alone until she shares it: Noah may use it, not change it
+      expectStatus(
+        await s.call("access.share", mia, {
+          idempotencyKey: "golden-8b-share",
+          resource: { type: "agent", id: out.agent.agentId },
+          subject: { kind: "person", id: "usr_noah" },
+          level: "use",
+        }),
+        200,
+        "access.share",
+      );
       return out.agent.agentId as string;
     });
     const fact = await trail.step(

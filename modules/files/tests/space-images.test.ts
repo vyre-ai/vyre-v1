@@ -126,3 +126,21 @@ test("deep lists every picture in the Space's folders the person may see, newest
     (e: { error?: { code?: string } }) => e.error?.code === "validation.bad_input",
   );
 });
+
+test("changed lists what was made, newest first: the person's own at any depth and the Space's, never an agent's own folder, the template, or a hidden file", async () => {
+  const w = world();
+  const tree = (await run["files.tree"]!(w.ctx, {})) as { roots: { key: string; folderId?: string }[] };
+  const at = (key: string): string => tree.roots.find((r) => r.key === key)!.folderId!;
+  const folderIn = async (parentId: string, name: string): Promise<string> => (await run["files.folder.create"]!(w.ctx, { parentId, name, idempotencyKey: `d-${name}` })).folder.folderId as string;
+  const mine = await make(w.ctx, await folderIn(at("personal"), "Deals"), "in my subfolder.md", 1);
+  const shared = await make(w.ctx, at("shared_knowledge"), "handbook.md", 2);
+  await make(w.ctx, await folderIn(at("agents"), "Mira"), "AGENT.md", 3);
+  await make(w.ctx, at("agent_template"), "guide.md", 4);
+  w.hidden.add(await make(w.ctx, at("personal"), "secret.md", 5));
+  const changed = async (): Promise<string[]> => (await run["files.list"]!(w.ctx, { changed: true })).files.map((f: { fileId: string }) => f.fileId);
+  assert.deepEqual(await changed(), [shared, mine]);
+  await assert.rejects(
+    () => run["files.list"]!(w.ctx, { changed: true, section: "space" }),
+    (e: { error?: { code?: string } }) => e.error?.code === "validation.bad_input",
+  );
+});

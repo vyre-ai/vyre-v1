@@ -48,6 +48,8 @@ export interface ErrorProps {
   cause?: string;
   next?: string;
   retryable?: boolean;
+  /** The words on the retry button, where "Retry" is not what the screen says. */
+  retryLabel?: string;
   traceId?: string;
   onRetry?: () => void;
   /** The way out of a state that cannot be retried (a refusal): one button under the words. */

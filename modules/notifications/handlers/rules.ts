@@ -33,6 +33,8 @@ import { deliverPush, pushPort } from "./push.ts";
 import type { NoticeEmail } from "./push.ts";
 import { levelOverride, readChoice } from "./kinds.ts";
 import { alertLevel, heldByQuiet, readSettings, scheduleQuietSummary } from "./deliver.ts";
+import { urgentCase, wordsOf } from "./urgent.ts";
+import { holdKinds } from "./hold.ts";
 
 /** The title of a reply.thread row that holds more than one reply. */
 const REPLIES_TITLE = "{{count}} new replies in {{where}}";
@@ -49,6 +51,8 @@ interface SendIn {
   body?: string;
   collapseKey?: string;
   runId?: string;
+  /** When waiting starts to cost: set by the code that files an ask from a task (its hold's own expiry). The capability strips it from what a caller sends, so no caller can claim it. */
+  costsBy?: number;
 }
 type Outcome = "interrupt" | "badge" | "digest" | "dropped_muted" | "capped";
 
@@ -62,7 +66,7 @@ function levelFor(ctx: NotifCtx, def: KindDef, person: string, urgent: boolean):
     readChoice(ctx.db, person, def.key) !== undefined,
   ); // my own choice for the kind (kind.set_level) wins over the Alerts setting
   if (level !== "interrupt") return { level };
-  if (readAway(ctx.db, person, ctx.now()) && def.key !== "call.incoming") return { level: "digest" }; // while away only calls interrupt
+  if (readAway(ctx.db, person, ctx.now()) && def.key !== "call.incoming" && !urgent) return { level: "digest" }; // while away only calls and urgent things interrupt (L58)
   const rules = readRules(ctx.db, person);
   if (def.respectHours && !urgent && !withinHours(rules.workingHours, ctx.now())) return { level: "badge" };
   const quietEnd = heldByQuiet(
@@ -77,6 +81,19 @@ function levelFor(ctx: NotifCtx, def: KindDef, person: string, urgent: boolean):
   return { level };
 }
 
+/** An agent's question or message about a goal's work rings nobody in the goal's quiet hours: the end of them, or undefined when it may ring. The goal knows its hours, and whether the person is up. */
+async function heldByGoal(ctx: NotifCtx, person: string, input: SendIn): Promise<number | undefined> {
+  const s = input.subject;
+  const about = s?.type === "task" ? { taskId: s.id } : s?.type === "thread" && input.data?.["agentId"] !== undefined ? { threadId: s.id } : undefined;
+  if (!about || !ctx.call) return undefined;
+  try {
+    return ((await ctx.call("goals.quiet_until", { personId: person, ...about })) as { until?: number } | null)?.until;
+  } catch (e) {
+    ctx.log?.warn("quiet hours of the goal not readable, so the notice goes out", (e as Error).message);
+    return undefined;
+  }
+}
+
 /** The notifications.send capability: what an agent, a module or the schedule asks for. A kind nothing files and nobody can switch off is refused (NOT_SENT_KINDS). */
 export async function sendCap(ctx: NotifCtx, input: SendIn): Promise<{ outcome: Outcome; notificationId?: string }> {
   if (NOT_SENT_KINDS.has(input.kind))
@@ -86,7 +103,10 @@ export async function sendCap(ctx: NotifCtx, input: SendIn): Promise<{ outcome: 
       "That kind of notification is Vyre's own and is not sent this way. Use a direct message or a task instead.",
       { errors: ["/kind: not sent"] },
     );
-  return send(ctx, input);
+  // urgency is found by code from facts code supplies: nothing a caller sends can stand in for them
+  const { costsBy: _claimed, ...asked } = input;
+  void _claimed;
+  return send(ctx, asked);
 }
 
 /** notifications.send. */
@@ -185,7 +205,22 @@ export async function sendOne(
     if (t?.task?.state === "done" || t?.task?.state === "canceled") return { outcome: "dropped_muted" };
   }
 
-  const landed = levelFor(ctx, def, person, input.data?.urgent === true);
+  const awayNow = readAway(ctx.db, person, now);
+  const urgentWhy = urgentCase({
+    kind: def.key,
+    fromSystem: system,
+    callerKind: ctx.principal.kind,
+    data: input.data ?? {},
+    costsBy: input.costsBy,
+    fromId: typeof input.data?.["fromId"] === "string" ? input.data["fromId"] : undefined,
+    now,
+    awayUntil: awayNow !== undefined && awayNow.until < NO_END ? awayNow.until : undefined,
+    words: wordsOf(ctx, person),
+  });
+  const urgent = urgentWhy !== undefined;
+  let landed = levelFor(ctx, def, person, urgent);
+  const goalEnd = landed.level === "interrupt" ? await heldByGoal(ctx, person, input) : undefined;
+  if (goalEnd !== undefined) landed = { level: "digest", quietEnd: goalEnd };
   let level = landed.level;
   if (landed.quietEnd !== undefined) await scheduleQuietSummary(ctx, person, landed.quietEnd);
   const vars: Record<string, unknown> = {
@@ -244,14 +279,16 @@ export async function sendOne(
     row = {
       ...prior,
       level,
+      ...(urgent || prior.urgent === true ? { urgent: true } : {}),
       title: many,
       count: prior.count + 1,
       at: now,
       ...(input.body !== undefined ? { body: input.body } : {}),
     };
     ctx.db.run(
-      "UPDATE notifications_items SET level = ?, title = ?, body = ?, count = ?, at = ?, updated_at = ?, version = version + 1 WHERE id = ?",
+      "UPDATE notifications_items SET level = ?, urgent = ?, title = ?, body = ?, count = ?, at = ?, updated_at = ?, version = version + 1 WHERE id = ?",
       row.level,
+      row.urgent === true ? 1 : null,
       row.title,
       row.body ?? null,
       row.count,
@@ -271,14 +308,15 @@ export async function sendOne(
       subject: input.subject,
       count: 1,
       at: now,
+      ...(urgent ? { urgent: true } : {}),
       actions: def.actions,
       collapseKey,
       runId: input.runId ?? ctx.run,
       traceId: ctx.trace.traceId,
     }) as Row;
     ctx.db.run(
-      `INSERT INTO notifications_items (id, person, kind, level, place, title, body, subject_type, subject_id, collapse_key, count, at, seen_at, actions, run_id, trace_id, version, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 0, ?)`,
+      `INSERT INTO notifications_items (id, person, kind, level, place, title, body, subject_type, subject_id, collapse_key, count, at, seen_at, actions, run_id, trace_id, version, updated_at, urgent)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 0, ?, ?)`,
       row.id,
       person,
       row.kind,
@@ -295,6 +333,7 @@ export async function sendOne(
       row.runId ?? null,
       row.traceId ?? null,
       now,
+      row.urgent === true ? 1 : null,
     );
   }
 
@@ -619,13 +658,29 @@ async function sendBackstopEmail(
 
 // ---- lists and counts ----
 
+/** The tasks an agent finds in its person's notifications and may not open itself: a line about one carries its title, so the agent gets none of them. */
+function closedTasks(ctx: NotifCtx, person: string): string[] {
+  if (ctx.principal.kind !== "agent") return [];
+  const ids = ctx.db.all(
+    "SELECT DISTINCT subject_id AS id FROM notifications_items WHERE person = ? AND subject_type = 'task' AND subject_id IS NOT NULL AND deleted_at IS NULL",
+    person,
+  ) as { id: string }[];
+  const view = { perm: null, level: "view" };
+  return ids.map((r) => r.id).filter((id) => ctx.authorize?.(view, { type: "task", id }).effect !== "allow");
+}
+
 export async function list(
   ctx: NotifCtx,
-  input: { place?: string; level?: string; unseenOnly?: boolean; cursor?: string; limit?: number },
+  input: { place?: string; level?: string; urgent?: boolean; unseenOnly?: boolean; cursor?: string; limit?: number },
 ): Promise<Record<string, unknown>> {
   const me = meOf(ctx);
   const where = ["person = ?", "deleted_at IS NULL"];
   const args: unknown[] = [me];
+  const closed = closedTasks(ctx, me);
+  if (closed.length > 0) {
+    where.push("(subject_type IS NOT 'task' OR subject_id IS NULL OR subject_id NOT IN (SELECT value FROM json_each(?)))");
+    args.push(JSON.stringify(closed));
+  }
   if (input.place) {
     where.push("place = ?");
     args.push(input.place);
@@ -634,6 +689,7 @@ export async function list(
     where.push("level = ?");
     args.push(input.level);
   }
+  if (input.urgent === true) where.push("urgent = 1");
   if (input.unseenOnly) where.push("seen_at IS NULL");
   const total = Number(
     (
@@ -659,8 +715,14 @@ export async function list(
   ).map(rowOf);
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
+  // a request that is a hold says what kind, so the lock screen knows which ones a press may allow; asked once for the page, and only when the page has a task
+  const asks = page.filter((r) => r.subject?.type === "task");
+  const kinds = asks.length > 0 ? await holdKinds(ctx) : undefined;
   return clean({
-    notifications: page.map((r) => outRow(r, ctx.space)),
+    notifications: page.map((r) => {
+      const hold = r.subject?.type === "task" ? kinds?.get(r.subject.id) : undefined;
+      return { ...outRow(r, ctx.space), ...(hold ? { holdKind: hold.kind } : {}) };
+    }),
     next: rows.length > limit && last ? `${last.at}:${last.id}` : undefined,
     total,
   });
@@ -818,8 +880,9 @@ export async function digestCollect(
       until,
     ) as Record<string, unknown>[]
   ).map(rowOf);
+  const closed = new Set(closedTasks(ctx, input.person));
   return {
-    items: rows.map((r) => clean({ kind: r.kind, title: r.title, at: r.at, subject: r.subject, count: r.count })),
+    items: rows.filter((r) => r.subject?.type !== "task" || !closed.has(r.subject.id)).map((r) => clean({ kind: r.kind, title: r.title, at: r.at, subject: r.subject, count: r.count })),
   };
 }
 
@@ -934,29 +997,74 @@ function cleanChain(ctx: NotifCtx, me: string, chain: Delegate[]): Delegate[] {
   return out;
 }
 
-export async function awaySet(ctx: NotifCtx, input: { until: number; delegate: Delegate }): Promise<{ until: number }> {
+/** An Away with no end date is stored with this time (31 Dec 9999), so every read of "until is after now" holds. It is never shown: reads leave `until` out for it. */
+export const NO_END = 253_402_300_799_000;
+const endOf = (until: number): number | undefined => (until >= NO_END ? undefined : until);
+
+export async function awaySet(
+  ctx: NotifCtx,
+  input: { until?: number; delegate?: Delegate },
+): Promise<{ until?: number }> {
   const me = meOf(ctx);
-  if (input.until <= ctx.now())
+  if (input.until !== undefined && input.until <= ctx.now())
     raise(ctx, "validation.bad_input", "Pick a time in the future.", { errors: ["/until: must be in the future"] });
-  const delegate = cleanChain(ctx, me, [input.delegate])[0]!;
+  // left out, the delegate is no one: approvals wait for the person, as they do for anyone who is simply away
+  const delegate = cleanChain(ctx, me, [input.delegate ?? { kind: "none" }])[0]!;
+  const until = input.until ?? NO_END;
   const since = readAway(ctx.db, me, ctx.now())?.since ?? ctx.now();
   ctx.db.run(
     `INSERT INTO notifications_away (person, until, delegate, since) VALUES (?, ?, ?, ?)
      ON CONFLICT(person) DO UPDATE SET until = excluded.until, delegate = excluded.delegate`,
     me,
-    input.until,
+    until,
     JSON.stringify(delegate),
     since,
   );
-  ctx.emit("away.set", `entity/${me}`, { person: me, until: input.until, delegate });
-  return { until: input.until };
+  ctx.emit("away.set", `entity/${me}`, { person: me, delegate, ...(input.until !== undefined ? { until: input.until } : {}) });
+  return input.until === undefined ? {} : { until: input.until };
 }
+/** The While you were away digest for the time since `since`, for the person making this call (home writes nothing when nothing happened); a failure there never keeps anyone away. */
+async function catchUp(ctx: NotifCtx, since: number): Promise<string | undefined> {
+  if (!ctx.call || ctx.now() - since < AWAY_DIGEST_MIN_MS) return undefined;
+  try {
+    return ((await ctx.call("home.away_digest", { since })) as { digestId?: string } | null)?.digestId;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Away ends because the person did something (posted, approved): the Space is the one that ends it, as the person is already in the app. The catch-up is not written here, because it has to be written as the person; it waits as
+ * a mark, and the next time the person's own app asks (a touch, or I'm Back) it is made and sent. Anything an agent does for the person never ends Away.
+ */
+export async function endAwayByActivity(ctx: NotifCtx, person: string): Promise<boolean> {
+  const r = ctx.db.all("SELECT since FROM notifications_away WHERE person = ?", person)[0] as { since: number } | undefined;
+  if (!r) return false;
+  const since = Number(r.since);
+  ctx.db.run("DELETE FROM notifications_away WHERE person = ?", person);
+  if (ctx.now() - since >= AWAY_DIGEST_MIN_MS)
+    ctx.db.run(
+      "INSERT INTO notifications_catchup (person, since) VALUES (?, ?) ON CONFLICT(person) DO UPDATE SET since = MIN(since, excluded.since)",
+      person,
+      since,
+    );
+  ctx.emit("away.cleared", `entity/${person}`, { person, waitedApprovals: 0, waitedDigest: 0, by: "activity" });
+  return true;
+}
+
 export async function awayClear(
   ctx: NotifCtx,
 ): Promise<{ waitedApprovals: number; waitedDigest: number; digestId?: string }> {
   const me = meOf(ctx);
   const r = ctx.db.all("SELECT since FROM notifications_away WHERE person = ?", me)[0] as { since: number } | undefined;
-  if (!r) return { waitedApprovals: 0, waitedDigest: 0 };
+  if (!r) {
+    // Away already ended because the person acted: the catch-up waiting for them is made now
+    const mark = ctx.db.all("SELECT since FROM notifications_catchup WHERE person = ?", me)[0] as { since: number } | undefined;
+    if (!mark) return { waitedApprovals: 0, waitedDigest: 0 };
+    ctx.db.run("DELETE FROM notifications_catchup WHERE person = ?", me);
+    const id = await catchUp(ctx, Number(mark.since));
+    return { waitedApprovals: 0, waitedDigest: 0, ...(id ? { digestId: id } : {}) };
+  }
   const since = Number(r.since);
   const n = (sql: string): number => Number((ctx.db.all(sql, me, since)[0] as { n: number }).n);
   const waitedApprovals = n(
@@ -981,17 +1089,27 @@ export async function awayClear(
 /** Away shorter than this writes no digest on I'm Back. */
 export const AWAY_DIGEST_MIN_MS = 30 * 60_000;
 /** Who is away right now and until when: what a teammate's dot shows. Never the delegate, never why. Every member may read it. */
-export async function awayWho(ctx: NotifCtx): Promise<{ people: { person: string; until: number }[] }> {
+export async function awayWho(ctx: NotifCtx): Promise<{ people: { person: string; until?: number }[] }> {
   const now = ctx.now();
   const rows = ctx.db.all("SELECT person, until FROM notifications_away WHERE until > ? ORDER BY person", now) as {
     person: string;
     until: number;
   }[];
-  return { people: rows.map((r) => ({ person: String(r.person), until: Number(r.until) })) };
+  return {
+    people: rows.map((r) => {
+      const until = endOf(Number(r.until));
+      return { person: String(r.person), ...(until === undefined ? {} : { until }) };
+    }),
+  };
 }
 export async function awayGet(ctx: NotifCtx): Promise<Record<string, unknown>> {
-  const a = readAway(ctx.db, meOf(ctx), ctx.now());
-  return a ? { away: true, until: a.until, delegate: a.delegate } : { away: false };
+  const me = meOf(ctx);
+  const a = readAway(ctx.db, me, ctx.now());
+  // Away ended by what the person did leaves their catch-up waiting until their own app asks for it (I'm Back, or a touch)
+  const waiting = ctx.db.all("SELECT 1 AS x FROM notifications_catchup WHERE person = ?", me).length > 0;
+  if (!a) return waiting ? { away: false, catchUp: true } : { away: false };
+  const until = endOf(a.until);
+  return { away: true, since: a.since, delegate: a.delegate, ...(until === undefined ? {} : { until }) };
 }
 
 export async function delegateGet(ctx: NotifCtx): Promise<{ chain: Delegate[] }> {

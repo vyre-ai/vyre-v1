@@ -14,11 +14,11 @@ export const title = "Share an agent (Dex)";
 
 // What rc.20 listed, top to bottom (the owner's screenshot)
 const ROWS: ShareRow[] = [
-  { subjectKind: "person", subjectId: "usr_imran", name: "Imran", level: "manage", via: "folder", fromFolderId: null },
+  { subjectKind: "person", subjectId: "usr_ilian", name: "Ilian", level: "manage", via: "folder", fromFolderId: null },
   {
     subjectKind: "agent",
-    subjectId: "agt_aliza",
-    name: "Aliza Rizvi (Agent)",
+    subjectId: "agt_alina",
+    name: "Alina Ashby (Agent)",
     level: "edit",
     via: "folder",
     fromFolderId: null,
@@ -35,8 +35,8 @@ const ROWS: ShareRow[] = [
   },
   {
     subjectKind: "agent",
-    subjectId: "agt_rubab",
-    name: "Rubab Asif (Agent)",
+    subjectId: "agt_rhoda",
+    name: "Rhoda Asif (Agent)",
     level: "edit",
     via: "folder",
     fromFolderId: null,
@@ -65,7 +65,7 @@ const ROWS: ShareRow[] = [
 ];
 const DIRECTORY = {
   people: [
-    { id: "usr_aliza", name: "Aliza Rizvi", kind: "person" as const },
+    { id: "usr_alina", name: "Alina Ashby", kind: "person" as const },
     { id: "usr_andrea", name: "Andrea Lindahl", kind: "person" as const },
   ],
   groups: [],
@@ -87,11 +87,11 @@ const PEOPLE = [
 const BASE = {
   onCopyLink: () => undefined,
   notifyPeople: true,
-  meId: "usr_imran",
+  meId: "usr_ilian",
   mode: "share" as const,
   density: "regular" as const,
-  ownerName: "Imran",
-  ownerId: "usr_imran",
+  ownerName: "Ilian",
+  ownerId: "usr_ilian",
   spaceName: "Northwind",
   onClose: () => undefined,
   allowExternal: false,
@@ -120,7 +120,7 @@ const PARTS: Record<string, ShareSheetProps> = {
     onAgents: () => undefined,
     onCopyLink: () => undefined,
     notifyPeople: true,
-    meId: "usr_imran",
+    meId: "usr_ilian",
   },
   note: {
     ...BASE,
@@ -218,15 +218,15 @@ const g = (kind: string, id: string, level: string, resource = "agt_dex") => ({
   resource: { type: "agent", id: resource },
   level,
   conditions: {},
-  by: "usr_imran",
+  by: "usr_ilian",
   createdAt: 0,
 });
 const DEX_SHARES = {
   mine: "manage",
   agentsCanCall: true,
   shares: [
-    { grant: g("person", "usr_imran", "manage"), through: "owner" },
-    { grant: g("person", "usr_imran", "manage", "fld_agents"), through: "folder" },
+    { grant: g("person", "usr_ilian", "manage"), through: "owner" },
+    { grant: g("person", "usr_ilian", "manage", "fld_agents"), through: "folder" },
     { grant: g("agent", "agt_docs", "edit", "fld_agents"), through: "folder" },
     { grant: g("group", "grp_everyone", "use"), through: "group" },
   ],
@@ -272,10 +272,10 @@ function DexPath(): ReactNode {
         openVault={() => undefined}
         sharing={{
           directory: sample.extras.directory,
-          meName: "Imran",
-          meId: "usr_imran",
+          meName: "Ilian",
+          meId: "usr_ilian",
           spaceName: "Northwind",
-          nameOf: (id) => (id === "usr_imran" ? "Imran" : sample.data.name(id)),
+          nameOf: (id) => (id === "usr_ilian" ? "Ilian" : sample.data.name(id)),
         }}
       />
     </View>
@@ -298,8 +298,8 @@ export default function Mount(): ReactNode {
   if (part === "people-chat" || part === "people-project") {
     const rows = [
       {
-        id: "usr_imran",
-        name: "Imran Ibarra",
+        id: "usr_ilian",
+        name: "Ilian Ibarra",
         kind: "person" as const,
         role: part === "people-chat" ? "Admin" : "Lead",
       },
@@ -318,7 +318,7 @@ export default function Mount(): ReactNode {
         <PeoplePopover
           where={part === "people-chat" ? "chat" : "project"}
           rows={rows}
-          meId="usr_imran"
+          meId="usr_ilian"
           perms={{ message: true, changeRole: true, remove: true }}
           anchor={{ x: 700, y: 70 }}
           onOpen={noopX}

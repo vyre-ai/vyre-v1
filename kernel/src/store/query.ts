@@ -49,8 +49,16 @@ export function matches(f: Filter | undefined, r: Row): boolean {
       return Array.isArray(v)
         ? v.some((y) => eq(y, x.value))
         : typeof v === "string" && typeof x.value === "string" && v.toLowerCase().includes(x.value.toLowerCase());
+    // the same words, meaning the same, as the SQL of modules/records/handlers/query.ts
     case "is_null":
-      return v === null || v === undefined;
+    case "empty":
+      return v === null || v === undefined || v === "";
+    case "notempty":
+      return v !== null && v !== undefined && v !== "";
+    case "starts":
+      return typeof v === "string" && typeof x.value === "string" && v.startsWith(x.value);
+    case "between":
+      return v !== null && Array.isArray(x.value) && cmp(v, x.value[0]) >= 0 && cmp(v, x.value[1]) <= 0;
     default:
       return false;
   }

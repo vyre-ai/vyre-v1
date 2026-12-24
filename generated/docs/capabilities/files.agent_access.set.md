@@ -11,7 +11,7 @@ Set Agent access on a folder or a file (on Available, redact Redacted, off Not a
 | Grant level | manage |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

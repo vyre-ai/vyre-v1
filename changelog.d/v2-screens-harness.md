@@ -1,0 +1,1 @@
+- Screen tests now build their page in a folder of their own, so one copy of the code can no longer run another copy\x27s screen.

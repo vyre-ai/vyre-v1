@@ -4,11 +4,16 @@
 // @reads ../migrations/0001_files_tree.sql
 // Agent and UI writes both commit a version here. Changeset staging on Approve is a later packet.
 
+import { keepsInAgentFolder } from "./agent-home-move.ts";
+import { isPolicyFile, isSettingsWriter } from "../../../lib/policy-files.ts";
 import { ERROR_CODES, VyreErr, vyreErrorOf } from "../../../packages/contracts/src/errors.ts";
 import type { Ctx, Sealed } from "../../../packages/contracts/src/ctx.ts";
 import type { ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
 import { mintUuid } from "../../../lib/ids.ts";
-import { isTrustedService } from "../../../lib/trust.ts";
+import { heldAmong, onHold, refuseHeld } from "../../../packages/contracts/src/legal-hold.ts";
+import type { HoldItem } from "../../../packages/contracts/src/legal-hold.ts";
+import { fileHoldItem, folderHoldItems, staysInHeldFolder } from "./holds.ts";
+import { isHostOwnService, isTrustedService } from "../../../lib/trust.ts";
 import { boundedScope } from "../../../kernel/src/seal/scope.ts";
 import { dropRecent, touchRecent } from "../projections.ts";
 import { sharedCount } from "./lists.ts";
@@ -478,9 +483,11 @@ function parseContent(ctx: Ctx, value: unknown): Content {
 
 function mustFolder(ctx: Ctx, id: string): Row {
   const row = one(ctx, "SELECT * FROM files_folder WHERE id = ?", id);
-  if (!row) fail(ctx, "validation.not_found", "That folder is not in this Space.", { folderId: id });
+  if (!row) noFolder(ctx, id);
   return row;
 }
+const noFolder = (ctx: Ctx, id: string): never =>
+  fail(ctx, "validation.not_found", "That folder is not in this Space.", { folderId: id });
 
 const str0 = (v: unknown): string => (typeof v === "string" ? v : "");
 
@@ -500,6 +507,29 @@ function mustFile(ctx: Ctx, id: string): Row {
 function liveFile(ctx: Ctx, id: string): Row {
   const row = mustFile(ctx, id);
   if (!isNull(row.deleted_at)) fail(ctx, "validation.precondition_failed", "That file is in Trash.", { fileId: id });
+  return row;
+}
+
+/** True for a file that is in the Trash, and for an id that is no file. */
+export function inTrash(ctx: Ctx, id: string): boolean {
+  ensureReady(ctx);
+  const row = one(ctx, "SELECT * FROM files_file WHERE id = ?", id);
+  return !row || !isNull(row.deleted_at);
+}
+
+/**
+ * A file whose content is read by its id (its name and size stay readable, as the Trash list shows them). Lists leave out what is in the Trash, so the id must not go round them: a trashed file (on its own, or with its folder) opens only for somebody who may edit it and
+ * so can bring it back. Anyone else is answered as for an id that does not exist.
+ * The server's own services still find it: they hold no grant on anyone's files, and they are what puts an agent's own file back and checks legal holds.
+ */
+export function openableFile(ctx: Ctx, id: string): Row {
+  const row = mustFile(ctx, id);
+  if (
+    !isNull(row.deleted_at) &&
+    !isTrustedService(ctx.principal) &&
+    ctx.authorize({ perm: null, level: "edit" }, { type: "file", id }).effect !== "allow"
+  )
+    fail(ctx, "validation.not_found", "That file is not in this Space.", { fileId: id });
   return row;
 }
 
@@ -1178,6 +1208,7 @@ async function filesTree(ctx: Ctx): Promise<{
     kind: "folder" | "virtual";
     folderId?: string;
     count: number;
+    folderCount?: number;
     subject?: Subject;
   }[];
 }> {
@@ -1188,6 +1219,7 @@ async function filesTree(ctx: Ctx): Promise<{
     kind: "folder" | "virtual";
     folderId?: string;
     count: number;
+    folderCount?: number;
     subject?: Subject;
   }[] = [];
   for (const root of TREE_ROOTS) {
@@ -1218,6 +1250,7 @@ async function filesTree(ctx: Ctx): Promise<{
       kind: "folder",
       folderId: String(row.id),
       count: counts.fileCount + counts.folderCount,
+      folderCount: counts.folderCount,
       subject: subjectOf(ctx, row),
     });
   }
@@ -1249,6 +1282,11 @@ async function filesList(
     fail(ctx, "validation.bad_input", "deep lists the whole Space section: give section space and no folder.", {
       field: "deep",
     });
+  const changed = o["changed"] === true;
+  if (o["changed"] !== undefined && typeof o["changed"] !== "boolean")
+    fail(ctx, "validation.bad_input", "The input is not valid.", { field: "changed" });
+  if (changed && (section !== undefined || folderId !== undefined || deep))
+    fail(ctx, "validation.bad_input", "changed looks everywhere: give no section, folder or deep.", { field: "changed" });
   const q = optStr(ctx, o, "q")?.trim().toLowerCase() ?? "";
   const { offset, limit } = pageArgs(ctx, o, PAGE_DEFAULT);
 
@@ -1256,7 +1294,11 @@ async function filesList(
   let fileRows: Row[] = [];
   let preserveOrder = false;
 
-  if (folderId) {
+  if (changed) {
+    fileRows = changedFiles(ctx, kind);
+  } else if (folderId) {
+    // a folder the caller can not see answers like one that is not there, before anything is said about Trash
+    if (!mayFind(ctx, "folder", mustFolder(ctx, folderId))) noFolder(ctx, folderId);
     liveFolder(ctx, folderId);
     const kids = liveChildren(ctx, folderId);
     folderRows = kids.folders;
@@ -1353,6 +1395,23 @@ async function filesList(
   };
   if (paged.next !== undefined) out.next = paged.next;
   return out;
+}
+
+/**
+ * What was made or changed, newest first: under the caller's own Personal root at any depth, and in every Space folder. Agents' own folders and the Agent template are setup, not work, so nothing in them
+ * counts (left out in the query, so they cannot crowd real files out of the limit).
+ */
+function changedFiles(ctx: Ctx, kind: string | undefined): Row[] {
+  return many(
+    ctx,
+    `WITH RECURSIVE down(id) AS (
+       SELECT id FROM files_folder WHERE deleted_at IS NULL AND parent_id IS NULL AND (id = ? OR (scope = 'space' AND IFNULL(root_key, '') NOT IN ('agents', 'agent_template')))
+       UNION ALL SELECT d.id FROM files_folder d JOIN down ON d.parent_id = down.id WHERE d.deleted_at IS NULL
+     )
+     SELECT f.* FROM files_file f JOIN down ON down.id = f.folder_id WHERE f.deleted_at IS NULL${kind ? " AND f.kind = ?" : ""} ORDER BY f.updated_at DESC LIMIT ${DEEP_MAX}`,
+    String(ensurePersonal(ctx).id),
+    ...(kind ? [kind] : []),
+  );
 }
 
 async function filesRecent(ctx: Ctx, input: unknown): Promise<{ files: FileOut[] }> {
@@ -1584,7 +1643,7 @@ async function filesRead(
 }> {
   ensureReady(ctx);
   const o = rec(ctx, input);
-  let file = mustFile(ctx, reqStr(ctx, o, "fileId"));
+  let file = openableFile(ctx, reqStr(ctx, o, "fileId"));
   const versionId = optStr(ctx, o, "versionId");
   if (!versionId) file = await openAtProvider(ctx, String(file.id), false);
   let blobId = String(file.blob);
@@ -1674,6 +1733,12 @@ async function folderGet(ctx: Ctx, input: unknown): Promise<{ folder: FolderOut 
   return { folder: folderOut(ctx, mustFolder(ctx, reqStr(ctx, o, "folderId"))) };
 }
 
+const inHomes = (row: { path?: unknown }): number => Number(String(row.path).startsWith("Agents/"));
+function closeness(row: { name?: unknown }, q: string): number {
+  const name = String(row.name).toLowerCase();
+  return name === q ? 0 : name.startsWith(q) ? 1 : 2;
+}
+
 async function folderSearch(ctx: Ctx, input: unknown): Promise<{ folders: FolderOut[] }> {
   ensureReady(ctx);
   const o = rec(ctx, input);
@@ -1693,7 +1758,9 @@ async function folderSearch(ctx: Ctx, input: unknown): Promise<{ folders: Folder
       if (scope === "folders") return !inChannels;
       return true;
     })
-    .filter((row) => mayFind(ctx, "folder", row)); // a folder the caller may not view is not found by its name either
+    .filter((row) => mayFind(ctx, "folder", row)) // a folder the caller may not view is not found by its name either
+    // ordinary folders before agents homes, so many matching homes (which a person is not shown) never push a real folder past the limit; then the typed name itself, then names that start with it
+    .sort((a, b) => inHomes(a) - inHomes(b) || closeness(a, q) - closeness(b, q));
   return { folders: rows.slice(0, limit).map((row) => folderOut(ctx, row)) };
 }
 
@@ -1825,12 +1892,14 @@ async function folderMove(ctx: Ctx, input: unknown): Promise<{ folder: FolderOut
   }
   if (isRoot(row)) fail(ctx, "validation.precondition_failed", "A root folder stays where it is.");
   keepsArtifact(ctx, row);
+  await keepsInAgentFolder(ctx, { type: "folder", id: String(row.id) }, String(row.id), String(dest.id));
   if (String(dest.id) === String(row.id) || underPath(dest, row)) {
     fail(ctx, "validation.precondition_failed", "A folder cannot move into itself.");
   }
   if (nameTaken(ctx, String(dest.id), String(row.name), { kind: "folder", id: String(row.id) })) {
     fail(ctx, "validation.duplicate", "That name is already in this folder.");
   }
+  await staysInHeldFolder(ctx, "folder", row.parent_id, dest.id);
   const fromParent = isNull(row.parent_id) ? undefined : String(row.parent_id);
   const oldPath = String(row.path);
   const newPath = `${String(dest.path)}/${String(row.name)}`;
@@ -2051,6 +2120,7 @@ function writeFile(ctx: Ctx, folder: Row, p: PreparedFile, taken?: Set<string>):
     name = freeName(name, (n) => nameTaken(ctx, String(folder.id), n) || (taken?.has(n) ?? false));
   if (nameTaken(ctx, String(folder.id), name) || taken?.has(name))
     fail(ctx, "validation.duplicate", "That name is already in this folder.");
+  guardPolicyName(ctx, name);
   taken?.add(name);
   let blob: { blobId: string; size: number; mime: string };
   if (p.plain !== undefined && p.hash !== undefined) {
@@ -2218,12 +2288,30 @@ async function filesWrite(
 }
 
 /**
+ * A policy file (lib/policy-files.ts) is written, made, renamed to or copied by an agent, an outside actor or a tenant's service only with a person's yes: ctx.approvedBy is the person who released
+ * the held call, and it carries down to every call that call makes. The door holds these routes already; this is the check at the write itself, so a route nobody listed cannot change the settings
+ * unheld. Host services and people are never refused here.
+ */
+export function guardPolicyName(ctx: Ctx, name: string, fileId?: string): void {
+  const p = ctx.principal;
+  // A call made by one of the settings writers (lib/policy-files.ts: agents.create, agents.update and the others whose job is an agent's settings) was cleared by that capability's own Gate, whether a person
+  // released it (approvedBy), a standing rule or the setup grant did. Every other call, direct or made by any other capability, needs a person's yes on this write.
+  if (!isPolicyFile(name) || ctx.approvedBy !== undefined || ((ctx.depth ?? 0) > 0 && isSettingsWriter(ctx.callerCap))) return;
+  if (p.kind === "person" || isHostOwnService(p)) return;
+  fail(ctx, "permission.no_grant", "This file holds an agent's tools, keys and limits. A person has to say yes before an agent changes it. Nothing was saved.", {
+    ...(fileId === undefined ? {} : { fileId }),
+    reason: "agent_settings",
+  });
+}
+
+/**
  * agent.toml in an agent's folder is that agent's settings: saving it changes the model the agent runs, the Vault keys it holds, the tools it may use and what it may spend. So a new version of a file
  * named agent.toml is written only by someone who may change that agent's settings, the same right agents.update takes (a person with Edit on the agent, or one of the Space's own agents acting for one;
  * never an outside agent). The agents module answers that, asked as the writer, before anything is written: refusing here means the file never holds settings its writer could not set, so the text in
  * Files and what the agent runs never part. A Space without the agents module has nothing that reads the file as settings, so the write goes on.
  */
 export async function guardAgentSettings(ctx: Ctx, file: Row): Promise<void> {
+  guardPolicyName(ctx, String(file.name), String(file.id));
   if (String(file.name) !== "agent.toml") return;
   const fileId = String(file.id);
   let answer: { agentId?: unknown; allowed?: unknown; reason?: unknown; message?: unknown } | null;
@@ -2295,6 +2383,7 @@ async function filesRename(ctx: Ctx, input: unknown): Promise<{ file: FileOut }>
   const name = cleanName(ctx, reqStr(ctx, o, "name"));
   const from = String(file.name);
   if (name === from) return { file: fileOutC(ctx, file) };
+  guardPolicyName(ctx, name, String(file.id));
   if (nameTaken(ctx, String(file.folder_id), name, { kind: "file", id: String(file.id) })) {
     fail(ctx, "validation.duplicate", "That name is already in this folder.");
   }
@@ -2321,6 +2410,9 @@ async function filesMove(ctx: Ctx, input: unknown): Promise<{ file: FileOut }> {
   const name = nextName === undefined ? String(file.name) : cleanName(ctx, nextName);
   const fromFolder = String(file.folder_id);
   if (fromFolder === String(dest.id) && name === String(file.name)) return { file: fileOutC(ctx, file) };
+  guardPolicyName(ctx, name, String(file.id));
+  await keepsInAgentFolder(ctx, { type: "file", id: String(file.id) }, fromFolder, String(dest.id));
+  await staysInHeldFolder(ctx, "file", fromFolder, dest.id);
   if (nameTaken(ctx, String(dest.id), name, { kind: "file", id: String(file.id) })) {
     fail(ctx, "validation.duplicate", "That name is already in this folder.");
   }
@@ -2358,6 +2450,7 @@ async function filesCopy(ctx: Ctx, input: unknown): Promise<{ file: FileOut }> {
   const file = liveFile(ctx, sourceId);
   const dest = liveFolder(ctx, reqStr(ctx, o, "toFolderId"));
   const name = cleanName(ctx, optStr(ctx, o, "name") ?? String(file.name));
+  guardPolicyName(ctx, name);
   if (nameTaken(ctx, String(dest.id), name)) fail(ctx, "validation.duplicate", "That name is already in this folder.");
   const id = nid(ctx, "fil");
   const now = ctx.now();
@@ -2409,6 +2502,7 @@ async function filesRestore(ctx: Ctx, input: unknown): Promise<{ file: FileOut }
   ensureReady(ctx);
   const o = rec(ctx, input);
   const file = mustFile(ctx, reqStr(ctx, o, "fileId"));
+  guardPolicyName(ctx, String(file.name), String(file.id));
   const toFolderId = optStr(ctx, o, "toFolderId");
   let folderId = String(file.folder_id);
   if (toFolderId !== undefined) {
@@ -2417,6 +2511,14 @@ async function filesRestore(ctx: Ctx, input: unknown): Promise<{ file: FileOut }
   } else {
     const parent = mustFolder(ctx, folderId);
     if (!isNull(parent.deleted_at)) fail(ctx, "validation.precondition_failed", "The parent folder is in Trash.");
+  }
+  // bringing back into another folder is a move: only for something in the Trash, and by the rule for taking out of an agent's folder
+  const elsewhere = folderId !== String(file.folder_id);
+  if (elsewhere) {
+    if (isNull(file.deleted_at) && isNull(mustFolder(ctx, String(file.folder_id)).deleted_at))
+      fail(ctx, "validation.precondition_failed", "That file is not in the Trash. Move it instead.");
+    await keepsInAgentFolder(ctx, { type: "file", id: String(file.id) }, String(file.folder_id), folderId);
+    await staysInHeldFolder(ctx, "file", file.folder_id, folderId);
   }
   if (!isNull(file.deleted_at) && nameTaken(ctx, folderId, String(file.name), { kind: "file", id: String(file.id) })) {
     fail(ctx, "validation.duplicate", "That name is already in this folder.");
@@ -2432,7 +2534,11 @@ async function filesRestore(ctx: Ctx, input: unknown): Promise<{ file: FileOut }
   );
   ctx.db.run("DELETE FROM files_trash WHERE id = ?", file.id);
   noteOpen(ctx, String(file.id));
-  ctx.emit("file.restored", `file/${String(file.id)}`, { fileId: String(file.id), folderId });
+  ctx.emit("file.restored", `file/${String(file.id)}`, {
+    fileId: String(file.id),
+    folderId,
+    ...(elsewhere ? { movedTo: folderId } : {}),
+  });
   return { file: fileOutC(ctx, mustFile(ctx, String(file.id))) };
 }
 
@@ -2471,6 +2577,7 @@ function purgeFile(ctx: Ctx, file: Row): void {
     ["files_markup", "file_id"],
     ["files_mark", "target_id"],
     ["files_review", "file_id"],
+    ["files_review_kept", "file_id"],
     ["files_redact_request", "file_id"],
     ["files_star", "file_id"],
     ["files_external_link", "file_id"],
@@ -2495,6 +2602,7 @@ async function filesPurge(ctx: Ctx, input: unknown): Promise<{ purged: boolean }
   const file = mustFile(ctx, reqStr(ctx, o, "fileId"));
   if (isNull(file.deleted_at))
     fail(ctx, "validation.precondition_failed", "Move the file to Trash before deleting it for good.");
+  await refuseHeld(ctx, [fileHoldItem(ctx, file)], "file");
   purgeFile(ctx, file);
   return { purged: true };
 }
@@ -2550,6 +2658,7 @@ async function folderPurge(ctx: Ctx, input: unknown): Promise<{ purged: boolean 
     fail(ctx, "validation.precondition_failed", "An agent is deleted from its own page in Trash.", {
       reason: "agent_folder",
     });
+  await refuseHeld(ctx, folderHoldItems(ctx, folder), "folder");
   purgeTrashedFolder(ctx, folder);
   return { purged: true };
 }
@@ -2570,11 +2679,22 @@ async function trashEmpty(ctx: Ctx, input: unknown): Promise<{ purged: number }>
   if (older !== undefined && older < 0)
     fail(ctx, "validation.bad_input", "The input is not valid.", { field: "olderThanDays" });
   const cutoff = older === undefined ? Number.POSITIVE_INFINITY : older * 24 * 60 * 60 * 1000;
-  const rows = many(ctx, "SELECT * FROM files_trash").filter((row) => String(row.id) === String(row.root_id));
+  const rows = many(ctx, "SELECT * FROM files_trash").filter(
+    (row) =>
+      String(row.id) === String(row.root_id) &&
+      (older === undefined || ctx.now() - num(row.deleted_at) >= cutoff),
+  );
+  // what is on legal hold stays in Trash, a folder whole when anything in it is held; the rest goes. Asked once, for all of it, before anything goes
+  const inRow = new Map(rows.map((row) => [String(row.id), holdItemsOf(ctx, row)]));
+  const { held } = await heldAmong(ctx, [...inRow.values()].flat());
   let purged = 0;
+  let kept = 0;
+  let gone = 0;
   for (const row of rows) {
-    const age = ctx.now() - num(row.deleted_at);
-    if (age < cutoff && older !== undefined) continue;
+    if (inRow.get(String(row.id))?.some((i) => held.has(i.id))) {
+      kept += 1;
+      continue;
+    }
     if (String(row.kind) === "file") {
       const file = one(ctx, "SELECT * FROM files_file WHERE id = ?", row.id);
       if (!file) {
@@ -2583,6 +2703,7 @@ async function trashEmpty(ctx: Ctx, input: unknown): Promise<{ purged: number }>
       }
       purgeFile(ctx, file);
       purged += 1;
+      gone += 1;
     } else {
       const folder = one(ctx, "SELECT * FROM files_folder WHERE id = ?", row.id);
       if (!folder) {
@@ -2594,9 +2715,20 @@ async function trashEmpty(ctx: Ctx, input: unknown): Promise<{ purged: number }>
       purgeTrashedFolder(ctx, folder);
       const after = new Set(many(ctx, "SELECT * FROM files_file").map((f) => String(f.id)));
       purged += before.filter((f) => !after.has(String(f.id))).length;
+      gone += 1;
     }
   }
+  if (kept > 0 && gone === 0) onHold(ctx, kept === 1 ? "item" : "Trash");
   return { purged };
+}
+/** What a hold may be on, for one row of Trash. */
+function holdItemsOf(ctx: Ctx, row: Row): HoldItem[] {
+  if (String(row.kind) === "file") {
+    const file = one(ctx, "SELECT * FROM files_file WHERE id = ?", row.id);
+    return file ? [fileHoldItem(ctx, file)] : [];
+  }
+  const folder = one(ctx, "SELECT * FROM files_folder WHERE id = ?", row.id);
+  return folder ? folderHoldItems(ctx, folder) : [];
 }
 
 async function filesVersions(
@@ -2605,7 +2737,7 @@ async function filesVersions(
 ): Promise<{ versions: { versionId: string; n: number; by: string; at: number; reason?: string; name?: string }[] }> {
   ensureReady(ctx);
   const o = rec(ctx, input);
-  const file = mustFile(ctx, reqStr(ctx, o, "fileId"));
+  const file = openableFile(ctx, reqStr(ctx, o, "fileId"));
   return { versions: versionsOf(ctx, String(file.id)).map(versionOut) };
 }
 

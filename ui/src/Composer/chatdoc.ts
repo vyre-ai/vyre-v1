@@ -1,4 +1,4 @@
-// The chat field's document, pure: the composer keeps its text as a string (mentions are the plain words "@Aliza") and its cursor as a character offset; the field draws that text with each mention as one
+// The chat field's document, pure: the composer keeps its text as a string (mentions are the plain words "@Alina") and its cursor as a character offset; the field draws that text with each mention as one
 // atomic chip. These functions turn the string and the mention ranges into the field's document and back, and map a character offset to a position in the document and back, so the composer's
 // logic (triggers, popups, tokens, the send payload) is the same with the new field as with the old one. No DOM here; a test drives them.
 

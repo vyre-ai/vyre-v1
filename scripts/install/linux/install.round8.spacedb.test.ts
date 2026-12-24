@@ -58,7 +58,7 @@ test("on a Mac with the server stopped the backup reads through the server image
     assert.match(
       read(path.join(dir, "docker.log")),
       new RegExp(
-        `^docker run --rm --network none --user 1000:1000 -v ${esc(path.join(dir, "data", "space"))}:/data --entrypoint node ghcr\\.io/vyre-ai/vyred@sha256:b+ --no-warnings -e [\\s\\S]*? /data space$`,
+        `^docker run --rm --network none --log-driver none --user 1000:1000 -v ${esc(path.join(dir, "data", "space"))}:/data --entrypoint node ghcr\\.io/vyre-ai/vyred@sha256:b+ --no-warnings -e [\\s\\S]*? /data space$`,
         "m",
       ),
     );
@@ -173,4 +173,14 @@ test("both installers ask the Space whether it serves its own domain through the
   };
   assert.equal(block(INSTALL), block(SERVER), "the Linux installer");
   assert.equal(block(MAC), block(SERVER), "the Mac installer");
+});
+
+test("a database copied out of a one-shot container never goes into Docker's log as well: the log would hold a second copy, almost twice the size", () => {
+  for (const script of [SERVER, INSTALL, MAC]) {
+    const copies = read(script)
+      .split("\n")
+      .filter((l) => /docker run\b.*--entrypoint node/.test(l) && /-e "(\$@|\$SPACEDB_SNAP_JS)"/.test(l));
+    assert.equal(copies.length, 2, `${script}: the two places that copy a database out`);
+    for (const l of copies) assert.match(l, /docker run --rm --network none --log-driver none /, script);
+  }
 });

@@ -526,9 +526,9 @@ for (const size of [400 * 1024, 2 * 1024 * 1024]) {
       picture[i] = x & 0xff;
     }
     const id = w.add("Letterhead.docx", docx(para("Dear {client.name},"), { "word/media/letterhead.png": picture }));
-    const out = await filled(w, id, { values: { client: { name: "Imran Ibarra" } } });
+    const out = await filled(w, id, { values: { client: { name: "Ilian Ibarra" } } });
     assert.ok(out.bytes.length > size, "the file is as large as its picture");
-    assert.deepEqual(textOf(out.bytes), ["Dear Imran Ibarra,"]);
+    assert.deepEqual(textOf(out.bytes), ["Dear Ilian Ibarra,"]);
     const back = partOf(out.bytes, "word/media/letterhead.png");
     assert.ok(back !== undefined);
     const zipped = new (createRequire(import.meta.url)("pizzip"))(out.bytes) as {
@@ -640,7 +640,7 @@ test("files and relations print as names; a link that cannot be named refuses th
 
 test("a group of values with no one text form is refused naming the field, never printed as [object Object]", async () => {
   const w = world();
-  const e = await refusedWith(w, para("Who: {client}"), { client: { name: "Imran Ibarra", city: "Northwind" } });
+  const e = await refusedWith(w, para("Who: {client}"), { client: { name: "Ilian Ibarra", city: "Northwind" } });
   assert.match(e.error.message, /client is a group of values; name one part of it, such as \{client\.name\}/);
 });
 
@@ -661,7 +661,7 @@ function customerWorld(): World {
   });
   w.recordTypes.set(REC("a1"), "customer");
   w.records.set(REC("b2"), { name: "Andrea Lindahl", email: "andrea@lindahl.example", employer: REC("a1") });
-  w.records.set(REC("c3"), { name: "Imran Ibarra", email: "imran@northwind.example" });
+  w.records.set(REC("c3"), { name: "Ilian Ibarra", email: "ilian@northwind.example" });
   w.records.set(REC("d4"), { name: "Lena Ortiz", email: "lena@northwind.example" });
   return w;
 }
@@ -681,8 +681,8 @@ test("a tag that reads through a link is fed from the linked record, one step aw
   assert.deepEqual(textOf(out.bytes), [
     "Lindahl Studio takes the Studio plan.",
     "Notices go to Andrea Lindahl at andrea@lindahl.example.",
-    "Imran Ibarra (imran@northwind.example); Lena Ortiz (lena@northwind.example); ",
-    "First reviewer: Imran Ibarra. Contact again: Andrea Lindahl.",
+    "Ilian Ibarra (ilian@northwind.example); Lena Ortiz (lena@northwind.example); ",
+    "First reviewer: Ilian Ibarra. Contact again: Andrea Lindahl.",
   ]);
   // each linked record is read once, however many tags read through it
   const reads = w.calls.filter(

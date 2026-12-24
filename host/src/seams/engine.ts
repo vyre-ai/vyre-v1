@@ -9,14 +9,19 @@ import type { EngineSessionHost } from "./engine-session.ts";
 import type { VaultPort } from "./ports.ts";
 import type { SigninRefresh } from "./signin-refresh.ts";
 
-/** Run one capability through the invoke pipeline. `as` is the person it runs for; omitted, the host's own service principal (used for the pipeline's own bookkeeping). */
-export type EngineInvoke = (cap: string, input: unknown, as?: string) => Promise<unknown>;
+/**
+ * Run one capability through the invoke pipeline. `as` is the person it runs for; omitted, the host's own service principal (used for the pipeline's own bookkeeping). `into` is the chat whose agent is
+ * given the answer (CtxSeed.into).
+ */
+export type EngineInvoke = (cap: string, input: unknown, as?: string, into?: string) => Promise<unknown>;
 
 /** What an agent posts into a chat, as the bridge builds it (modules/engine/handlers/bridge.ts AgentPost). */
 export interface EngineAgentPost {
   actingFor?: string;
   sharedKey?: boolean;
   threadId: string;
+  /** the chat the words were written in, when that is not the chat they go to (CtxSeed.from) */
+  from?: string;
   body: string;
   blocks: Array<{ type: string; v: number; data: unknown }>;
   mentions: unknown[];
@@ -76,11 +81,18 @@ export type PublishTyping = (
 
 export interface EngineHostSeam {
   /** May every one of these people do this on this resource, each on their own grants? The engine checks an answer against everyone in the chat with it (gap 6). */
+  chatLabel?(threadId: string): string | undefined;
+  /** Somebody in this chat who may use this agent that sits in it (agent-beside.ts). */
+  agentPersonIn?(threadId: string, agentId: string): string | undefined;
   mayAll?(
     people: readonly string[],
     action: { perm: string | null; level: "view" | "use" | "edit" | "manage" },
     resource: { type: string; id: string | null },
   ): boolean;
+  /** May every one of these people read this chat or channel, by the chat's own rule? Absent: nobody is known to. */
+  readsChat?(people: readonly string[], chat: { type: string; id: string | null }): boolean;
+  /** Every active person of the company, for the same check. Throws while that is not known. */
+  everyone?(): readonly string[];
   /** Forget who was allowed to watch turns, so the next piece of text asks again (a member left, a grant was revoked). */
   forgetReaders?: () => void;
   /**
@@ -92,6 +104,8 @@ export interface EngineHostSeam {
   stream?: (e: EngineStreamEvent) => void;
   /** 'host:<space>' */
   holder: string;
+  /** True when this host has the license rule: the turn engine then refuses to run a turn without an active license, and refuses when the state cannot be read. A rig that builds a host by hand leaves it off. */
+  licensed?: boolean;
   call: EngineInvoke;
   /** chat.post with the agent as the principal: a service context cannot speak as an agent. */
   postAs: (agentId: string, post: EngineAgentPost) => Promise<unknown>;
@@ -162,9 +176,17 @@ export interface EngineNodes {
 }
 
 export interface EngineHostDeps {
+  /** The Space's budget door for model steps; handed to the session opener's ports. */
+  stepBudget?: EngineSessionHost["stepBudget"];
   space: string;
   /** Each person's own authorize, for the answer check (EngineHostSeam.mayAll). */
   mayAll?: EngineHostSeam["mayAll"];
+  readsChat?: EngineHostSeam["readsChat"];
+  everyone?: EngineHostSeam["everyone"];
+  /** A chat's label, from access (chat-label.ts), for the Space's AI rule. */
+  chatLabel?: EngineHostSeam["chatLabel"];
+  /** Who in a chat may use an agent that sits in it (agent-beside.ts), for a turn somebody else there asks for. */
+  agentPersonIn?: EngineHostSeam["agentPersonIn"];
   /** The daemon's invoke pipeline. */
   invoke: Invoke;
   now?: () => number;
@@ -184,7 +206,6 @@ export interface EngineHostDeps {
   /** Bytes into a Files upload slot (files.upload_url's address), in process: a goal's files over the inline limit go up this way (modules/engine/goal-folder.ts). */
   putToSlot?: (url: string, bytes: Uint8Array) => Promise<void>;
   own?: (person: string) => boolean;
-  keyHeld?: (person: string) => boolean;
   /** Whether the person's key is in this host now, on a person's own computer too (keyHeld is only for a Space server, where it chooses the account): a turn parked on a locked Vault resumes by it. */
   keyOpen?: (person: string) => boolean;
   /** The Space's git address (host/src/seams/git-proxy.ts): a CLI engine's process pushes and fetches through it with a token of its own and never holds a GitHub token. */
@@ -227,6 +248,9 @@ export function createEngineHost(d: EngineHostDeps): EngineHostSeam {
     principal: { kind: "person" | "agent" | "service"; id: string },
     actingFor?: string,
     sharedKey?: boolean,
+    into?: string,
+    from?: string,
+    enginePost?: boolean,
   ): Promise<unknown> => {
     const r = await d.invoke(cap, input, {
       space: d.space,
@@ -234,21 +258,28 @@ export function createEngineHost(d: EngineHostDeps): EngineHostSeam {
       origin: "engine",
       ...(actingFor ? { actingFor } : {}),
       ...(sharedKey ? { sharedKey } : {}),
+      ...(into ? { into } : {}),
+      ...(from ? { from } : {}),
+      ...(enginePost ? { enginePost } : {}),
       ...(principal.kind === "service" ? { preAuth: true } : {}),
     });
     if (r.status !== "ok") throw new Error(`${cap} was held for approval`);
     return r.output;
   };
-  const call: EngineInvoke = (cap, input, as) => run(cap, input, as ? { kind: "person", id: as } : { ...SYSTEM });
+  const call: EngineInvoke = (cap, input, as, into) =>
+    run(cap, input, as ? { kind: "person", id: as } : { ...SYSTEM }, undefined, undefined, into);
   // chat.post is a keyed write: the bridge's own message id is the key, so a replay of the same reply is one post
   // An agent has no standing of its own in a Space: it speaks for the person whose turn it is, so what it may post is what that person may (the kernel answers agent_needs_actor otherwise).
-  const postAs: EngineHostSeam["postAs"] = (agentId, { actingFor, sharedKey, ...post }) =>
+  const postAs: EngineHostSeam["postAs"] = (agentId, { actingFor, sharedKey, from, ...post }) =>
     run(
       "chat.post",
       { ...post, idempotencyKey: `brg-${post.clientId}` },
       { kind: "agent", id: agentId },
       actingFor,
       sharedKey,
+      undefined,
+      from ?? post.threadId,
+      true,
     );
   // Who may watch a turn: whoever can read the thread (the same threads.get a person's own screen makes). The answer is kept a minute, so a stream of deltas asks once.
   const seen = new Map<string, { at: number; ok: Promise<boolean> }>();
@@ -310,8 +341,10 @@ export function createEngineHost(d: EngineHostDeps): EngineHostSeam {
         invoke: d.invoke,
         vault: d.vault,
         space: d.space,
+        restoreWatched: true,
         ...(d.log ? { log: d.log } : {}),
         ...(d.saveSignin ? { saveSignin: d.saveSignin } : {}),
+        ...(d.stepBudget ? { stepBudget: d.stepBudget } : {}),
         ...(d.keyHeld ? { keyHeld: d.keyHeld } : {}),
         ...(d.rehand ? { rehand: d.rehand } : {}),
       })
@@ -320,8 +353,13 @@ export function createEngineHost(d: EngineHostDeps): EngineHostSeam {
     ...(d.closing ? { closing: d.closing } : {}),
     ...(d.turns ? { turns: d.turns } : {}),
     ...(d.mayAll ? { mayAll: d.mayAll } : {}),
+    ...(d.readsChat ? { readsChat: d.readsChat } : {}),
+    ...(d.everyone ? { everyone: d.everyone } : {}),
+    ...(d.chatLabel ? { chatLabel: d.chatLabel } : {}),
+    ...(d.agentPersonIn ? { agentPersonIn: d.agentPersonIn } : {}),
     typing,
     holder: `host:${d.space}`,
+    licensed: true,
     call,
     postAs,
     ...(d.putToSlot ? { putToSlot: d.putToSlot } : {}),

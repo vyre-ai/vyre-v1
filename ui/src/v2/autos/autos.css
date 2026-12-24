@@ -1,0 +1,54 @@
+/* The Automations list. Ported from the approved prototype; colours come from tokens.css. */
+.v2-autos {
+  container-type: inline-size;
+  min-height: 100%;
+  overflow: auto;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.45;
+  text-align: left;
+  --vf-ring: transparent;
+}
+.v2-autos * { box-sizing:border-box; }
+.v2-autos button { appearance:none; font:inherit; color:inherit; background:none; border:0; padding:0; margin:0; cursor:pointer; text-align:inherit; }
+.v2-autos button:focus-visible { outline:2px solid var(--act); outline-offset:3px; border-radius:10px; }
+.v2-autos p, .v2-autos h1 { margin:0; }
+.v2-autos em { font-style:normal; }
+.v2-autos .vf { display:inline-block; flex:none; width:58px; height:58px; }
+.v2-autos .vf svg { width:100%; height:100%; }
+.v2-autos .col { max-width:1136px; margin:0 auto; padding:26px 22px 64px; }
+.v2-autos .top { text-align:right; }
+.v2-autos .lk0 { font-size:15px; }
+.v2-autos .lk0:hover, .v2-autos .lk { text-decoration:underline; text-underline-offset:4px; }
+.v2-autos h1 { font-size:28px; line-height:36px; font-weight:600; letter-spacing:-.02em; }
+.v2-autos .sub, .v2-autos .note { color:var(--ink2); margin-top:4px; }
+.v2-autos .kr { display:grid; grid-template-columns:120px minmax(0,1fr); gap:28px; margin-top:30px; }
+.v2-autos .kf { display:flex; flex-direction:column; align-items:center; gap:4px; align-self:start; padding-top:10px; text-align:center; }
+.v2-autos .kf b { font-size:15.5px; }
+.v2-autos .nof { display:grid; place-items:center; width:58px; height:58px; border-radius:50%; background:var(--field); font-weight:600; font-size:20px; }
+.v2-autos .nm { color:var(--ink2); }
+.v2-autos .rows { display:flex; flex-direction:column; min-width:0; }
+.v2-autos .rw { display:flex; align-items:center; gap:18px; width:calc(100% + 24px); padding:11px 12px; margin:0 -12px; border-radius:14px; position:relative; }
+.v2-autos .rw + .rw::before { content:""; position:absolute; left:12px; right:12px; top:0; height:1px; background:var(--line); }
+.v2-autos button.rw:hover { background:var(--hover); }
+.v2-autos button.rw:hover::before, .v2-autos button.rw:hover + .rw::before { opacity:0; }
+.v2-autos .tt { flex:1; min-width:0; display:flex; flex-direction:column; }
+.v2-autos .tt b { font-size:15.5px; font-weight:500; overflow-wrap:anywhere; }
+.v2-autos .tt em { font-size:13.5px; color:var(--ink3); overflow-wrap:anywhere; }
+.v2-autos .am { color:var(--amber); }
+.v2-autos .ai { display:inline-block; margin-right:6px; padding:0 5px; border-radius:6px; box-shadow:inset 0 0 0 1px var(--line2); font-size:11px; font-weight:600; color:var(--ink2); }
+.v2-autos .tk { position:relative; flex:none; width:150px; height:20px; border-bottom:1px solid var(--line2); }
+.v2-autos .tk i { position:absolute; bottom:-1px; width:2px; height:12px; border-radius:1px; background:var(--ink3); }
+.v2-autos .tk[data-none] { border:0; text-align:right; }
+.v2-autos .tk em { font-size:13px; color:var(--ink3); }
+.v2-autos .mr { align-self:flex-start; margin-top:6px; font-size:14px; color:var(--ink2); }
+.v2-autos .mr:hover { text-decoration:underline; text-underline-offset:4px; }
+@container (max-width:640px) {
+  .v2-autos .kr { grid-template-columns:1fr; gap:6px; }
+  .v2-autos .kf { flex-direction:row; justify-content:flex-start; padding:0; gap:10px; }
+  .v2-autos .kf .vf, .v2-autos .nof { width:32px; height:32px; }
+  .v2-autos .nof { font-size:13px; }
+  .v2-autos .tk { width:84px; }
+  .v2-autos h1 { font-size:22px; line-height:30px; }
+}

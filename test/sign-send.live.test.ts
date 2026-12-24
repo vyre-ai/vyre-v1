@@ -20,28 +20,28 @@ test("sign: send from the viewer, two signers sign without an account, the file 
     await page.getByTestId("sign-send").click();
     await page.getByTestId("sign-problem").waitFor({ timeout: 5_000 });
     assert.match(await page.getByTestId("sign-problem").innerText(), /Add the person who signs/);
-    await page.getByTestId("sign-name-0").fill("Imran Ibarra");
-    await page.getByTestId("sign-email-0").fill("imran@northwind.example");
+    await page.getByTestId("sign-name-0").fill("Ilian Ibarra");
+    await page.getByTestId("sign-email-0").fill("ilian@northwind.example");
     await page.getByTestId("sign-add").click();
     await page.getByTestId("sign-name-1").fill("Andrea Lindahl");
-    await page.getByTestId("sign-order").click(); // One after another: Imran first, then Andrea
+    await page.getByTestId("sign-order").click(); // One after another: Ilian first, then Andrea
     await page.getByTestId("sign-message").fill("Please sign before Friday.");
     await shot(page, s.shotsDir, "send-sheet-filled-dark");
     await page.getByTestId("sign-send").click();
     await page.getByTestId("sign-sheet-sent").waitFor({ timeout: 30_000 });
     // the Space has no mailbox: the sheet says so in the server's words and still gives each link
     assert.match(await page.getByTestId("sign-mail-line").innerText(), /no sending mailbox|Emailed|Copy/i);
-    const imranLink = await linkOf(page, "Imran");
+    const ilianLink = await linkOf(page, "Ilian");
     const andreaLink = await linkOf(page, "Andrea");
-    assert.notEqual(imranLink, andreaLink);
+    assert.notEqual(ilianLink, andreaLink);
     await shot(page, s.shotsDir, "send-sheet-sent-dark");
-    await page.getByTestId("sign-copy-Imran").click();
+    await page.getByTestId("sign-copy-Ilian").click();
     await page.getByTestId("sign-done").click();
     await page.getByTestId("sign-sheet-sent").waitFor({ state: "detached", timeout: 10_000 });
     // the file now says who it waits for
     await page.getByTestId("sign-bar").waitFor({ timeout: 20_000 });
     await page
-      .getByText(/Waiting for Imran and Andrea/)
+      .getByText(/Waiting for Ilian and Andrea/)
       .first()
       .waitFor({ timeout: 20_000 });
     await shot(page, s.shotsDir, "file-waiting-dark");
@@ -57,33 +57,33 @@ test("sign: send from the viewer, two signers sign without an account, the file 
     // Copy link: a new link for each person still to sign, and the old ones stop working
     await page.getByTestId("sign-bar-status-alt").click();
     await page.getByTestId("sign-links").waitFor({ timeout: 20_000 });
-    const imranNow = await linkOf(page, "Imran");
+    const ilianNow = await linkOf(page, "Ilian");
     const andreaNow = await linkOf(page, "Andrea");
-    assert.notEqual(imranNow, imranLink, "a new link");
+    assert.notEqual(ilianNow, ilianLink, "a new link");
     await shot(page, s.shotsDir, "links-again-dark");
     await page.getByTestId("sign-links-done").click();
     const stale = await s.signer({ width: 1440, height: 900 }, "dark");
-    await stale.page.goto(`${s.web.origin}${imranLink}`, { waitUntil: "load" });
+    await stale.page.goto(`${s.web.origin}${ilianLink}`, { waitUntil: "load" });
     await stale.page.getByText("This link is not valid").waitFor({ timeout: 15_000 });
     await stale.ctx.close();
 
-    // Imran: no session, the link only
-    const imran = await s.signer({ width: 1440, height: 900 }, "dark");
-    await imran.page.goto(`${s.web.origin}${imranNow}`, { waitUntil: "load" });
+    // Ilian: no session, the link only
+    const ilian = await s.signer({ width: 1440, height: 900 }, "dark");
+    await ilian.page.goto(`${s.web.origin}${ilianNow}`, { waitUntil: "load" });
     assert.equal(
-      await imran.page.evaluate(
+      await ilian.page.evaluate(
         "(function(){try{return localStorage.getItem('vyre.session.v1')}catch(e){return null}})()",
       ),
       null,
       "the signer's browser holds no session",
     );
-    await imran.page.locator(".page canvas").first().waitFor({ timeout: 30_000 });
-    await shot(imran.page, s.shotsDir, "signer-first-dark");
-    await signByTyping(imran.page, "Imran Ibarra", () => shot(imran.page, s.shotsDir, "signer-typed-dark"));
-    await shot(imran.page, s.shotsDir, "signer-done-dark");
+    await ilian.page.locator(".page canvas").first().waitFor({ timeout: 30_000 });
+    await shot(ilian.page, s.shotsDir, "signer-first-dark");
+    await signByTyping(ilian.page, "Ilian Ibarra", () => shot(ilian.page, s.shotsDir, "signer-typed-dark"));
+    await shot(ilian.page, s.shotsDir, "signer-done-dark");
     // the link is spent: the same address now says one sentence and nothing else
-    const again = await imran.ctx.newPage();
-    await again.goto(`${s.web.origin}${imranNow}`, { waitUntil: "load" });
+    const again = await ilian.ctx.newPage();
+    await again.goto(`${s.web.origin}${ilianNow}`, { waitUntil: "load" });
     await again.getByText("This link is not valid").waitFor({ timeout: 15_000 });
     assert.equal(
       await again
@@ -94,7 +94,7 @@ test("sign: send from the viewer, two signers sign without an account, the file 
       "one sentence and nothing else",
     );
     await shot(again, s.shotsDir, "signer-badlink-dark");
-    await imran.ctx.close();
+    await ilian.ctx.close();
 
     // the file waits for Andrea only
     await page

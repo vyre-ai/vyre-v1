@@ -171,6 +171,11 @@ test("the counter and the bar move with the step on show, not with what is done"
     "skipping step 3 opens step 4, and the counter says so",
   );
   assert.ok(textOf(find(root, "row-step-sessions")).includes("Skipped"));
+  assert.deepEqual(
+    steps.filter((x) => find(root, `row-step-${x.key}`)?.props["aria-current"] === "step").map((x) => x.key),
+    ["folders"],
+    "the step on show reads as the current one",
+  );
   await press(find(root, "step-back"));
   await flush();
   assert.ok(textOf(find(root, "onboarding-progress")).includes("Step 3 of 8"), "Back moves it back");

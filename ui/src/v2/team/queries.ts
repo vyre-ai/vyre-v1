@@ -1,0 +1,131 @@
+// Every read and action of the Team screen, an agent\x27s profile and New agent. People come from the built-in session.principals, so they are not listed here.
+export interface Member {
+  id: string;
+  name: string;
+  role: string;
+  team?: string;
+  /** the stored face seed: draw with this, not the id, so no two agents look alike and a team wears one colour */
+  face: string;
+  /** who made it */
+  ownerId: string;
+  status: string;
+  /** an app that joined from outside Vyre */
+  outside: boolean;
+  /** the person\x27s private assistant */
+  assistant: boolean;
+}
+export interface Profile extends Member {
+  model?: string;
+  computer: boolean;
+  tools: { allowed: string[]; denied: string[] };
+  vaultKeys: string[];
+  pausedReason?: string;
+}
+export interface Line {
+  act: string;
+  title: string;
+  asks: boolean;
+  /** why a press cannot move it */
+  locked?: string;
+  /** when "Does by itself" ends */
+  until?: number;
+  /** it asks, except here */
+  still?: string;
+}
+export interface Skill {
+  name: string;
+  summary: string;
+  own: boolean;
+}
+/** A model that can be picked for an agent. */
+export interface Model {
+  id: string;
+  /** the vendor's own short name for it, when a saved choice may use that */
+  alias?: string;
+}
+export interface Draft {
+  role: string;
+  team?: string;
+  instructions?: string;
+  /** false: no AI account answered, so the sentence is the role */
+  drafted: boolean;
+  similar: { id: string; name: string; role: string }[];
+}
+/** A chat that has this agent in it, latest first. */
+export interface Chat {
+  id: string;
+  title: string;
+  line: string;
+  at: number;
+  working: boolean;
+  /** the person\x27s one main chat with this agent */
+  main: boolean;
+  /** others are in it too */
+  shared: boolean;
+  /** the other people in it */
+  with: string[];
+  projectId?: string;
+  /** the project\x27s name, when it could be read */
+  project?: string;
+  /** what waits for this person in it */
+  ask?: string;
+}
+export interface NewAgent {
+  /** empty: the agent goes by its role */
+  name: string;
+  role: string;
+  team?: string;
+  instructions?: string;
+  /** the face, when a person picked its colour; otherwise the server makes one */
+  face?: string;
+  model?: string;
+  computer?: boolean;
+  onlyMe?: boolean;
+  key: string;
+}
+
+/** Someone in the Space as members.list answers. */
+export interface Standing {
+  id: string;
+  name: string;
+  owner: boolean;
+}
+
+export interface Queries {
+  "team.active": { in: Record<string, never>; out: { people: Standing[] } };
+  "team.suspended": { in: Record<string, never>; out: { people: Standing[] } };
+  "team.list": { in: Record<string, never>; out: { members: Member[] } };
+  "team.account": { in: void; out: { role: string } };
+  "team.profile": { in: { id: string }; out: Profile };
+  "team.lines": { in: { id: string }; out: { lines: Line[] } };
+  "team.skills": { in: { id: string }; out: { skills: Skill[] } };
+  "team.models": { in: { id: string }; out: { models: Model[] } };
+  "team.taught": { in: { id: string }; out: { lines: string[] } };
+  "team.chats": { in: { id: string }; out: { chats: Chat[] } };
+  "team.projects": { in: Record<string, never>; out: { names: Record<string, string> } };
+  /** what waits for this person, by the chat it is asked in */
+  "team.asks": { in: Record<string, never>; out: { asks: { thread: string; text: string }[] } };
+  /** the line that lets a Claude Code on someone's computer join this Space */
+  "team.join_line": { in: Record<string, never>; out: { url: string; claudeCode: string } };
+  /** An app that asked to join since the line was read: it waits for a yes. */
+  "team.waiting": { in: Record<string, never>; out: { asking: boolean } };
+}
+export interface Actions {
+  "team.draft": { in: { sentence: string }; out: Draft };
+  "team.create": { in: NewAgent; out: { id: string } };
+  "team.role": { in: { id: string; role: string }; out: { ok: true } };
+  "team.join": { in: { id: string; team: string }; out: { ok: true } };
+  "team.line": { in: { id: string; act: string; asks: boolean }; out: { ok: true } };
+  /** an empty model goes back to the usual one */
+  "team.model": { in: { id: string; model: string }; out: { ok: true } };
+  "team.teach": { in: { id: string; line: string }; out: { ok: true } };
+  "team.forget": { in: { id: string; line: string }; out: { ok: true } };
+  "team.pause": { in: { id: string }; out: { ok: true } };
+  "team.resume": { in: { id: string }; out: { ok: true } };
+  "team.remove": { in: { id: string }; out: { ok: true } };
+  "team.suspend": { in: { id: string }; out: { ok: true } };
+  "team.letback": { in: { id: string }; out: { ok: true } };
+  /** the person\x27s main chat with the agent, found or made */
+  "team.main": { in: { id: string }; out: { threadId: string } };
+  "team.post": { in: { threadId: string; text: string; key: string }; out: { ok: true } };
+}

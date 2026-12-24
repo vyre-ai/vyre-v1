@@ -48,8 +48,9 @@ test("no-inference-for-listener: 50 scripted messages give turns only to the lea
       ...(m.depth === undefined ? {} : { depth: m.depth }),
       ...(m.author.kind === "agent" ? { asker: "dana" } : {}),
     });
+    // each is answered before the next is sent, so one message is one turn (messages that wait together are read in one: turn-engine.one-wake.test.ts)
+    await engine.idle("T");
   }
-  await engine.idle("T");
   const ran = (id: string): number => p.sessions.filter((s) => s.spec.agent.id === id).length;
   assert.ok(wantLead > 0 && wantDocs > 0 && wantBilling > 0, "the table exercises all three");
   assert.equal(ran("intake"), wantLead);

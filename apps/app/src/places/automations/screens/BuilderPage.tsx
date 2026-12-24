@@ -130,6 +130,7 @@ export function BuilderPage({
       key={a.id}
       a={a}
       {...(canEdit !== undefined ? { canEdit } : {})}
+      unkept={(q.data as { unkept?: boolean }).unkept === true}
       serverDraft={serverDraft ?? null}
       proposal={proposal ?? null}
       versions={versions.status === "ready" ? versions.data.versions : []}
@@ -155,6 +156,7 @@ interface ServerProposal {
 function Body({
   a,
   canEdit,
+  unkept,
   serverDraft,
   proposal,
   versions,
@@ -166,6 +168,8 @@ function Body({
 }: {
   a: GetOut["automation"];
   canEdit?: boolean;
+  /** from before Vyre kept who wrote the steps: a person can say they are theirs */
+  unkept: boolean;
   serverDraft: ServerDraft | null;
   proposal: ServerProposal | null;
   versions: VersionsOut["versions"];
@@ -235,6 +239,7 @@ function Body({
   }, [data, a.id]);
   const [note, setNote] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [landed, setLanded] = useState<{ sent: Definition; version: number } | null>(null);
   const [picker, setPicker] = useState<{ after: string | null; x: number; y: number } | null>(null);
   const [connectOpen, setConnectOpen] = useState(false);
   // what Connect an app lists, decided on the server: the Vault items this person may use whose app their Assistant can set up
@@ -393,7 +398,8 @@ function Body({
         // an Off one is its own draft: what was sent is now the Automation
         rev.current = null;
         base.current = out.automation.version;
-        setDraft((now) => (now === sent ? null : now));
+        // the copy on screen stays until that version has been read back, else the old steps show for a moment
+        setLanded({ sent, version: out.automation.version });
         if (draft === sent) undo.current = [];
       }
     } catch (e) {
@@ -411,6 +417,11 @@ function Body({
     }
     setSaving(false);
   }, [draft, saving, conflict, locked, refused, data, a.id, a.version]);
+  useEffect(() => {
+    if (!landed || a.version < landed.version) return;
+    setDraft((now) => (now === landed.sent ? null : now));
+    setLanded(null);
+  }, [landed, a.version]);
   // every edit is saved as a draft after a short pause: no Save button. A On Automation's edit stays a draft until Make live
   const [savedDraft, setSavedDraft] = useState<Definition | null>(
     a.status === "on" && serverDraft ? serverDraft.definition : null,
@@ -615,6 +626,14 @@ function Body({
   }, [draft, savedDraft, saving, data, a.id, a.version, errors, model]);
 
   const flash = (t: string): void => setNote(t);
+  const confirmMine = async (): Promise<void> => {
+    try {
+      await data.call("automations.confirm_mine", { automationId: a.id, expectedVersion: a.version });
+      setNote("These steps are yours now.");
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : "That did not work. Try again.");
+    }
+  };
   // drop this screen's copy only: after a conflict the server's draft may be someone else's and stays
   const dropLocal = (): void => {
     rev.current = null;
@@ -666,7 +685,7 @@ function Body({
   const keepMineAsCopy = async (): Promise<void> => {
     if (!draft) return;
     try {
-      await data.call("automations.create", { name: `${a.name} (my edits)`, definition: draft });
+      await data.call("automations.create", { name: `${a.name} (my edits)`, definition: draft, copyOf: a.id });
       flash("Your edits are kept as a copy in your Automations");
       dropLocal();
     } catch (e) {
@@ -1208,6 +1227,18 @@ function Body({
         <Text style={[look.quiet, s.note]} testID="read-only-note">
           You can read this Automation. Only people who can edit Space Automations can change it.
         </Text>
+      ) : null}
+      {unkept && !locked && !phone && !draft && !proposal && tab === "steps" ? (
+        <View style={s.conflict} testID="steps-unkept">
+          <Text style={look.body}>
+            This automation is from before Vyre kept who wrote its steps. Read them. If they are yours, its runs can change files behind pages others see.
+          </Text>
+          <View style={s.conflictRow}>
+            <Pressable testID="steps-are-mine" accessibilityRole="button" onPress={() => void confirmMine()}>
+              <Text style={look.btnText}>These steps are mine</Text>
+            </Pressable>
+          </View>
+        </View>
       ) : null}
       {note ? (
         <Text style={[look.quiet, s.note]} testID="builder-note">

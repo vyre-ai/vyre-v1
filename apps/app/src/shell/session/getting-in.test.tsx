@@ -107,8 +107,8 @@ const KNOWN = {
       name: "Northwind",
       spaceId: "spc_01NORTH",
       kind: "team",
-      person: "Imran Ibarra",
-      username: "imran",
+      person: "Ilian Ibarra",
+      username: "ilian",
       via: "app",
       usedAt: 2000,
     },
@@ -150,7 +150,7 @@ test("opening Vyre shows the Spaces this device has used; a signed-out one opens
     const user = await until(root, "si-user");
     assert.equal(
       (user.props as { value?: string }).value,
-      "imran",
+      "ilian",
       "the username it last signed in with is already there",
     );
     await press(find(root, "back"));

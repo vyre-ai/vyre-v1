@@ -72,6 +72,7 @@ export default defineManifest({
       tool: "engineer",
     }),
     write("backup.config_set", "Set the backup target and schedule (one switch)", {
+      gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
       in: { target, schedule: t.str({ examples: ["0 3 * * *"] }), enabled: t.bool() },
       out: { ok: t.bool() },
       perm: "server.backups",
@@ -94,10 +95,7 @@ export default defineManifest({
       level: "manage",
       run: { kind: "backup", stoppable: true },
       emits: ["backup.completed", "backup.failed"],
-      gate: {
-        act: "none",
-        reason: "destination is chosen by an admin in the backup config; nothing is shared with a person",
-      },
+      gate: { act: "send" },
       tool: "engineer",
       team: true,
     }),

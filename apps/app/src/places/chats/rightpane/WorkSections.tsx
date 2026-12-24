@@ -31,6 +31,7 @@ import {
   terminalsHead,
   whoseSide,
 } from "./work-model.ts";
+import { closingWords } from "./open-words.ts";
 import type { BrowserData, BrowserView, WorkspaceData, WorkspaceView } from "./work-model.ts";
 
 /** Is the new layout wanted: the browser half is bound, or the workspace is and the agent has no legacy desktop computer. An agent that still has one keeps today's Computer tab until the browser half is bound. */
@@ -41,7 +42,8 @@ export const usesWorkModel = (d: {
 }): boolean => d.browser !== undefined || (d.workspace !== undefined && (d.agent?.computerId ?? "") === "");
 
 type Watched<V> = { status: "none" } | { status: "loading" } | { status: "ready"; view: V };
-function useWatched<V>(
+/** The live read of an agent's workspace or browser, for every place that shows it. */
+export function useWatched<V>(
   src: { watch(agentId: string, on: (v: V) => void): () => void } | undefined,
   agentId: string,
 ): Watched<V> {
@@ -319,11 +321,16 @@ export function WorkSections({ deps, window }: { deps: PaneDeps; window?: Virtua
         });
         for (const sx of g.rows) {
           const w = sessionWords(sx, asleep, { me: data.me?.id, nameOf: data.nameOf });
+          const closes = closingWords(
+            v.open?.find((o) => o.kind === "terminal" && o.id === sx.terminalId),
+            clock.now,
+          );
+          const line = [sx.lastCommand ? `$ ${sx.lastCommand}` : undefined, closes].filter(Boolean).join(" \u00b7 ");
           entries.push({
             key: `session-${sx.terminalId ?? sx.name}`,
             type: "row",
             title: sessionTitle(sx),
-            ...(sx.lastCommand ? { note: `$ ${sx.lastCommand}` } : {}),
+            ...(line ? { note: line } : {}),
             leading: (
               <View style={st.dotLead}>
                 <Dot tone={w.dot} />
@@ -375,6 +382,20 @@ export function WorkSections({ deps, window }: { deps: PaneDeps; window?: Virtua
           testID: `job-${j.jobId}`,
         });
       }
+      // what it is serving: a row for each port something listens on
+      for (const p of v.open?.filter((o) => o.kind === "server") ?? [])
+        entries.push({
+          key: p.id,
+          type: "row",
+          title: p.name,
+          note: "Listening",
+          leading: (
+            <View style={st.dotLead}>
+              <Dot tone="run" />
+            </View>
+          ),
+          testID: p.id,
+        });
       // no computer can open one at all: the one plain line, no row that could not open and no picture that pretends to sleep
       if (groups.length === 0 && noComputer)
         entries.push({
@@ -580,6 +601,18 @@ export function WorkSections({ deps, window }: { deps: PaneDeps; window?: Virtua
     canRemove: canManageComputers,
     open: data.nav.openComputerInConsole ? () => data.nav.openComputerInConsole?.(older) : undefined,
   });
+  // the tabs it opened itself, in its own browser or in a person's Chrome
+  for (const t of wsView?.open?.filter((o) => o.kind === "tab") ?? [])
+    entries.push({
+      key: `tab-${t.id}`,
+      type: "row",
+      title: t.name,
+      note: [t.where === "own" ? "In your Chrome" : undefined, closingWords(t, clock.now)]
+        .filter(Boolean)
+        .join(" \u00b7 "),
+      leading: <LeadIcon name="globe" />,
+      testID: `tab-${t.id}`,
+    });
   if (older !== "" && removeOlder.length > 0) {
     entries.push({ key: "l-older", type: "block", node: <SectionHead text="Older desktop" /> });
     entries.push({

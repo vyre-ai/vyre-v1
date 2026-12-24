@@ -108,3 +108,31 @@ test("typing saves a new version after a pause; the row says Saved with its numb
     restore();
   }
 });
+
+test("an ordinary note saves with files.write after files.save says to use it, from the version it started from, and Undo still goes back", async () => {
+  const restore = installDom();
+  try {
+    const r = rig("# Hi\n", 5);
+    const call = async (cap: string, input: unknown): Promise<unknown> => {
+      if (cap === "files.save") {
+        r.calls.push({ cap, input: input as Record<string, unknown> });
+        throw Object.assign(new Error("not a guidance file"), { code: "validation.precondition_failed", details: { use: "files.write" } });
+      }
+      if (cap !== "files.write") return r.call(cap, input);
+      const i = input as { content: { text: string } };
+      const out = (await r.call("files.save", { ...i, text: i.content.text })) as { n: number; versionId: string };
+      r.calls.at(-1)!.cap = "files.write";
+      return { file: { version: out.n }, versionId: out.versionId };
+    };
+    const root = await mount(createRoot, <FileMarkdownEditor call={call} fileId="f1" name="notes.md" text={"# Hi\n"} version={5} startView="raw" />);
+    await act(async () => {
+      (find(root, "markdown-editor-raw-text").props.onChange as (e: unknown) => void)({ target: { value: "# Hi\n\nTyped.\n" } });
+    });
+    await wait(1100);
+    assert.equal(r.now(), "# Hi\n\nTyped.\n");
+    assert.equal(r.calls.find((c) => c.cap === "files.write")!.input["baseVersion"], 5);
+    assert.match(textOf(find(root, "file-md-status")), /Saved .* v6/);
+  } finally {
+    restore();
+  }
+});

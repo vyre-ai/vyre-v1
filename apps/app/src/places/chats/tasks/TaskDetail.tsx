@@ -47,7 +47,7 @@ import { dueEntries, failure, priorityEntries, withVersion } from "./actions.ts"
 import { ConflictCard } from "./Conflict.tsx";
 import { clashFrom, keptPatch, LIST_NOTES, leftOut, mergeClash, mergeList } from "./conflict.ts";
 import type { Clash } from "./conflict.ts";
-import { dueLabel, holderOf, isOpenState, planOrder, PRIORITIES } from "./model.ts";
+import { answeredWords, dueLabel, holderOf, isOpenState, planOrder, PRIORITIES } from "./model.ts";
 import type { IndexOut, TaskFull, TaskRow, Who } from "./model.ts";
 import { faceKind, LiveWords, TextMenu, useLiveTurn, webProps } from "./parts.tsx";
 import { activityOf, taskLines } from "./activity.ts";
@@ -1487,17 +1487,19 @@ function AnswerBlock({
 }): ReactElement {
   const [own, setOwn] = useState("");
   const q = task.blocks.find((b) => b.type === "question")?.data as
-    | { question?: string; options?: Array<{ label?: string; hint?: string } | string> }
+    | { question?: string; options?: Array<{ key?: string; label?: string; hint?: string } | string>; allowOther?: boolean }
     | undefined;
   const options = (q?.options ?? []).map((o) => (typeof o === "string" ? { label: o } : o));
   const answered = task.workingNotes["answer"];
-  const send = (answer: string): void => {
+  const send = (answer: string | { keys: string[] }): void => {
     void run("tasks.act", { action: "answer", answer });
   };
   if (!isOpenState(task.state as TaskState))
     return (
       <Block title={`${nameOf(task.createdBy)} asks`}>
-        <Text style={st.doneLine}>{answered ? `Answered: ${answered}` : stateTitle(task.state as TaskState)}</Text>
+        <Text style={st.doneLine}>
+          {answered ? `Answered: ${answeredWords(answered, options)}` : stateTitle(task.state as TaskState)}
+        </Text>
       </Block>
     );
   const rows: ReactElement[] = [];
@@ -1508,7 +1510,7 @@ function AnswerBlock({
         accessibilityRole="radio"
         accessibilityLabel={o.label ?? ""}
         testID={`task-option-${o.label}`}
-        onPress={() => send(o.label ?? "")}
+        onPress={() => send(o.key ? { keys: [o.key] } : (o.label ?? ""))}
         style={({ hovered }: { hovered?: boolean }) => [
           st.option,
           hovered === true && { backgroundColor: "var(--hover)" as string },
@@ -1523,21 +1525,23 @@ function AnswerBlock({
     <Block title={`${nameOf(task.createdBy)} asks`}>
       {q?.question && q.question !== task.title ? <Text style={st.body}>{q.question}</Text> : null}
       {rows}
-      <View style={st.option}>
-        <View style={st.radio} />
-        <TextInput
-          accessibilityLabel="Your own answer"
-          testID="task-own-answer"
-          placeholder="Your own answer"
-          placeholderTextColor="var(--ink-3)"
-          value={own}
-          onChangeText={setOwn}
-          onSubmitEditing={() => {
-            if (own.trim()) send(own.trim());
-          }}
-          style={st.inline}
-        />
-      </View>
+      {q?.allowOther === false && options.length > 0 ? null : (
+        <View style={st.option}>
+          <View style={st.radio} />
+          <TextInput
+            accessibilityLabel="Your own answer"
+            testID="task-own-answer"
+            placeholder="Your own answer"
+            placeholderTextColor="var(--ink-3)"
+            value={own}
+            onChangeText={setOwn}
+            onSubmitEditing={() => {
+              if (own.trim()) send(own.trim());
+            }}
+            style={st.inline}
+          />
+        </View>
+      )}
     </Block>
   );
 }

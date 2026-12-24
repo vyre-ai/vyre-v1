@@ -69,8 +69,8 @@ export const northwind: SampleSpace = {
   id: "northwind",
   name: "Northwind",
   mailboxes: [
-    box("mbx_work", "personal", "Work Gmail", "imran@northwind.example", "space"),
-    box("mbx_pers", "personal", "Personal", "imran.ibarra@mail.example", "private"),
+    box("mbx_work", "personal", "Work Gmail", "ilian@northwind.example", "space"),
+    box("mbx_pers", "personal", "Personal", "ilian.ibarra@mail.example", "private"),
     box("mbx_hello", "shared", "hello@", "hello@northwind.example", "space"),
     box("mbx_support", "shared", "support@", "support@northwind.example", "space"),
     box("mbx_portal", "shared", "Client portal", "/hooks/portal", "space"),
@@ -78,7 +78,7 @@ export const northwind: SampleSpace = {
   ],
   numbers: [NW_NUM, NW_BILL],
   numberInfo: { [NW_BILL]: { label: "Billing's number", group: "agent" } },
-  // organisations, do-not-disturb, a bounced email and the agents' drafts, as the prototype's Inbox shows them
+  // organizations, do-not-disturb, a bounced email and the agents' drafts, as the prototype's Inbox shows them
   extras: {
     elena: { org: "Rivera Holdings" },
     marcus: { org: "Pruitt & Co.", draftReady: true },
@@ -111,7 +111,7 @@ export const northwind: SampleSpace = {
       "Dana Whitfield",
       95,
       "call",
-      "Voicemail · 0:42 · Hi Imran, it is Dana at Whitfield. Calling about the renewal quote.",
+      "Voicemail · 0:42 · Hi Ilian, it is Dana at Whitfield. Calling about the renewal quote.",
       { mailboxIds: [NW_NUM], unreadCount: 1 },
     ),
     contact(
@@ -311,7 +311,7 @@ export const northwind: SampleSpace = {
       title: "Work Google",
       color: "#5B5BD6",
       provider: "google",
-      ownerId: "usr_imran",
+      ownerId: "usr_ilian",
       personal: false,
       state: "syncing",
     },
@@ -320,7 +320,7 @@ export const northwind: SampleSpace = {
       title: "Microsoft",
       color: "#1F9DB4",
       provider: "microsoft",
-      ownerId: "usr_imran",
+      ownerId: "usr_ilian",
       personal: false,
       state: "syncing",
     },
@@ -329,7 +329,7 @@ export const northwind: SampleSpace = {
       title: "Personal",
       color: "#C07A22",
       provider: "google",
-      ownerId: "usr_imran",
+      ownerId: "usr_ilian",
       personal: true,
       state: "syncing",
     },
@@ -340,7 +340,7 @@ export const harbor: SampleSpace = {
   id: "harbor",
   name: "Harbor Studio",
   mailboxes: [
-    box("mbx_h_mine", "personal", "Studio Gmail", "imran@harborstudio.example", "space"),
+    box("mbx_h_mine", "personal", "Studio Gmail", "ilian@harborstudio.example", "space"),
     box("mbx_h_hello", "shared", "hello@", "hello@harborstudio.example", "space"),
   ],
   numbers: [],
@@ -380,7 +380,7 @@ export const harbor: SampleSpace = {
       title: "Studio",
       color: "#2E9A78",
       provider: "google",
-      ownerId: "usr_imran",
+      ownerId: "usr_ilian",
       personal: false,
       state: "syncing",
     },

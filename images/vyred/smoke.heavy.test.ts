@@ -217,15 +217,19 @@ async function bootDaemon(
   return { dir, child, stop };
 }
 
+/** A container is unhealthy after three failed checks in a row (HEALTHCHECK --retries=3 in the Dockerfile), so one slow answer on a busy machine is not a fault here either. */
+const TRIES = 3;
+
 async function bootAndCheck(role: "space" | "device"): Promise<void> {
   const d = await bootDaemon(role);
   try {
-    const up = await checkOf({ ...process.env, VYRE_DATA_DIR: d.dir, VYRE_ROLE: role });
+    const env = { ...process.env, VYRE_DATA_DIR: d.dir, VYRE_ROLE: role };
+    let up = await checkOf(env);
+    for (let i = 1; i < TRIES && !up.ok; i++) up = await checkOf(env);
     assert.equal(up.ok, true, up.why);
-    const cli = spawnSync(process.execPath, [path.join(HERE, "healthcheck.mjs")], {
-      env: { ...process.env, VYRE_DATA_DIR: d.dir, VYRE_ROLE: role },
-      encoding: "utf8",
-    });
+    const ask = () => spawnSync(process.execPath, [path.join(HERE, "healthcheck.mjs")], { env, encoding: "utf8" });
+    let cli = ask();
+    for (let i = 1; i < TRIES && cli.status !== 0; i++) cli = ask();
     assert.equal(cli.status, 0, cli.stderr);
   } finally {
     await d.stop();

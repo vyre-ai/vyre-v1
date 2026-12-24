@@ -11,6 +11,7 @@ import { payloadOf } from "../../../kernel/src/store/projection.ts";
 import type { Tx } from "../../../kernel/src/store/projection.ts";
 import type { Store, TypeDef } from "../../../kernel/src/store/types.ts";
 import type { ReadQuery, StoredEvent } from "../../../kernel/src/log/types.ts";
+import { formWrites } from "./form-writes.ts";
 import { mapError } from "./write.ts";
 import type { RecordRow, WriteCtx, WriteHandlers } from "./write.ts";
 
@@ -336,9 +337,11 @@ export function createHistoryHandlers(deps: HistoryDeps): HistoryHandlers {
         const kindOf = new Map(d.fields.map((f) => [f.name, f.kind]));
         const all = need(ctx, input.type, input.recordId);
         const out: ActivityEntry[] = [];
+        const byForm = formWrites(tx, input.type, input.recordId);
         all.forEach((s, i) => {
           const e = s.event;
-          const base = { actor: e.actor, at: payloadOf<Payload>(e).at ?? e.at };
+          const at = payloadOf<Payload>(e).at ?? e.at;
+          const base = { actor: byForm(e.actor, at) ? "form" : e.actor, at };
           if (s.kind === "created") {
             out.push({ id: `${e.id}`, kind: "created", ...base });
             return;

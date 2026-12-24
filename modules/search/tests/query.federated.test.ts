@@ -11,7 +11,7 @@ const NOTES = [
     noteId: "nte_mine",
     owner: "usr_dana",
     shared: [] as string[],
-    title: "Weinberger intake call",
+    title: "Halloway intake call",
     body: "Send the Lawmatics field list by Wed",
   },
   {
@@ -158,4 +158,21 @@ test("an agent the searcher can see is found by its words in name or role, once 
   assert.deepEqual(p.hits(out, "zzz"), []);
   assert.deepEqual(p.hits(out, ""), []);
   assert.deepEqual(p.input!("quill"), { limit: 200 });
+});
+
+test("the search box finds a private chat by its words: it does not have every message compared by meaning on each letter", async () => {
+  const h = harness({
+    respond: {
+      "chat.search": () => ({ hits: [{ threadId: "thr_1", snippet: "the newsletter", at: 5, thread: { kind: "chat", title: "Mail plan" } }] }),
+    },
+  });
+  const out = await query(h.ctx, { q: "newsletter" });
+  assert.deepEqual(
+    out.hits.map((x) => [x.kind, x.id]),
+    [["chat", "thr_1"]],
+  );
+  assert.deepEqual(
+    h.calls("chat.search").map((c) => c.input),
+    [{ q: "newsletter", limit: 5, mode: "keyword" }],
+  );
 });

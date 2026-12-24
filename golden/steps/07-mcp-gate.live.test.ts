@@ -110,12 +110,21 @@ test("the daemon MCP endpoint initializes and an agent tool call reaches the Gat
     const requested = (await s.events(false)).filter((event) => event.type === "gate.requested");
     assert.equal(requested.length, 1);
     assert.notEqual(requested[0]?.traceId, s.trace, "the MCP-held call keeps its own trace");
-    expectStatus(await s.call("tasks.act", admin, { taskId: holds[0].taskId, action: "approve" }), 200, "tasks.act");
-    const sent = expectStatus(
-      await s.call("mail.message.list", admin, { mailboxId, direction: "out" }),
+    // the yes names the card that was read: Allow without it is refused
+    const { digest } = expectStatus(await s.call("tasks.get", admin, { taskId: holds[0].taskId }), 200, "tasks.get").task;
+    expectStatus(
+      await s.call("tasks.act", admin, { taskId: holds[0].taskId, action: "approve", digest }),
       200,
-      "mail.message.list",
-    ).messages as { status: string }[];
+      "tasks.act",
+    );
+    const outgoing = async () =>
+      (
+        expectStatus(await s.call("mail.message.list", admin, { mailboxId }), 200, "mail.message.list").messages as {
+          direction: string;
+          status: string;
+        }[]
+      ).filter((message) => message.direction === "out");
+    const sent = await outgoing();
     assert.equal(sent.length, 1);
     assert.equal(sent[0]?.status, "sent");
 
@@ -154,11 +163,7 @@ test("the daemon MCP endpoint initializes and an agent tool call reaches the Gat
       expectStatus(await s.call("gate.expire", admin, { holdId: pending[0].id }), 200, "gate.expire").outcome,
       "dropped",
     );
-    const unchanged = expectStatus(
-      await s.call("mail.message.list", admin, { mailboxId, direction: "out" }),
-      200,
-      "mail.message.list",
-    ).messages;
+    const unchanged = await outgoing();
     assert.equal(unchanged.length, 1);
   } finally {
     await s.stop();

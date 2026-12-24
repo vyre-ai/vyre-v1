@@ -10,10 +10,12 @@ export const handlers: Handlers<HandlerCtx> = {
   "talk.connect": async (ctx) => { throw new VyreErr(notImplemented("talk.connect", ctx.trace)); },
   "talk.disconnect": async (ctx) => { throw new VyreErr(notImplemented("talk.disconnect", ctx.trace)); },
   "talk.session": async (ctx) => { throw new VyreErr(notImplemented("talk.session", ctx.trace)); },
+  "talk.session_end": async (ctx) => { throw new VyreErr(notImplemented("talk.session_end", ctx.trace)); },
   "talk.space.check": async (ctx) => { throw new VyreErr(notImplemented("talk.space.check", ctx.trace)); },
   "talk.space.configure": async (ctx) => { throw new VyreErr(notImplemented("talk.space.configure", ctx.trace)); },
   "talk.space.connect": async (ctx) => { throw new VyreErr(notImplemented("talk.space.connect", ctx.trace)); },
   "talk.space.disconnect": async (ctx) => { throw new VyreErr(notImplemented("talk.space.disconnect", ctx.trace)); },
   "talk.space.status": async (ctx) => { throw new VyreErr(notImplemented("talk.space.status", ctx.trace)); },
+  "talk.speak": async (ctx) => { throw new VyreErr(notImplemented("talk.speak", ctx.trace)); },
   "talk.status": async (ctx) => { throw new VyreErr(notImplemented("talk.status", ctx.trace)); },
 };

@@ -150,40 +150,63 @@ export async function followRecord(
   opts: { sweep?: boolean } = {},
 ): Promise<boolean> {
   if (!ctx.call) return false;
+  const refused = await follow(ctx, { type: "folder", id: folderId }, recordId);
+  if (!refused) return true;
+  const { code, why } = refused;
+  // a Personal Space has no sharing at all (access.audience_set answers permission.needs_team there): there is nothing for a folder to follow, which is not a refusal and closes nothing
+  if (code === "permission.needs_team") return false;
+  if (!code.startsWith("permission.")) {
+    ctx.log.warn(
+      "projects: a folder could not follow its record yet (not a refusal of rights); it is tried again",
+      { folderId, recordId, error: why },
+    );
+    return false;
+  }
+  ctx.log.warn("projects: a folder could not follow its record", { folderId, recordId, error: why });
+  // the boot sweep only tries again: it never closes a folder; the host's consumer acts on the event of a real refusal made by a person's or a service's own call
+  if (opts.sweep) return false;
+  ctx.emit("project.folder_unfollowed", `folder/${folderId}`, {
+    folderId,
+    recordId,
+    by: ctx.principal.id,
+    why: `${code}: ${why}`.slice(0, 200),
+  });
+  return false;
+}
+/** Ask that a folder or a project follow its record. Null when it does; else why it could not. */
+async function follow(
+  ctx: ProjectsCtx,
+  resource: { type: "folder" | "project"; id: string },
+  recordId: string,
+): Promise<{ code: string; why: string } | null> {
   for (let attempt = 0; ; attempt++) {
     try {
-      await ctx.call("access.audience_set", { resource: { type: "folder", id: folderId }, follows: recordId });
-      return true;
+      await ctx.call!("access.audience_set", { resource, follows: recordId });
+      return null;
     } catch (e) {
       const code = codeOf(e);
-      const why = e instanceof Error ? e.message.slice(0, 200) : code;
-      // a Personal Space has no sharing at all (access.audience_set answers permission.needs_team there): there is nothing for a folder to follow, which is not a refusal and closes nothing
-      if (code === "permission.needs_team") return false;
-      // anything but a refusal of rights (a neighbour down, a busy database, a record gone) is tried again with a short backoff, then left for the next sweep: the folder is never changed for it
+      // anything but a refusal of rights (a neighbour down, a busy database, a record gone) is tried again with a short backoff, then left for the next sweep
       if (!code.startsWith("permission.")) {
         const wait = FOLLOW_BACKOFF_MS[attempt];
         if (wait !== undefined) {
           await new Promise((r) => setTimeout(r, wait));
           continue;
         }
-        ctx.log.warn(
-          "projects: a folder could not follow its record yet (not a refusal of rights); it is tried again",
-          { folderId, recordId, error: why },
-        );
-        return false;
       }
-      ctx.log.warn("projects: a folder could not follow its record", { folderId, recordId, error: why });
-      // the boot sweep only tries again: it never closes a folder; the host's consumer acts on the event of a real refusal made by a person's or a service's own call
-      if (opts.sweep) return false;
-      ctx.emit("project.folder_unfollowed", `folder/${folderId}`, {
-        folderId,
-        recordId,
-        by: ctx.principal.id,
-        why: `${code}: ${why}`.slice(0, 200),
-      });
-      return false;
+      return { code, why: e instanceof Error ? e.message.slice(0, 200) : code };
     }
   }
+}
+/**
+ * A project follows its record: it is open to exactly who may see the record page (and the people with a role on it), so closing the page closes the project. Only the host's own services may ask
+ * (access.audience_set follows), so call this from a consumer or a sweep. A Personal Space has no sharing (permission.needs_team): nothing to follow. Returns false when it could not, to be tried again.
+ */
+export async function followProject(ctx: ProjectsCtx, projectId: string, recordId: string): Promise<boolean> {
+  if (!ctx.call) return false;
+  const refused = await follow(ctx, { type: "project", id: projectId }, recordId);
+  if (!refused || refused.code === "permission.needs_team") return true;
+  ctx.log.warn("projects: a project could not follow its record", { projectId, recordId, error: refused.why });
+  return false;
 }
 /** The code of an error thrown by a call, if it has one. */
 export const codeOf = (e: unknown): string => {
@@ -740,6 +763,21 @@ export async function readRecord(ctx: ProjectsCtx, p: Project): Promise<Record<s
   });
   return r.record?.fields ?? {};
 }
+/**
+ * The record fields to show with a project the caller has already been let into (visible). A project role is a grant on the project, its folder and its channel, not on the record, so a record
+ * page closed to the people added refuses a member who was not added to it: they keep the project, shown with its name and no other field, and one closed record never fails their whole list.
+ * The name comes from the project's folder, which carries the title and follows it (handlers/folders.ts followName). Both reads stay the caller's own, so nobody is shown more than they may open themselves.
+ */
+export async function shownFields(ctx: ProjectsCtx, p: Project): Promise<Record<string, unknown>> {
+  try {
+    return await readRecord(ctx, p);
+  } catch (e) {
+    if (codeOf(e) !== "permission.no_grant" && codeOf(e) !== "permission.not_found") throw e;
+    if (!p.folderId) return {};
+    const { folder } = await tolerant<{ folder?: { name?: string } }>(ctx, "files.folder.get", { folderId: p.folderId }, {});
+    return folder?.name ? { title: folder.name } : {};
+  }
+}
 export async function writeRecord(ctx: ProjectsCtx, p: Project, patch: Record<string, unknown>): Promise<void> {
   await call(ctx, "records.update", { type: p.type, recordId: p.recordId, patch });
 }
@@ -766,7 +804,18 @@ export interface ProjectRowOut {
   healthSetAt?: number;
 }
 const fstr = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
-const fnum = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+/** A datetime field of the record store holds an ISO date and refuses a number; this module and its contract work in milliseconds. */
+export const isoOf = (ms: number): string => new Date(ms).toISOString();
+/** Milliseconds from a datetime field: an ISO string, or a number from a row written before this rule. */
+export function msOf(v: unknown): number | undefined {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string") {
+    const t = Date.parse(v);
+    return Number.isFinite(t) ? t : undefined;
+  }
+  return undefined;
+}
+const fnum = msOf;
 /** The project as the list and the page show it: the record's fields, the channel and folder, and counts from the tasks. */
 export function projectRow(
   ctx: ProjectsCtx,

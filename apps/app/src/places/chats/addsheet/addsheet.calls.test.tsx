@@ -16,19 +16,19 @@ test("a guest invite goes through threads.invite_guest with the chosen level", a
     await flush();
     await press(find(root, "people-footer"));
     await flush();
-    await typeInto(find(root, "as-search"), "dana@fox-legal.com");
+    await typeInto(find(root, "as-search"), "dana@fox-legal.example");
     await press(find(root, "as-invite"));
-    await press(find(root, "as-role-guest:dana@fox-legal.com"));
+    await press(find(root, "as-role-guest:dana@fox-legal.example"));
     await press(find(root, "menu-item-Can reply"));
     await press(find(root, "as-add"));
     await flush();
     const call = s.calls.find((c) => c.cap === "threads.invite_guest");
     assert.deepEqual(
       { ...(call?.input as object), idempotencyKey: "k" },
-      { threadId: "c1", email: "dana@fox-legal.com", level: "reply", idempotencyKey: "k" },
+      { threadId: "c1", email: "dana@fox-legal.example", level: "reply", idempotencyKey: "k" },
     );
     assert.ok(
-      s.toasts.some((t) => /dana@fox-legal\.com was added/.test(t)),
+      s.toasts.some((t) => /dana@fox-legal\.example was added/.test(t)),
       s.toasts.join("|"),
     );
   });

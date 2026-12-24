@@ -69,6 +69,9 @@ type Out = {
         expiresAt?: number;
         export?: boolean;
         reshare?: boolean;
+        narrower?: {
+          only: Array<string>;
+        };
       };
       by: string;
       source?: string;
@@ -103,6 +106,11 @@ type Out = {
             "example"
           ],
           "labelCeiling": "public",
+          "narrower": {
+            "only": [
+              "usr_a1b2c3"
+            ]
+          },
           "reshare": true,
           "rowFilter": {},
           "window": {

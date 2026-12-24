@@ -29,7 +29,7 @@ const MORE_PEOPLE = [
   ...PEOPLE,
   { id: "agt_labdesk", name: "Lab Desk", kind: "agent" as const },
   { id: "agt_content", name: "Content", kind: "agent" as const },
-  { id: "usr_aliza", name: "Aliza Khan", kind: "person" as const },
+  { id: "usr_alina", name: "Alina Khan", kind: "person" as const },
 ];
 
 function Inner({ search }: { search: string }): ReactNode {
@@ -50,7 +50,7 @@ function Inner({ search }: { search: string }): ReactNode {
       },
     };
     const theme = createThemeController({
-      personId: "imran",
+      personId: "ilian",
       spaceId: "nw",
       spaceSkin: { nw: skin, hb: skin, me: skin },
       prefersDark: skin === "graphite",
@@ -82,7 +82,7 @@ function Inner({ search }: { search: string }): ReactNode {
           goalId="gol_lab8"
           call={made.call}
           changes={undefined}
-          me="usr_imran"
+          me="usr_ilian"
           nameOf={(id) => MORE_PEOPLE.find((x) => x.id === id)?.name ?? id}
           clock={made.sample.rt.clock}
           conversationFor={() => {
@@ -125,7 +125,7 @@ function Cards({ call, now }: { call: (cap: string, input: unknown) => Promise<u
         plan: [
           "Remind Lab 7 attendees who have not registered (31% registered after one reminder last time)",
           "Post Lab 8 in the community (the last post brought most first-time registrations)",
-          "Ask Aliza for two reels from the Lab 7 recording",
+          "Ask Alina for two reels from the Lab 7 recording",
         ],
         permissions: [
           "Post in the Northwind AI Labs community",
@@ -141,7 +141,7 @@ function Cards({ call, now }: { call: (cap: string, input: unknown) => Promise<u
         target: 300,
         summary:
           "212, behind pace by 30. The Skool post brought 11 and the reels 7. The Lab 7 reminder is the biggest lever left and waits on your approval.",
-        done: ["Posted Lab 8 in the community", "Aliza's two reels went out"],
+        done: ["Posted Lab 8 in the community", "Alina's two reels went out"],
         next: ["Send the Lab 7 reminder once you approve", "Start retargeting the lead form"],
         needs: ["Approve: email to 1,240 Lab 7 attendees"],
       },
@@ -203,7 +203,7 @@ function Cards({ call, now }: { call: (cap: string, input: unknown) => Promise<u
           call={c}
           changes={undefined}
           openGoal={() => undefined}
-          me="usr_imran"
+          me="usr_ilian"
         />
       ))}
     </ScrollView>

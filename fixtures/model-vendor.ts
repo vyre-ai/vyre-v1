@@ -2,9 +2,15 @@
 import http from "node:http";
 
 /** The model vendor: one streamed chat completion per request, with whatever the test scripts next (an answer, or an HTTP error). */
+const usageOf = (u?: { prompt_tokens: number; completion_tokens: number }) => {
+  const p = u?.prompt_tokens ?? 50;
+  const c = u?.completion_tokens ?? 20;
+  return { prompt_tokens: p, completion_tokens: c, total_tokens: p + c };
+};
+
 export async function vendor() {
   let calls = 0;
-  const script: Array<{ status?: number; text?: string; hold?: boolean; tool?: { name: string; args: unknown } }> = [];
+  const script: Array<{ status?: number; text?: string; hold?: boolean; tool?: { name: string; args: unknown }; usage?: { prompt_tokens: number; completion_tokens: number } }> = [];
   const requests: string[] = [];
   /** The Authorization header of each request, so a test can prove the key reached the vendor (and only there). */
   const auth: string[] = [];
@@ -81,7 +87,7 @@ export async function vendor() {
         chunk({
           id: "1",
           choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
-          usage: { prompt_tokens: 50, completion_tokens: 20, total_tokens: 70 },
+          usage: usageOf(next.usage),
         });
         res.write("data: [DONE]\n\n");
         res.end();
@@ -91,7 +97,7 @@ export async function vendor() {
       chunk({
         id: "1",
         choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
-        usage: { prompt_tokens: 50, completion_tokens: 20, total_tokens: 70 },
+        usage: usageOf(next.usage),
       });
       res.write("data: [DONE]\n\n");
       res.end();

@@ -77,7 +77,7 @@ test("the engine notes why it started each turn: a person's message is a message
   e.receive({ threadId: "TC", author: { kind: "person", id: "dana" }, body: "Go" });
   await until(() => seen.length === 1);
   await e.idle("TC");
-  e.wake("TC", "intake");
+  e.wake("TC", "intake", { about: "test" });
   await until(() => seen.length === 2);
   await e.idle("TC");
   assert.deepEqual(seen, ["message", "wake"]);
@@ -110,12 +110,12 @@ test("a call after the turn ended has no cause; a held call resumed carries the 
     });
     e.openThread({ id: "TH", kind: "chat", starter: "dana", agents: [{ id: "intake", mode: "lead" }] });
     if (start === "message") e.receive({ threadId: "TH", author: { kind: "person", id: "dana" }, body: "Go" });
-    else e.wake("TH", "intake");
+    else e.wake("TH", "intake", { about: "test" });
     await until(() => e.waiting("TH").length === 1);
     await e.idle("TH");
     assert.equal(turnCauseOf("TH", "intake"), undefined, "the turn ended: the cause is cleared");
     if (answer === "resume") e.resume("tsk_h", { approved: true });
-    else e.wake("TH", "intake", { answers: "tsk_nobody" });
+    else e.wake("TH", "intake", { about: "test", answers: "tsk_nobody" });
     await until(() => seen.length === 2);
     await e.idle("TH");
     return { seen, after: turnCauseOf("TH", "intake") };
@@ -146,19 +146,19 @@ test("a wake that answers a held call and is dropped before it runs leaves no pe
   });
   const e = createTurnEngine({ holder: "host:a", openSession: p.openSession, toolSafety: () => "read" });
   e.openThread({ id: "TD", kind: "chat", starter: "dana", agents: [{ id: "intake", mode: "lead" }] });
-  e.wake("TD", "intake");
+  e.wake("TD", "intake", { about: "test" });
   await until(() => e.turns("TD").length === 1);
   // the agent is busy: this wake waits in the queue, with its cause
-  e.wake("TD", "intake", { answers: "tsk_gone" });
+  e.wake("TD", "intake", { about: "test", answers: "tsk_gone" });
   assert.equal(e.pendingWakeCauses(), 1);
   await e.stop("TD", { clearQueue: true });
   stuck.open();
   await e.idle("TD");
   // the next wake on the chat sweeps the entry of the dropped one
-  e.wake("TD", "intake");
+  e.wake("TD", "intake", { about: "test" });
   await e.idle("TD");
   assert.equal(e.pendingWakeCauses(), 0, "the dropped wake left its entry");
-  e.wake("TD", "intake", { answers: "tsk_ran" });
+  e.wake("TD", "intake", { about: "test", answers: "tsk_ran" });
   await e.idle("TD");
   assert.equal(e.pendingWakeCauses(), 0, "a wake that ran leaves none");
 });
@@ -208,7 +208,7 @@ test("the engine notes the message that started a message turn, and none for a w
   e.receive({ threadId: "TM", author: { kind: "person", id: "dana" }, body: "Go" });
   await until(() => seen.length === 1);
   await e.idle("TM");
-  e.wake("TM", "intake");
+  e.wake("TM", "intake", { about: "test" });
   await until(() => seen.length === 2);
   await e.idle("TM");
   assert.deepEqual(seen, [

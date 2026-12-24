@@ -1,0 +1,1 @@
+- When a card is answered, the note about it no longer carries the hidden number of the chat the request came from. People on the card who are not in that chat can not tell that it exists.

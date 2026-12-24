@@ -25,7 +25,7 @@ A person says no to an app that asked to join
 
 ```ts
 type In = {
-  requestId: string;
+  code: string;
 };
 ```
 
@@ -41,8 +41,10 @@ type Out = {
 
 - internal.unexpected
 - permission.above_clearance
+- permission.limit
 - permission.no_grant
 - validation.bad_input
+- validation.not_found
 
 ## Example
 
@@ -50,7 +52,7 @@ type Out = {
 {
   "name": "example",
   "input": {
-    "requestId": "oar_a1b2c3"
+    "code": "482113"
   },
   "output": {
     "declined": true

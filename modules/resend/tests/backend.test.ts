@@ -1,5 +1,6 @@
 // The Resend backend against recorded responses (spec 2.18, 2.19; ARCH 8.2): sending, delivery lookups, domains and their DNS records, health, and the
 // delivery events (delivered, bounced, complained, and the rest) and inbound mail the host passes on after it has verified the signature.
+import { isMarkedNoEffect } from "../../../kernel/src/idempotency/index.ts";
 import test from "node:test";
 import { fail } from "../../../host/src/routes/errors.ts";
 import assert from "node:assert/strict";
@@ -130,6 +131,7 @@ test("Resend's refusals map to the codes mail.send declares", async () => {
     });
     await assert.rejects(sendEmail(h.ctx, mail()), (e: unknown) => {
       assert.equal(codeOf(e), code, `status ${status}`);
+      assert.equal(isMarkedNoEffect(e), status < 500, `a clear no frees the key: status ${status}`);
       assert.ok(
         !JSON.stringify(e).includes("pat@acme.test"),
         "Resend's own message, which can echo an address, is not passed on",
@@ -629,4 +631,14 @@ test("the handler map covers exactly the capabilities of the manifest and runs t
   h.on("GET /domains", { status: 200, body: RECORDED.domains });
   const asHost = h.ctx as unknown as Parameters<(typeof handlers)[string]>[0];
   assert.equal(((await handlers["resend.domains.list"]!(asHost, {})) as { domains: unknown[] }).domains.length, 3);
+});
+
+test("a sent email records its cost as an estimate by Resend's list price, one per recipient", async () => {
+  const h = harness();
+  h.on("POST /emails", { status: 200, body: RECORDED.sent });
+  await sendEmail(h.ctx, mail({ to: ["pat@acme.test", "lee@acme.test", "PAT@acme.test"], cc: ["boss@acme.test", "Lee@acme.test"] }));
+  assert.deepEqual(
+    h.calls("engine.spend.record_tool").map((c) => c.input),
+    [{ tool: "resend", costMicros: 2700, estimated: true, key: "49a3999c-0ce1-4ea6-ab68-afcd6dc2e794" }],
+  );
 });

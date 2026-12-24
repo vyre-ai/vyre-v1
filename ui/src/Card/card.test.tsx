@@ -24,7 +24,7 @@ test("a card is a labelled summary with its head, fields, body and actions", () 
     <Card kind="decision" label="Dex wants to edit Q4" testID="c">
       <CardHead title="Dex wants to edit Q4" meta="Sends at 9:00" />
       <CardFields>
-        <CardRow label="To">Aliza</CardRow>
+        <CardRow label="To">Alina</CardRow>
       </CardFields>
       <CardBody>
         <Text>Body words</Text>
@@ -33,7 +33,7 @@ test("a card is a labelled summary with its head, fields, body and actions", () 
     </Card>,
   );
   assert.match(html, /role="group"|role="summary"|aria-label="Dex wants to edit Q4"/);
-  for (const t of ["Dex wants to edit Q4", "Sends at 9:00", "To", "Aliza", "Body words", "Allow", "Deny"])
+  for (const t of ["Dex wants to edit Q4", "Sends at 9:00", "To", "Alina", "Body words", "Allow", "Deny"])
     assert.ok(html.includes(t), t);
 });
 
@@ -104,8 +104,8 @@ test("the reason step has Back, the confirming Deny, and the reason field", () =
 });
 
 test("a done line is one line of text", () => {
-  const html = renderToStaticMarkup(<CardDone text="Sent to Aliza" testID="x" />);
-  assert.ok(html.includes("Sent to Aliza"));
+  const html = renderToStaticMarkup(<CardDone text="Sent to Alina" testID="x" />);
+  assert.ok(html.includes("Sent to Alina"));
 });
 
 test("full is 560 wide and compact 420", () => {

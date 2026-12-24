@@ -1,7 +1,7 @@
 // Team step 2, AI for the Space. Two clearly labelled choices: a key for everyone (the Space AI key, drawn by the Console's own SpaceKey component, so the providers, OpenCode Go
 // first, the check with the provider and the wrong-prefix warning are one thing in both places), or your own account (sign in with a Claude, ChatGPT or Grok subscription, or a
 // personal key, with the "use the same account" offer when the Personal Space has one). Nothing sends the person to the Console mid-setup. Continue is live once either is set.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Segmented } from "../../../../ui/src/Segmented/index.tsx";
@@ -38,6 +38,8 @@ export function SpaceAiCard({
   gate,
   me = { id: "", name: "" },
   initial = "space",
+  onSaved,
+  nextTitle = null,
   home = "here",
 }: {
   team: CapCall;
@@ -46,6 +48,10 @@ export function SpaceAiCard({
   gate?(save: (() => Promise<boolean>) | null): void;
   me?: { id: string; name: string };
   initial?: SpaceAiChoice;
+  /** told once when the person gives the Space an AI (a key for everyone or their own account), so the step can be marked done */
+  onSaved?(): void;
+  /** the step Continue goes to, named in the line that says it worked */
+  nextTitle?: string | null;
   /** Where the Space runs, for the words of a refused save (ai-signin/own-ai.ts). */
   home?: AiHome;
 }): ReactElement {
@@ -54,6 +60,8 @@ export function SpaceAiCard({
   const [mine, setMine] = useState(false);
   const [different, setDifferent] = useState(false);
   const [spaceKey, setSpaceKey] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const seen = useRef<boolean | null>(null);
   useEffect(() => {
     if (!personal) return undefined;
     let off = false;
@@ -72,9 +80,23 @@ export function SpaceAiCard({
     return () => gate(null);
   }, [gate, spaceKey, mine]);
   const data = useMemo(() => setupConsoleData(team, me), [team, me.id, me.name]);
-  const onState = useCallback((set: boolean) => setSpaceKey(set), []);
+  // a key that was already there on load is not news; one that appears after a save is
+  const onState = useCallback(
+    (set: boolean) => {
+      const was = seen.current;
+      seen.current = set;
+      setSpaceKey(set);
+      if (set && was === false) {
+        setSaved(true);
+        onSaved?.();
+      }
+    },
+    [onSaved],
+  );
   const connected = (id: string): void => {
     setMine(true);
+    setSaved(true);
+    onSaved?.();
     onConnected(id);
   };
   // the offer comes first and alone; the sign-in choices appear after "No, add a different one"
@@ -114,6 +136,11 @@ export function SpaceAiCard({
           {offered ? null : <ConnectAiCard home={home} call={team} connected={mine} onConnected={connected} />}
         </View>
       )}
+      {saved ? (
+        <Text testID="space-ai-saved" style={s.done}>
+          {`Done. The Space has its AI now.${nextTitle ? ` Press Continue for ${nextTitle}.` : ""}`}
+        </Text>
+      ) : null}
       {spaceKey && choice === "mine" ? (
         <Text testID="space-ai-key-set" style={s.lead}>
           The Space already has a key for everyone.
@@ -126,4 +153,5 @@ export function SpaceAiCard({
 const s = StyleSheet.create({
   col: { gap: 12 },
   lead: { fontSize: 13, lineHeight: 19, color: "var(--ink-2)" as string },
+  done: { fontSize: 14, lineHeight: 20, fontWeight: "600", color: "var(--ink)" as string },
 });

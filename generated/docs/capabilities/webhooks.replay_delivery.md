@@ -11,7 +11,7 @@ Send a past delivery again with the same body and a fresh signature
 | Grant level | use |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | send |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

@@ -770,6 +770,8 @@ export interface Rig {
   /** in the group with every `who`; and someone who is in neither the group nor anything else shared */
   peer?: Person;
   outsider?: Person;
+  /** somebody who works here and is not in the group: gets what is shared with Everyone, which the outsider, a guest, does not */
+  colleague?: Person;
   group?: string;
   everyone?: string;
   /** the custom endpoint the Space AI key is set on */
@@ -812,10 +814,12 @@ async function fillTeam(
   people.member = await seededPerson(d, "usr_noah");
   const peer = await seededPerson(d, "usr_sana");
   const outsider = await seededPerson(d, "usr_tess");
+  const colleague = await seededPerson(d, "usr_mia");
   for (const who of ["owner", "admin", "member"] as const) for (const f of froms) await signInFrom(d, people[who]!, f);
   for (const f of froms) {
     await signInFrom(d, peer, f);
     await signInFrom(d, outsider, f);
+    await signInFrom(d, colleague, f);
   }
   // Google sign-in for the firm, with its client secret in the Vault
   const cc = await ok(d, admin, "vault.folders.create", { name: "Company connections", scope: "shared" });
@@ -837,8 +841,8 @@ async function fillTeam(
     },
   });
   // a member who joined once with her password (her client handed the key over then) and from then on signs in with Google
-  people.member_sso = await joinAs(d, admin, "rubab", "Member", `rubab@${SSO_DOMAIN}`);
-  for (const f of froms) await googleSignIn(d, idp, people.member_sso, `rubab@${SSO_DOMAIN}`, f);
+  people.member_sso = await joinAs(d, admin, "rhoda", "Member", `rhoda@${SSO_DOMAIN}`);
+  for (const f of froms) await googleSignIn(d, idp, people.member_sso, `rhoda@${SSO_DOMAIN}`, f);
   people.guest = await joinAs(d, admin, "gwen", "Guest");
   for (const f of froms) await passwordSignIn(d, people.guest, f);
   const members = [...Object.values(people), peer].map((x) => ({ kind: "person", id: x!.id }));
@@ -857,6 +861,7 @@ async function fillTeam(
     people,
     peer,
     outsider,
+    colleague,
     group,
     everyone: "grp_everyone",
     endpoint: "opencode-go",
@@ -1117,9 +1122,17 @@ export async function agentOn(rig: Rig, handle: string): Promise<string> {
 }
 
 /** A chat turn by this person on an agent that runs on the AI key: the reply names the hash of the key that reached the provider, or the turn's own failure line. */
-export async function chatUse(rig: Rig, token: string, handle: string, pin?: { serverId: string }): Promise<Outcome> {
+export async function chatUse(
+  rig: Rig,
+  token: string,
+  handle: string,
+  pin?: { serverId: string },
+  asks?: { hash: string; other: string },
+): Promise<Outcome> {
   const d = rig.d;
   const agentId = await agentOn(rig, handle);
+  const known = asks ? new Set((await payQuestions(d, token)).map((t) => t.id)) : new Set<string>();
+  const reached = rig.p.seen.length;
   const th = await api(d, token, "chat.start", { kind: "chat", agentIds: [agentId], idempotencyKey: key("cs") });
   if (th.status !== 200) return outcome(th);
   const threadId = th.data.thread.threadId as string;
@@ -1135,7 +1148,38 @@ export async function chatUse(rig: Rig, token: string, handle: string, pin?: { s
     idempotencyKey: key("cp"),
   });
   if (post.status !== 200) return outcome(post);
-  return waitFor(
+  const first = await answerIn(d, token, threadId, handle);
+  if (!asks) return first;
+  // the Space owner put the agent on this person's own paid key: it pays nothing until the person says yes, and nobody can say it for them
+  if (first.ok) return { ok: false, line: "the key paid without asking the person it belongs to" };
+  if (first.code !== PAID_QUESTION) return first;
+  const paid = (): boolean => rig.p.seen.slice(reached).some((s) => s.key === asks.hash);
+  if (paid()) return { ok: false, line: "the key was used before its person said yes" };
+  const question = (await payQuestions(d, token)).find((t) => !known.has(t.id));
+  if (!question) return { ok: false, line: "the chat stopped for the paid key, and its person was not asked" };
+  const byOther = await api(d, asks.other, "tasks.transition", {
+    taskId: question.id,
+    to: "done",
+    idempotencyKey: key("no"),
+  });
+  await d.hooks?.pump?.();
+  if (byOther.status === 200 || paid()) return { ok: false, line: "somebody else said yes to this person's paid key" };
+  const yes = await api(d, token, "tasks.transition", { taskId: question.id, to: "done", idempotencyKey: key("yes") });
+  if (yes.status !== 200) return outcome(yes);
+  return answerIn(d, token, threadId, handle, PAID_QUESTION);
+}
+
+/** The code a chat stops with when a paid key waits for the yes of the person it belongs to. */
+const PAID_QUESTION = "paid_fallback";
+/** The questions this person has about paying with a key of theirs. */
+async function payQuestions(d: Daemon, token: string): Promise<Array<{ id: string; title: string }>> {
+  const all = (await ok(d, token, "tasks.list", { scope: "mine" })).tasks as Array<{ id: string; title: string }>;
+  return all.filter((t) => t.title.startsWith("Use "));
+}
+
+/** What the chat came to: the answer, or the line it stopped on. A stop with the code in `past` is already dealt with. */
+function answerIn(d: Daemon, token: string, threadId: string, handle: string, past?: string): Promise<Outcome> {
+  return waitFor<Outcome>(
     async () => {
       await d.hooks?.pump?.();
       const ms = (await api(d, token, "chat.messages.list", { threadId })).data.messages as
@@ -1155,7 +1199,12 @@ export async function chatUse(rig: Rig, token: string, handle: string, pin?: { s
         };
       const failed = ms
         ?.flatMap((m) => m.blocks ?? [])
-        .find((b) => b.type === "turn_status" && /fail|error|stopp/i.test(String(b.data?.state ?? "")));
+        .find(
+          (b) =>
+            b.type === "turn_status" &&
+            /fail|error|stopp/i.test(String(b.data?.state ?? "")) &&
+            (past === undefined || b.data?.code !== past),
+        );
       if (failed)
         return {
           ok: false,
@@ -1224,18 +1273,44 @@ export async function canUse(rig: Rig, token: string, handle: string): Promise<b
   return (await api(rig.d, token, "vault.use", { item: handle })).status === 200;
 }
 
-/** An automation's AI step, run as this person on this AI key (engine.step_turn, as a Run does it): the provider is reached with the key. */
+/** A real automation of this person with one AI step on this AI key, turned on and run by them: the provider is reached with the key. */
 export async function stepUse(rig: Rig, token: string, handle: string): Promise<Outcome> {
-  const r = await api(rig.d, token, "engine.step_turn", {
-    prompt: "keycheck",
-    keyId: handle,
-    runId: `run_${crypto.randomBytes(5).toString("hex")}`,
-    stepId: "s1",
-    idempotencyKey: key("st"),
+  const d = rig.d;
+  const made = await api(d, token, "automations.create", {
+    name: `Step ${key("au")}`,
+    definition: {
+      triggers: [{ key: "manual" }],
+      nodes: [{ id: "n1", key: "ai", input: { prompt: "keycheck" }, ai: { keyId: handle } }],
+      start: ["n1"],
+    },
+    idempotencyKey: key("ac"),
   });
-  if (r.status !== 200) return outcome(r);
-  const got = /key=(\w+)/.exec(String(r.data.text ?? ""))?.[1];
-  return got ? { ok: true, got } : { ok: false, line: String(r.data.text ?? "") };
+  if (made.status !== 200) return outcome(made);
+  const automationId = made.data.automation.id as string;
+  const on = await api(d, token, "automations.set_enabled", { automationId, enabled: true, idempotencyKey: key("ae") });
+  if (on.status !== 200) return outcome(on);
+  const started = await api(d, token, "automations.run", { automationId, idempotencyKey: key("ar") });
+  if (started.status !== 200) return outcome(started);
+  const runId = started.data.runId as string;
+  return waitFor<Outcome>(
+    async () => {
+      await d.hooks?.pump?.();
+      const seen = await api(d, token, "runs.get", { runId });
+      if (seen.status !== 200) return outcome(seen);
+      const run = seen.data.run as { status: string; waitReason?: string };
+      if (!["succeeded", "failed", "cancelled", "waiting"].includes(run.status)) return null;
+      const io = await api(d, token, "runs.step_io", { runId, step: "n1" });
+      const got = /key=(\w+)/.exec(String(io.data?.output?.text ?? ""))?.[1];
+      return run.status === "succeeded" && got
+        ? { ok: true, got }
+        : {
+            ok: false,
+            line: `the run is ${run.status} ${run.waitReason ?? ""}: ${JSON.stringify(io.data ?? io.message)}`,
+          };
+    },
+    20_000,
+    `automation on ${handle}`,
+  );
 }
 
 // ---- running cells
@@ -1300,11 +1375,14 @@ export async function runCell(rig: Rig, c: Cell): Promise<Result> {
     // the owner's own server runs the owner's turns (in a Personal Space they pin the chat to it: Automatic prefers the computer the Space is on); anyone else's turn stays on the Space
     const onServer = rig.server !== undefined && c.runs === "owner_server" && c.scope === "mine" && c.who === "owner";
     const claude = onComputer || onServer ? (await saveClaude(rig, token, tag)).saved : undefined;
+    // the Space owner chooses the agent's key: another person's own paid key asks that person first
+    const asksFirst = rig.kind === "team" && c.scope === "mine" && c.who !== "owner" && claude === undefined;
     const chat = await chatUse(
       rig,
       token,
       (claude ?? saved).ai.handle,
       onServer && rig.kind === "personal" ? { serverId: rig.server!.nodeId } : undefined,
+      asksFirst ? { hash: sha12(saved.ai.value), other: owner.tokens.desktop! } : undefined,
     );
     res.chat = okWith(sha12((claude ?? saved).ai.value), chat);
     const where = onComputer
@@ -1331,15 +1409,18 @@ export async function runCell(rig: Rig, c: Cell): Promise<Result> {
     // who else: the group's other member, someone outside it, and an admin who does not own a Mine item
     const handle = c.scope === "space_ai_key" ? saved.ai.handle : saved.handle;
     const peer = await canUse(rig, rig.peer!.tokens.desktop!, handle),
-      outsider = await canUse(rig, rig.outsider!.tokens.desktop!, handle);
+      outsider = await canUse(rig, rig.outsider!.tokens.desktop!, handle),
+      colleague = await canUse(rig, rig.colleague!.tokens.desktop!, handle);
     const want =
       c.scope === "mine"
         ? [false, false]
         : c.scope === "group"
           ? [true, false]
           : c.scope === "space"
-            ? [true, true]
+            ? [true, false]
             : [false, false];
+    // a group's item says nothing here: she manages the shared folder it lies in
+    const colleagueRight = c.scope === "space" ? colleague : c.scope === "mine" ? !colleague : true;
     const listedByAdmin =
       c.scope === "mine" && c.who !== "admin"
         ? (
@@ -1351,11 +1432,11 @@ export async function runCell(rig: Rig, c: Cell): Promise<Result> {
     res.share =
       !s.shared?.ok && c.scope !== "mine" && c.scope !== "space_ai_key"
         ? s.shared!
-        : peer === want[0] && outsider === want[1] && !listedByAdmin
+        : peer === want[0] && outsider === want[1] && colleagueRight && !listedByAdmin
           ? { ok: true }
           : {
               ok: false,
-              line: `peer ${peer}, outsider ${outsider}, listed for an admin ${listedByAdmin}; wanted ${want.join(", ")}`,
+              line: `peer ${peer}, outsider ${outsider}, colleague ${colleague}, listed for an admin ${listedByAdmin}; wanted ${want.join(", ")}`,
             };
     return res as Result;
   })();

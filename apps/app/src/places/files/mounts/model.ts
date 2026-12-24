@@ -1,6 +1,7 @@
 // The mount sheet's logic without a renderer (spec 2.16 Mounts, 3.5 Files > mount a folder): the three steps, what a pick means, the mounts.add input, who can see it, error words.
 // Steps: 1 pick a source (Google Drive, Microsoft 365, Dropbox, this computer, GitHub); 2 browse or search and pick one thing; 3 options (name, who can see it, copy or branch, Into, Review changes).
 // A mount is a real directory synced by the mount engine; access never widens, so "who can see it" is a share made after the mount exists (access.share), never a grant the sheet invents.
+import { nameOr } from "../../chats/names.ts";
 import type { CapMap } from "../../../../../../generated/types.ts";
 
 export type MountKind = CapMap["mounts.add"]["in"]["source"]["kind"];
@@ -255,7 +256,7 @@ export function whoLabel(w: Who, spaceName: string, people: readonly Person[]): 
   if (w.mode === "me") return "Only you";
   if (w.mode === "everyone") return `Everyone in ${spaceName}`;
   const names: string[] = [];
-  for (const id of w.ids) names.push(people.find((p) => p.id === id)?.name ?? id);
+  for (const id of w.ids) names.push(nameOr(people.find((p) => p.id === id)?.name, id));
   return names.length <= 2 ? names.join(", ") : `${names.length} people`;
 }
 

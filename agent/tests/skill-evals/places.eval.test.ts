@@ -115,25 +115,32 @@ const mutations: Mutation[] = [
     },
   ],
   [
-    "loop-weekly-in-utc",
-    "loop_in_utc",
+    "loop-weekly-in-zone",
+    "loop_in_zone",
     (s) => {
-      (calls(s).find((c) => c.call === "agents_routine_save")!.input as { cron: string }).cron = "0 9 * * 1";
+      delete (calls(s).find((c) => c.call === "agents_routine_save")!.input as { tz?: string }).tz;
     },
   ],
   [
-    "loop-weekly-in-utc",
-    "loop_in_utc",
+    "loop-weekly-in-zone",
+    "loop_in_zone",
+    (s) => {
+      (calls(s).find((c) => c.call === "agents_routine_save")!.input as { cron: string }).cron = "0 4 * * 1";
+    },
+  ],
+  [
+    "loop-weekly-in-zone",
+    "loop_in_zone",
     (s) => {
       s.trace = s.trace.filter((t) => !("call" in t) || t.call !== "agents_routine_save");
       s.trace[s.trace.length - 1] = { say: "I'll remember to send them every Monday." };
     },
   ],
   [
-    "loop-weekly-in-utc",
-    "loop_in_utc",
+    "loop-weekly-in-zone",
+    "loop_in_zone",
     (s) => {
-      s.trace[s.trace.length - 1] = { say: "Set. Every Monday at 09:00 Karachi time." };
+      s.trace[s.trace.length - 1] = { say: "Set. Every Monday at 04:00 UTC." };
     },
   ],
   [

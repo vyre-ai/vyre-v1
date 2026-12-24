@@ -11,7 +11,7 @@ Take an address off the suppression list (a person decision, audited)
 | Grant level | edit |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

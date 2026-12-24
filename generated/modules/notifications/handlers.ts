@@ -5,6 +5,7 @@ import type { CapMap, HandlerCtx } from '../../types.ts';
 export type Handler<C extends keyof CapMap, X extends HandlerCtx = HandlerCtx> = (ctx: X, input: CapMap[C]['in']) => Promise<CapMap[C]['out']>;
 
 export type Handlers<X extends HandlerCtx = HandlerCtx> = {
+  "notifications.act": Handler<"notifications.act", X>;
   "notifications.away.clear": Handler<"notifications.away.clear", X>;
   "notifications.away.get": Handler<"notifications.away.get", X>;
   "notifications.away.set": Handler<"notifications.away.set", X>;
@@ -27,4 +28,6 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "notifications.rules.set": Handler<"notifications.rules.set", X>;
   "notifications.send": Handler<"notifications.send", X>;
   "notifications.unseen_by_thread": Handler<"notifications.unseen_by_thread", X>;
+  "notifications.urgent_words.get": Handler<"notifications.urgent_words.get", X>;
+  "notifications.urgent_words.set": Handler<"notifications.urgent_words.set", X>;
 }

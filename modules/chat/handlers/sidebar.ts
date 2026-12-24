@@ -6,7 +6,7 @@ import { askerOf, ensureLast, raise } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
 import { mutedOf } from "./follow.ts";
 import { ensureReadTable } from "./g24a.ts";
-import { mayViewChannel, seesSpace } from "./post.ts";
+import { closedSeats, mayViewChannel, seesSpace } from "./may-read.ts";
 import { archivedIds } from "./archive-state.ts";
 
 type PresenceOut = { people?: { personId: string; state: string }[] };
@@ -37,6 +37,7 @@ export async function chatsPresence(ctx: ChatCtx): Promise<{
       ...ids,
     ) as Record<string, unknown>[])
       mine.add(String(r["thread"]));
+    for (const id of closedSeats(ctx, askerOf(ctx))) mine.delete(id);
   }
   return {
     people: (p?.people ?? []).flatMap((x) =>
@@ -288,9 +289,11 @@ export function chatList(ctx: ChatCtx, asker: string): ChatListRow[] {
   ) as Record<string, unknown>[])
     unread.set(String(r["thread"]), Number(r["n"]));
   const archived = archivedIds(ctx, asker);
+  const shut = closedSeats(ctx, asker);
   const out: ChatListRow[] = [];
   for (const t of threads) {
     const id = String(t["id"]);
+    if (shut.has(id)) continue;
     const a = agents.get(id) ?? [];
     const p = people.get(id) ?? [];
     const last = t["lastAt"] === null || t["lastAt"] === undefined ? null : Number(t["lastAt"]);
@@ -324,6 +327,7 @@ export function chatListFast(
   ensureReadTable(ctx);
   ensureLast(ctx.db);
   archivedIds(ctx, asker); // makes the archive tables
+  const shut = closedSeats(ctx, asker);
   const a: unknown[] = [];
   const ask = (): string => (a.push(asker), "?");
   const agentsHere = `EXISTS (SELECT 1 FROM chat_thread_agent g WHERE g.thread = t.id AND g.deleted_at IS NULL)`;
@@ -334,7 +338,7 @@ export function chatListFast(
        LEFT JOIN chat_thread_last l ON l.thread = t.id
       WHERE t.deleted_at IS NULL AND t.listed = 1 AND t.closedAt IS NULL AND t.kind = 'chat'
         AND NOT (t.scopeType = 'goal' AND t.scopeId IS NOT NULL)
-        AND NOT EXISTS (SELECT 1 FROM chat_thread_archive ar WHERE ar.thread = t.id AND ar.principal = ${ask()})`;
+        AND NOT EXISTS (SELECT 1 FROM chat_thread_archive ar WHERE ar.thread = t.id AND ar.principal = ${ask()})${shut.size === 0 ? "" : ` AND t.id NOT IN (SELECT value FROM json_each(${(a.push(JSON.stringify([...shut])), "?")}))`}`;
   const run = (build: () => string, ...tail: unknown[]): Record<string, unknown>[] => {
     a.length = 0;
     const sql = build();
@@ -422,7 +426,7 @@ export function chatListFast(
       archived: false,
     });
   }
-  for (const id of o.pinned) ids.add(id);
+  for (const id of o.pinned) if (!shut.has(id)) ids.add(id);
   return {
     rows: chatDetails(ctx, asker, [...ids]),
     total: nonMuted + mutedTotal,

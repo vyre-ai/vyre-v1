@@ -11,7 +11,7 @@ Save a recovery code so a reset keeps Mine vault items, private chats and person
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | sensitive |

@@ -11,7 +11,7 @@ Set a new password with a recovery code (keys unwrapped by the code, re-wrapped 
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

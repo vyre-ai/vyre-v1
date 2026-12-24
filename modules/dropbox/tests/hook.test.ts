@@ -186,6 +186,8 @@ test("the manifest keeps its summaries short and its writes behind the Gate", ()
   );
   assert.deepEqual(gate, {
     "dropbox.account.remove": "delete",
+    "dropbox.app.set": "authority",
+    "dropbox.connect.complete": "authority",
     "dropbox.files.upload": "post",
     "dropbox.files.create_folder": "post",
     "dropbox.files.delete": "delete",

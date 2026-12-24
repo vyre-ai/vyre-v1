@@ -9,6 +9,7 @@ import { useMenu } from "../../../../../../ui/src/Menu/index.tsx";
 import type { MenuEntry } from "../../../../../../ui/src/Menu/index.tsx";
 import type { VirtualWindow } from "../../../../../../ui/src/VirtualList/index.tsx";
 import type { CapMap } from "../../../../../../generated/types.ts";
+import { clockName } from "../../../../../../lib/routine-cron.ts";
 import { addMenu } from "../../../../../../ui/src/AccessSheet/index.tsx";
 import {
   delegateRoutine,
@@ -25,6 +26,7 @@ import {
   ROUTINE_STARTS,
   changeByAsking,
   cronWords,
+  routineShift,
   idName,
   idParts,
   isWatcher,
@@ -90,7 +92,7 @@ export function RoutinesTab({
     setRunning((x) => [...x, r.routineId]);
     void runNow(deps, r).then(() => setRunning((x) => x.filter((id) => id !== r.routineId)));
   };
-  // who set a routine, in the one way every "set by" line says it: "You", "You, through Assistant" to its owner, "Imran Ibarra (Agent)" to anyone else
+  // who set a routine, in the one way every "set by" line says it: "You", "You, through Assistant" to its owner, "Ilian Ibarra (Agent)" to anyone else
   const nameOf = (id: string): string => data.nameOf?.(id) ?? nameOr(data.people?.find((p) => p.id === id)?.name, id);
   const setBy = (r: Routine): string =>
     creditLine((r as Routine & { setBy?: { kind: string; id: string } }).setBy ?? { kind: "person", id: r.ownerId }, {
@@ -350,7 +352,7 @@ export function RoutinesTab({
       node: (
         <View style={st.block}>
           <Text testID="routine-when" style={st.kvVal}>
-            {isWatcher(r) ? "On every new message in the channel" : cronWords(r.cron ?? "", clock)}
+            {isWatcher(r) ? "On every new message in the channel" : cronWords(r.cron ?? "", routineShift(r, clock))}
           </Text>
         </View>
       ),
@@ -380,7 +382,7 @@ export function RoutinesTab({
           </Text>
           {!isWatcher(r) && r.cron ? (
             <>
-              <Text style={st.kvKey}>Schedule (cron, UTC)</Text>
+              <Text style={st.kvKey}>{`Schedule (cron, ${clockName(r.tz ?? "UTC")})`}</Text>
               <Text style={st.kvVal} testID="routine-cron" selectable>
                 {r.cron}
               </Text>

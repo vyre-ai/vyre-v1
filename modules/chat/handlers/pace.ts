@@ -43,7 +43,7 @@ const SCHEMA = readFileSync(new URL("../migrations/0008_mentions.sql", import.me
   .filter((x) => x.length > 0);
 const ready = new WeakSet<object>();
 /** The table is the module's 0007 migration; a database that has not run it yet (a fresh test handle) gets the same statements once. */
-function ensureMentionTable(ctx: Pick<ChatCtx, "db">): void {
+export function ensureMentionTable(ctx: Pick<ChatCtx, "db">): void {
   if (ready.has(ctx.db)) return;
   try {
     ctx.db.all("SELECT message FROM chat_mention WHERE message = ?", "probe");

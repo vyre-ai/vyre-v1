@@ -1,6 +1,6 @@
 # threads.make_channel
 
-Make a private chat into a channel with another person; the new channel links back to the chat
+Make a private chat into a channel with another person; the chat itself stays private
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@ Make a private chat into a channel with another person; the new channel links ba
 | Grant level | edit |
 | Risk | medium |
 | Resource | thread (create under /threadId) |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |
@@ -19,7 +19,7 @@ Make a private chat into a channel with another person; the new channel links ba
 | HTTP | POST /v1/threads/make_channel |
 | MCP tool | threads_make_channel (chats) |
 | CLI | none |
-| Emits | channel.created, thread.promoted, channel.agent_added, channel.member_added |
+| Emits | channel.created, thread.started, thread.promoted, message.received, channel.agent_added, channel.member_added |
 
 ## Input
 
@@ -56,6 +56,7 @@ type Out = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -64,9 +65,11 @@ type Out = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     unread: number;
     createdAt: number;
+    mayManage?: boolean;
     restricted?: boolean;
   };
 };
@@ -95,9 +98,11 @@ type Out = {
     "channel": {
       "agents": [
         {
+          "accountPickedBy": "example",
           "accountRef": "example",
           "agentId": "agt_a1b2c3",
           "effort": "low",
+          "fromSeq": 1,
           "hoursFrom": "09:00",
           "hoursTo": "09:00",
           "mode": "lead",
@@ -116,6 +121,7 @@ type Out = {
       "createdAt": 1760000000000,
       "folderId": "fld_a1b2c3",
       "mainThreadId": "thr_a1b2c3",
+      "mayManage": true,
       "members": [
         {
           "id": "usr_a1b2c3",

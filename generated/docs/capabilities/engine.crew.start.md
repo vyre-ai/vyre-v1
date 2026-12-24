@@ -26,7 +26,7 @@ Start a teammate on a brief in any chat. It works on its own branch of its own c
 ```ts
 type In = {
   threadId: string;
-  projectId?: string;
+  projectId?: string | null;
   teammateId?: string;
   name?: string;
   title: string;
@@ -47,7 +47,7 @@ type Out = {
     jobId: string;
     threadId: string;
     leadThreadId: string;
-    projectId?: string;
+    projectId?: string | null;
     agentId: string;
     name?: string;
     title: string;

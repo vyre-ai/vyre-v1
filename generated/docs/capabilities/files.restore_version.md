@@ -11,7 +11,7 @@ Restore a file to an earlier version (a new version is added)
 | Grant level | edit |
 | Risk | medium |
 | Resource | file (/fileId) |
-| Gate | none |
+| Gate | authority (agents) when files.save_other(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

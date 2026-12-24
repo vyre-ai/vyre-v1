@@ -11,7 +11,7 @@ Change form name, match rule, consent text, captcha toggle, upload policy and ra
 | Grant level | edit |
 | Risk | medium |
 | Resource | form (/formId) |
-| Gate | none |
+| Gate | authority (public) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

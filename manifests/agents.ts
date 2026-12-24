@@ -45,7 +45,9 @@ const agentRow = t.obj({
   kind: t.opt(t.enm("assistant", "teammate", "agent")),
   runtime: t.opt(t.enm("vyre", "outside")),
   face: t.str({ description: "DiceBear Notionists seed tinted per Space", examples: ["intake"] }),
+  voice: t.opt(t.str({ description: "The voice chosen for this agent in huddles; without one it takes a voice no other agent has" })),
   role: t.opt(t.str({ description: 'The "use me when" line' })),
+  team: t.opt(t.str({ description: "The team it is on; its face wears the team colour" })),
   status: agentStatus,
   pausedReason: t.opt(t.str()),
   pausedBy: t.opt(t.str()),
@@ -67,6 +69,8 @@ const agentRow = t.obj({
       examples: ["#Team_Anthropic_Key"],
     }),
   ),
+  accountPickedBy: t.opt(t.str({ description: "The person who picked accountKey themselves" })),
+  workPickedBy: t.opt(t.str({ description: "The person who picked workKey themselves" })),
   workKey: t.opt(
     t.str({
       description:
@@ -85,6 +89,7 @@ const agentRow = t.obj({
   createdAt: t.ts(),
   lastActiveAt: t.opt(t.ts()),
   teammateOf: t.opt(t.str({ description: "The project, or the chat, this teammate belongs to" })),
+  madeBy: t.opt(id.agent), // the agent that made it, when a person did not
   chatOf: t.opt(id.thread), // an agent a chat or channel made for itself: it is not on the Agents page and goes with the chat
 });
 const routineRow = t.obj({
@@ -94,6 +99,7 @@ const routineRow = t.obj({
   cron: t.opt(
     t.str({ examples: ["0 9 * * 1-5"], description: "The schedule of a schedule routine; a watcher has none" }),
   ),
+  tz: t.opt(t.str({ examples: ["America/New_York"], description: "The time zone the schedule is read in: it keeps its hour there when the clocks change" })),
   prompt: t.str(),
   channelId: t.opt(id.channel),
   enabled: t.bool(),
@@ -277,6 +283,7 @@ export default defineManifest({
       "agents.pause_person",
       "Pause every agent of one person, or let them run again. Audited, and the person is told. Answers how many changed, never which",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: { personId: id.user, paused: t.bool() },
         out: { changed: t.int({ minimum: 0 }) },
         perm: "agents.manage",
@@ -306,6 +313,18 @@ export default defineManifest({
         errors: ["validation.not_found"],
       },
     ),
+    read("agents.line", "An agent and every maker above it, with the money limit on each, for the server that adds up what a family of helpers spends", {
+      in: { agentId: t.str() },
+      out: { line: t.arr(t.obj({ id: t.str(), name: t.str(), ownerId: t.str(), dayCostMicros: t.opt(t.int()), monthCostMicros: t.opt(t.int()) })) },
+      label: "check",
+      agent: false,
+    }),
+    read("agents.exists", "Whether an id is an agent the whole company holds, yes or no, for a screen that may see none of them", {
+      level: "member",
+      in: { agentId: t.str() },
+      out: { exists: t.bool() },
+      label: "check",
+    }),
     // the host seam a module working for a person uses to reach that person's Assistant (a meeting close-out when a transcript lands): the host and the person themself get it; anyone else, nothing
     read(
       "agents.assistant_of",
@@ -367,15 +386,18 @@ export default defineManifest({
       "agents.create",
       "Create an agent (the create-agent skill ends in one Approve card): record, Agents/<name> folder with the decided file tree, template files",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: {
           name: t.str({ examples: ["Intake"] }),
           role: t.opt(t.str()),
           face: t.opt(t.str()),
+          team: t.opt(t.str({ maxLength: 40 })),
           model: t.opt(t.str()),
           ownerId: t.opt(id.user),
           computer: t.opt(t.bool()),
           templateKey: t.opt(t.str()),
           tools: t.opt(t.obj({ allowed: t.arr(t.str()), denied: t.arr(t.str()) })),
+          copiedTools: t.opt(t.bool({ description: "The tools are copied from finished work: names Vyre does not know are left out and listed in leftOut" })),
           instructions: t.opt(t.str({ maxLength: 20000 })),
           limits: t.opt(limits),
           projectId: t.opt(
@@ -388,7 +410,7 @@ export default defineManifest({
           // who may use it: everyone in a Team Space (the default for an agent a person makes) or only its maker ("me"); the sharing sheet changes it later
           sharing: t.opt(t.enm("me", "everyone")),
         },
-        out: { agent: agentRow },
+        out: { agent: agentRow, leftOut: t.opt(t.arr(t.str())) },
         perm: "agents.create",
         emits: ["agent.created"],
         tool: "agents",
@@ -401,6 +423,7 @@ export default defineManifest({
       "agents.update",
       "Change an agent: name, model, fallback, account, tools, vault key names, limits, memory capture, handoffs; a broken agent.toml keeps the last good version running",
       {
+        gate: { act: "authority", scope: "agents", when: "agents.update_changes(input)" },
         in: { ...target, patch: t.rec() },
         out: { agent: agentRow },
         on: ["agent", "/agentId"],
@@ -415,6 +438,7 @@ export default defineManifest({
       "agents.role_line.set",
       "Edit the role line in place: saves the description of agent.toml with an inline Undo; read-only without Edit",
       {
+        gate: { act: "authority", scope: "agents", when: "agents.edits_other(input)" },
         in: { ...target, description: t.str({ maxLength: 200 }) },
         out: { agent: agentRow, undoVersionId: id.version },
         on: ["agent", "/agentId"],
@@ -427,6 +451,7 @@ export default defineManifest({
       "agents.instruction.append",
       "Make a lesson an instruction: one line added to the agent's AGENT.md under Lessons from corrections, as a new version with an inline Undo; needs Edit on the agent",
       {
+        gate: { act: "authority", scope: "agents", when: "agents.edits_other(input)" },
         in: { ...target, line: t.str({ maxLength: 240 }) },
         out: { agent: agentRow, added: t.bool(), versionId: t.opt(id.version), undoVersionId: t.opt(id.version) },
         on: ["agent", "/agentId"],
@@ -435,11 +460,54 @@ export default defineManifest({
         errors: ["validation.bad_input"],
       },
     ),
+    read("agents.instruction.list", "The things a person taught an agent by correcting it, one line each", {
+      in: target,
+      out: { lines: t.arr(t.str()) },
+      on: ["agent", "/agentId"],
+      tool: "agents",
+      errors: ["validation.not_found"],
+    }),
+    write("agents.instruction.remove", "Take back one thing an agent was taught: the line leaves AGENT.md as a new version with an inline Undo; needs Edit on the agent", {
+      idem: "natural",
+      gate: { act: "authority", scope: "agents", when: "agents.edits_other(input)" },
+      in: { ...target, line: t.str({ maxLength: 240 }) },
+      out: { removed: t.bool(), undoVersionId: t.opt(id.version) },
+      on: ["agent", "/agentId"],
+      emits: ["agent.config_changed"],
+      tool: "agents",
+      errors: ["validation.bad_input"],
+    }),
+    write("agents.team.set", "Put an agent on a team, or on none; its face takes the team colour; needs Edit on the agent", {
+      idem: "natural",
+      gate: { act: "authority", scope: "agents", when: "agents.edits_other(input)" },
+      in: { ...target, team: t.str({ maxLength: 40 }) },
+      out: { agent: agentRow },
+      on: ["agent", "/agentId"],
+      emits: ["agent.config_changed"],
+      tool: "agents",
+      offline: "patch",
+      errors: ["validation.bad_input"],
+    }),
+    write("agents.draft", "Who is joining: a role, a team and first duties drafted from one sentence, with the agents you already have that are close to it. Makes nothing", {
+      in: { sentence: t.str({ maxLength: 500 }) },
+      out: {
+        role: t.str(),
+        team: t.opt(t.str()),
+        instructions: t.opt(t.str()),
+        drafted: t.bool(),
+        similar: t.arr(t.obj({ agentId: id.agent, name: t.str(), role: t.opt(t.str()) })),
+      },
+      perm: "agents.create",
+      tool: "agents",
+      idem: "none",
+      errors: ["validation.bad_input"],
+    }),
     // ---- outside agents: an app that signed in from outside Vyre is a normal agent that runs elsewhere. Work waits for it here, because it is not running all the time.
     write(
       "agents.outside.connect",
       "System: make the agent an app becomes when a person allows it. Called by mcp.oauth.allow, never by a client",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: { clientName: t.str() },
         out: { agentId: id.agent, name: t.str() },
         perm: "agents.create",
@@ -470,6 +538,17 @@ export default defineManifest({
         risk: "low",
       },
     ),
+    write(
+      "agents.outside.give_back",
+      "System: an outside agent left before the job it took reached it; it waits again",
+      {
+        in: { agentId: id.agent, jobId: t.str() },
+        out: { queued: t.bool() },
+        emits: ["agent.job_queued"],
+        idem: "none",
+        risk: "low",
+      },
+    ),
     read(
       "agents.outside.usable",
       "May the person asking give this agent work (a task, an automation step, a crew)? An outside agent takes work from its owner only; any other agent needs Can use on it (Can chat with is not enough); a person's Assistant is theirs alone",
@@ -479,8 +558,8 @@ export default defineManifest({
         level: "member",
       },
     ),
-    write("agents.outside.seen", "System: an outside agent called a tool: its status follows", {
-      in: { agentId: id.agent },
+    write("agents.outside.seen", "System: an outside agent called a tool, or waits for a job: its status follows", {
+      in: { agentId: id.agent, waiting: t.opt(t.bool()) },
       out: { ok: t.bool() },
       emits: ["agent.seen"],
       idem: "none",
@@ -488,8 +567,9 @@ export default defineManifest({
     }),
     write(
       "agents.next",
-      "Take your next job: a mention or a task. It names the chat to work in; what you do afterwards shows there. Nothing waiting answers job null. Only an outside agent has a queue",
+      "Take your next job, a mention or a task. It names the chat to work in; what you do shows there. job null: none. wait: up to 45 s for one. Outside agents only",
       {
+        in: { wait: t.opt(t.bool()) },
         out: { job: t.nullable(outsideJob), waiting: t.int({ minimum: 0 }) },
         level: "member",
         emits: ["agent.job_taken"],
@@ -510,6 +590,7 @@ export default defineManifest({
       idem: "natural",
     }),
     write("agents.resume", "Resume a paused agent", {
+      gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
       in: target,
       out: { agent: agentRow },
       on: ["agent", "/agentId"],
@@ -640,6 +721,7 @@ export default defineManifest({
       },
     ),
     write("agents.restore", "Restore an agent from Trash", {
+      gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
       in: target,
       out: { agent: agentRow },
       on: ["agent", "/agentId"],
@@ -648,6 +730,7 @@ export default defineManifest({
       tool: "agents",
     }),
     write("agents.visibility.set", 'Admin toggle "All in the Space" for agent lists (logged)', {
+      gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
       in: { all: t.bool() },
       out: { all: t.bool() },
       perm: "access.manage",
@@ -714,6 +797,7 @@ export default defineManifest({
       tool: "agents",
     }),
     write("agents.restore_version", "Restore AGENT.md or agent.toml to an earlier version", {
+      gate: { act: "authority", scope: "agents", when: "agents.restore_other(input)" },
       in: { ...target, versionId: id.version, file: t.opt(agentFile) },
       out: { agent: agentRow },
       on: ["agent", "/agentId"],
@@ -733,11 +817,13 @@ export default defineManifest({
       "agents.routine.save",
       'Create or change a routine, a schedule (cron) or a watcher (kind watch: runs on each new message in a channel); messages it causes carry "Sent by <agent> on a routine <person> set"',
       {
+        gate: { act: "authority", scope: "agents", when: "agents.edits_other(input)" },
         in: {
           ...target,
           routineId: t.opt(t.id("rtn")),
           title: t.str(),
           cron: t.opt(t.str({ examples: ["0 9 * * 1-5"] })),
+          tz: t.opt(t.str({ examples: ["America/New_York"], description: "Time zone of the schedule: the person's. Agents always pass it; a person's change without it keeps the old one" })),
           prompt: t.str(),
           channelId: t.opt(id.channel),
           enabled: t.opt(t.bool()),
@@ -746,6 +832,8 @@ export default defineManifest({
         },
         out: { routine: routineRow },
         make: ["agent", "/agentId"],
+        // the handler asks more, except to stop a routine that is yours (lib/routine-right.ts)
+        level: "view",
         perm: "agents.schedule",
         emits: ["agent.routine_changed"],
         tool: "agents",
@@ -768,14 +856,16 @@ export default defineManifest({
       in: { ...target, routineId: t.id("rtn") },
       out: { deleted: t.bool() },
       on: ["agent", "/agentId"],
+      level: "view",
       perm: "agents.schedule",
       emits: ["agent.routine_changed"],
       tool: "agents",
     }),
     write(
       "agents.routine.run_now",
-      'Run a routine now. The run starts as the routine owner, never as the caller, so its reach and its "Sent by <agent> on a routine <person> set" line are the owner\'s',
+      'Run one of your own routines now. The run starts as you, the routine owner, so its reach and its "Sent by <agent> on a routine <person> set" line are the owner\'s',
       {
+        gate: { act: "authority", scope: "agents", when: "agents.edits_other(input)" },
         in: { ...target, routineId: t.id("rtn") },
         out: { routine: routineRow, runId: id.run },
         on: ["agent", "/agentId"],
@@ -790,6 +880,7 @@ export default defineManifest({
       "agents.routine.delegate",
       "Hand a routine to another person or agent (a person becomes its owner, an agent runs it); undo (no `to`) hands it back to the previous owner and agent",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: {
           ...target,
           routineId: t.id("rtn"),
@@ -798,6 +889,7 @@ export default defineManifest({
         },
         out: { routine: routineRow, previousOwnerId: id.user },
         on: ["agent", "/agentId"],
+        level: "view",
         perm: "agents.schedule",
         emits: ["agent.routine_delegated", "agent.routine_changed"],
         tool: "agents",
@@ -836,6 +928,7 @@ export default defineManifest({
       "agents.suggestion.accept",
       "Accept a suggestion (shown to the owner and editors only); applies it through files.save as a version",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: { suggestionId: t.id("sug") },
         out: { suggestion: suggestionRow },
         perm: null,
@@ -874,6 +967,7 @@ export default defineManifest({
       "agents.template.apply",
       "Apply the template: adds, never removes or overwrites; changed files become suggestions; widening ones need admin approval; try one agent first",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: { scope: t.enm("all", "one"), agentId: t.opt(id.agent) },
         out: { applied: t.int(), suggestions: t.int(), taskId: t.opt(id.task) },
         perm: "agents.manage",
@@ -950,9 +1044,12 @@ export default defineManifest({
             tier: t.enm("builtin", "space", "agent", "mine", "shared"),
             source: t.str(),
             body: t.str(),
-            files: t.arr(t.obj({ path: t.str(), text: t.str() })),
+            files: t.arr(t.obj({ path: t.str(), text: t.str(), fileId: t.opt(id.file) })),
+            agentId: t.opt(id.agent),
+            fileId: t.opt(t.str({ description: "The SKILL.md of a skill in the agent's own folder" })),
             text: t.opt(t.str({ description: "The whole SKILL.md, front matter included" })),
             hash: t.opt(t.str()),
+            own: t.opt(t.bool()),
           }),
         },
         perm: null,
@@ -967,6 +1064,7 @@ export default defineManifest({
       "skills.add",
       "Add or replace a skill in the Space library, or in one agent (SKILL.md text with name and description in its front matter, plus optional supporting files)",
       {
+        gate: { act: "authority", scope: "code", when: "skills.brings_servers(input)" },
         in: {
           text: t.str({ description: "The SKILL.md text" }),
           name: t.opt(t.str({ description: "Used when the front matter has no name" })),
@@ -996,6 +1094,7 @@ export default defineManifest({
       },
     ),
     write("skills.remove", "Remove a skill from the Space library, or from one agent", {
+      gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
       in: {
         name: t.str(),
         agentId: t.opt(id.agent),
@@ -1013,6 +1112,7 @@ export default defineManifest({
     ...pluginCapabilities,
     ...connectionCapabilities,
     write("skills.set_enabled", "Turn a Space or agent skill off or on without removing it", {
+      gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
       in: { name: t.str(), agentId: t.opt(id.agent), enabled: t.bool() },
       out: { skill: skillRow },
       perm: "agents.manage",
@@ -1042,7 +1142,7 @@ export default defineManifest({
       p: { name: t.str(), agentId: t.opt(id.agent), enabled: t.bool(), by: t.str() },
       subject: ["entity", "/name"],
     }),
-    // private: the person's own assistant or an outside agent they connected (owner ruling 3 Nov): to everyone else it is named as its person, "Imran Ibarra (Agent)", never by its own name
+    // private: the person's own assistant or an outside agent they connected (owner ruling 3 Nov): to everyone else it is named as its person, "Ilian Ibarra (Agent)", never by its own name
     ev("agent.created", "An agent was created", {
       p: {
         agentId: id.agent,

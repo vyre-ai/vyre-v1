@@ -27,7 +27,10 @@ async function space() {
     (f: Fn): Fn =>
     (ctx, input) =>
       f({ ...ctx, db: scopedDb("chat", raw, ctx.trace.traceId) }, input);
-  return createTestSpace({ seed: "small", handlers: Object.fromEntries(CAPS.map((c) => [c, withDb(h[c]!)])) });
+  const s = await createTestSpace({ seed: "small", handlers: Object.fromEntries(CAPS.map((c) => [c, withDb(h[c]!)])) });
+  // the agent these chats are started with: one that is not there is refused
+  s.access.putResource({ id: "agt_intake", type: "agent", parent_id: s.space, label: 0, owner_id: "usr_ana", holds: 0 });
+  return s;
 }
 type Api = { call(cap: string, input: unknown): Promise<unknown> };
 const bodies = async (api: Api, threadId: string): Promise<string[]> =>

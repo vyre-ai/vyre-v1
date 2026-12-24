@@ -54,15 +54,22 @@ const kindKey = t.enm(
   "health.degraded",
   "problem.report",
   "member.joined",
+  "setup.used",
   "member.join_requested",
   "limit.hit",
   "vault.rotation_due",
+  "vault.key_expiring",
+  "rule.broken",
   "reply.thread",
   "task.turn",
   "task.returned",
   "task.finished",
+  "task.unseen",
+  "task.waiting",
   "task.due",
   "machine.alert",
+  "license.reminder",
+  "numbers.review",
   "item.shared",
   "space.deletion_scheduled",
   "space.deletion_cancelled",
@@ -80,6 +87,8 @@ const notificationRow = t.obj({
   count: t.int({ minimum: 1 }),
   at: t.ts(),
   seenAt: t.opt(t.ts()),
+  urgent: t.opt(t.bool()),
+  holdKind: t.opt(t.enm("send", "money", "keys", "code", "delete", "other")),
   actions: t.arr(t.obj({ label: t.str(), cap: t.str() })),
   spaceId: id.space,
 });
@@ -125,6 +134,7 @@ export default defineManifest({
         count: "number",
         at: "datetime",
         seen_at: "datetime",
+        urgent: "checkbox",
         actions: "text",
         run_id: "text",
         trace_id: "text",
@@ -202,6 +212,8 @@ export default defineManifest({
       actions: [{ label: "Open", cap: "tasks.act" }],
     }),
     notif("task.finished", "badge", "chats", '{{from}} finished "{{title}}"', { agentRateKey: "agent_interrupt" }),
+    notif("task.unseen", "interrupt", "chats", '{{from}} has not seen: {{title}}', { agentRateKey: "agent_interrupt", pushTitle: "{{space}} needs you", actions: [{ label: "Open", cap: "tasks.act" }] }),
+    notif("task.waiting", "interrupt", "chats", "Still waiting on you: {{title}}", { pushTitle: "{{space}} needs you", actions: [{ label: "Open", cap: "tasks.act" }] }),
     notif("task.due", "badge", "chats", "{{when}}: {{title}}", { actions: [{ label: "Open", cap: "tasks.act" }] }),
     notif("reply.followed", "badge", "inbox", "New reply on {{where}}"),
     notif("agent.task_finished", "badge", "chats", "{{agent}} finished: {{title}}", {
@@ -226,11 +238,15 @@ export default defineManifest({
     notif("health.degraded", "badge", "console", "{{service}} is {{state}}"),
     // a machine needs a look (disk nearly full, memory pressure, offline with pinned work, a failed backup): one Inbox line for each admin, and the Console's dot on Machines
     notif("machine.alert", "badge", "inbox", "{{title}}", { actions: [{ label: "Open", cap: "machines.list" }] }),
+    // the 30 days after an upgrade are running out: the body says where the code goes, so there is no button
+    notif("license.reminder", "badge", "inbox", "{{title}}"),
     // the Space was scheduled for deletion, or the deletion was cancelled: one Inbox line for each admin, and an email to each (the date and the way to cancel)
     notif("space.deletion_scheduled", "badge", "inbox", "{{title}}", {
       actions: [{ label: "Cancel deletion", cap: "spaces.delete_cancel" }],
     }),
     notif("space.deletion_cancelled", "badge", "inbox", "{{title}}"),
+    // suggested meanings that wait for a yes, once a week: one Inbox line for each admin
+    notif("numbers.review", "badge", "inbox", "{{title}}"),
     // CI paused for the month: the cap is reached; one Inbox line for each admin
     notif("ci.paused", "badge", "console", "{{title}}", { actions: [{ label: "Open", cap: "ci.cost.month" }] }),
     // someone asked the admins about a hook that stopped something: one Inbox line for each admin, opening the Hooks list
@@ -239,6 +255,7 @@ export default defineManifest({
       actions: [{ label: "Review", cap: "tasks.act" }],
     }),
     notif("member.joined", "digest", "home", "{{name}} joined {{space}}"),
+    notif("setup.used", "digest", "home", "{{title}}"),
     // someone asked to join through the Request to join link: one line for each admin, opening Console > People > Requests
     notif("member.join_requested", "badge", "console", "{{name}} asked to join {{space}}", {
       actions: [{ label: "Review", cap: "members.join_requests.list" }],
@@ -250,6 +267,10 @@ export default defineManifest({
       ],
     }),
     notif("vault.rotation_due", "badge", "vault", "Time to rotate {{title}}", {
+      actions: [{ label: "Mark rotated", cap: "vault.item.mark_rotated" }],
+    }),
+    notif("rule.broken", "interrupt", "chats", "Watchdog: {{title}}", { pushTitle: "{{space}} needs you" }),
+    notif("vault.key_expiring", "badge", "vault", "{{title}} expires {{when}}", {
       actions: [{ label: "Mark rotated", cap: "vault.item.mark_rotated" }],
     }),
     // a reply in a chat thread you follow (you wrote the message it hangs off, replied in it, were mentioned in it or followed it). A burst collapses into one row per thread: "3 new replies in #intake"
@@ -305,12 +326,12 @@ export default defineManifest({
       subject: ["entity", "/person"],
       vis: "owner",
     }),
-    ev("away.set", "A person set themselves away until a time with an approvals delegate", {
-      p: { person: t.str(), until: t.ts(), delegate: delegateTo },
+    ev("away.set", "A person set themselves away, until a time or with no end, with an approvals delegate or none", {
+      p: { person: t.str(), until: t.opt(t.ts()), delegate: delegateTo },
       subject: ["entity", "/person"],
     }),
     ev("away.cleared", "A person is back; what waited is summarised", {
-      p: { person: t.str(), waitedApprovals: t.int(), waitedDigest: t.int() },
+      p: { person: t.str(), waitedApprovals: t.int(), waitedDigest: t.int(), by: t.opt(t.enm("person", "activity")) },
       subject: ["entity", "/person"],
     }),
     ev("notification.push_registered", "A device registered a push token (token value not in the event)", {
@@ -327,7 +348,7 @@ export default defineManifest({
   capabilities: [
     outward(
       "notifications.send",
-      "Notify a person of a kind; collapses repeats, respects hours, mutes and away, enforces the agent interrupt cap and the one-device rule",
+      "Notify a person of a kind; collapses repeats, respects hours, mutes and away, caps agent interrupts, one device at a time",
       {
         in: {
           to: t.str({ examples: ["usr_a1b2c3"] }),
@@ -358,8 +379,8 @@ export default defineManifest({
         errors: ["rate_limit.exceeded"],
       },
     ),
-    read("notifications.list", "My notifications by place and level, newest first", {
-      in: { place: t.opt(place), level: t.opt(level), unseenOnly: t.opt(t.bool()), ...pageIn },
+    read("notifications.list", "My notifications", {
+      in: { place: t.opt(place), level: t.opt(level), urgent: t.opt(t.bool()), unseenOnly: t.opt(t.bool()), ...pageIn },
       out: { notifications: t.arr(notificationRow), ...pageOut },
       tool: "meta",
       label: "filter",
@@ -418,7 +439,7 @@ export default defineManifest({
     }),
     write(
       "notifications.kind.set_level",
-      "Set how one kind of notification reaches me: its level and which of desktop, phone and email carry it. Give a level, channels, or both; channels alone pick the level (desktop or phone interrupt, otherwise badge). Approval reminders and owned incidents never go below Interrupt",
+      "Set how one notification kind reaches me: level, and desktop, phone or email. Give a level, channels or both; channels alone set the level (desktop or phone: interrupt, else badge). Approval reminders and owned incidents always Interrupt",
       {
         in: { kind: kindKey, level: t.opt(level), channels: t.opt(t.arr(channel, { maxItems: 3 })) },
         out: { kind: kindKey, level, channels: t.arr(channel) },
@@ -434,7 +455,8 @@ export default defineManifest({
       "My notification settings: working hours, email backstop, muted agents, channels and records",
       { in: {}, out: { rules }, tool: "meta" },
     ),
-    write("notifications.rules.set", "Adjust my notification settings (settings only adjusts; nothing is required)", {
+    write("notifications.rules.set", "Adjust my notification settings (nothing is required)", {
+      gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
       in: {
         workingHours: t.opt(t.nullable(hours)),
         emailBackstop: t.opt(t.bool()),
@@ -444,9 +466,28 @@ export default defineManifest({
       },
       out: { rules },
       level: "use",
+      idem: "natural",
       emits: ["notification.rules_changed"],
       tool: "meta",
     }),
+    read(
+      "notifications.urgent_words.get",
+      "The words I said are urgent: a notification from someone or something named by one reaches my phone while I am away",
+      { in: {}, out: { words: t.arr(t.str()) }, agent: false },
+    ),
+    write(
+      "notifications.urgent_words.set",
+      "Set the words I say are urgent (\"Tidewater\"), at most 20; urgent is otherwise decided by code (L58), never by a model or a sender",
+      {
+        in: { words: t.arr(t.str({ maxLength: 60 }), { maxItems: 20 }) },
+        out: { words: t.arr(t.str()) },
+        level: "use",
+        idem: "natural",
+        emits: ["notification.rules_changed"],
+        agent: false,
+        errors: ["validation.bad_input"],
+      },
+    ),
     write("notifications.mute.set", "Mute a sender, channel, record or thread (default one hour)", {
       in: { target: mutable, minutes: t.opt(t.int({ minimum: 1, maximum: 525600 })) },
       out: { until: t.ts() },
@@ -469,15 +510,33 @@ export default defineManifest({
     }),
     write(
       "notifications.away.set",
-      "Set myself away until a time; approvals go to a person, a role or no one; only calls interrupt",
+      "Set myself away, to a time or open ended; approvals go to a person, role or no one; calls only interrupt",
       {
-        in: { until: t.ts(), delegate: delegateTo },
-        out: { until: t.ts() },
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
+        in: { until: t.opt(t.ts()), delegate: t.opt(delegateTo) },
+        out: { until: t.opt(t.ts()) },
         level: "use",
+        // held for any caller that is not a person, whatever the input (authority, scope rules; the gate above): naming who holds my approvals hands my authority over, and an away with no delegate and no end
+        // stops interruptions, so a send act for the delegate case alone would hold less
         emits: ["away.set"],
         tool: "meta",
         offline: "queue",
         cli: "vyre away set",
+      },
+    ),
+    write(
+      "notifications.act",
+      "Press a notification button without opening it: Allow approves and Deny rejects its request, as me. A button that needs words or a screen is refused",
+      {
+        in: { id: id.notification, action: t.str({ examples: ["Allow"] }) },
+        out: { done: t.bool(), action: t.str() },
+        level: "use",
+        idem: "key",
+        audit: "always",
+        risk: "medium",
+        gate: { act: "none", reason: "the person presses their own notification and the request is decided through tasks.act, which holds what needs holding" },
+        errors: ["validation.not_found", "validation.bad_input", "validation.precondition_failed"],
+        agent: false,
       },
     ),
     write("notifications.away.clear", "I'm Back: end away and return what waited", {
@@ -490,7 +549,13 @@ export default defineManifest({
     }),
     read("notifications.away.get", "Am I away, until when, and who holds my approvals", {
       in: {},
-      out: { away: t.bool(), until: t.opt(t.ts()), delegate: t.opt(delegateTo) },
+      out: {
+        away: t.bool(),
+        until: t.opt(t.ts()),
+        since: t.opt(t.ts()),
+        delegate: t.opt(delegateTo),
+        catchUp: t.opt(t.bool({ description: "Away ended because I did something, and my catch-up is waiting for I'm Back" })),
+      },
       tool: "meta",
     }),
     read(
@@ -498,7 +563,7 @@ export default defineManifest({
       "Who in the Space is away right now and until when (what a teammate sees as a steady away dot); never the delegate",
       {
         in: {},
-        out: { people: t.arr(t.obj({ person: t.str({ examples: ["usr_a1b2c3"] }), until: t.ts() })) },
+        out: { people: t.arr(t.obj({ person: t.str({ examples: ["usr_a1b2c3"] }), until: t.opt(t.ts()) })) },
         perm: null,
         tool: "meta",
       },

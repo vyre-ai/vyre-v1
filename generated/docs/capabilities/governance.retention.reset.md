@@ -11,7 +11,7 @@ Put one kind back to its default
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (data) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

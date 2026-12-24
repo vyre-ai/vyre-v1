@@ -1,0 +1,2 @@
+- The terminal of a sign-in card: Return takes the keyboard as soon as it opens, the bar no longer says for a moment that the keyboard went back, a phone shows the whole sentence, and Open terminal is only offered to the person who can really use that terminal.
+- An agent that needs a sign-in while it works for you in your own space on a shared agent now asks you, not its owner, and your Done counts. When an answer could not be saved, the card says so and keeps its buttons.

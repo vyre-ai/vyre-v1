@@ -5,7 +5,7 @@
 // B5 (generated files are never hand-edited) stays with gen --check; this script only publishes the glob.
 // Files outside the layer packages (scripts, test, tools, spikes) are absence-checked only.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -32,11 +32,15 @@ export interface BoundariesFile {
     B2?: { allowNodeSqlite?: string[] };
     B3?: { allowCrypto?: string[]; allowCryptoFiles?: string[]; crypto?: string[] };
     B4?: { noFetchIn?: string[]; allowFetchIn?: string[] };
+    /** K1: no direct network and no process spawn in these packages; today's uses are in the baseline file, so a new one fails */
+    B9?: { in?: string[]; ban?: string[]; globals?: string[]; patterns?: Record<string, string>; baseline?: string };
     B5?: { generatedGlob?: string };
     B6?: { allowlist?: string };
     B7?: { extra?: string[]; testMayImportOutside?: string[] };
     /** files whose import() is computed on purpose (the module loader); a literal import() elsewhere is still checked */
     dynamicOk?: string[];
+    /** code that only tests and screenshot tools run, by the pattern of its path: it is judged as a test is, and product code may not import it */
+    testTools?: string[];
     /** files whose import-like text is a template for generated code, not an import of the file itself */
     ignoreImports?: string[];
   };
@@ -70,6 +74,8 @@ export interface Violation {
   file: string;
   message: string;
   spec?: string;
+  /** B9: how many uses of this name the file has */
+  count?: number;
 }
 
 export interface LayerEdge {
@@ -408,12 +414,88 @@ function judge(
   return violation("layer", file, `${pkg} may not import ${targetPkg}`, spec);
 }
 
+/**
+ * B9 (K1, one door): a part in modules or agent reaches the network, or starts a process, only through the door. A direct import of a socket, an HTTP client or a process
+ * spawner, or a direct call to fetch or WebSocket, is a violation; scripts/boundaries-io-baseline.json lists today's uses so the check passes now and fails on a new one.
+ */
+export function ioViolations(file: string, pkg: string, src: string, config: BoundariesFile): Violation[] {
+  const b = config.rules?.B9;
+  if (!b || !(b.in ?? []).some((z) => matchPkg(z, pkg) || pkg === z || pkg.startsWith(`${z}/`))) return [];
+  const out: Violation[] = [];
+  const ban = b.ban ?? [];
+  const textAll = stripComments(src);
+  // every import of the same module counts, so a second import in a file that already has one is a new use
+  const importCount = (spec: string): number => textAll.split(`"${spec}"`).length - 1 + (textAll.split(`'${spec}'`).length - 1);
+  for (const imp of parseImports(src)) {
+    if (!imp.literal) continue;
+    const bare = imp.spec.replace(/^node:/, "");
+    const hit = ban.find((x) => bare === x.replace(/^node:/, "") || bare.startsWith(`${x.replace(/^node:/, "")}/`));
+    if (hit)
+      out.push({
+        ...violation("B9", file, `${pkg} reaches the world directly through ${imp.spec}; go through the door`, imp.spec),
+        count: Math.max(1, importCount(imp.spec)),
+      });
+  }
+  const text = stripComments(src);
+  const times = (re: RegExp): number => [...text.matchAll(new RegExp(re.source, "g"))].length;
+  for (const g of b.globals ?? []) {
+    const re = g === "WebSocket" || g === "XMLHttpRequest" ? new RegExp(`\\bnew\\s+${g}\\b`) : new RegExp(`(?:^|[^.\\w$])${g}\\s*\\(`);
+    // a method signature in an interface (`fetch(url: string): Promise<Response>;`) declares a call, it does not make one
+    const n = text
+      .split("\n")
+      .filter((line) => !/^\s*(?:readonly\s+)?fetch\??\s*\(.*\)\s*:/.test(line))
+      .reduce((sum, line) => sum + [...line.matchAll(new RegExp(re.source, "g"))].length, 0);
+    if (n > 0) out.push({ ...violation("B9", file, `${pkg} calls ${g} directly; go through the door`, g), count: n });
+  }
+  // the ways round the two checks above: the global reached by another name, a built-in module fetched without an import, the function held in a variable
+  for (const [name, source] of Object.entries(b.patterns ?? {})) {
+    const n = times(new RegExp(source));
+    if (n > 0) out.push({ ...violation("B9", file, `${pkg} reaches the world directly through ${name}; go through the door`, name), count: n });
+  }
+  return out;
+}
+
+/** Per file, per name: how many uses today's code has. A use above its count fails; a count above the use is stale and is lowered. */
+export interface IoBaseline {
+  entries: Record<string, Record<string, number>>;
+}
+
+/** Split B9 violations into those the baseline lists and new ones, and the baseline entries nothing matches any more. */
+export function applyIoBaseline(
+  violations: readonly Violation[],
+  base: IoBaseline,
+): { failing: Violation[]; accepted: Violation[]; stale: string[] } {
+  const seen = new Map<string, number>();
+  const failing: Violation[] = [];
+  const accepted: Violation[] = [];
+  for (const v of violations) {
+    if (v.rule !== "B9") {
+      failing.push(v);
+      continue;
+    }
+    const n = v.count ?? 1;
+    seen.set(`${v.file}\0${v.spec ?? ""}`, n);
+    const allowed = base.entries[v.file]?.[v.spec ?? ""] ?? 0;
+    if (n <= allowed) accepted.push(v);
+    else failing.push({ ...v, message: `${v.message} (${n} use${n === 1 ? "" : "s"}, the baseline allows ${allowed})` });
+  }
+  const stale: string[] = [];
+  for (const [file, specs] of Object.entries(base.entries))
+    for (const [s, listed] of Object.entries(specs)) {
+      const now = seen.get(`${file}\0${s}`) ?? 0;
+      if (now < listed) stale.push(`${file} ${s} (listed ${listed}, now ${now})`);
+    }
+  return { failing, accepted, stale };
+}
+
 function fetchBanned(pkg: string, file: string, config: BoundariesFile): boolean {
   const zones = config.rules?.B4?.noFetchIn ?? [];
   // A service worker (apps/app/public/sw.js) must call fetch; allowFetchIn lists such paths.
   if ((config.rules?.B4?.allowFetchIn ?? []).some((a) => file.startsWith(a))) return false;
   return zones.some((z) => pkg === z || pkg.startsWith(`${z}/`) || file === z || file.startsWith(`${z}/`));
 }
+
+const isTestTool = (path: string, config: BoundariesFile): boolean => (config.rules?.testTools ?? []).some((p) => new RegExp(p).test(path));
 
 /** Check an in-memory file map. `files` keys are repo-relative paths. */
 export function checkSources(
@@ -429,12 +511,15 @@ export function checkSources(
     if (src === undefined) continue;
     const pkg = packageOf(file);
     if (!pkg) continue;
-    const isTest = /\.test\.(?:m?js|cjs|tsx?)$/.test(file);
+    const isTest = /\.test\.(?:m?js|cjs|tsx?)$/.test(file) || isTestTool(file, config);
     if (underAny(file, config.rules?.ignoreImports ?? [])) continue;
     if (!isTest && fetchBanned(pkg, file, config) && /\b(?:fetch\s*\(|XMLHttpRequest\b)/.test(stripComments(src))) {
       out.push(violation("B4", file, `fetch (or XMLHttpRequest) is not allowed in ${pkg}`));
     }
+    if (!isTest) out.push(...ioViolations(file, pkg, src, config));
     for (const imp of parseImports(src)) {
+      const target = imp.literal ? resolveRelative(file, imp.spec) : null;
+      if (!isTest && target !== null && isTestTool(target, config)) out.push(violation("testTool", file, `product code must not import the test tool ${target}`, imp.spec));
       if (!imp.literal && underAny(file, config.rules?.dynamicOk ?? [])) continue;
       if (!imp.literal) {
         out.push(violation("dynamic", file, "dynamic import is not a string literal"));
@@ -512,7 +597,22 @@ function main(): number {
     files[file] = readFileSync(resolve(root, file), "utf8");
   }
   const violations = dedupe([...checkSources(files, config, allowlist), ...absenceViolations(names)]);
-  const { failing, accepted, stale } = applyKnown(violations, config.known ?? []);
+  const split = applyKnown(violations, config.known ?? []);
+  const ioPath = resolve(root, config.rules?.B9?.baseline ?? "scripts/boundaries-io-baseline.json");
+  const ioViol = split.failing.filter((v) => v.rule === "B9");
+  if (process.argv.includes("--write-io-baseline")) {
+    const entries: Record<string, Record<string, number>> = {};
+    for (const v of ioViol) (entries[v.file] ??= {})[v.spec ?? ""] = v.count ?? 1;
+    for (const k of Object.keys(entries)) entries[k] = Object.fromEntries(Object.entries(entries[k] ?? {}).sort());
+    writeFileSync(ioPath, `${JSON.stringify({ _comment: "K1: today's direct network and process use in modules and agent (B9). Counts per file and name: a use above its count fails scripts/boundaries.ts, and a count above the use is stale and must be lowered. This list is the work to route through the door.", entries: Object.fromEntries(Object.entries(entries).sort()) }, null, 2)}\n`);
+    console.log(`io baseline written: ${Object.keys(entries).length} files`);
+    return 0;
+  }
+  const io = applyIoBaseline(split.failing, existsSync(ioPath) ? loadJson<IoBaseline>(ioPath) : { entries: {} });
+  for (const s of io.stale) console.error(`stale io baseline entry ${s}: is above what the code now has; lower it in ${ioPath.slice(root.length + 1)}`);
+  const { accepted, stale } = split;
+  const failing = io.failing;
+  if (io.stale.length > 0) failing.push(...io.stale.map((s) => violation("B9", s.split(" ")[0] ?? s, `stale io baseline entry ${s}`)));
   for (const v of accepted) console.log(`  known: ${v.rule} ${v.file}${v.spec ? ` ${v.spec}` : ""}`);
   for (const k of stale)
     console.error(

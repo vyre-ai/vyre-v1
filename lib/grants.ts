@@ -12,11 +12,15 @@ export const OUTWARD_ACTS: ReadonlySet<string> = new Set([
   "signature_send",
 ]);
 
+/** Acts that send nothing out, cost nothing and open nothing to anyone: they stay free of the rule of two (kernel law 6). Every other act, a new one too, is held after outside words. */
+const FREE_AFTER_OUTSIDE: ReadonlySet<string> = new Set(["approve", "delete", "deploy", "agent_erase"]);
+export const heldAfterOutside = (act: string): boolean => !FREE_AFTER_OUTSIDE.has(act);
+
 /** The target of a row that covers whatever its step reaches: a person wrote that step, so what it computes is theirs. Also the row of a step that has no target to name. */
 export const ANY_TARGET = "*";
 
-const LIST_KEYS = ["to", "cc", "bcc", "recipients", "emails", "attendees", "reviewers", "hosts"] as const;
-const ONE_KEYS = [
+export const LIST_KEYS = ["to", "cc", "bcc", "recipients", "emails", "attendees", "reviewers", "hosts", "signers"] as const;
+export const ONE_KEYS = [
   "url",
   "repo",
   "channel",
@@ -48,22 +52,29 @@ function hostOf(raw: string): string {
     return raw.toLowerCase();
   }
 }
-/** "Lee Park <lee@acme.com>, sam@acme.com" and { email } rows, as plain lower-case addresses. A value a template fills is not a target yet. */
+/** Every address in a piece of text, also one in a display name: which of two a mail service uses is not ours to guess. */
+const ADDRESS = /[^\s<>"'(),;]*@[^\s<>"'(),;]*/g;
+/** "Lee Park <lee@acme.com>, sam@acme.com" and { email } rows, as plain lower-case addresses. A row we cannot read is kept as it is: a target nobody named, never no target. */
 function people(v: unknown): string[] {
   if (Array.isArray(v)) return v.flatMap(people);
-  if (isObj(v)) return people(v["email"] ?? v["address"] ?? v["id"] ?? v["login"]);
-  if (typeof v !== "string" || hasTemplate(v)) return [];
+  if (isObj(v)) {
+    // every one of them: the door lets unknown fields in, so a row may name one person and send to another
+    const named = [v["email"], v["address"], v["id"], v["login"]].filter((x) => x !== undefined && x !== null && x !== "");
+    return named.length > 0 ? named.flatMap(people) : [JSON.stringify(v).toLowerCase()];
+  }
+  if (typeof v !== "string") return [];
   return v
     .split(/[,;]/)
-    .map((s) => (/<([^>]+)>/.exec(s)?.[1] ?? s).trim().toLowerCase())
+    .flatMap((s) => s.match(ADDRESS) ?? [/<([^>]+)>/.exec(s)?.[1] ?? s])
+    .map((s) => s.trim().toLowerCase())
     .filter((s) => s !== "");
 }
 function one(key: string, v: unknown): string[] {
-  if (typeof v !== "string" || v === "" || hasTemplate(v)) return [];
+  if (typeof v !== "string" || v === "") return [];
   return [key === "url" ? hostOf(v) : v.toLowerCase()];
 }
 
-/** Everything this input reaches, in one spelling, one level into a nested `input` (a connector or an outside tool call). Empty when the input names nothing. */
+/** Everything this call reaches, in one spelling, one level into a nested `input` (a connector or an outside tool call). Empty when the input names nothing. A value with {{ }} in it is a target too: in a call nothing fills it in any more, so it is an address like any other. */
 export function targetsOf(input: unknown): string[] {
   if (!isObj(input)) return [];
   const out = new Set<string>();
@@ -73,19 +84,21 @@ export function targetsOf(input: unknown): string[] {
   return [...out];
 }
 
+/** The targets a step's definition names. A value a template fills is not a target yet (targetIsComputed). */
+export function namedTargetsOf(input: unknown): string[] {
+  if (!isObj(input)) return [];
+  const plain = (v: unknown): unknown => (Array.isArray(v) ? v.filter((x) => !hasTemplate(x)) : hasTemplate(v) ? undefined : v);
+  const at = (o: Record<string, unknown>): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(o).map(([k, v]) => [k, k === "input" && isObj(v) ? at(v) : plain(v)]));
+  return targetsOf(at(input));
+}
+
 /** A value where a target goes is a template: what it reaches is known only when a Run renders it. */
 export function targetIsComputed(input: unknown): boolean {
   if (!isObj(input)) return false;
   if ([...LIST_KEYS, ...ONE_KEYS].some((k) => hasTemplate(input[k]))) return true;
   return isObj(input["input"]) && targetIsComputed(input["input"]);
 }
-
-/** A read that brings words from outside into the turn. They can hold instructions, so outward acts stop after one, even if asked. */
-const OUTSIDE_READS =
-  /^(automations\.(read_docs|read_link|try_read)|engine\.mcp\.read|connectors\.(read|test)|computers\.chrome\.(snapshot|inspect|sources|console|net|state)|computers\.(screen\.)?screenshot|mail\.message\.|inbox\.(thread|list_by_thread|list_by_contact|unmatched)|google\.(gmail\.get_|gmail\.list_messages|docs\.get|drive\.(download|export)|sheets\.get|meet\.get)|ms\.(mail\.(get|list_messages)|drive\.download|workbook\.get|teams\.recordings\.get)|github\.(issue\.get|pull_request\.(get|diff))|dropbox\.files\.download|mounts\.(sheet_read|sheet_tabs|browse)|meetings\.transcript|zoom\.transcripts|telephony\.sms\.list)/;
-const OUTSIDE_CALLS: ReadonlySet<string> = new Set(["engine.mcp.call", "connectors.run"]);
-export const bringsOutside = (cap: string, effects: string): boolean =>
-  OUTSIDE_CALLS.has(cap) || (effects === "read" && OUTSIDE_READS.test(cap));
 
 /** One spelling of a link: no fragment, trailing punctuation gone. A bare "example.test/a" is https. Null when it is not a web address. */
 export function normalLink(raw: string): string | null {

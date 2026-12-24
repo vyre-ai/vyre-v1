@@ -6,6 +6,8 @@ import type { Handlers } from './handlers.ts';
 /** Served while the module is a stub and no example answer is wanted: every capability fails with a typed error carrying the trace id. */
 export const handlers: Handlers<HandlerCtx> = {
   "gate.acts.list": async (ctx) => { throw new VyreErr(notImplemented("gate.acts.list", ctx.trace)); },
+  "gate.agent_lines.get": async (ctx) => { throw new VyreErr(notImplemented("gate.agent_lines.get", ctx.trace)); },
+  "gate.agent_lines.set": async (ctx) => { throw new VyreErr(notImplemented("gate.agent_lines.set", ctx.trace)); },
   "gate.allow.list": async (ctx) => { throw new VyreErr(notImplemented("gate.allow.list", ctx.trace)); },
   "gate.allow.remove": async (ctx) => { throw new VyreErr(notImplemented("gate.allow.remove", ctx.trace)); },
   "gate.allow.set": async (ctx) => { throw new VyreErr(notImplemented("gate.allow.set", ctx.trace)); },
@@ -17,9 +19,16 @@ export const handlers: Handlers<HandlerCtx> = {
   "gate.grants.goal": async (ctx) => { throw new VyreErr(notImplemented("gate.grants.goal", ctx.trace)); },
   "gate.grants.set": async (ctx) => { throw new VyreErr(notImplemented("gate.grants.set", ctx.trace)); },
   "gate.grants.take": async (ctx) => { throw new VyreErr(notImplemented("gate.grants.take", ctx.trace)); },
+  "gate.holds.chat": async (ctx) => { throw new VyreErr(notImplemented("gate.holds.chat", ctx.trace)); },
   "gate.holds.get": async (ctx) => { throw new VyreErr(notImplemented("gate.holds.get", ctx.trace)); },
   "gate.holds.list": async (ctx) => { throw new VyreErr(notImplemented("gate.holds.list", ctx.trace)); },
   "gate.holds.revise": async (ctx) => { throw new VyreErr(notImplemented("gate.holds.revise", ctx.trace)); },
+  "gate.keys.list": async (ctx) => { throw new VyreErr(notImplemented("gate.keys.list", ctx.trace)); },
+  "gate.keys.release": async (ctx) => { throw new VyreErr(notImplemented("gate.keys.release", ctx.trace)); },
+  "gate.left.add": async (ctx) => { throw new VyreErr(notImplemented("gate.left.add", ctx.trace)); },
+  "gate.left.clear": async (ctx) => { throw new VyreErr(notImplemented("gate.left.clear", ctx.trace)); },
+  "gate.left.done": async (ctx) => { throw new VyreErr(notImplemented("gate.left.done", ctx.trace)); },
+  "gate.left.list": async (ctx) => { throw new VyreErr(notImplemented("gate.left.list", ctx.trace)); },
   "gate.links.known": async (ctx) => { throw new VyreErr(notImplemented("gate.links.known", ctx.trace)); },
   "gate.park": async (ctx) => { throw new VyreErr(notImplemented("gate.park", ctx.trace)); },
   "gate.release": async (ctx) => { throw new VyreErr(notImplemented("gate.release", ctx.trace)); },
@@ -27,4 +36,5 @@ export const handlers: Handlers<HandlerCtx> = {
   "gate.rules.list": async (ctx) => { throw new VyreErr(notImplemented("gate.rules.list", ctx.trace)); },
   "gate.rules.set": async (ctx) => { throw new VyreErr(notImplemented("gate.rules.set", ctx.trace)); },
   "gate.taint.mark": async (ctx) => { throw new VyreErr(notImplemented("gate.taint.mark", ctx.trace)); },
+  "gate.text.outside": async (ctx) => { throw new VyreErr(notImplemented("gate.text.outside", ctx.trace)); },
 };

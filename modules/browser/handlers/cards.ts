@@ -56,6 +56,7 @@ export async function chromeAct(
           args: { heldId: input.heldId, ...(input.edits ? { edits: input.edits } : {}) },
           agent: { id: input.agentId, name: input.agentId },
           space: ctx.space,
+          person: ctx.principal.id,
           ...(input.threadId ? { thread: input.threadId } : {}),
           timeoutMs: 60_000,
         });
@@ -72,7 +73,7 @@ export async function chromeAct(
       return { done: false };
     }
     case "drop": {
-      p.drop(input.heldId as string);
+      p.drop(input.heldId as string, ctx.principal.id);
       if (input.threadId)
         await ctx.call("chat.post", {
           threadId: input.threadId,
@@ -83,10 +84,10 @@ export async function chromeAct(
       return { done: true };
     }
     case "watch":
-      p.watch(input.agentId);
+      p.watch(input.agentId, ctx.principal.id);
       return { done: true };
     default:
-      p.takeOver(input.agentId);
+      p.takeOver(input.agentId, ctx.principal.id);
       return { done: true };
   }
 }

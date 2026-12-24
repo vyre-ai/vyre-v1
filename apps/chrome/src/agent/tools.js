@@ -23,6 +23,7 @@ import {
   markSecret,
   pageRequest,
   pointInfo,
+  focusOpaque,
   pointOnBar,
   probe,
   revealElement,
@@ -30,11 +31,15 @@ import {
   scrubSecrets,
   selectOption,
 } from "./page.js";
-import { AgentFailure, BATCHABLE, TAB_LIMIT, checkInput, errorOf, fail } from "./protocol.js";
+import { AgentFailure, BATCHABLE, HELD_TTL_MS, TAB_LIMIT, checkInput, errorOf, fail } from "./protocol.js";
 import { bareUrl, maskBody, maskHeaders, maskJson, maskUrl, scrub } from "./mask.js";
 import { refMap, renderTree, toSnapshot } from "./snapshot.js";
 import * as selector from "./selector.js";
 import * as consequence from "./consequence.js";
+import { evalIsolated } from "./eval-world.js";
+import { hrefAct } from "./judge.js";
+import { fieldListens, isChoice } from "./listens.js";
+import { createRequestHold } from "./reqhold.js";
 import * as verify from "./verify.js";
 
 const HANDLE = /^#[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
@@ -65,7 +70,7 @@ const QUIET = new Set([
   "chrome_screenshot",
 ]);
 const FRAME_EVERY_MS = 4000;
-const ALLOWED_WHILE_PAUSED = new Set(["chrome_status", "chrome_resume", "chrome_stop"]);
+const ALLOWED_WHILE_PAUSED = new Set(["chrome_status", "chrome_held", "chrome_resume", "chrome_stop"]);
 const MAX_BODY = 120_000;
 const FORBIDDEN_HEADERS =
   /^(cookie|host|origin|referer|content-length|connection|user-agent|accept-encoding|sec-.*|proxy-.*)$/i;
@@ -169,16 +174,46 @@ const miss = (why) => ({
  *   rights?: ReturnType<typeof import("./rights.js").createRights>,
  *   emit: (event: Record<string, any>) => void,
  *   restored?: Promise<void>,
+ *   holdKeep?: { read(): Promise<Record<string, string[]>>, write(v: Record<string, string[]>): Promise<void> },
  *   restoring?: (agentId: string) => boolean,
  *   now?: () => number, sleep?: (ms: number) => Promise<void>, settleMs?: number,
  * }} kit
  * @typedef {{ id?: string, tool: string, input: Record<string, any>, agent: { id: string, name: string }, space: string }} Call
  */
+/** The alarm that keeps the worker awake and fails an unanswered hold at the end of its life, while a card for the page's own sends is open. */
+export const HOLD_ALARM = "vyre.agent.holds";
+
 export function createTools(kit) {
   const { ext, cdp, traffic, sessions } = kit;
   const now = kit.now ?? Date.now;
   const sleep = kit.sleep ?? ((/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)));
   const settleMs = kit.settleMs ?? 250;
+  sessions.setOnPerson((tabId) => reqhold.personTouched(tabId));
+  // a worker that was restarted while the browser kept requests paused fails them before anything else runs
+  void (kit.restored ?? Promise.resolve()).then(() => reqhold.recover()).catch((e) => kit.emit({ event: "hold_recover_failed", why: String(e?.message ?? e).slice(0, 100) }));
+  // the page's own sends while an agent acts: paused at the browser and held as one card per act (reqhold.js)
+  const reqhold = createRequestHold({
+    cdp,
+    sessions,
+    now,
+    lifeMs: HELD_TTL_MS,
+    // the pause stays on for as long as an agent drives the tab (until the person touches it or the agent leaves it)
+    drives: (tabId) => sessions.driven.includes(tabId),
+    keep: kit.holdKeep,
+    // the extension's own scheduler, which is not a page timer (the clock-reads guard counts timers, and the extension has had this alarm since the idle sweep)
+    ticker: {
+      on: () => ext.alarms?.create?.(HOLD_ALARM, { periodInMinutes: 0.5 }),
+      off: () => ext.alarms?.clear?.(HOLD_ALARM),
+    },
+    fail,
+    hostOf: async (tabId) => {
+      try {
+        return new URL(String((await ext.tabs.get(tabId)).url ?? "")).host;
+      } catch {
+        return "";
+      }
+    },
+  });
 
   // ---------- page access
 
@@ -379,12 +414,19 @@ export function createTools(kit) {
     const tabId = await tabFor(call, input);
     await sessions.begin(call, tabId);
     await attachDriven(call, tabId);
+    // an act on a page in the person's own Chrome pauses the page's own sends for as long as it runs and a moment after (reqhold.js). Not a call that is already approved (a held one released by a yes),
+    // not a release, and not chrome_api, which has its own door: they would be asked a second time.
+    const watched = acts(call.tool, input) && input["__held"] !== true && !call.tool.startsWith("chrome_send") && call.tool !== "chrome_api" && kit.mode() === "personal";
+    if (watched) await reqhold.begin(tabId, call);
+    // the pause stays on between acts, so a call that is already approved says so, or its own request would be held a second time
+    const approved = !watched && kit.mode() === "personal" && (input["__held"] === true || call.tool.startsWith("chrome_send") || call.tool === "chrome_api");
     sessions.actStart(tabId);
     try {
-      return await fn(tabId);
+      return await (approved ? reqhold.allow(tabId, () => fn(tabId)) : fn(tabId));
     } finally {
       sessions.actEnd(tabId);
       sessions.touch(tabId);
+      if (watched) reqhold.end(tabId);
     }
   }
 
@@ -395,10 +437,48 @@ export function createTools(kit) {
     if (url !== "about:blank" && !isPublicUrl(url)) fail("not_public");
     const tab = await ext.tabs.create({ url: "about:blank", active });
     if (tab.id === undefined) fail("no_tab");
-    sessions.own(call.agent.id, tab.id);
+    sessions.opened(call.agent.id, tab.id);
     sessions.setCurrent(call.agent.id, tab.id);
     await sessions.group(call.agent, tab.id);
     return tab.id;
+  }
+
+  // ---------- holding a whole call (a script, an address, a call to a site's backend)
+
+  /** The gate act a hold is released under, from its kind: a payment is `pay`, a deletion is `delete`, everything else `send`. @param {string} kind @returns {"send" | "pay" | "delete"} */
+  const actOfKind = (kind) => (kind === "payment" ? "pay" : kind === "delete" ? "delete" : "send");
+  /**
+   * Hold a call the person must approve first. Nothing runs: chrome_send, behind the gate act of this kind, replays the call once with the same input. `__held` is never in an input from outside (the
+   * input check refuses keys it does not know), so a call cannot say it was approved.
+   * @param {Call} call @param {number} tabId @param {string} kind @param {string} why @param {string} summary @param {Record<string, any>} input
+   */
+  function holdCall(call, tabId, kind, why, summary, input) {
+    const heldId = sessions.hold(call, tabId, {
+      kind,
+      why,
+      summary,
+      selector: null,
+      action: { type: "replay", tool: call.tool, input: { ...input, __held: true } },
+    });
+    return { ok: false, heldId, act: actOfKind(kind), why: `${why} It is held until the person approves it.` };
+  }
+
+  /**
+   * What pressing a control would do, with the one thing the reader cannot see in its snapshot: a native checkbox, radio or select that a script listens to is a scripted press (listens.js).
+   * @param {number} tabId @param {import("./snapshot.js").Control} c
+   */
+  async function verdictOf(tabId, c) {
+    const v = consequence.of(c);
+    if (v.consequential || !isChoice(c)) return v;
+    // where the control is on the page now; whatever goes wrong in finding out counts as a listener, so the press is held
+    let listens = true;
+    try {
+      const at = await evalPage(tabId, revealElement, c.idx);
+      if (at) listens = await fieldListens((m, p) => cdp.send(tabId, m, p), { x: at.cx, y: at.cy });
+    } catch (e) {
+      listens = true;
+    }
+    return listens ? consequence.of({ name: c.name, role: "button", scripted: true }) : v;
   }
 
   // ---------- acting on a control
@@ -423,7 +503,7 @@ export function createTools(kit) {
       return { ok: true, why: `${label(c)} is already ${o.wantChecked ? "checked" : "unchecked"}` };
     const button = o.button ?? "left";
     if (o.verb === "click" && o.mode !== "approved") {
-      const v = consequence.of(c);
+      const v = await verdictOf(tabId, c);
       if (v.consequential) {
         const heldId = sessions.hold(call, tabId, {
           kind: v.kind,
@@ -433,7 +513,7 @@ export function createTools(kit) {
           selector: sel,
           action: { type: "click", button, double: Boolean(o.double) },
         });
-        return { ok: false, heldId, why: `${v.why}. It is held until the person approves it.` };
+        return { ok: false, heldId, act: v.act, why: `${v.why}. It is held until the person approves it.` };
       }
     }
     const rect = await evalPage(tabId, revealElement, c.idx);
@@ -449,6 +529,12 @@ export function createTools(kit) {
     if (o.verb === "hover") {
       if (settleMs > 0) await sleep(settleMs);
       return { ok: true, why: `moved over ${label(c)}` };
+    }
+    // a page can swap what is under the pointer when the pointer arrives: the control is looked at and judged again before anything is pressed, and what it now is decides
+    if (o.mode !== "approved") {
+      const then = selector.resolve(sel, (await look(tabId)).controls);
+      if (!then.control || (await verdictOf(tabId, then.control)).consequential)
+        return { ok: false, why: `${label(c)} changed when the pointer reached it. Look at the page again.` };
     }
     await mouse(tabId, "mousePressed", rect.cx, rect.cy, button, 1);
     await mouse(tabId, "mouseReleased", rect.cx, rect.cy, button, 1);
@@ -467,14 +553,11 @@ export function createTools(kit) {
   /** Press a key, with the consequence check Enter and Space need. @param {Call} call @param {number} tabId @param {string} spec @param {import("./snapshot.js").Control | undefined} ctl @param {"normal" | "approved"} [mode] */
   async function pressKey(call, tabId, spec, ctl, mode = "normal") {
     const k = parseKey(spec);
-    if (mode !== "approved" && !k.modifiers && (k.key === "Enter" || k.key === " ")) {
-      const activator = Boolean(ctl && ACTIVATORS.has(ctl.role));
-      const v =
-        activator && ctl
-          ? consequence.of(ctl)
-          : k.key === "Enter" && ctl
-            ? consequence.ofEnter(ctl)
-            : { consequential: false, kind: "none", why: "" };
+    if (mode !== "approved") {
+      // any key that can submit is judged against what has the focus (consequence.ofKey): Enter with a modifier included
+      let v = consequence.ofKey(ctl, k, Boolean(ctl && ACTIVATORS.has(ctl.role)));
+      // focus in a frame, a canvas or a shadow tree has no control to read: a Return there is held, like any press that cannot be read
+      if (!v.consequential && !ctl && k.key === "Enter" && (await evalPage(tabId, focusOpaque))) v = consequence.of({ nameless: true, role: "button" });
       if (v.consequential) {
         const heldId = sessions.hold(call, tabId, {
           kind: v.kind,
@@ -484,7 +567,7 @@ export function createTools(kit) {
           selector: ctl ? selector.of(ctl) : null,
           action: { type: "press", key: spec },
         });
-        return { ok: false, heldId, why: `${v.why}. It is held until the person approves it.` };
+        return { ok: false, heldId, act: v.act, why: `${v.why}. It is held until the person approves it.` };
       }
     }
     const nav = marks(tabId);
@@ -622,6 +705,11 @@ export function createTools(kit) {
         if (action === "select") {
           const b = await bind(tabId, ref);
           if (!b.control) return miss(b.why);
+          // choosing an option fires the page's change handler: a select that a script listens to is a scripted press, and waits for a yes like any other
+          if (input["__held"] !== true) {
+            const v = await verdictOf(tabId, b.control);
+            if (v.consequential) return holdCall(call, tabId, v.kind, v.why, `select in ${label(b.control)}`, input);
+          }
           await focusControl(tabId, b.control);
           const r = await evalPage(tabId, selectOption, b.control.idx, String(input["value"] ?? ""));
           note(`selected ${JSON.stringify(input["value"] ?? "")}`);
@@ -653,27 +741,31 @@ export function createTools(kit) {
           fail("bad_input", "Give a ref, or both x and y.");
         const x = Math.round(input["x"]);
         const y = Math.round(input["y"]);
+        // the bar is the person's: refused at once, not held, so nobody is asked to approve a click that can never be made
+        if (await evalPage(tabId, pointOnBar, x, y)) fail("bar");
         // A click by coordinates is classified by what is under the point.
         const under = await evalPage(tabId, pointInfo, x, y);
-        if (under && under.actionable) {
-          const v = consequence.of({
-            name: under.name,
-            nameless: under.nameless,
-            role: under.role,
-            submit: under.submit,
-            href: under.href,
+        // the same facts as a click by ref, scripted hold included; a point that cannot be read (nothing there, a frame, a canvas) is unreadable, and an unreadable press is held
+        // a native checkbox, radio or select that a script listens to is a scripted press (listens.js), at a point as by ref
+        const listens =
+          under && under.actionable && isChoice(under)
+            ? await fieldListens((m, p) => cdp.send(tabId, m, p), { x, y })
+            : false;
+        const v = consequence.of(
+          under && under.actionable
+            ? { name: under.name, nameless: under.nameless, role: under.role, submit: under.submit, href: under.href, scripted: under.scripted || listens, field: under.field && !listens }
+            : { nameless: true, role: "button" },
+        );
+        if (v.consequential) {
+          const heldId = sessions.hold(call, tabId, {
+            kind: v.kind,
+            why: under && under.opaque ? `${v.why} (${under.opaque})` : v.why,
+            summary: `${v.kind}: click at ${x},${y} on ${bareUrl((await ext.tabs.get(tabId)).url ?? "")}`,
+            card: await cardOf(tabId, null),
+            selector: null,
+            action: { type: "click", button, double: false },
           });
-          if (v.consequential) {
-            const heldId = sessions.hold(call, tabId, {
-              kind: v.kind,
-              why: v.why,
-              summary: `${v.kind}: click at ${x},${y} on ${bareUrl((await ext.tabs.get(tabId)).url ?? "")}`,
-              card: await cardOf(tabId, null),
-              selector: null,
-              action: { type: "click", button, double: false },
-            });
-            return { ok: false, heldId, why: `${v.why}. It is held until the person approves it.` };
-          }
+          return { ok: false, heldId, act: v.act, why: `${v.why}. It is held until the person approves it.` };
         }
         note(`click at ${x},${y}`);
         await sessions.cursor(tabId, x, y, true);
@@ -696,7 +788,7 @@ export function createTools(kit) {
         const sent = await pressKey(call, tabId, "Enter", ctl);
         return {
           ok: true,
-          ...(sent.heldId ? { heldId: sent.heldId, why: sent.why } : {}),
+          ...(sent.heldId ? { heldId: sent.heldId, act: sent.act, why: sent.why } : {}),
           ...(sent.snapshot ? { snapshot: sent.snapshot } : {}),
         };
       });
@@ -726,6 +818,10 @@ export function createTools(kit) {
       const url = String(input["url"]);
       if (!/^https?:\/\//i.test(url)) fail("bad_input", `${JSON.stringify(url)} is not an http(s) address.`);
       if (!isPublicUrl(url)) fail("not_public");
+      // an address that changes something by itself (an unsubscribe, a confirm, a pay or a delete) is held in the person's own Chrome, like the click on a link to it, and an address can carry data out
+      const opens = hrefAct(url);
+      if (input["__held"] !== true && opens !== "none")
+        return holdCall(call, sessions.currentTab(call.agent.id) ?? 0, opens === "pay" ? "payment" : opens === "delete" ? "delete" : "send", "That address changes something when it is opened.", `open ${bareUrl(url)}`, input);
       /** @type {number} */
       let tabId;
       const current = input["newTab"] === true ? null : sessions.currentTab(call.agent.id);
@@ -834,6 +930,10 @@ export function createTools(kit) {
       }
       if (action === "new") {
         const url = input["url"] ? String(input["url"]) : "about:blank";
+        // a new tab with an address is an open: the address that changes something is held here as it is in chrome_open
+        const goes = hrefAct(url);
+        if (input["__held"] !== true && goes !== "none")
+          return holdCall(call, sessions.currentTab(call.agent.id) ?? 0, goes === "pay" ? "payment" : goes === "delete" ? "delete" : "send", "That address changes something when it is opened.", `open ${bareUrl(url)}`, input);
         const id = await newTab(call, url, false);
         if (url !== "about:blank") {
           await sessions.begin(call, id);
@@ -957,14 +1057,24 @@ export function createTools(kit) {
       });
     },
 
+    /**
+     * chrome_eval is the plain script: an isolated world with no network and no navigation (eval-world.js), so it cannot post from the signed-in page. chrome_eval_net (the same function, below the table)
+     * runs in the page's own world; the door holds it for a person unless a rule covers it (computers.chrome.eval_net).
+     */
     async chrome_eval(call, input, note) {
+      const plain = call.tool !== "chrome_eval_net";
       return drive(call, input, async (tabId) => {
-        const r = await cdp.send(tabId, "Runtime.evaluate", {
-          expression: String(input["expression"]),
-          returnByValue: true,
-          awaitPromise: true,
-          userGesture: false,
-        });
+        // nothing runs in the person's own Chrome without a yes: a script can read and send from any page they are signed in to
+        if (input["__held"] !== true)
+          return holdCall(call, tabId, "script", "A script would run on a page in your own Chrome, where you may be signed in.", "a script on this page", input);
+        const r = plain
+          ? await evalIsolated((method, params) => cdp.send(tabId, method, params), String(input["expression"]))
+          : await cdp.send(tabId, "Runtime.evaluate", {
+              expression: String(input["expression"]),
+              returnByValue: true,
+              awaitPromise: true,
+              userGesture: false,
+            });
         if (r.exceptionDetails) {
           note("the expression threw");
           fail(
@@ -1056,6 +1166,24 @@ export function createTools(kit) {
       return { url: maskUrl(String(t.url ?? "")), title: String(t.title ?? ""), loading: t.status === "loading" };
     },
 
+    /** The open cards in this Chrome for the panel: the calling agent's own, or all of them when the person whose Chrome this is asks (`all`; the host sets it only for a person). No body and no header. @param {Call} call @param {Record<string, any>} input */
+    async chrome_held(call, input) {
+      // the person is about to Allow this card: nothing the page sends from now on joins it (a later request is a new card), so what is released is what they were shown
+      if (input["all"] === true && typeof input["seal"] === "string") reqhold.seal(input["seal"]);
+      const mine = sessions.heldCards(input["all"] === true ? null : call.agent.id, call.space);
+      const cards = [];
+      for (const h of mine) {
+        let site = "";
+        try {
+          site = new URL(String((await ext.tabs.get(h.tab)).url ?? "")).host;
+        } catch (e) {
+          site = ""; // a tab that is gone leaves the card with no site
+        }
+        cards.push({ id: h.id, kind: h.kind, agent: h.agent, site, why: h.why, summary: h.summary, expires: h.expires, requests: h.requestHold ? reqhold.rowsOf(h.id) : [] });
+      }
+      return { cards };
+    },
+
     async chrome_status(call) {
       const p = sessions.pausedFor(call.agent.id);
       // while the person's saved pauses are still being read back, the agent is told what its calls will say
@@ -1084,8 +1212,27 @@ export function createTools(kit) {
     },
 
     async chrome_send(call, input, note) {
+      // a hold is released under the gate act of its own kind: a payment only by chrome_send_pay, a deletion only by chrome_send_delete, anything else by chrome_send
+      const peeked = sessions.peek(call, String(input["heldId"]));
+      const need = actOfKind(peeked.kind);
+      const asked = call.tool === "chrome_send_pay" ? "pay" : call.tool === "chrome_send_delete" ? "delete" : String(input["act"] ?? "send");
+      if (asked !== need)
+        fail("bad_input", `This is held as a ${need}. Release it with ${need === "send" ? "chrome_send" : `chrome_send_${need}`}, so the person is asked the right question.`);
+      // a card of the page's own requests is released only once it is final (sealed when the agent asked to send it, or when the person's Allow was checked): one that is not yet sealed may still grow,
+      // so nothing leaves and the card stays held. The approval fails with words, and the person looks again
+      if (peeked.action.type === "request" && !reqhold.isSealed(peeked.id)) fail("bad_input", "It changed. Look again.");
       const h = sessions.take(call, String(input["heldId"]));
       note(`sent held ${h.kind}`);
+      if (h.action.type === "request") {
+        // the requests the page made and the browser paused: a yes lets the page's own requests go out, once, as built (no replay)
+        const out = await reqhold.release(h.id);
+        return { sent: out.released > 0, why: out.gone > 0 ? `${out.gone} of them had already been given up on by the page.` : undefined, result: out };
+      }
+      if (h.action.type === "replay") {
+        // a whole call that waited (a script, an address, a call to a site): run once, with the same input, now that the person said yes
+        const again = await table[h.action.tool]({ ...call, tool: h.action.tool }, { ...h.action.input }, note);
+        return { sent: true, result: again };
+      }
       return drive(call, { tabId: String(h.tabId) }, async (tabId) => {
         // the person edited the fields on the card: put those values in the page before the press
         const e = input["edits"];
@@ -1182,6 +1329,9 @@ export function createTools(kit) {
         if (!/^https?:$/.test(target.protocol)) fail("bad_input", "chrome_api takes http(s) addresses.");
         if (target.origin !== new URL(String(tab.url)).origin) fail("cross_origin");
         const method = String(input["method"]);
+        const reaches = hrefAct(target.href);
+        if (method === "GET" && input["__held"] !== true && reaches !== "none")
+          return holdCall(call, tabId, reaches === "pay" ? "payment" : reaches === "delete" ? "delete" : "send", "That address changes something when it is fetched.", `get ${bareUrl(target.href)}`, input);
         /** @type {Record<string, string>} */
         const headers = {};
         for (const [k, v] of Object.entries(/** @type {Record<string, unknown>} */ (input["headers"] ?? {}))) {
@@ -1357,5 +1507,11 @@ export function createTools(kit) {
     }
   }
 
-  return { run, tools: Object.keys(table), look, tabFor };
+  // the script with the network is the same code in the page's own world (see chrome_eval)
+  table.chrome_eval_net = table.chrome_eval;
+  // the same release, under the gate act the host cleared (the extension checks it against the hold's own kind)
+  table.chrome_send_pay = table.chrome_send;
+  table.chrome_send_delete = table.chrome_send;
+
+  return { run, tools: Object.keys(table), look, tabFor, sweepHolds: () => reqhold.sweep() };
 }

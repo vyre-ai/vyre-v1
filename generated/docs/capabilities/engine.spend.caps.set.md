@@ -11,7 +11,7 @@ Set spend and usage caps for the Space, a person or an agent; agent.toml can nev
 | Grant level | manage |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (money) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

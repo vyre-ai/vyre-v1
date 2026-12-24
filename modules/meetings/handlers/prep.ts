@@ -157,7 +157,7 @@ export async function prepStart(ctx: MeetCtx, input: { eventId: string }) {
         source: { kind: "manual", id: input.eventId },
         notes: { brief, "meeting.prep": input.eventId, "baton.owner": me },
         idempotencyKey: `meeting:prep:${input.eventId}:${me}:${n}`,
-      }),
+      }, { madeFrom: [input.eventId] }),
     ).task,
   );
   const taskId = text(made["id"]);
@@ -173,7 +173,7 @@ export async function prepStart(ctx: MeetCtx, input: { eventId: string }) {
         threadId,
         body: brief,
         idempotencyKey: `meeting:prep:${input.eventId}:${me}:${n}:brief`,
-      });
+      }, { madeFrom: [input.eventId] });
     } catch {
       /* the brief is in the task's notes too */
     }

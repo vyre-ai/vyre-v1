@@ -10,6 +10,8 @@ import { turns } from "../../../lib/yield-loop.ts";
 import { nowOf, allDefs } from "../projections.ts";
 import type { SchemaDeps } from "../projections.ts";
 import { schemaVault } from "./seal.ts";
+import { recordsIn, typeHeld } from "./holds.ts";
+import type { HoldAsker } from "./holds.ts";
 
 interface TrashRow {
   id: number;
@@ -253,15 +255,20 @@ async function stillToClean(deps: SchemaDeps, row: TrashRow, now: number): Promi
   return out;
 }
 
-/** Purge one expired Trash entry. Answers how many were purged (0 or 1); call again until 0. */
-export async function purgeExpiredTrash(deps: SchemaDeps): Promise<number> {
+/** Purge the next expired Trash entry that no legal hold keeps, after the entry `after`. Answers its id, or null when there is none left. A held one stays as it is and is asked about again at the next run. */
+export async function purgeExpiredTrash(deps: SchemaDeps, ctx: HoldAsker, after = 0): Promise<number | null> {
   const { tx } = deps;
   const now = nowOf(deps);
-  const row = tx.get<TrashRow>(
-    "SELECT id, type, field, payload FROM sc_trash WHERE restored_at IS NULL AND expires_at <= ? ORDER BY id LIMIT 1",
-    now,
-  );
-  if (!row) return 0;
+  let row: TrashRow | undefined;
+  for (let at = after; ; at = row.id) {
+    row = tx.get<TrashRow>(
+      "SELECT id, type, field, payload FROM sc_trash WHERE restored_at IS NULL AND expires_at <= ? AND id > ? ORDER BY id LIMIT 1",
+      now,
+      at,
+    );
+    if (!row) return null;
+    if (!(await typeHeld(deps, ctx, row.type, recordsIn(row.payload)))) break;
+  }
   const first = await stillToClean(deps, row, now);
   if (first.size > 0) {
     let current = first;
@@ -277,15 +284,17 @@ export async function purgeExpiredTrash(deps: SchemaDeps): Promise<number> {
     const r = await scrubFile(deps.host.store.db);
     if (!r.scrubbed) owe(deps, row.type, r.bytes, 0);
   }
-  return 1;
+  return row.id;
 }
 
 /** Expired entries one after the other until the time budget is spent; the next tick takes the rest. */
-export async function purgeAllExpired(deps: SchemaDeps, budgetMs = 2_000): Promise<number> {
+export async function purgeAllExpired(deps: SchemaDeps, ctx: HoldAsker, budgetMs = 2_000): Promise<number> {
   const t0 = performance.now();
   let n = 0;
-  while (performance.now() - t0 < budgetMs) {
-    if ((await purgeExpiredTrash(deps)) === 0) break;
+  for (let after = 0; performance.now() - t0 < budgetMs; ) {
+    const id = await purgeExpiredTrash(deps, ctx, after);
+    if (id === null) break;
+    after = id;
     n++;
     await new Promise<void>((resolve) => setImmediate(resolve));
   }

@@ -7,6 +7,8 @@ import type { HookFire, HookVerdict } from "../../../lib/hooks.ts";
 export const NO_VERDICT: HookVerdict = { block: null, notes: [], ran: 0 };
 export interface HooksPort {
   fire(f: HookFire): Promise<HookVerdict>;
+  /** Asked when a turn starts and again when a parked turn resumes: a plain reason and a failure code when the Space has no active license, so the turn does not run. Absent: no license rule. */
+  licenseRefusal?(): Promise<{ code: "engine.license" | "engine.no_license" | "engine.license_unreadable"; reason: string } | null>;
   /** The reason of the newest block in this chat since `since` (ms), if any: a turn that ends with no words after a stop says so itself. */
   stoppedSince?(threadId: string, since: number): string | undefined;
 }

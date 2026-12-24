@@ -11,7 +11,7 @@ Deliver one event to one webhook with HMAC signature and trace header, retrying 
 | Grant level | use |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | send |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

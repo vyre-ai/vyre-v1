@@ -13,7 +13,7 @@ import {
 } from "../workspace.ts";
 import type { WorkspaceManager, WorkspaceOptions } from "../workspace.ts";
 import { createLocalHost, handlers } from "../impl.ts";
-import { bindHost, bindValues, bindWorkspaces } from "../projections.ts";
+import { bindHost, bindValues, bindWorkspaces, ensure } from "../projections.ts";
 import type { TermCtx } from "../projections.ts";
 import { fakeDocker } from "../fixtures/fake-docker.ts";
 import type { FakeDockerOptions } from "../fixtures/fake-docker.ts";
@@ -1128,6 +1128,13 @@ test("S3: a command with a Vault value right behind another in the same tab runs
     status: async (ids) => ids.map((terminalId) => ({ terminalId, state: "idle" as const, exitCode: null })),
   });
   bindValues(fakeValues({ "#GH.token": "gh-token-0123456789" }));
+  // an agent's command that carries a value runs only when a person's rules allow it (sessions.ts run)
+  ensure(hn.ctx.db);
+  hn.ctx.db.run(
+    "INSERT OR REPLACE INTO terminal_rules (person_id, allow, ask, deny, folders, updated_at) VALUES (?, ?, '[]', '[]', '[]', 0)",
+    "usr_dana",
+    JSON.stringify(["*"]),
+  );
   const agent: TermCtx = { ...hn.as({ kind: "agent", id: AGENT }, "usr_dana", "run_1"), thread: "thr_s3" };
   const first = h["terminal.run"]!(agent, { command: "npm test", session: "ci", idempotencyKey: idem() });
   await until(() => release !== null, "npm test to run");

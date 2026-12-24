@@ -7,11 +7,11 @@ import { harness, seedFact } from "../fixtures/harness.ts";
 
 const erase = hostCalls["memory.erase_agent"] as (ctx: unknown, i: unknown) => unknown;
 
-test("the agent's own layer goes; a person-layer fact scoped to the agent survives, unscoped, and is still there for that person", () => {
+test("the agent's own layer goes; a person-layer fact scoped to the agent survives, unscoped, and is still there for that person", async () => {
   const h = harness();
   seedFact(h, { id: "fct_own", layer: "agent", agentId: "agt_desk", text: "Desk keeps the invoices list." });
   seedFact(h, { id: "fct_mine", layer: "person", agentId: "agt_desk", text: "I prefer short answers." });
-  erase(h.ctx, { agentId: "agt_desk", dry: false });
+  await erase(h.ctx, { agentId: "agt_desk", dry: false });
   const rows = h.db.all("SELECT id, agent_id, status FROM memory_facts ORDER BY id") as Array<Record<string, unknown>>;
   assert.deepEqual(
     rows.map((r) => r["id"]),

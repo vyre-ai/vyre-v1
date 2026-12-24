@@ -21,6 +21,7 @@ const cap = (name: string, effects: string): CapabilityDef =>
     level: "view",
     risk: "low",
     effects,
+    ...(effects === "outward" ? { gate: { act: "none", reason: "a fixture" } } : {}),
     emits: [],
     idempotency: "natural",
     surfaces: {},

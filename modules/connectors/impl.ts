@@ -238,6 +238,8 @@ function adapt(name: keyof ConnectorsHandlers): (ctx: HostCtx, input: never) => 
       ...(ctx.schedule ? { schedule: (at, cap, input, opts) => ctx.schedule!(at, cap, input, opts) } : {}),
       ...((ctx.actingFor ?? ctx.principal?.id) ? { actor: ctx.actingFor ?? ctx.principal!.id } : {}),
       callerKind: ctx.principal?.kind,
+      // who it really is, also when working for a person: a published version keeps it (an agent's publish is not the person's)
+      ...(ctx.principal?.id ? { author: ctx.principal.id } : {}),
       trusted: isTrustedService(ctx.principal),
       canManageSpace: () =>
         ctx.authorize({ perm: "connectors.manage", level: "edit" }, { type: "space", id: ctx.space }).effect ===

@@ -1,7 +1,7 @@
 // Projects: every project record gets its own folder in Files > Projects, linked through the record's folder field, renamed and trashed with it, with access that follows the record.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DANA, LEO, MAYA, harness } from "../fixtures/harness.ts";
+import { BOT, DANA, LEO, MAYA, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 import { mkProject } from "../fixtures/seed.ts";
 import {
@@ -9,6 +9,7 @@ import {
   backfill,
   folderNameOf,
   onFolderUnfollowed,
+  onProjectDeleted,
   onRecordEvent,
   sweepNeeded,
   syncAccess,
@@ -23,6 +24,13 @@ function mkRecord(h: Harness, fields: Record<string, unknown>, type = "project")
 }
 const created = (h: Harness, recordId: string, type = "project") =>
   onRecordEvent(h.ctx, { name: "record.created", payload: { recordId, type, fields: {} }, actor: DANA });
+/** The record goes, then both follow-up jobs of the module see it, as on the server. */
+async function gone(h: Harness, recordId: string, folder: string, by: Record<string, unknown> = { actor: DANA }): Promise<void> {
+  h.world.records.delete(recordId);
+  const event = { name: "record.deleted", payload: { recordId, type: "project", prev: { folder } }, ...by };
+  await onRecordEvent(h.ctx, event);
+  await onProjectDeleted(h.ctx, event);
+}
 const named = (h: Harness, name: string) =>
   [...h.world.folders.values()].filter((f) => f.name === name && f.parentId === h.world.root.folderId);
 
@@ -128,30 +136,77 @@ test("trashing the project sends its folder to Trash with it, restoring brings i
   const id = mkRecord(h, { title: "Test" });
   await created(h, id);
   const folderId = String(h.world.records.get(id)!.fields["folder"]);
-  await onRecordEvent(h.ctx, {
-    name: "record.deleted",
-    payload: { recordId: id, type: "project", prev: { title: "Test", folder: folderId } },
-  });
+  const record = h.world.records.get(id)!;
+  await gone(h, id, folderId);
   assert.equal(h.world.folders.get(folderId)!.deleted, true);
+  h.world.records.set(id, record);
   await onRecordEvent(h.ctx, { name: "record.restored", payload: { recordId: id, type: "project" } });
   assert.equal(h.world.folders.get(folderId)!.deleted, undefined);
   assert.equal(h.world.calls.filter((c) => /purge/.test(c.cap)).length, 0);
 });
 
-test("a Gate hold on the folder delete does not fail the event", async () => {
+test("only the project's own folder goes with it: not another project's, not one elsewhere in Files, not the one that holds all records' files", async () => {
+  const h = harness();
+  const other = mkRecord(h, { title: "Other" });
+  await created(h, other);
+  await adoptRecord(h.ctx, "project", other);
+  const add = (name: string, parentId: string): string => {
+    const folderId = h.world.next("fld");
+    h.world.folders.set(folderId, { folderId, parentId, name });
+    return folderId;
+  };
+  const root = String(h.world.root.folderId);
+  const own = String(h.world.records.get(other)!.fields["folder"]);
+  for (const folder of [own, add("Contracts", own), add("Record files", root)]) {
+    const id = mkRecord(h, { title: "Points elsewhere", folder });
+    await gone(h, id, folder);
+    assert.equal(h.world.folders.get(folder)!.deleted, undefined);
+  }
+  assert.equal(h.only("files.folder.delete").length, 0);
+});
+
+test("a folder that waits for a person's yes does not fail the event, so it is not asked about again and again", async () => {
   const h = harness();
   const id = mkRecord(h, { title: "Test" });
   await created(h, id);
   const folderId = String(h.world.records.get(id)!.fields["folder"]);
   h.world.handlers["files.folder.delete"] = () => {
-    throw Object.assign(new Error("held"), { error: { code: "permission.on_hold", message: "held" } });
+    throw Object.assign(new Error("held"), { error: { code: "permission.needs_approval", message: "held" } });
   };
-  await onRecordEvent(h.ctx, {
-    name: "record.deleted",
-    payload: { recordId: id, type: "project", prev: { folder: folderId } },
-  });
+  await gone(h, id, folderId);
+  assert.equal(h.only("files.folder.delete").length, 1);
   assert.ok(h.warned.includes("projects: a project folder was not moved with its record"));
   assert.equal(h.world.folders.get(folderId)!.deleted, undefined);
+});
+
+test("only a person's own delete takes the folder along: after an agent, an outside app, a Run or a guest it stays, and nothing is tried", async () => {
+  const tried = async (by: Record<string, unknown>): Promise<number> => {
+    const h = harness();
+    const id = mkRecord(h, { title: "Test" });
+    await created(h, id);
+    await gone(h, id, String(h.world.records.get(id)!.fields["folder"]), by);
+    return h.only("files.folder.delete").length;
+  };
+  assert.equal(await tried({ actor: DANA }), 1);
+  for (const by of [
+    { actor: "agt_1", byAgent: { agentId: "agt_1" } },
+    { actor: "agt_1" },
+    { actor: DANA, byAgent: { person: DANA } },
+    { actor: DANA, runId: "run_1" },
+    { actor: DANA, outsider: true },
+    { actor: "svc_host" },
+    {},
+  ])
+    assert.equal(await tried(by), 0, JSON.stringify(by));
+});
+
+test("a project brought back before the follow-up ran keeps its folder", async () => {
+  const h = harness();
+  const id = mkRecord(h, { title: "Test" });
+  await created(h, id);
+  const folder = String(h.world.records.get(id)!.fields["folder"]);
+  await onProjectDeleted(h.ctx, { name: "record.deleted", payload: { recordId: id, type: "project", prev: { folder } }, actor: DANA });
+  assert.equal(h.only("files.folder.delete").length, 0);
 });
 
 test("the folder takes the record's grants, the maker and the lead at Manage, written with one source", async () => {
@@ -231,6 +286,7 @@ test("the boot sweep adopts a bare project record: a project row, one channel, a
   const h = harness();
   const empty = mkRecord(h, { title: "Test" });
   const filled = mkRecord(h, { title: "Other", folder: "fld_theirs" });
+  h.world.follows.set("fld_theirs", filled);
   const made = await backfill(h.ctx);
   assert.equal(made, 1);
   assert.equal(named(h, "Test").length, 1);
@@ -296,6 +352,38 @@ test("adopting turns the record's lead and shares into roles on the project and 
   );
 });
 
+test("a lead somebody other than a person wrote opens nothing to them: not the folder, not the project the sweep makes", async () => {
+  for (const writer of ["agt_mira", "svc_automations", "form"]) {
+    const h = harness();
+    const id = mkRecord(h, { title: "Test", lead: LEO });
+    h.world.leadBy.set(id, writer);
+    await created(h, id);
+    const holds = () => h.world.grants.filter((g) => g.subject.id === LEO).map((g) => g.level);
+    assert.deepEqual(holds(), [], `${writer}: the folder`);
+    await backfill(h.ctx);
+    assert.deepEqual(holds(), [], `${writer}: the project`);
+    assert.equal(h.rows("SELECT principal FROM projects_member WHERE principal = ?", LEO).length, 0, writer);
+  }
+});
+
+test("a lead an agent wrote who manages the record already leads the project", async () => {
+  const h = harness();
+  const id = mkRecord(h, { title: "Test", lead: LEO });
+  h.world.leadBy.set(id, "agt_mira");
+  h.world.recordShares.set(id, [{ subject: { kind: "person", id: LEO }, level: "manage" }]);
+  await backfill(h.ctx);
+  assert.deepEqual(h.rows("SELECT role FROM projects_member WHERE principal = ?", LEO).map((r) => r["role"]), ["lead"]);
+});
+
+test("a lead an agent wrote who may only edit the record is a member, not the lead", async () => {
+  const h = harness();
+  const id = mkRecord(h, { title: "Test", lead: LEO });
+  h.world.leadBy.set(id, "agt_mira");
+  h.world.recordShares.set(id, [{ subject: { kind: "person", id: LEO }, level: "edit" }]);
+  await backfill(h.ctx);
+  assert.deepEqual(h.rows("SELECT role FROM projects_member WHERE principal = ?", LEO).map((r) => r["role"]), ["member"]);
+});
+
 test("adopting a record whose lead or share is gone from the Space adopts it without them (#939)", async () => {
   const h = harness();
   h.world.unknown.add("usr_ghost");
@@ -342,7 +430,7 @@ test("adopting a record that already has a project does nothing", async () => {
 
 // ---- the files folder of any record
 
-import { fileIntoRecord, followRecords, recordFilesFolder } from "../handlers/folders.ts";
+import { fileIntoRecord, followProjects, followRecords, recordFilesFolder } from "../handlers/folders.ts";
 
 test("a record that is not a project gets its files folder under Record files on first use, and the same one after", async () => {
   const h = harness();
@@ -369,6 +457,7 @@ test("a record that is not a project gets its files folder under Record files on
 test("a record that has its own folder (a project) uses it, and two records share one Record files folder", async () => {
   const h = harness();
   const own = mkRecord(h, { title: "Plan", folder: "fld_theirs" });
+  h.world.follows.set("fld_theirs", own);
   assert.equal((await recordFilesFolder(h.ctx, { type: "project", recordId: own })).folderId, "fld_theirs");
   assert.equal(h.only("files.folder.create").length, 0);
   const x = mkRecord(h, { name: "A" }, "contact");
@@ -734,4 +823,121 @@ test("the sweep that brings old folders to follow their records runs to the end 
   const mid = calls();
   await followRecords(start());
   assert.equal(calls() - mid, 0, "a later start does not ask for any folder again");
+});
+
+test("a project made before projects followed their records is made to follow once", async () => {
+  const h = harness();
+  const id = mkRecord(h, { title: "Old deal" });
+  await created(h, id);
+  const calls = (): number => h.only("access.audience_set").length;
+  const start = (): typeof h.ctx => ({ ...h.ctx, db: Object.create(h.ctx.db) as typeof h.ctx.db });
+  await backfill(h.ctx);
+  h.ctx.db.run("DELETE FROM projects_sweeps"); // a Space the sweep has not been through yet
+  const before = calls();
+  await backfill(start());
+  const projects = h.only("access.audience_set").slice(before).filter((c) => JSON.stringify(c).includes("prj_"));
+  assert.equal(projects.length, 1, "the project is asked to follow");
+  assert.ok(JSON.stringify(projects[0]).includes(id), "its own record");
+  const mid = calls();
+  await followProjects(start());
+  assert.equal(calls() - mid, 0, "once, not at every start");
+});
+
+// ---- a folder or a file somebody only named
+
+test("a project record that names a folder which is not its own gets a folder of its own, and nothing happens to the named one", async () => {
+  const h = harness();
+  h.world.folders.set("fld_theirs", { folderId: "fld_theirs", name: "Private" });
+  const id = mkRecord(h, { title: "Mine", folder: "fld_theirs" });
+  await onRecordEvent(h.ctx, { name: "record.updated", payload: { recordId: id, type: "project", fields: {} }, actor: LEO });
+  assert.notEqual((await recordFilesFolder(h.ctx, { type: "contact", recordId: mkRecord(h, { name: "C", folder: "fld_theirs" }, "contact") })).folderId, "fld_theirs");
+  await backfill(h.ctx);
+  assert.equal(h.world.folders.get("fld_theirs")!.name, "Private");
+  assert.equal(h.world.records.get(id)!.fields["folder"], named(h, "Mine")[0]!.folderId);
+  const touched = h.world.calls.filter((c) => c.cap !== "access.shares_of" && JSON.stringify(c.input).includes("fld_theirs"));
+  assert.deepEqual(touched, [], "the server does nothing with the named folder");
+});
+
+test("changing the folder field does not make the server use another folder: the project's own row, or the folder it made, decides", async () => {
+  const h = harness();
+  h.world.folders.set("fld_theirs", { folderId: "fld_theirs", name: "Private" });
+  const p = await mkProject(h);
+  h.world.records.get(p.recordId)!.fields["folder"] = "fld_theirs";
+  h.world.records.get(p.recordId)!.fields["title"] = "New name";
+  await onRecordEvent(h.ctx, { name: "record.updated", payload: { recordId: p.recordId, type: "project", fields: {} }, actor: LEO });
+  assert.equal(h.world.folders.get("fld_theirs")!.name, "Private");
+  assert.equal(h.world.folders.get(p.folderId)!.name, "New name", "its own folder takes the name");
+  assert.equal((await recordFilesFolder(h.ctx, { type: "project", recordId: p.recordId })).folderId, p.folderId);
+});
+
+test("a folder that could not follow its record yet is still the one the server made", async () => {
+  const h = harness();
+  const id = mkRecord(h, { title: "Test" });
+  await created(h, id);
+  h.world.follows.clear();
+  assert.equal((await adoptRecord(h.ctx, "project", id))?.folderId, named(h, "Test")[0]!.folderId);
+});
+
+test("when it can not be asked whose folder it is, nothing is decided and the sweep tries again", async () => {
+  const h = harness();
+  const id = mkRecord(h, { title: "Mine", folder: "fld_theirs" });
+  h.world.down.add("access.shares_of");
+  await assert.rejects(adoptRecord(h.ctx, "project", id));
+  assert.equal(h.rows("SELECT * FROM projects_project").length, 0);
+});
+
+test("a file named in a files field is moved only if the one who wrote it there may move it; what a form took is always filed", async () => {
+  const h = harness();
+  h.world.handlers["schema.types.get"] = () => ({ type: { key: "contact", fields: [{ key: "docs", type: "files" }] } });
+  h.world.noMove.add(`${LEO}:fil_secret`).add("svc_form_1:fil_upload").add("svc_other:fil_secret2");
+  const id = mkRecord(h, { name: "Bo" }, "contact");
+  const write = (docs: string[], actor: string | undefined, byAgent?: { agentId?: string; person?: string }, mayOpen?: (fileId: string, folderId?: string) => Promise<boolean>) =>
+    onRecordEvent(h.ctx, {
+      name: "record.updated",
+      payload: { recordId: id, type: "contact", fields: { docs } },
+      ...(actor ? { actor } : {}),
+      ...(byAgent ? { byAgent } : {}),
+      ...(mayOpen ? { mayOpen } : {}),
+    });
+  await write(["fil_secret", "fil_own"], LEO);
+  await write(["fil_secret2"], "svc_other");
+  await write(["fil_nobody"], undefined);
+  await write(["fil_upload"], "svc_form_1");
+  const agent = { agentId: BOT, person: DANA };
+  await write(["fil_not_asked"], BOT, agent);
+  await write(["fil_shut"], BOT, agent, async () => false);
+  await write(["fil_shut_there"], BOT, agent, async (_file, folderId) => folderId === undefined);
+  await write(["fil_agent"], BOT, agent, async () => true);
+  assert.deepEqual(
+    h.only("files.move").map((m) => (m.input as { fileId: string }).fileId),
+    ["fil_own", "fil_upload", "fil_agent"],
+  );
+  assert.deepEqual(h.only("access.check").at(-1)!.input.actingFor, { kind: "person", id: DANA }, "an agent is asked about together with its person");
+  // the same right to move it is not enough for an agent: it also has to be known that nobody new gets to read it
+  h.world.down.add("access.check");
+  await write(["fil_other"], LEO);
+  assert.equal(h.only("files.move").length, 3, "no answer is a no");
+});
+
+test("a file is moved only the first time it is named in a record: a colleague who writes the same id again later never chose to share it", async () => {
+  const h = harness();
+  h.world.handlers["schema.types.get"] = () => ({ type: { key: "contact", fields: [{ key: "docs", type: "files" }] } });
+  h.world.noMove.add(`${LEO}:fil_private`);
+  const a = mkRecord(h, { name: "A" }, "contact");
+  const b = mkRecord(h, { name: "B" }, "contact");
+  const write = (recordId: string, actor: string, docs: string[], prev?: string[]) =>
+    onRecordEvent(h.ctx, {
+      name: prev ? "record.updated" : "record.created",
+      payload: { recordId, type: "contact", fields: { docs }, ...(prev ? { prev: { docs: prev } } : {}) },
+      actor,
+    });
+  const moved = () => h.only("files.move").map((m) => (m.input as { fileId: string }).fileId);
+  await write(a, LEO, ["fil_private"]);
+  await write(a, DANA, ["fil_private", "fil_more"], ["fil_private"]);
+  await write(a, LEO, ["fil_more"], ["fil_private", "fil_more"]);
+  await write(a, DANA, ["fil_private", "fil_more"], ["fil_more"]);
+  await write(b, DANA, ["fil_private", "fil_more"]);
+  assert.deepEqual(moved(), ["fil_more"], "added to, put back, copied: only the new file moves, once");
+  await write(b, DANA, ["fil_old", "fil_new"], ["fil_old"]);
+  assert.deepEqual(moved(), ["fil_more", "fil_new"], "a file that was in the field before this change is left alone");
 });

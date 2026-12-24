@@ -107,36 +107,26 @@ test("invite-only channel: a member of the Space who is not in it can do nothing
   }
 });
 
-test("an admin governs an invite-only channel they are not in: sees it in Console as restricted, archives it and changes who is in it, and reads nothing in it", async () => {
+test("a closed channel is not there for an admin outside it; the owner of the company sees that it exists, reads nothing in it, and lets themselves in", async () => {
   const s = await bootFlowSpace(LIVE);
   try {
-    const olivia = s.d.token;
-    const adam = s.signedIn("usr_adam"); // an admin, not in the channel
+    const olivia = s.d.token; // the owner of the company, not in the channel
+    const adam = s.signedIn("usr_adam"); // an admin, who makes the channel
+    const other = s.signedIn("usr_mia"); // not in the channel
     const noah = s.signedIn("usr_noah"); // a member, not in the channel
     const secret = expectStatus(
-      await s.call("channels.create", olivia, { idempotencyKey: "ag-secret", name: "secret", visibility: "invite" }),
+      await s.call("channels.create", adam, { idempotencyKey: "ag-secret", name: "secret", visibility: "invite" }),
       200,
       "channels.create",
     ).channel as { channelId: string; mainThreadId: string };
-    expectStatus(
-      await s.call("chat.post", olivia, {
-        idempotencyKey: "ag-m",
-        threadId: secret.mainThreadId,
-        body: "hush hush plan",
-      }),
-      200,
-      "chat.post",
-    );
+    const T = secret.mainThreadId;
+    expectStatus(await s.call("chat.post", adam, { idempotencyKey: "ag-m", threadId: T, body: "hush hush plan" }), 200, "chat.post");
     const names = (r: { body: any }): string[] =>
       ((r.body.data?.channels ?? []) as Array<{ name: string }>).map((c) => c.name);
 
-    // the sidebar list hides it from him; Console lists it, restricted
-    assert.deepEqual(
-      names(await s.call("channels.list", adam, {})),
-      ["vyre"],
-      "his sidebar has the Space's #vyre and not the secret channel",
-    );
-    const gov = (await s.call("channels.list", adam, { governance: true })).body.data.channels as Array<{
+    // the sidebar hides it from the owner; Console lists it for them, restricted
+    assert.deepEqual(names(await s.call("channels.list", olivia, {})), ["vyre"]);
+    const gov = (await s.call("channels.list", olivia, { governance: true })).body.data.channels as Array<{
       name: string;
       restricted?: boolean;
       unread: number;
@@ -147,41 +137,48 @@ test("an admin governs an invite-only channel they are not in: sees it in Consol
         ["vyre", undefined, 0],
         ["secret", true, 0],
       ],
-      "Console lists #vyre as open and the secret channel as restricted",
     );
-    // an ordinary member asking the same gets nothing
-    assert.deepEqual(
-      names(await s.call("channels.list", noah, { governance: true })),
-      ["vyre"],
-      "a member asking for the Console list gets only what he may see, never the secret channel",
-    );
+    assert.deepEqual(names(await s.call("channels.list", noah, { governance: true })), ["vyre"]);
 
-    // he governs: sees it, changes who is in it, archives it, brings it back
-    expectStatus(await s.call("channels.get", adam, { channelId: secret.channelId }), 200, "channels.get as admin");
-    expectStatus(
-      await s.call("threads.members.add", adam, { threadId: secret.mainThreadId, personId: "usr_sana" }),
-      200,
-      "members.add as admin",
-    );
-    expectStatus(
-      await s.call("threads.members.remove", adam, { threadId: secret.mainThreadId, personId: "usr_sana" }),
-      200,
-      "members.remove as admin",
-    );
-    expectStatus(await s.call("channels.archive", adam, { channelId: secret.channelId }), 200, "archive as admin");
-    expectStatus(await s.call("channels.unarchive", adam, { channelId: secret.channelId }), 200, "unarchive as admin");
-    // and reads and writes nothing
+    // from outside: the owner reads and changes nothing
     for (const [cap, body] of [
-      ["chat.messages.list", { threadId: secret.mainThreadId }],
-      ["threads.get", { threadId: secret.mainThreadId }],
-      ["chat.post", { idempotencyKey: "ag-post", threadId: secret.mainThreadId, body: "hi" }],
+      ["chat.messages.list", { threadId: T }],
+      ["threads.get", { threadId: T }],
+      ["chat.post", { idempotencyKey: "ag-post", threadId: T, body: "hi" }],
+      ["channels.archive", { channelId: secret.channelId }],
+      ["threads.members.add", { threadId: T, personId: "usr_sana" }],
+    ] as const) {
+      const r = await s.call(cap, olivia, body);
+      assert.ok(r.status >= 400 && r.status < 500, cap + ": refused to the owner from outside, got " + r.status);
+    }
+    // the owner lets themselves in, and then manages it
+    expectStatus(await s.call("threads.members.add", olivia, { threadId: T, personId: "usr_olivia" }), 200, "owner lets themselves in");
+    expectStatus(await s.call("chat.messages.list", olivia, { threadId: T }), 200, "list as member");
+    expectStatus(await s.call("channels.archive", olivia, { channelId: secret.channelId }), 200, "archive once in");
+    expectStatus(await s.call("channels.unarchive", olivia, { channelId: secret.channelId }), 200, "unarchive once in");
+
+    // an admin outside a closed channel finds nothing: not in Console, not by its id, nothing to change
+    const theirs = expectStatus(
+      await s.call("channels.create", olivia, { idempotencyKey: "ag-owners", name: "owners", visibility: "invite" }),
+      200,
+      "channels.create",
+    ).channel as { channelId: string; mainThreadId: string };
+    assert.ok(!names(await s.call("channels.list", adam, { governance: true })).includes("owners"));
+    for (const [cap, body] of [
+      ["channels.get", { channelId: theirs.channelId }],
+      ["channels.archive", { channelId: theirs.channelId }],
+      ["threads.members.add", { threadId: theirs.mainThreadId, personId: "usr_sana" }],
     ] as const) {
       const r = await s.call(cap, adam, body);
-      assert.ok(r.status >= 400 && r.status < 500, `${cap}: the admin still cannot, got ${r.status}`);
+      assert.equal(r.status, 404, cap + ": " + JSON.stringify(r.body).slice(0, 300));
     }
-    // an ordinary member cannot govern
-    const r = await s.call("channels.archive", noah, { channelId: secret.channelId });
-    assert.ok(r.status >= 400 && r.status < 500, "a member cannot archive it");
+    // a chat that is not theirs to change answers the same way, to an admin and to a member
+    const started = await s.call("chat.start", noah, { kind: "chat", agentIds: [], personId: "usr_mia", idempotencyKey: "ag-own" });
+    const own = expectStatus(started, 200, "chat.start").thread as { threadId: string };
+    for (const [who, threadId] of [[adam, own.threadId], [other, theirs.mainThreadId]] as const) {
+      const r = await s.call("threads.members.add", who, { threadId, personId: "usr_sana" });
+      assert.equal(r.status, 404, "not theirs to change: " + JSON.stringify(r.body).slice(0, 300));
+    }
   } finally {
     await s.stop();
   }

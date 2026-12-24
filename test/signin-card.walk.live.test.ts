@@ -7,10 +7,12 @@ import { open, seat, shoot } from "./support/mail-browser.ts";
 import { world } from "./support/computer-tab-world.ts";
 
 const DIR = "shots-evidence/signin-card";
+const IMAGES = process.env["VYRE_HEAVY_DOCKER"] === "1" && process.env["VYRE_WORKSPACE_TEST_IMAGE"] !== undefined;
+const skip: string | false = IMAGES ? false : "needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE";
 
 test(
   "the agent asks for a sign-in: the owner opens the terminal, takes over, presses Done and the agent resumes; a member without the right sees who it waits for",
-  { timeout: 420_000 },
+  { skip, timeout: 420_000 },
   async (t) => {
     const k = await world(t, { noTerminal: true, realWorkspace: true, model: true });
     if (!k) return;
@@ -92,7 +94,10 @@ test(
       // Open terminal opens THAT terminal, full screen, where the person watches until they take the keyboard
       await page.getByTestId("terminal-take").waitFor({ timeout: 30_000 });
       await shoot(page, DIR, "02-owner-terminal-opened");
-      await page.getByTestId("terminal-take").click();
+      // a letter only says how to type; Return takes the keyboard
+      await page.keyboard.press("x");
+      await page.getByText("Press Take over to type.").waitFor({ timeout: 5_000 });
+      await page.keyboard.press("Enter");
       await page.getByTestId("terminal-give").waitFor({ timeout: 15_000 });
       await page.getByTestId("terminal-screen").click();
       await page.keyboard.type("echo signed-in-by-person");
@@ -101,6 +106,19 @@ test(
         timeout: 20_000,
       });
       await shoot(page, DIR, "03-owner-took-over");
+      // the person still holds it a good while after the press: the card says what the server says, not only what it remembers of the press (4 s)
+      const bar = page.getByTestId("terminal-popup-bar");
+      await page.waitForTimeout(7_000);
+      assert.match(await bar.innerText(), /You have the keyboard/);
+      await shoot(page, DIR, "03b-owner-still-holds");
+      // the other direction: 15 quiet minutes on the server's clock, and the card says the keyboard went back; one press takes it again
+      k.w.clock.t += 16 * 60_000;
+      await bar.getByText(/went back to .* after 15 quiet minutes/).waitFor({ timeout: 20_000 });
+      await shoot(page, DIR, "03c-owner-keyboard-went-back");
+      await page.getByTestId("terminal-take").click();
+      await bar.getByText("You have the keyboard").waitFor({ timeout: 15_000 });
+      await page.waitForTimeout(7_000);
+      assert.match(await bar.innerText(), /You have the keyboard/);
       await page.getByTestId("terminal-give").click();
       await page.getByTestId("terminal-take").waitFor({ timeout: 15_000 });
       // close the sheet: the chat is where it was, with the card, and Done
@@ -214,6 +232,20 @@ test(
         "and the dock above the composer does not offer her the answer either",
       );
       await shoot(beaSeat.page, DIR, "05-member-waits");
+      // made an admin she may do much more, but this terminal is still not hers to take over (the server refuses it), so the card still says who it waits for
+      const roles = (await k.w.owner.ok("access.roles.list", {})).roles as Array<{ id: string; name: string }>;
+      await k.w.owner.ok("access.roles.assign", {
+        idempotencyKey: "bea-admin",
+        subject: { kind: "person", id: bea.id },
+        roleId: roles.find((r) => r.name === "Admin")!.id,
+      });
+      await open(beaSeat, k.s, "/chat");
+      await beaSeat.page.getByText("ops", { exact: true }).first().waitFor({ timeout: 30_000 });
+      await beaSeat.page.getByText("ops", { exact: true }).first().click();
+      await beaSeat.page.getByTestId(`signin-card-wait-${second}`).waitFor({ timeout: 30_000 });
+      await beaSeat.page.waitForTimeout(3_000); // a late answer from the server must not bring the button
+      assert.equal(await beaSeat.page.getByTestId(`signin-card-open-${second}`).count(), 0, "no button for an admin");
+      await shoot(beaSeat.page, DIR, "08-admin-waits");
       // (no id guard here: the stand-in model is driven by typed `TOOL name {json}` posts, which carry ids by design; the card itself shows none, and the pictures are looked at)
     } finally {
       await k.close();

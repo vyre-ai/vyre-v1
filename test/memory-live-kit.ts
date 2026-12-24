@@ -36,6 +36,9 @@ export function seededDir(): string {
 const KEY = "sk-ant-oat01-TESTsecretVALUE0123456789abcdefXYZ"; // secret-scan: fake
 export const clock = { t: Date.now() };
 
+/** What the stand-in does on a message without TOOL lines, as a model does on a plain order: the message, and the TOOL lines it then carries out. */
+export const onOrder = new Map<string, string>();
+
 /** The model stand-in. A message `TOOL <name> <json>` becomes a tool call; the reply is the tool's result. Anything else is answered with the engine's prompt. */
 export const standIn: OpenSession = async () => {
   const waiting = new Map<string, (r: { ok: boolean; content: unknown }) => void>();
@@ -44,7 +47,10 @@ export const standIn: OpenSession = async () => {
   return {
     warm: true,
     async *send(input: TurnInput): AsyncGenerator<DriverEvent> {
-      const body = String(input.trigger?.body ?? "");
+      const said = String(input.trigger?.body ?? "");
+      // an agent woken for a task has its order in the task part of what it is told, not in a message
+      const told = `${said}\n${input.context?.sections.find((x) => x.id === "task")?.text ?? ""}`;
+      const body = [...onOrder].find(([order]) => told.includes(order))?.[1] ?? said;
       const m = /TOOL (\w+) (\{.*\})/.exec(body);
       if (!m && body.startsWith("Tasks:")) {
         // an upkeep request: answer like a model would, with one pattern fact drawn from the first fact listed, and report the tokens
@@ -174,15 +180,20 @@ export async function waitFor<T>(f: () => Promise<T | null>, ms = 40_000, why?: 
   }
 }
 
-export async function connect(d: Daemon): Promise<void> {
-  const unlock = await fetch(`${d.url}/local/vault/key/unlock`, {
+/** The owner signs in on this server: their client hands over their key, and it is held until the server stops. */
+export async function signIn(d: Daemon, key: string): Promise<void> {
+  const r = await fetch(`${d.url}/local/vault/key/unlock`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${d.token}` },
-    body: JSON.stringify({
-      key: Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString("base64"),
-    }),
+    body: JSON.stringify({ key }),
   });
-  assert.equal(unlock.status, 204, `unlock: ${unlock.status}`);
+  assert.equal(r.status, 204, `unlock: ${r.status}`);
+}
+export const personKey = (): string =>
+  Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString("base64");
+
+export async function connect(d: Daemon, key = personKey()): Promise<void> {
+  await signIn(d, key);
   const folder = await call(d, "vault.folders.create", {
     idempotencyKey: "mc-folder",
     name: "Accounts",

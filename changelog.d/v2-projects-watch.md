@@ -1,0 +1,5 @@
+- A private chat, and work in it, answers like one that does not exist, whatever is asked about it. Before, the wording of some refusals told a person outside that it was there.
+- A guest who names a chat they were not invited to reads that it does not exist, also after their access was taken away. Before, they read that they have no access.
+- The same holds for a single reply or message in a private chat. Before, a person outside who had its number could learn that it was there, and could ask an agent to try the reply again.
+- An incident can only be opened about a reply that exists.
+- In a chat no agent was in, an agent added later answers what it is asked, not the older messages too. Before, a new project lead could answer three times.

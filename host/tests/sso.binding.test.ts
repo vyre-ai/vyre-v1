@@ -104,6 +104,7 @@ test("a finished sign-in matches the person to the address it proved, as the hos
   const calls: { name: string; input: unknown; as: unknown }[] = [];
   const tickets = createSsoTickets();
   const extras = createPeopleExtras({
+    now: () => 1,
     access: () => ({ principal: () => ({ status: "active" }), allResources: () => [] }) as never,
     db,
     call: async (name, input, as) => {

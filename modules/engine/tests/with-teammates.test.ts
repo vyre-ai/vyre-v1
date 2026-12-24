@@ -5,7 +5,7 @@ import { withTeammates } from "../handlers/bridge.ts";
 
 const people = [
   { id: "usr_andrea", name: "Andrea Petrov" },
-  { id: "usr_rubab", name: "Rubab Khan" },
+  { id: "usr_rhoda", name: "Rhoda Kerr" },
   { id: "usr_andreya", name: "Andreya Lin" },
 ];
 const call = async (cap: string, input: unknown): Promise<unknown> => {
@@ -25,8 +25,8 @@ test("a send to a first or last name adds the person it names; other acts, addre
     "Andreya is not Andrea; the handle people_status gives is let through too",
   );
   assert.deepEqual(
-    (await withTeammates(call, [{ act: "send", target: "khan" }])).map((a) => a.target),
-    ["khan", "usr_rubab", "rubab-ubab"],
+    (await withTeammates(call, [{ act: "send", target: "kerr" }])).map((a) => a.target),
+    ["kerr", "usr_rhoda", "rhoda-hoda"],
   );
   assert.deepEqual(
     await withTeammates(call, [

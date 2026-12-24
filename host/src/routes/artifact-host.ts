@@ -4,10 +4,11 @@
 //               this host only (12 hours), and the browser goes on to the clean address. The code is never shown after that.
 //   /<id>/...   the artifact itself, for a browser holding that session. Access is asked again on every request (the owner, and whoever it is shared with), so a person removed from the share is out at once.
 //               Without a valid session: "You don't have access to this page", with the way back to Vyre, where signing in (or unlocking) mints a new code.
-// The page keeps the sandbox of every public page (scripts, forms, popups, downloads, no allow-same-origin) and says who may frame it: the app's own origins and nothing else. The cookie rides along on
+// The page is closed (artifact-page.ts): sandboxed with no allow-same-origin, nothing loaded from or sent anywhere else. It says who may frame it: the app's own origins and nothing else. The cookie rides along on
 // navigations, which the sandbox does not touch.
 import type http from "node:http";
 import { cookieOf } from "./site-host.ts";
+import { closeAnswers } from "./artifact-page.ts";
 import { guard, serve } from "./public-path.ts";
 import type { PublicPathDeps, ServedSite } from "./public-path.ts";
 import { safeUrl } from "../safe-url.ts";
@@ -166,6 +167,7 @@ export function createArtifactHostRoute(d: ArtifactHostDeps): {
           return;
         }
         const rest = `${art[2]}${url.search}`;
+        closeAnswers(res, method === "HEAD");
         await serve(d.serving, got, rest, rest, `/${id}`, req, res);
       })().catch(() => {
         if (!res.headersSent) say(res, 502, "Not answering", "Try again soon.");

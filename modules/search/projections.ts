@@ -25,13 +25,16 @@ export type Kind =
   | "inbox"
   | "record"
   | "file"
+  | "folder"
   | "automation"
   | "app"
   | "setting"
   | "memory"
   | "task"
   | "channel"
-  | "note";
+  | "note"
+  | "goal"
+  | "project";
 export const KINDS: readonly Kind[] = [
   "person",
   "agent",
@@ -39,6 +42,7 @@ export const KINDS: readonly Kind[] = [
   "inbox",
   "record",
   "file",
+  "folder",
   "automation",
   "app",
   "setting",
@@ -46,6 +50,8 @@ export const KINDS: readonly Kind[] = [
   "task",
   "channel",
   "note",
+  "goal",
+  "project",
 ];
 export const LABELS = ["public", "internal", "confidential", "restricted"] as const;
 export type LabelName = (typeof LABELS)[number];
@@ -121,6 +127,7 @@ export function ensure(db: Db): void {
 export const KIND_OF_ENTITY: Readonly<Record<string, Kind>> = {
   record: "record",
   file: "file",
+  folder: "folder", // never in the index: files.folder.search answers as the asker (handlers/query.ts FEDERATED)
   thread: "chat",
   chat: "chat",
   agent: "agent",
@@ -143,6 +150,7 @@ export const RESOURCE_OF_KIND: Readonly<Record<Kind, string>> = {
   inbox: "space",
   record: "record",
   file: "file",
+  folder: "folder", // never in the index: files.folder.search answers as the asker (handlers/query.ts FEDERATED)
   automation: "automation",
   app: "space",
   setting: "space",
@@ -150,6 +158,8 @@ export const RESOURCE_OF_KIND: Readonly<Record<Kind, string>> = {
   task: "task",
   channel: "channel",
   note: "space", // never in the index: notes answer through FEDERATED (handlers/query.ts) as the asker
+  goal: "goal", // never in the index either: found through goals.list as the asker (handlers/query.ts FEDERATED)
+  project: "project", // likewise through projects.list
 };
 
 /** One thing the index holds. `enc` is never stored: private content never reaches this module. */

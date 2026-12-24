@@ -1,0 +1,1 @@
+- When someone could not be added to a group because every licensed place is taken, the admin now reads that no place was free.

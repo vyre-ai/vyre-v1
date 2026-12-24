@@ -1,0 +1,2 @@
+- When Vyre stops or updates while an agent is answering, the message is answered after the start. Before, it counted as answered, and the answer was missing or only half there.
+- When Vyre stops in the middle of a step, the agent no longer hears that the step failed and does it again. A step that can safely be asked again is done once. If nobody can say whether it was done, the agent is told to look first, or the message is left to a person.

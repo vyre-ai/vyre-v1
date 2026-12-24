@@ -1,6 +1,6 @@
 # agents.outside.seen
 
-System: an outside agent called a tool: its status follows
+System: an outside agent called a tool, or waits for a job: its status follows
 
 | | |
 |---|---|
@@ -26,6 +26,7 @@ System: an outside agent called a tool: its status follows
 ```ts
 type In = {
   agentId: string;
+  waiting?: boolean;
 };
 ```
 
@@ -50,7 +51,8 @@ type Out = {
 {
   "name": "example",
   "input": {
-    "agentId": "agt_a1b2c3"
+    "agentId": "agt_a1b2c3",
+    "waiting": true
   },
   "output": {
     "ok": true

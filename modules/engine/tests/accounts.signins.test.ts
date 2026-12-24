@@ -243,3 +243,65 @@ test("accounts.list with a place: every picker lists the same accounts, and each
   // without a place nothing changes in the answer except the models
   assert.equal("usable" in (await accountsList(ctx, {})).accounts[0]!, false);
 });
+
+test("a person's own default pays first and the one they named as backup waits until it is full, whatever order the accounts are listed in", async () => {
+  const two = [
+    sub({ id: "prv_a", handle: "#anna-spare", spaceMayUse: true }),
+    sub({ id: "prv_b", handle: "#anna-main", spaceMayUse: true }),
+    sub({ id: "prv_c", handle: "#anna-third", spaceMayUse: true }),
+  ];
+  const pick = async (backups: string[], unavailable: string[] = []) =>
+    (
+      (await accountResolve(
+        fake(two, {
+          "engine.defaults.get": () => ({
+            fallback: backups.map((accountRef) => ({ provider: "anthropic", model: "claude-sonnet-5-5", accountRef })),
+          }),
+        }) as never,
+        { threadId: "thr_1", agentId: "agt_1", askerId: "usr_dana", unavailable } as never,
+      )) as { accountRef: string | null }
+    ).accountRef;
+  assert.equal(await pick([]), "#anna-spare", "nothing named: the order they are listed in");
+  assert.equal(await pick(["#anna-spare"]), "#anna-main");
+  assert.equal(await pick(["#anna-spare"], ["#anna-main", "#anna-third"]), "#anna-spare", "the others are full");
+  assert.equal(
+    await pick(["#anna-third", "#anna-spare"], ["#anna-main"]),
+    "#anna-third",
+    "backups go in the order they were named",
+  );
+});
+
+test("behind a full plan the paid key a person named goes first, because the others would stop to ask; with no plan it stays the backup", async () => {
+  const plan = sub({ id: "prv_p", handle: "#anna-plan", spaceMayUse: true });
+  const key = (id: string, handle: string): Prov =>
+    sub({ id, handle, providerKey: "anthropic", name: "Anthropic", connection: "api_key", engine: "native" });
+  const one = key("prv_1", "#key-one");
+  const two = key("prv_2", "#key-two");
+  const pick = async (accounts: Prov[], named: string[], unavailable: string[] = []) => {
+    const got = (await accountResolve(
+      fake(accounts, {
+        "engine.defaults.get": () => ({
+          fallback: named.map((accountRef) => ({ provider: "anthropic", model: "claude-sonnet-5-5", accountRef })),
+        }),
+      }) as never,
+      { threadId: "thr_1", agentId: "agt_1", askerId: "usr_dana", unavailable } as never,
+    )) as { accountRef: string | null; reason?: string };
+    return [got.accountRef, got.reason === "backup_key"];
+  };
+  for (const accounts of [
+    [plan, one, two],
+    [two, one, plan],
+  ])
+    for (const [named, other] of [
+      ["#key-one", "#key-two"],
+      ["#key-two", "#key-one"],
+    ] as const) {
+      assert.deepEqual(await pick(accounts, [named]), ["#anna-plan", false], "the plan has room");
+      assert.deepEqual(await pick(accounts, [named], ["#anna-plan"]), [named, true], "goes on without asking");
+      assert.deepEqual(await pick(accounts, [named], ["#anna-plan", named]), [other, false], "then it asks");
+      const keys = accounts.filter((a) => a !== plan);
+      assert.deepEqual(await pick(keys, [named]), [other, false], "no plan: the key not named is the main one");
+      assert.deepEqual(await pick(keys, [named], [other]), [named, true]);
+    }
+  assert.deepEqual(await pick([plan, one, two], ["#key-two", "#key-one"], ["#anna-plan"]), ["#key-two", true]);
+});

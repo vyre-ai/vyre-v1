@@ -32,6 +32,10 @@ const importFrom = t.enm("onepassword", "bitwarden", "lastpass", "chrome");
 const fieldKey = t.str({ pattern: "^[A-Za-z][A-Za-z0-9_]*$", examples: ["api_key"] });
 const fieldIn = t.obj({ key: fieldKey, value: t.str(), secret: t.opt(t.bool()) });
 const section = t.enm("personal", "shared", "space", "starred", "following");
+const allowedHosts = t.arr(t.str());
+const allowedPaths = t.arr(t.str());
+const allowedMethods = t.arr(t.str());
+const allowedPlaces = t.arr(t.str());
 const itemMeta = t.obj({
   id: id.vaultItem,
   name: t.str(),
@@ -43,6 +47,11 @@ const itemMeta = t.obj({
   handle: id.handle,
   spaceOnly: t.bool(),
   injectIntoDeployments: t.bool(),
+  allowedHosts: t.opt(allowedHosts),
+  allowedPaths: t.opt(allowedPaths),
+  allowedMethods: t.opt(allowedMethods),
+  allowedPlaces: t.opt(allowedPlaces),
+  onlyFor: t.opt(t.str()),
   rotateEveryDays: t.opt(t.int({ minimum: 1 })),
   lastRotatedAt: t.opt(t.ts()),
   lastUsedAt: t.opt(t.ts()),
@@ -394,9 +403,26 @@ export default defineManifest({
       label: "check",
       rate: { n: 30, perSeconds: 60, scope: "principal" },
     }),
+    read(
+      "vault.handle.check",
+      "Is this an item the caller may use, and does it allow hosts a sandbox may send it to? Nothing is recorded as a use",
+      {
+        in: { item: t.str({ description: "Item name or id", examples: ["Dana_Lawmatics"] }) },
+        out: { exists: t.bool(), allowsHosts: t.bool() },
+        on: ["vault_item", "/item"],
+        resolve: "name",
+        level: "use",
+        label: "check",
+        rate: { n: 120, perSeconds: 60, scope: "principal" },
+      },
+    ),
     read("vault.item.get", "One item: metadata and field keys, never values", {
       in: { itemId: id.vaultItem },
-      out: { item: itemMeta, fields: t.arr(t.obj({ key: fieldKey, secret: t.bool(), hasValue: t.bool() })) },
+      out: {
+        item: itemMeta,
+        fields: t.arr(t.obj({ key: fieldKey, secret: t.bool(), hasValue: t.bool() })),
+        may: t.opt(t.obj({ reveal: t.bool(), change: t.bool(), delete: t.bool() })),
+      },
       on: ["vault_item", "/itemId"],
       level: "use",
       tool: "vault",
@@ -445,6 +471,7 @@ export default defineManifest({
       "Add an item: a name plus KEY=value fields (a pasted .env or an app template becomes fields on the client)",
       {
         idem: "key",
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: {
           folderId: id.vaultFolder,
           name: t.str(),
@@ -453,6 +480,11 @@ export default defineManifest({
           template: t.opt(t.str({ examples: ["lawmatics"] })),
           spaceOnly: t.opt(t.bool()),
           injectIntoDeployments: t.opt(t.bool()),
+          allowedHosts: t.opt(allowedHosts),
+          allowedPaths: t.opt(allowedPaths),
+          allowedMethods: t.opt(allowedMethods),
+          allowedPlaces: t.opt(allowedPlaces),
+          generate: t.opt(t.obj({ length: t.int({ minimum: 12, maximum: 128 }), symbols: t.opt(t.bool()) })),
           rotateEveryDays: t.opt(t.int({ minimum: 1 })),
         },
         out: { item: itemMeta },
@@ -470,6 +502,7 @@ export default defineManifest({
       "vault.item.update",
       "Change fields or settings of an item: set and remove fields, Space only lock, inject into deployments, rotation reminder",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: {
           itemId: id.vaultItem,
           name: t.opt(t.str()),
@@ -477,6 +510,10 @@ export default defineManifest({
           fieldsRemove: t.opt(t.arr(fieldKey)),
           spaceOnly: t.opt(t.bool()),
           injectIntoDeployments: t.opt(t.bool()),
+          allowedHosts: t.opt(allowedHosts),
+          allowedPaths: t.opt(allowedPaths),
+          allowedMethods: t.opt(allowedMethods),
+          allowedPlaces: t.opt(allowedPlaces),
           rotateEveryDays: t.opt(t.nullable(t.int({ minimum: 1 }))),
           expectedUpdatedAt: t.opt(
             t.ts({
@@ -496,6 +533,7 @@ export default defineManifest({
       },
     ),
     write("vault.item.move", "Move an item to another folder; crossing Mine and Shared re-encrypts it", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { itemId: id.vaultItem, folderId: id.vaultFolder },
       out: { item: itemMeta },
       on: ["vault_item", "/itemId"],
@@ -510,6 +548,7 @@ export default defineManifest({
       "vault.item.rotate_field",
       "A connection's own housekeeping: put the new value an app handed back (a rotated refresh token) into one existing secret field of an item the connection holds. Needs use, not edit",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { itemId: id.vaultItem, key: fieldKey, value: t.str({ minLength: 1 }) },
         out: { item: itemMeta },
         on: ["vault_item", "/itemId"],
@@ -557,6 +596,7 @@ export default defineManifest({
       },
     ),
     write("vault.item.restore", "Bring an item back from Trash", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { itemId: id.vaultItem },
       out: { item: itemMeta },
       on: ["vault_item", "/itemId"],
@@ -592,6 +632,7 @@ export default defineManifest({
     ),
     write("vault.unshare", "Stop sharing an item or folder with someone", {
       ...V,
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: {
         resource: t.obj({ type: t.enm("vault_item", "vault_folder"), id: t.str({ examples: ["vit_a1b2c3"] }) }),
         subject: subjectRef,
@@ -614,7 +655,15 @@ export default defineManifest({
           fields: t.opt(t.arr(fieldKey)),
           purpose: t.opt(t.str()),
         },
-        out: { handle: id.handle, itemId: id.vaultItem, fields: t.arr(fieldKey) },
+        out: {
+          handle: id.handle,
+          itemId: id.vaultItem,
+          fields: t.arr(fieldKey),
+          allowedHosts: t.opt(allowedHosts),
+          allowedPaths: t.opt(allowedPaths),
+          allowedMethods: t.opt(allowedMethods),
+          allowedPlaces: t.opt(allowedPlaces),
+        },
         on: ["vault_item", "/item"],
         resolve: "name",
         level: "use",
@@ -642,6 +691,7 @@ export default defineManifest({
               "git_credential",
               "container_env",
               "route_auth",
+              "database_address",
             ),
             ref: t.str(),
           }),
@@ -667,6 +717,7 @@ export default defineManifest({
       "vault.inject_env",
       "Inject a folder into one child process environment (vyre run --env folder -- command); returns key names only",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { folderId: id.vaultFolder, purpose: t.opt(t.str()) },
         out: { handles: t.arr(id.handle), keys: t.arr(fieldKey) },
         on: ["vault_folder", "/folderId"],
@@ -684,6 +735,53 @@ export default defineManifest({
       in: { text: t.str({ maxLength: 20000 }) },
       out: { handles: t.arr(t.str()), checked: t.bool() },
     }),
+    write(
+      "vault.key_used",
+      "System: the sandbox's proxy filled or withheld a key for a request (item, host, method; never a value, a path or a placeholder)",
+      {
+        ...V,
+        in: {
+          itemId: id.vaultItem,
+          host: t.str({ maxLength: 253 }),
+          method: t.enm("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"),
+          action: t.enm("filled", "withheld", "answer_withheld"),
+        },
+        out: ok,
+        emits: ["vault.used"],
+        audit: "always",
+      },
+    ),
+    write(
+      "vault.key_expiry.sweep",
+      "System: tell the owner of each key whose time ends within 24 hours, once per item per day (name and time, never a value); arms itself again each hour",
+      { ...V, in: {}, out: { notified: t.int({ minimum: 0 }) }, agent: false, audit: "sensitive" },
+    ),
+    write(
+      "vault.watch_run",
+      "System: the sandbox's sweep keeps, lists and drops the paid runs it is still asking after (run id, item, key handle, chat; never a value)",
+      {
+        ...V,
+        in: {
+          op: t.enm("add", "done", "list", "rules"),
+          host: t.opt(t.str({ maxLength: 253 })),
+          runId: t.opt(t.str({ maxLength: 64 })),
+          itemId: t.opt(id.vaultItem),
+          ref: t.opt(t.str({ maxLength: 512 })),
+          asker: t.opt(t.str({ maxLength: 128 })),
+          hosts: t.opt(t.arr(t.str())),
+          paths: t.opt(t.arr(t.str())),
+          methods: t.opt(t.arr(t.str())),
+          places: t.opt(t.arr(t.str())),
+          threadId: t.opt(t.str({ maxLength: 128 })),
+          turnId: t.opt(t.str({ maxLength: 128 })),
+          since: t.opt(t.int({ minimum: 0 })),
+          expiresAt: t.opt(t.int({ minimum: 0 })),
+        },
+        out: { ok: t.bool(), runs: t.opt(t.arr(t.rec(t.json()))) },
+        agent: false,
+        audit: "sensitive",
+      },
+    ),
     write("vault.report_scrub_miss", "System: the filler reports a value it could not scrub from an output stream", {
       ...V,
       in: { itemId: id.vaultItem, place: t.enm("terminal", "http", "browser", "file", "chat"), traceId: id.trace },
@@ -764,6 +862,7 @@ export default defineManifest({
     ),
     write("vault.import", "Import items in one step into a folder; the file is deleted afterwards", {
       idem: "key",
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: {
         source: importFrom,
         fileId: id.file,
@@ -827,6 +926,7 @@ export default defineManifest({
     write("vault.folders.create", "Make a vault folder (Mine, or Shared when the person may create shared items)", {
       ...V,
       idem: "key",
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { name: t.str(), parentId: t.opt(id.vaultFolder), scope: t.enm("mine", "shared") },
       out: { folder: folderRow },
       perm: "vault.shared_create",
@@ -835,6 +935,7 @@ export default defineManifest({
       offline: "online",
     }),
     write("vault.folders.update", "Rename a vault folder or set Who can export for it", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { folderId: id.vaultFolder, name: t.opt(t.str()), whoCanExport: t.opt(t.arr(subjectRef)) },
       out: { folder: folderRow },
       on: ["vault_folder", "/folderId"],
@@ -865,6 +966,7 @@ export default defineManifest({
     ),
     write("vault.policy.set", "Set the Space vault policy", {
       ...V,
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { policy: exportPolicy },
       out: { policy: exportPolicy },
       perm: "vault.policy",
@@ -919,6 +1021,7 @@ export default defineManifest({
       "providers.add",
       "Connect a provider with a pasted API key (stored once, used by handle) or a local model address",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         ...V,
         idem: "key",
         in: {
@@ -967,6 +1070,7 @@ export default defineManifest({
       "providers.subscription_complete",
       "Finish a subscription sign-in. Pass the pasted code where the provider shows one; call again until it answers a provider (waiting means the person has not approved yet). The credential goes straight into a Mine item of kind ai_subscription and is never returned.",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         ...V,
         in: {
           flowId: t.id("sub"),
@@ -992,6 +1096,7 @@ export default defineManifest({
       "providers.uses.set",
       "An owner or admin makes a shared provider a Space AI account: what it may pay for (team chats, automations, goals, agent work) and an optional monthly spend cap. The engine picks the cheapest Space account that fits a turn and is not capped",
       {
+        gate: { act: "authority", scope: "money", when: "gate.by_actor(input)" },
         in: {
           providerId: t.id("prv"),
           uses: spaceUses,
@@ -1013,6 +1118,7 @@ export default defineManifest({
       "providers.set_keeps_nothing",
       "An owner or admin says an AI account shared with the Space keeps nothing of what it is sent. Restricted data may only go to accounts that do. A local model always does",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { providerId: t.id("prv"), keepsNothing: t.bool() },
         out: { provider: providerRow },
         perm: "policy.manage",
@@ -1026,10 +1132,11 @@ export default defineManifest({
       "providers.set_space_use",
       "Let the Space run work on my subscription, or stop it (stopping ends my sandbox)",
       {
+        gate: { act: "authority", scope: "money", when: "gate.by_actor(input)" },
         ...V,
         in: { providerId: t.id("prv"), allow: t.bool() },
         out: { provider: providerRow },
-        emits: ["provider.updated"],
+        emits: ["provider.updated", "vault.item_moved", "item.moved", "vault.item_updated"],
         audit: "always",
         tool: "vault",
         offline: "online",
@@ -1046,6 +1153,7 @@ export default defineManifest({
       "providers.custom_add",
       "Register an OpenAI-compatible endpoint (a gateway, vLLM, LiteLLM, a hosted model) by base address and connect it with my key, held in the Vault by handle",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         ...V,
         idem: "key",
         in: {
@@ -1097,6 +1205,7 @@ export default defineManifest({
       "providers.space_key.set",
       "An owner or admin sets or replaces the Space AI key: it is checked with the provider at once (its model list), then kept in a Restricted Shared folder. A person does this, or their outside agent under the setup grant; never an agent on its own",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         idem: "key",
         in: { providerKey: t.str({ examples: ["opencode-go"] }), apiKey: t.str() },
         out: spaceKeyRow,
@@ -1196,6 +1305,7 @@ export default defineManifest({
       "Set or clear the never-fill and never-save rule for one site; personal, follows the extension in this Space",
       {
         ...V,
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { host: t.str({ examples: ["bank.example.com"] }), neverFill: t.bool(), neverSave: t.bool() },
         out: { host: t.str(), neverFill: t.bool(), neverSave: t.bool() },
         emits: ["vault.site_rule_changed"],

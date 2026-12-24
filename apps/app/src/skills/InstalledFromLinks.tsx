@@ -1,5 +1,6 @@
 // Console > Agents > Skills and plugins > Installed from links (owner, 4 Nov 2026; prototype pgSkills): everything installed in this Space from a GitHub link or an MCP address, who installed it, the commit
 // it is pinned to, See changes (an update's diff, applied only when an admin says so) and Remove. Reads install.list for the whole Space.
+import { unnamed } from "../places/chats/names.ts";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -71,7 +72,7 @@ function GhostButton({
 
 export function InstalledFromLinks({
   call,
-  nameOf = (id) => id,
+  nameOf = unnamed,
 }: {
   call: Call;
   nameOf?: (id: string) => string;

@@ -47,6 +47,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "mail.route.set": Handler<"mail.route.set", X>;
   "mail.send": Handler<"mail.send", X>;
   "mail.send_as": Handler<"mail.send_as", X>;
+  "mail.send_cancel": Handler<"mail.send_cancel", X>;
   "mail.send_preview": Handler<"mail.send_preview", X>;
   "mail.setup.status": Handler<"mail.setup.status", X>;
   "mail.setup.test_send": Handler<"mail.setup.test_send", X>;

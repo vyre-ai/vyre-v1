@@ -95,6 +95,7 @@ export default defineManifest({
       "talk.configure",
       "Change a person's Talk: on or off, provider, language, model. An agent may do this for the person it acts for. Keys go through talk_ask_key",
       {
+        gate: { act: "authority", scope: "keys", when: "talk.reroutes(input)" },
         in: {
           on: t.opt(t.bool()),
           provider: t.opt(t.str({ examples: ["deepgram"] })),
@@ -112,6 +113,7 @@ export default defineManifest({
       "talk.connect",
       "A person adds or replaces their own Talk key: it is checked with the provider at once, then kept in their Mine folder. A person does this, never an agent",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         idem: "key",
         in: keyIn,
         out: status,
@@ -137,6 +139,7 @@ export default defineManifest({
         idem: "none",
         in: {},
         out: {
+          sessionId: t.str(),
           provider: t.str({ examples: ["deepgram"] }),
           url: t.str(),
           protocols: t.arr(t.str()),
@@ -149,6 +152,47 @@ export default defineManifest({
         agent: false,
         rate: { n: 120, perSeconds: 60, scope: "principal" },
         errors: [...providerErrors, "validation.precondition_failed"],
+      },
+    ),
+    write(
+      "talk.speak",
+      "System: one sentence of an agent's voice from the Space's ElevenLabs key, as 16 kHz mono 16-bit audio. Only a huddle asks (huddles.say); a person or an agent calling it directly is refused. The key never leaves the server",
+      {
+        idem: "key",
+        in: {
+          idempotencyKey: t.str({ description: "The sentence's own key (huddles.say passes the request id and the sentence number): a repeat returns the first audio and neither asks the voice nor meters again" }),
+          text: t.str({ examples: ["Three items, about twelve minutes."] }),
+          voice: t.str({ examples: ["21m00Tcm4TlvDq8ikWAM"] }),
+          requestId: t.str({ description: "The request this sentence belongs to; the huddle meters its characters under it" }),
+          model: t.opt(t.str({ examples: ["eleven_flash_v2_5"] })),
+          threadId: t.opt(id.thread),
+        },
+        out: {
+          requestId: t.str(),
+          audio: t.opt(t.str({ description: "Base64 of the audio. Absent on a repeat of the same key: that sentence was already spoken, and the audio is not kept" })),
+          spoken: t.opt(t.bool({ description: "True on a repeat: the sentence was already made and metered" })),
+          format: t.opt(t.str({ examples: ["pcm_16000"] })),
+          ms: t.opt(t.int({ minimum: 0 })),
+          characters: t.int({ minimum: 0 }),
+        },
+        level: "member",
+        audit: "always",
+        offline: "online",
+        agent: false,
+        rate: { n: 120, perSeconds: 60, scope: "space" },
+        errors: [...providerErrors, "validation.precondition_failed", "permission.no_grant"],
+      },
+    ),
+    write(
+      "talk.session_end",
+      "Close a Talk session: its minutes are counted once at the provider's list price, in the chat it was opened from",
+      {
+        idem: "natural",
+        in: { sessionId: t.str() },
+        out: { minutes: t.int({ minimum: 0 }), recorded: t.bool() },
+        offline: "online",
+        agent: false,
+        errors: ["validation.not_found"],
       },
     ),
     write(
@@ -180,6 +224,7 @@ export default defineManifest({
       "talk.space.connect",
       "An admin adds or replaces the key that covers everyone: it is checked at once, then kept in a Restricted Shared folder. A person does this, never an agent",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         idem: "key",
         in: keyIn,
         out: spaceRow,

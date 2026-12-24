@@ -1,6 +1,6 @@
 # memory.facts.list
 
-List facts by layer, agent, status or "From you"; proposed facts wait here for acceptance
+List facts by layer, agent, status or "From you"; proposed ones wait here for a yes
 
 | | |
 |---|---|
@@ -32,6 +32,7 @@ type In = {
   fromMe?: boolean;
   q?: string;
   kind?: string;
+  forEveryone?: boolean;
   cursor?: string;
   limit?: number;
 };
@@ -98,6 +99,7 @@ type Out = {
   "input": {
     "agentId": "agt_a1b2c3",
     "cursor": "example",
+    "forEveryone": true,
     "fromMe": true,
     "kind": "example",
     "layer": "person",

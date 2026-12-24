@@ -11,7 +11,7 @@ Mint the loopback session for a CLI engine: a session token that encodes princip
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | none |
 | Offline | online |
 | Audit | sensitive |

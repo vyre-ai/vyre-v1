@@ -5,8 +5,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mintRecordId } from "../../../lib/ids.ts";
 import { openRecords } from "../impl.ts";
-import { askedFields, createReviewHandlers, propose } from "../handlers/review.ts";
+import { recordWriter } from "../../../kernel/src/store/records.ts";
+import { askedFields, createReviewHandlers, fromForm, propose } from "../handlers/review.ts";
 import type { RvCtx } from "../handlers/review.ts";
+import { createHistoryHandlers } from "../handlers/history.ts";
 import { createViewHandlers } from "../handlers/views.ts";
 
 const DAY = 86_400_000;
@@ -516,4 +518,56 @@ test("relate (909 class): to link, the caller must be able to see the other reco
     k2.seen.some((e) => e.name === "record.updated" && e.subject === `record/${co2}`),
     "and announced",
   );
+});
+
+test("value source: a later writer wins over a form, and the history still says the form added the row", async () => {
+  const k = await kit();
+  // the host names who made each write; here the store is told the same way
+  const id = await recordWriter.run({ actor: "svc_host" }, () => add(k, "person", { name: "Vis", email: "v@out.test" }));
+  fromForm(k.rec.host.tx, { type: "person", recordId: id });
+  const source = async (field: string) =>
+    (await k.review["records.value_source"](k.ctx, { type: "person", recordId: id, field })).source;
+  assert.equal((await source("email")).kind, "form");
+  await new Promise((r) => setTimeout(r, 5));
+  await recordWriter.run({ actor: "usr_dana" }, () =>
+    k.rec.handlers["records.update"](k.ctx, {
+      type: "person",
+      recordId: id,
+      patch: { name: "Vera", email: "fixed@out.test" },
+    }),
+  );
+  const after = await source("email");
+  assert.deepEqual([after.kind, after.actor, after.state], ["person", "usr_dana", "counted"]);
+  assert.equal((await source("name")).kind, "person");
+  const history = createHistoryHandlers({
+    tx: k.rec.host.tx,
+    store: k.rec.store,
+    writes: k.rec.handlers,
+    readLog: (q) => k.rec.host.store.read(q),
+    unseal: async () => "",
+  });
+  const { entries } = await history["records.activity"](k.ctx as never, { type: "person", recordId: id });
+  assert.equal(entries[entries.length - 1]!.actor, "form", "the row was added through the form");
+  assert.deepEqual(
+    [...new Set(entries.slice(0, -1).map((e) => e.actor))],
+    ["usr_dana"],
+    "the correction is the person's",
+  );
+});
+
+test("value source: the write that puts a rejected value back does not hide that it was rejected", async () => {
+  const k = await kit();
+  const id = await add(k, "person", { name: "Ann", email: "old@x.io" });
+  await k.rec.handlers["records.update"](k.ctx, { type: "person", recordId: id, patch: { email: "new@x.io" } });
+  propose(k.rec.host.tx, {
+    recordId: id,
+    type: "person",
+    field: "email",
+    reviewRequired: true,
+    source: { kind: "agent", actor: "agt_scout", at: Date.now() },
+  });
+  await new Promise((r) => setTimeout(r, 5));
+  await k.review["records.values.review"](k.ctx, { type: "person", recordId: id, field: "email", decision: "reject" });
+  const got = await k.review["records.value_source"](k.ctx, { type: "person", recordId: id, field: "email" });
+  assert.equal(got.source.state, "rejected");
 });

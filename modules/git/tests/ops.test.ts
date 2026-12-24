@@ -618,7 +618,7 @@ test("protected branches: the Gate predicate follows the folder list, then the S
     await started(w);
     await committed(w);
     const gated = manifest.capabilities
-      .filter((c) => (c as { gate?: unknown }).gate !== undefined)
+      .filter((c) => (c as { gate?: { act?: string } }).gate !== undefined && (c as { gate: { act?: string } }).gate.act !== "authority")
       .map((c) => [c.name, (c as { gate: { act: string; when?: string } }).gate] as const);
     assert.deepEqual(
       gated.map(([n]) => n),

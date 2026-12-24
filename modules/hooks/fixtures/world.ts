@@ -92,7 +92,7 @@ export function world() {
     },
     "chat.hook_line": (i) => {
       s.lines.push(i);
-      return { messageId: "msg_1" };
+      return { messageId: `msg_${s.lines.length}` };
     },
     "chat.hook_resolve": (i) => {
       s.resolved.push(i);

@@ -11,7 +11,7 @@ Turn a Space or agent skill off or on without removing it
 | Grant level | manage |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

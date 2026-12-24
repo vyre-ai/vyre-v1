@@ -72,6 +72,11 @@
       "status": "live"
     },
     {
+      "id": "dashboard",
+      "owner": "L3",
+      "status": "live"
+    },
+    {
       "id": "devices",
       "owner": "L7a",
       "status": "live"
@@ -114,6 +119,11 @@
     {
       "id": "forms",
       "owner": "L8",
+      "status": "live"
+    },
+    {
+      "id": "forum",
+      "owner": "L2",
       "status": "live"
     },
     {
@@ -247,6 +257,11 @@
       "status": "live"
     },
     {
+      "id": "numbers",
+      "owner": "L3",
+      "status": "live"
+    },
+    {
       "id": "notifications",
       "owner": "L6",
       "status": "live"
@@ -367,6 +382,11 @@
       "status": "live"
     },
     {
+      "id": "tv",
+      "owner": "L3",
+      "status": "live"
+    },
+    {
       "id": "twilio",
       "owner": "L5",
       "status": "live"
@@ -392,6 +412,11 @@
       "status": "live"
     },
     {
+      "id": "huddles",
+      "owner": "L5",
+      "status": "live"
+    },
+    {
       "id": "state",
       "owner": "L7a",
       "status": "live"
@@ -399,6 +424,11 @@
     {
       "id": "zoom",
       "owner": "L5",
+      "status": "live"
+    },
+    {
+      "id": "watchdog",
+      "owner": "L2",
       "status": "live"
     }
   ]

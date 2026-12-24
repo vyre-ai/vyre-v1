@@ -11,6 +11,7 @@ import type { FetchFn } from "../host/src/platform/probes.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../host/src/daemon/daemon.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
+import { mailArrives } from "./mail-arrives-kit.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -75,7 +76,7 @@ test("inbox resources live: a shared mailbox's message and conversation open by 
         privacy: "space",
       })
     ).mailbox;
-    const landed = await olivia("mail.ingest", {
+    const landed = await mailArrives(d, () => olivia("mail.ingest", {
       source: "imap",
       mailboxId: box.id,
       providerId: "p1",
@@ -86,7 +87,7 @@ test("inbox resources live: a shared mailbox's message and conversation open by 
       subject: "Hello there",
       text: "Hi",
       receivedAt: Date.now(),
-    });
+    }));
     for (const who of [olivia, noah]) {
       assert.equal((await who("mail.message.get", { messageId: landed.messageId })).message.subject, "Hello there");
       assert.equal(

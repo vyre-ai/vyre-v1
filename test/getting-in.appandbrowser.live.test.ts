@@ -24,7 +24,7 @@ test("the desktop app and a browser on one Space: each keeps its own sign-in, an
     const errors: string[] = [];
     const web1 = await ctx.newPage();
     web1.on("pageerror", (e) => errors.push(e.message));
-    await claimOwner(web1, claimOnEdge(space.claim!, web.origin), "Imran Ibarra", "imran");
+    await claimOwner(web1, claimOnEdge(space.claim!, web.origin), "Ilian Ibarra", "ilian");
     await dismissOnboarding(web1);
     const app = await ctx.newPage();
     app.on("pageerror", (e) => errors.push(e.message));
@@ -39,7 +39,7 @@ test("the desktop app and a browser on one Space: each keeps its own sign-in, an
       await app.getByTestId("space-address").fill(space.url);
       await app.getByTestId("resolve-space").click();
       await app.getByTestId("si-user").waitFor({ timeout: 15_000 });
-      await app.getByTestId("si-user").fill("imran");
+      await app.getByTestId("si-user").fill("ilian");
       await app.getByTestId("si-password").fill(PASSWORD);
       await app.getByTestId("next").click();
       await app.getByTestId("shell").waitFor({ timeout: 30_000 });
@@ -47,7 +47,7 @@ test("the desktop app and a browser on one Space: each keeps its own sign-in, an
     });
     await t.test("2 signed out in the browser: the app stays in, the browser is at its sign-in", async () => {
       await signOut(web1);
-      assert.equal(await web1.getByTestId("si-user").inputValue(), "imran");
+      assert.equal(await web1.getByTestId("si-user").inputValue(), "ilian");
       await app.reload();
       await app.getByTestId("shell").waitFor({ timeout: 30_000 });
     });

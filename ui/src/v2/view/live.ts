@@ -1,0 +1,114 @@
+// The view surface on real capabilities: each name of queries.ts mapped to ONE capability of the product (the shared live provider reads `maps`).
+// A name with no map resolves null (a read) or refuses (an action) and is listed in GAPS.md; the surface leaves that part out and never shows the sample.
+import { when } from "../files/view.ts";
+import type { LiveMaps } from "../provider/types.ts";
+import { signMaps } from "../sign/calls.ts";
+import type { Block, FileKindName, LivePage, Version, ViewFile } from "./types.ts";
+
+interface FileRow {
+  fileId: string;
+  folderId: string;
+  name: string;
+  kind: string;
+  size: number;
+  updatedAt: number;
+  updatedBy: string;
+}
+interface ViewerData {
+  file: FileRow;
+  text?: string;
+  pages?: number;
+  previewUrl?: string;
+}
+interface VersionRow {
+  versionId: string;
+  n: number;
+  by: string;
+  at: number;
+  reason?: string;
+}
+
+const KIND: Record<string, FileKindName> = {
+  markdown: "doc", text: "doc", document: "doc", pdf: "pdf", spreadsheet: "sheet", presentation: "pptx", image: "image", video: "video", audio: "audio", code: "code", archive: "other",
+};
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const bytes = (n: number): string => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+
+/** A moment as a date in words ("Thu 4 Dec"). A map holds no clock, so it cannot say "12 min ago". */
+export function dated(at: number): string {
+  const d = new Date(at);
+  return `${DAYS[d.getDay()] ?? ""} ${d.getDate()} ${MONTHS[d.getMonth()] ?? ""}`;
+}
+
+/** The versions as told to the person looking: their own say "You" (the drawer's "jordan"), and each says how long ago on their clock. */
+export function told(vers: readonly Version[], me: string, now: number): Version[] {
+  return vers.map((v) => {
+    if (v.at === undefined) return v;
+    const today = new Date(v.at).toDateString() === new Date(now).toDateString();
+    return { ...v, who: me && v.who === me ? "jordan" : v.who, ago: when(v.at, now).replace(/^Just now$/, "just now"), today };
+  });
+}
+
+/** Text to blocks: a heading line becomes h1 or h2, everything else a paragraph. Set as text by the surface. */
+export function blocksOf(text: string): Block[] {
+  return text
+    .split(/\n{1,}/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l): Block => (l.startsWith("## ") ? ["h2", l.slice(3)] : l.startsWith("# ") ? ["h1", l.slice(2)] : ["p", l]));
+}
+
+/** files.viewer_data to the file as the surface draws it. The versions come from `file.versions`; the place name is a gap, so it says "Files". */
+export function fileOf(vd: ViewerData): ViewFile {
+  const f = vd.file;
+  const kind = KIND[f.kind] ?? (f.name.endsWith(".html") ? "html" : "other");
+  const out: ViewFile = {
+    id: f.fileId,
+    name: f.name,
+    kind,
+    size: bytes(f.size),
+    place: "Files",
+    pid: f.folderId,
+    vers: [{ n: 1, who: f.updatedBy, ago: dated(f.updatedAt), at: f.updatedAt, note: "Saved", today: false }],
+    sg: [],
+  };
+  if (kind === "doc" && vd.text !== undefined) out.blocks = blocksOf(vd.text);
+  if (kind === "code" && vd.text !== undefined) {
+    out.code = vd.text.split("\n");
+    out.lead = "";
+  }
+  if (kind === "image" && vd.previewUrl) out.image = { src: vd.previewUrl, w: 1600, h: 1000 };
+  if (f.name.endsWith(".html") && vd.text !== undefined) out.html = { srcdoc: vd.text };
+  return out;
+}
+
+/** files.versions to the list the surface shows, newest first. `vid` is what restoring one needs. */
+export function versionsOf(raw: { versions: VersionRow[] }): Version[] {
+  return [...raw.versions]
+    .sort((a, b) => b.n - a.n)
+    .map((r) => ({ n: r.n, who: r.by, ago: dated(r.at), at: r.at, note: r.reason ?? "Saved", today: false, vid: r.versionId }));
+}
+
+/** sites.artifact_open to the page as it opens. An older server sends no versions: the page still opens. */
+export function pageOf(a: { url?: string; title?: string; updatedAt?: number; versions?: LivePage["versions"] }): LivePage | null {
+  return a.url ? { url: a.url, title: a.title ?? "Page", updatedAt: a.updatedAt ?? 0, versions: a.versions ?? [] } : null;
+}
+
+const ok = (): { ok: true } => ({ ok: true });
+
+export const maps: LiveMaps = {
+  get: {
+    ...signMaps.get,
+    "page.open": { cap: "sites.artifact_open", input: (i) => ({ artifactId: (i as { id: string }).id, idempotencyKey: crypto.randomUUID() }), out: (a) => pageOf(a as Parameters<typeof pageOf>[0]) },
+    "page.changed": { cap: "sites.get", input: (i) => ({ siteId: (i as { id: string }).id }), out: (a) => ({ updatedAt: (a as { site: { updatedAt: number } }).site.updatedAt }), gone: { gone: true } },
+    "file.get": { cap: "files.viewer_data", input: (i) => ({ fileId: (i as { id: string }).id }), out: (a) => fileOf(a as ViewerData) },
+    "file.versions": { cap: "files.versions", input: (i) => ({ fileId: (i as { id: string }).id }), out: (a) => versionsOf(a as { versions: VersionRow[] }) },
+  },
+  act: {
+    ...signMaps.act,
+    "file.rename": { cap: "files.rename", input: (i) => ({ fileId: (i as { file: string }).file, name: (i as { name: string }).name }), out: ok },
+    "file.move": { cap: "files.move", input: (i) => ({ fileId: (i as { file: string }).file, toFolderId: (i as { to: string }).to }), out: ok },
+    "file.restore": { cap: "files.restore_version", input: (i) => ({ fileId: (i as { file: string }).file, versionId: String((i as { vid?: string }).vid ?? "") }), out: ok },
+  },
+};

@@ -38,6 +38,7 @@ type Out = {
       agentId: string;
       text: string;
       step?: string;
+      model?: string;
     }>;
 };
 ```
@@ -62,6 +63,7 @@ type Out = {
     "turns": [
       {
         "agentId": "agt_a1b2c3",
+        "model": "example",
         "step": "example",
         "text": "example",
         "turnId": "example"

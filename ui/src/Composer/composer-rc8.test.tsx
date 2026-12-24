@@ -23,6 +23,7 @@ import {
   groupSenders,
   initialState,
   lowSuggestion,
+  modeInfo,
   nextMode,
   popupFor,
   resetLabel,
@@ -164,6 +165,8 @@ test("the settings dot shows only while something is off its default (a mode oth
   assert.equal(nextMode("auto"), "ask");
   assert.equal(nextMode("ask"), "plan");
   assert.equal(nextMode("plan"), "auto");
+  assert.equal(nextMode("never"), "auto", "the keys leave Never ask and never pass into it");
+  assert.equal(modeInfo("never").label, "Never ask");
   const plain = { ...agents[0]!, effort: "medium" as const };
   const out = clean(
     renderToStaticMarkup(
@@ -320,6 +323,7 @@ test("the model panel opens from the strip and stays open while you pick account
     await press(find(root, "model-effort-max"));
     await keyDown(find(root, "model-panel"), "1");
     await press(find(root, "model-mode-plan"));
+    assert.equal(find(root, "model-mode-plan")?.props["aria-checked"], true, "the picked mode reads as checked");
     assert.ok(find(root, "model-panel"), "still open after four choices");
     assert.deepEqual(log, ["model:sonnet", "effort:max", "effort:low", "mode:plan"]);
     assert.match(textOf(find(root, "model-mode-note")), /Writes a plan first/);
@@ -589,8 +593,8 @@ const SENDERS: ComposerSender[] = [
   {
     id: "mbx_1",
     channel: "email",
-    name: "Imran Ibarra",
-    address: "imran@example.test",
+    name: "Ilian Ibarra",
+    address: "ilian@example.test",
     via: "Gmail",
     provider: "gmail",
     default: true,
@@ -652,7 +656,7 @@ test("the From picker groups every sender by service with its logo and address, 
       );
     }
     const root = await mount(createRoot, <Host />);
-    assert.match(textOf(find(root, "from-name")), /Imran Ibarra/);
+    assert.match(textOf(find(root, "from-name")), /Ilian Ibarra/);
     await press(find(root, "from-pick"));
     const menu = textOf(find(root, "from-menu"));
     assert.ok(

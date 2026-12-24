@@ -36,8 +36,14 @@ export function grant(
 
 /** Folder fld_1 (Rivera matters) is managed by usr_mgr, fld_2 by usr_mgr2. usr_maya may view fld_1. */
 export function world(answers: Record<string, Answer> = {}): { h: Harness; store: AccessStore } {
-  const h = harness(answers);
-  const store = storeOf(h.as("usr_admin"));
+  const h = harness({
+    // the files module has the names of folders
+    "files.folder.get": (i: Record<string, unknown>) => ({
+      folder: store.resources.get(String(i["folderId"]))?.row,
+    }),
+    ...answers,
+  });
+  const store: AccessStore = storeOf(h.as("usr_admin"));
   for (const [id, role] of Object.entries(PEOPLE)) {
     store.principals.set(id, { id, kind: "person", name: id.replace("usr_", ""), status: "active", createdAt: 1 });
     store.setRoles(id, [role]);

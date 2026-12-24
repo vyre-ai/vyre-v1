@@ -7,6 +7,7 @@ HTTP 429. Retryable: yes.
 ## Raised by
 
 - access.request
+- computers.chrome.held
 - computers.chrome.read
 - computers.chrome.search
 - forms.submit

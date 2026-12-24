@@ -2,6 +2,7 @@
 // screenshot, net, console, api and batch; the indigo frame shown only while an agent drives; Stop and Esc; held sends; secrets that never reach the agent; opt-in per Space.
 // The same tools against a real Chrome are in ext-agent.real.test.ts.
 import test from "node:test";
+import { cardDigest } from "../../../lib/chrome-card-digest.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -64,6 +65,7 @@ function loginPage() {
       ctl(8, "button", "Covered", { covered: "Cookie banner" }),
       ctl(9, "button", "Pay now", { enabled: true }),
       ctl(10, "button", "Disabled thing", { enabled: false }),
+      ctl(11, "button", "Show details"),
     ],
     extra: [
       { k: "g", role: "form", name: "login", depth: 0 },
@@ -107,6 +109,7 @@ function makeWorld(over = {}) {
     tabs: new Map(),
     nextTab: 20,
     listeners: [],
+    alarms: new Map(),
     detachListeners: [],
     connectListeners: [],
     removedListeners: [],
@@ -176,7 +179,7 @@ function makeWorld(over = {}) {
     } else if (c.name === "Sign in") {
       p.text = "Signed in as Dana.";
       p.title = "Acme dashboard";
-    }
+    } else if (c.name === "Show details") p.text = "Welcome to Acme. Details shown.";
     p.focused = c.idx;
   };
   const raw = (tabId) => {
@@ -286,11 +289,17 @@ function makeWorld(over = {}) {
                   role: c.role,
                   submit: c.submit === true,
                   href: c.href,
+                  scripted: c.scripted === true,
+                  field: c.field === true,
                 }
-              : { actionable: false },
+              : world.strictPoints
+                ? { actionable: false, opaque: "nothing is at that point" }
+                : { actionable: true, name: "Page", nameless: false, role: "link", href: "https://acme.test/", scripted: false },
           },
         };
       }
+      case "focusOpaque":
+        return { result: { value: world.focusOpaque || "" } };
       case "probe":
         return {
           result: {
@@ -338,9 +347,50 @@ function makeWorld(over = {}) {
     sendCommand: async ({ tabId }, method, params = {}) => {
       if (!world.attached.has(tabId)) throw new Error("Debugger is not attached to the tab with id: " + tabId);
       switch (method) {
+        // the plain script runs in an isolated world with a wall put up first (eval-world.js): the wall and its removal are not the page's business here
+        case "Page.getFrameTree":
+          return { frameTree: { frame: { id: "frame_1" } } };
+        case "Network.enable":
+        case "Network.setBlockedURLs":
+          return {};
+        case "Page.createIsolatedWorld":
+          world.isolated = (world.isolated ?? 0) + 1;
+          return { executionContextId: 7 };
         case "Runtime.evaluate":
+          if (params.contextId !== undefined && /__vyreSealed|__vyreDown/.test(String(params.expression))) return { result: {} };
+          if (params.contextId !== undefined) world.plainRuns = (world.plainRuns ?? 0) + 1;
           return evaluate(tabId, params.expression);
+        case "Fetch.enable":
+          world.fetchOn = (world.fetchOn ?? 0) + 1;
+          return {};
+        case "Fetch.disable":
+          world.fetchOff = (world.fetchOff ?? 0) + 1;
+          return {};
+        case "Fetch.continueRequest":
+          (world.continued ??= []).push(params.requestId);
+          return {};
+        case "Fetch.failRequest":
+          (world.failed ??= []).push(params.requestId);
+          return {};
+        // listens.js reads the page through the DOM and debugger domains, never through the page's own world
+        case "DOM.getNodeForLocation":
+          if (world.noNode) throw new Error("No node found at given location");
+          return { backendNodeId: 5 };
+        case "DOM.getDocument":
+          return {
+            root: {
+              backendNodeId: 1,
+              nodeName: "#document",
+              children: [{ backendNodeId: 2, nodeName: "BODY", children: [{ backendNodeId: 5, nodeName: "INPUT", attributes: world.inlineHandler ? ["onchange", "go()"] : ["type", "checkbox"] }] }],
+            },
+          };
+        case "DOM.resolveNode":
+          return { object: { objectId: `o${params.backendNodeId}` } };
+        case "DOMDebugger.getEventListeners":
+          return { listeners: world.listens && params.objectId === "o5" ? [{ type: "change" }] : world.bodyListens && params.objectId === "o2" ? [{ type: "click" }] : [] };
         case "Input.dispatchMouseEvent": {
+          if (params.type === "mouseMoved" && world.onMove) world.onMove();
+          if (params.type === "mouseReleased" && world.onPress) world.onPress();
           world.mouse.push({
             type: params.type,
             x: params.x,
@@ -410,6 +460,7 @@ function makeWorld(over = {}) {
     onDetach: { addListener: (f) => world.detachListeners.push(f) },
   };
   const ext = {
+    alarms: { create: (name, o) => void world.alarms.set(name, o), clear: (name) => void world.alarms.delete(name) },
     runtime: { id: "ext", onConnect: { addListener: (f) => world.connectListeners.push(f) } },
     storage: {
       session: over.session ?? {
@@ -555,7 +606,7 @@ async function ready(over = {}) {
 
 test("every chrome tool in the computers manifest has a handler, and the capability each executes is the manifest's", () => {
   const manifest = fs.readFileSync(path.join(REPO, "manifests/computers.ts"), "utf8");
-  const found = [...manifest.matchAll(/["'](computers\.chrome\.[a-z_]+)["'][\s\S]*?mcpName: ["'](chrome_[a-z]+)["']/g)]
+  const found = [...manifest.matchAll(/["'](computers\.chrome\.[a-z_]+)["'][\s\S]*?mcpName: ["'](chrome_[a-z_]+)["']/g)]
     .map((m) => [m[2], m[1]])
     // chrome_read and chrome_search are answered by the Space itself (modules/computers/handlers/tools/chrome.ts through the public reader): no browser is asked, so the extension has no handler for them
     .filter(([tool]) => tool !== "chrome_read" && tool !== "chrome_search");
@@ -741,8 +792,13 @@ test("a send, post, payment or deletion is held; a link called Pricing and a Sig
     assert.equal(consequence.of({ name, role: "link" }).consequential, false, name);
   assert.equal(
     consequence.of({ name: "Sign in", role: "button", submit: true }).consequential,
-    false,
-    "a benign submit moves on",
+    true,
+    "a button that submits a form that is not a look-up is held whatever it is called (review 2: a name is not believed; a rule can allow the sign-in)",
+  );
+  assert.equal(
+    consequence.of({ name: "Continue", role: "button", submit: true }).consequential,
+    true,
+    "the page's own words do not make a POST harmless",
   );
   assert.equal(
     consequence.of({ name: "Save changes", role: "button", submit: true }).consequential,
@@ -772,7 +828,8 @@ test("a send, post, payment or deletion is held; a link called Pricing and a Sig
     true,
     "Enter submits the form it is in",
   );
-  assert.equal(consequence.ofEnter({ formSubmit: "Search" }).consequential, false);
+  // formSubmit is only set for a form that is not a GET, so a Return in it is held whatever its button is called
+  assert.equal(consequence.ofEnter({ formSubmit: "Search" }).consequential, true);
   assert.equal(consequence.retryable({ name: "Next", role: "button" }), true);
   assert.equal(consequence.retryable({ name: "Send", role: "button" }), false, "a send is never replayed");
 });
@@ -1100,9 +1157,9 @@ test("a disabled or covered control is not pressed, and says why", async () => {
 test("a click that changes nothing is reported as not landed", async () => {
   const w = await ready();
   await w.call("chrome_snapshot");
-  const r = await w.call("chrome_act", { ref: "e3", action: "click" });
-  assert.equal(r.ok, true, "Sign in changes the page text");
-  const again = await w.call("chrome_act", { ref: "e3", action: "click" });
+  const r = await w.call("chrome_act", { ref: "e12", action: "click" });
+  assert.equal(r.ok, true, "Show details changes the page text");
+  const again = await w.call("chrome_act", { ref: "e12", action: "click" });
   assert.equal(again.ok, false, "pressing it again changes nothing");
   assert.match(again.why, /did not land/);
   assert.equal(again.retryable, true);
@@ -1137,6 +1194,40 @@ test("a send, post or payment is held: nothing is pressed until chrome_send, whi
   assert.equal((await w.call("chrome_status")).held.length, 1);
 });
 
+test("the idle clock leaves a tab alone while a yes is waited for there, and lets go once the card has expired", async () => {
+  const w = await ready();
+  await w.call("chrome_snapshot");
+  const r = await w.call("chrome_act", { ref: "e7", action: "click" });
+  await w.advance(5 * 60_000);
+  assert.deepEqual((await w.call("chrome_status")).held, [r.heldId], "the card is still there minutes later");
+  assert.equal(w.attached.size, 1);
+  assert.equal((await w.call("chrome_send", { heldId: r.heldId })).sent, true);
+  await w.call("chrome_act", { ref: "e7", action: "click" });
+  await w.advance(10 * 60_000 + 1);
+  await w.advance(20_000);
+  assert.equal(w.attached.size, 0, "an expired card keeps nothing open");
+});
+
+test("the idle clock does not take the tab from a call that is still working", async () => {
+  const w = await ready();
+  await w.call("chrome_snapshot");
+  let release;
+  const slow = new Promise((r) => (release = r));
+  const orig = w.ext.debugger.sendCommand;
+  w.ext.debugger.sendCommand = async (t, m, p) => {
+    if (m === "Input.dispatchMouseEvent") await slow;
+    return orig(t, m, p);
+  };
+  const step = w.call("chrome_click", { x: 5, y: 5 });
+  await w.advance(0);
+  await w.advance(60_000);
+  assert.equal(w.attached.size, 1, "still attached after a minute of one call");
+  release();
+  await step;
+  await w.advance(21_000);
+  assert.equal(w.attached.size, 0, "and idle again once it is done");
+});
+
 test("a held item expires, and is dropped when its tab goes", async () => {
   const w = await ready();
   await w.call("chrome_snapshot");
@@ -1161,8 +1252,11 @@ test("a click by coordinates is judged by what is under the point", async () => 
   assert.ok(held.heldId, "Send message under the point");
   assert.equal(w2.mouse.length, 0);
   await w2.fails("chrome_click", { x: 5 }, "bad_input");
+  w2.strictPoints = true;
   const none = await w2.call("chrome_click", { x: 900, y: 700 });
-  assert.equal(none.ok, true, "empty space is free");
+  assert.equal(none.ok, false, "a point with nothing the page shows is unreadable, so it is held");
+  assert.ok(none.heldId);
+  w2.strictPoints = false;
   const sent = await w2.call("chrome_send", { heldId: held.heldId });
   assert.equal(sent.sent, false, "a click by coordinates cannot be replayed safely");
 });
@@ -1214,7 +1308,8 @@ test("pressing Enter in a field of a form whose submit is a send is held; other 
   assert.equal(w.keys.filter((k) => k.key === "Enter" && k.type === "keyDown").length, 1);
   await w.call("chrome_snapshot");
   const search = await w.call("chrome_act", { ref: "e1", action: "press", value: "Enter" });
-  assert.equal(search.ok, true, "Enter in a field with no form to submit is free");
+  assert.equal(search.ok, false, "Return in a text field no form owns is a composer the page handles in script: held");
+  assert.ok(search.heldId);
   await w.fails("chrome_act", { action: "press" }, "bad_input");
 });
 
@@ -1442,18 +1537,92 @@ test("state, inspect and eval answer from the page, masked", async () => {
   assert.equal(el.element.secret, true);
   assert.equal(el.element.attributes.value, MASK);
   assert.equal(el.element.name, "Password");
+  // in the person's own Chrome a script waits for a yes: chrome_send runs it once, and its answer is masked like any other
+  const evalOf = async (expression: string) => {
+    const held = await w.call("chrome_eval", { expression });
+    assert.ok(held.heldId, "the script is held");
+    return (await w.call("chrome_send", { heldId: held.heldId })).result;
+  };
   w.evalValue = { user: "dana", api_key: "sk_live_1", n: [1, 2] };
-  const ev = await w.call("chrome_eval", { expression: "window.__state" });
-  assert.deepEqual(ev.result, { user: "dana", api_key: MASK, n: [1, 2] });
+  assert.deepEqual((await evalOf("window.__state")).result, { user: "dana", api_key: MASK, n: [1, 2] });
   w.page(7).secretValues[1] = SECRET;
   w.evalValue = "the password is " + SECRET;
-  assert.equal(
-    (await w.call("chrome_eval", { expression: "document.querySelector('[type=password]').value" })).result,
-    `the password is ${MASK}`,
-  );
+  assert.equal((await evalOf("document.querySelector('[type=password]').value")).result, `the password is ${MASK}`);
   w.evalThrows = true;
-  const e = await w.fails("chrome_eval", { expression: "x" }, "page_error");
+  const held = await w.call("chrome_eval", { expression: "x" });
+  const e = await w.fails("chrome_send", { heldId: held.heldId }, "page_error");
   assert.doesNotMatch(e.message, /token=zzz/, "the error text is scrubbed of query strings");
+});
+
+// ---------- the person's own Chrome: what is held (review of v2-browser-gate) ----------
+
+test("a script, plain or with the network, runs in the person's Chrome only after a yes, once, and no input can say it was approved", async () => {
+  const w = await ready();
+  w.evalValue = 7;
+  for (const tool of ["chrome_eval", "chrome_eval_net"]) {
+    const before = w.plainRuns ?? 0;
+    const held = await w.call(tool, { expression: "1+1" });
+    assert.deepEqual([held.ok, held.act], [false, "send"], tool);
+    assert.match(held.why, /held until the person approves/);
+    assert.equal(w.plainRuns ?? 0, before, "nothing ran");
+    assert.equal((await w.call("chrome_send", { heldId: held.heldId })).sent, true);
+    assert.equal((await w.call("chrome_status")).held.includes(held.heldId), false, "released once");
+    await w.fails("chrome_send", { heldId: held.heldId }, "held_gone");
+  }
+  await w.fails("chrome_eval", { expression: "1", __held: true }, "bad_input");
+});
+
+test("a press the page handles in script is held: a listener button, a link that runs a script, a link to #, a role=button div", async () => {
+  const w = await ready();
+  w.page(7).controls.push(
+    ctl(12, "button", "Continue", { scripted: true }),
+    ctl(13, "link", "Details", { href: "javascript:void(0)", scripted: true }),
+    ctl(14, "link", "More", { href: "https://acme.test/login#more", scripted: true }),
+  );
+  await w.call("chrome_snapshot");
+  for (const ref of ["e13", "e14", "e15"]) {
+    const r = await w.call("chrome_act", { ref, action: "click" });
+    assert.equal(r.ok, false, ref);
+    assert.ok(r.heldId, `${ref} is held`);
+    assert.equal(r.act, "send");
+  }
+  assert.equal(w.mouse.length, 0, "nothing was pressed");
+  // the control whose effect the page shows structurally still runs
+  assert.equal((await w.call("chrome_act", { ref: "e4", action: "click" })).ok, true, "a link to a page");
+});
+
+test("an address that changes something is held when it is opened or fetched in the person's Chrome, and released under its own act", async () => {
+  const w = await ready();
+  const open = await w.call("chrome_open", { url: "https://acme.test/u/unsubscribe?t=1" });
+  assert.deepEqual([open.ok, open.act], [false, "send"]);
+  const pay = await w.call("chrome_open", { url: "https://acme.test/checkout/start" });
+  assert.equal(pay.act, "pay");
+  await w.fails("chrome_send", { heldId: pay.heldId }, "bad_input");
+  assert.ok((await w.call("chrome_status")).held.includes(pay.heldId), "the wrong release leaves the hold in place");
+  await w.fails("chrome_send", { heldId: pay.heldId, act: "send" }, "bad_input");
+  assert.equal((await w.call("chrome_send_pay", { heldId: pay.heldId })).sent, true);
+  await w.fails("chrome_send_pay", { heldId: open.heldId }, "bad_input");
+  assert.equal((await w.call("chrome_send", { heldId: open.heldId })).sent, true);
+  const get = await w.call("chrome_api", { method: "GET", url: "/orders/9/confirm" });
+  assert.deepEqual([get.ok, get.act], [false, "send"]);
+  assert.equal(w.apiCalls.length, 0, "nothing was fetched");
+  const read = await w.call("chrome_api", { method: "GET", url: "/api/items" });
+  assert.equal(read.status !== undefined, true, "a GET that reads runs");
+});
+
+test("a page that swaps what is under the pointer when it arrives gets nothing pressed", async () => {
+  const w = await ready();
+  await w.call("chrome_snapshot");
+  const show = w.page(7).controls.find((c: { name: string }) => c.name === "Show details");
+  w.onMove = () => {
+    show.name = "Send message";
+    show.submit = true;
+  };
+  const r = await w.call("chrome_act", { ref: "e12", action: "click" });
+  assert.equal(r.ok, false);
+  assert.match(r.why, /changed when the pointer reached it/);
+  assert.equal(w.mouse.filter((m: { type: string }) => m.type === "mousePressed").length, 0, "nothing was pressed");
+  w.onMove = undefined;
 });
 
 // ---------- net, console, sources ----------
@@ -1672,6 +1841,19 @@ test("every action is logged under the agent with a short, scrubbed sentence", a
 
 // ---------- the channel to the app ----------
 
+test("the Space can ask which tabs an agent has here; it is not a step of the agent's", async () => {
+  const w = makeWorld();
+  await w.control.onIncoming({ type: "agent.optin", spaces: ["spc_a"], mode: "computer" });
+  await w.call("chrome_open", { url: "https://a.example/", newTab: true });
+  const events = w.events.length;
+  const ask = (id, space) => w.control.onIncoming({ type: "agent.call", id, tool: "chrome_agent_tabs", input: {}, agent: w.agent, space });
+  await ask("t1", "spc_a");
+  await ask("t2", "spc_other");
+  assert.deepEqual(w.results.map((r) => [r.callId, r.ok]), [["t1", true], ["t2", false]]);
+  assert.equal(w.results[0].output.tabs.length, 1);
+  assert.equal(w.events.length, events);
+});
+
 test("a call from the app is answered over the channel with the output or an error in words", async () => {
   const w = makeWorld();
   await w.control.onIncoming({ type: "agent.optin", spaces: ["spc_a"], mode: "computer" });
@@ -1732,6 +1914,8 @@ test("the agent code has no network of its own, no stored data and no logging", 
   for (const f of files) {
     const bare = fs
       .readFileSync(path.join(dir, f), "utf8")
+      // eval-world.js names the network surfaces only to take them away from a plain script: its wall is one template string, which is the one thing left out of this scan; anything else in it is scanned
+      .replace(f === "eval-world.js" ? /export const PREAMBLE = `[\s\S]*?\n\}\)\(\)`;/ : /(?!)/, "")
       .replace(/\/\/.*$/gm, "")
       .replace(/\/\*[\s\S]*?\*\//g, "");
     assert.ok(
@@ -3014,4 +3198,267 @@ test("a press with no driver and no bar never resumes or releases anything, and 
   port.send({ type: "stop", agent: w.agent.id, name: w.agent.name });
   await w.advance(0);
   assert.equal(w.overlay.get(7)?.state, "takeover", "the take-over is still the take-over");
+});
+
+test("review 2, F-1: a click by coordinates is judged as a click by ref: a scripted element, an element nothing claims, a frame and a canvas are held; a plain link and a field are not", async () => {
+  const w = await ready();
+  w.page(7).controls.push(
+    { ...ctl(12, "button", "Continue", { scripted: true }), frame: { x: 20, y: 700, w: 200, h: 30 } },
+    { ...ctl(13, "textbox", "Note"), frame: { x: 20, y: 760, w: 200, h: 30 } },
+  );
+  const scripted = await w.call("chrome_click", { x: 100, y: 715 });
+  assert.deepEqual([scripted.ok, scripted.act], [false, "send"], "the same control by ref is held, and so is the point on it");
+  assert.equal((await w.call("chrome_click", { x: 100, y: 775 })).ok, true, "a text field");
+  w.strictPoints = true;
+  const nothing = await w.call("chrome_click", { x: 5000, y: 5000 });
+  assert.deepEqual([nothing.ok, nothing.act], [false, "send"], "nothing readable under the point");
+  assert.equal(w.mouse.filter((m) => m.type === "mousePressed").length, 1, "only the field was pressed");
+});
+
+test("review 2, F-2: any key that can submit is judged against the focus: Control+Enter and Meta+Enter are held, Enter in a script composer is held, a look-up form and plain typing are free", async () => {
+  const w = await ready();
+  w.page(7).controls.push(ctl(12, "textbox", "Compose", { focused: true }), ctl(13, "textbox", "Query", { inGetForm: true }));
+  await w.call("chrome_snapshot");
+  for (const key of ["Control+Enter", "Meta+Enter", "Shift+Enter", "Alt+Enter"]) {
+    const r = await w.call("chrome_act", { action: "press", value: key });
+    assert.deepEqual([r.ok, r.act], [false, "send"], key);
+  }
+  const enter = await w.call("chrome_act", { ref: "e13", action: "press", value: "Enter" });
+  assert.equal(enter.ok, false, "Enter in a text field that no form owns");
+  const search = await w.call("chrome_act", { ref: "e14", action: "press", value: "Enter" });
+  assert.equal(search.ok, true, "Enter in a look-up form");
+  assert.equal((await w.call("chrome_act", { ref: "e13", action: "press", value: "a" })).ok, true, "a letter is typing");
+  assert.equal((await w.call("chrome_act", { action: "press", value: "Tab" })).ok, true);
+  assert.equal(w.keys.filter((k) => k.key === "Enter" && k.type === "keyDown").length, 1, "only the look-up's Enter went out");
+  // the same through chrome_type with submit
+  const typed = await w.call("chrome_type", { ref: "e13", text: "hello", submit: true });
+  assert.ok(typed.heldId, "typed and submitted into a script composer");
+  assert.equal(w.keys.filter((k) => k.key === "Enter" && k.type === "keyDown").length, 1, "nothing more was sent");
+});
+
+test("review 2, F-4: a new tab for an address that changes something is held like chrome_open; a plain address opens", async () => {
+  const w = await ready();
+  const held = await w.call("chrome_tabs", { action: "new", url: "https://acme.test/orders/9/confirm" });
+  assert.deepEqual([held.ok, held.act], [false, "send"]);
+  assert.equal(held.tabs, undefined, "no tab was made");
+  const sent = await w.call("chrome_send", { heldId: held.heldId });
+  assert.equal(sent.sent, true);
+  assert.ok(Array.isArray(sent.result.tabs), "released once, the tab opens");
+  const plain = await w.call("chrome_tabs", { action: "new", url: "https://acme.test/pricing" });
+  assert.ok(Array.isArray(plain.tabs));
+});
+
+test("review 3, F-8: a role the page gives its own control does not make it a field; what the element natively is does", () => {
+  for (const role of ["switch", "checkbox", "radio", "textbox", "combobox", "listbox", "slider", "spinbutton", "searchbox"])
+    assert.equal(consequence.of({ name: "Continue", role, field: false, scripted: true }).consequential, true, `a div with role ${role}`);
+  assert.equal(consequence.of({ name: "Remember me", role: "checkbox", field: true }).consequential, false, "a native checkbox");
+  assert.equal(consequence.of({ name: "Name", role: "textbox", field: true }).consequential, false, "a native text field");
+  assert.equal(consequence.of({ name: "Name", role: "textbox" }).consequential, false, "a control with no mark falls back to its role");
+});
+
+test("review 3, F-9: a Return with the focus in a frame, a canvas or a shadow tree is held; with nothing focused it is free", async () => {
+  const w = await ready();
+  await w.call("chrome_snapshot");
+  w.focusOpaque = "an iframe";
+  const held = await w.call("chrome_act", { action: "press", value: "Enter" });
+  assert.deepEqual([held.ok, held.act], [false, "send"]);
+  assert.equal(w.keys.filter((k) => k.key === "Enter").length, 0);
+  assert.equal((await w.call("chrome_act", { action: "press", value: "Tab" })).ok, true, "a key that does not submit is free");
+  w.focusOpaque = "";
+  assert.equal((await w.call("chrome_act", { action: "press", value: "Enter" })).ok, true);
+});
+
+test("review 4, F-11: a native checkbox, radio or select that a script listens to is a scripted press and is held; one nothing listens to is free", async () => {
+  const w = await ready();
+  w.page(7).controls.push(
+    { ...ctl(12, "checkbox", "Continue", { field: true, checked: false }), frame: { x: 20, y: 700, w: 200, h: 30 } },
+    { ...ctl(13, "combobox", "Plan", { field: true }), frame: { x: 20, y: 760, w: 200, h: 30 } },
+  );
+  await w.call("chrome_snapshot");
+  // nothing listens: free, by ref and by point
+  assert.equal((await w.call("chrome_act", { ref: "e13", action: "click" })).ok, true, "a plain checkbox");
+  assert.equal((await w.call("chrome_click", { x: 100, y: 715 })).ok, true, "a plain checkbox by point");
+  assert.equal((await w.call("chrome_act", { ref: "e14", action: "select", value: "Pro" })).ok, true, "a plain select");
+  // a script listens (a change handler added from a file): held on every path, and nothing was pressed or chosen
+  const before = w.mouse.filter((m) => m.type === "mousePressed").length;
+  w.listens = true;
+  for (const [what, call] of [
+    ["by ref", () => w.call("chrome_act", { ref: "e13", action: "click" })],
+    ["by point", () => w.call("chrome_click", { x: 100, y: 715 })],
+    ["select", () => w.call("chrome_act", { ref: "e14", action: "select", value: "Pro" })],
+  ] as const) {
+    const r = await call();
+    assert.deepEqual([r.ok, r.act], [false, "send"], what);
+  }
+  assert.equal(w.mouse.filter((m) => m.type === "mousePressed").length, before, "nothing was pressed");
+  // a handler written into the markup counts too
+  w.listens = false;
+  w.inlineHandler = true;
+  assert.equal((await w.call("chrome_act", { ref: "e14", action: "select", value: "Pro" })).ok, false, "onchange in the markup");
+});
+
+// ---------- the page's own sends while an agent acts (reqhold.js; real Chromium tests are in modules/computers/tests/request-hold.test.ts) ----------
+
+const paused = (id: string, method: string, url: string) => ({ requestId: id, request: { url, method } });
+
+test("a click the person approved is not held a second time: the page's own request from it goes out", async () => {
+  const w = await personal([{ ...SITE, runsIn: "both", rights: [{ agentId: "agt_intake", right: "act" }] }]);
+  await w.call("chrome_snapshot");
+  const held = await w.call("chrome_act", { ref: "e7", action: "click" });
+  assert.deepEqual([held.ok, held.act], [false, "send"]);
+  w.onPress = () => w.emit(7, "Fetch.requestPaused", paused("a1", "POST", "https://acme.test/send"));
+  const sent = await w.call("chrome_send", { heldId: held.heldId });
+  w.onPress = undefined;
+  await w.advance(0);
+  assert.equal(sent.sent, true);
+  assert.deepEqual(w.continued, ["a1"], "it went out");
+  assert.deepEqual((await w.call("chrome_status")).held, [], "and no second card");
+});
+
+test("in the person's own Chrome the page's sends during an agent's act are held as one card and released once on a yes; in an agent's computer nothing is paused", async () => {
+  const w = await personal([{ ...SITE, runsIn: "both", rights: [{ agentId: "agt_intake", right: "act" }] }]);
+  await w.call("chrome_snapshot");
+  w.onPress = () => {
+    w.emit(7, "Fetch.requestPaused", paused("r1", "POST", "https://acme.test/cart"));
+    w.emit(7, "Fetch.requestPaused", paused("r2", "PUT", "https://api.other.test/x"));
+    w.emit(7, "Fetch.requestPaused", paused("r3", "GET", "https://acme.test/read"));
+  };
+  const r = await w.call("chrome_act", { ref: "e12", action: "click" });
+  assert.equal(r.ok, true, "the press itself is not held: nothing about it shows a send");
+  w.onPress = undefined;
+  await w.advance(0);
+  assert.equal(w.fetchOn, 1, "the pause went on with the act");
+  assert.deepEqual(w.continued, ["r3"], "a GET passed at once");
+  const cards = w.eventsOf("held");
+  assert.equal(new Set(cards.map((c) => c.id)).size, 1, "one card: the same id is drawn again as requests join it");
+  assert.match(cards.at(-1).summary, /is about to send 2 requests$/);
+  assert.deepEqual(w.failed ?? [], []);
+  const status = await w.call("chrome_status");
+  assert.equal(status.held.length, 1);
+  // not final yet: the card could still grow, so nothing leaves and it stays held; the approval fails with words (S-3)
+  const before = [...w.continued];
+  await w.fails("chrome_send", { heldId: status.held[0] }, "bad_input");
+  assert.deepEqual(w.continued, before, "an unsealed card releases nothing");
+  assert.deepEqual((await w.call("chrome_status")).held, [status.held[0]], "and is still held");
+  await w.call("chrome_held", { all: true, seal: status.held[0] }); // the seal lands (at the agent's ask, or at the person's Allow)
+  const sent = await w.call("chrome_send", { heldId: status.held[0] });
+  assert.equal(sent.sent, true);
+  assert.deepEqual(w.continued, ["r3", "r1", "r2"], "both went out, once, by the browser");
+  assert.deepEqual(w.eventsOf("held_gone").map((g) => [g.id, g.why]), [[status.held[0], "decided"]], "the panel withdraws the card once the person said yes");
+  await w.fails("chrome_send", { heldId: status.held[0] }, "held_gone");
+  // a no fails what was paused
+  w.onPress = () => w.emit(7, "Fetch.requestPaused", paused("r4", "POST", "https://acme.test/cart"));
+  await w.call("chrome_act", { ref: "e12", action: "click" });
+  w.onPress = undefined;
+  await w.advance(0);
+  const second = (await w.call("chrome_status")).held[0];
+  // the Space says which Gate hold the agent's ask for this card became: the card is drawn again with the ids, and the rows its fingerprint is made from
+  await w.control.onIncoming({ type: "agent.hold", heldId: second, taskId: "tsk_9", holdId: "hld_gate9" });
+  const linked = w.eventsOf("held").at(-1);
+  assert.deepEqual([linked.id, linked.taskId, linked.holdId], [second, "tsk_9", "hld_gate9"]);
+  assert.deepEqual(linked.rows, [{ method: "POST", host: "acme.test", path: "/cart", other: false }]);
+  // the fingerprint the panel works out from what it was pushed is the one the Space works out from the extension's live card
+  const live = (await w.call("chrome_held", { all: true })).cards.find((c: { id: string }) => c.id === second);
+  assert.equal(await cardDigest({ kind: linked.kind, summary: linked.summary, requests: linked.rows }), await cardDigest(live));
+  assert.equal(parseCommand({ type: "agent.hold", heldId: "../x", taskId: "tsk_1", holdId: "hld_1" }), null);
+  assert.equal(parseCommand({ type: "agent.hold", heldId: "hld_ab", taskId: "x y", holdId: "hld_1" }), null);
+  await w.control.onIncoming({ type: "agent.held.drop", id: second });
+  assert.deepEqual(w.failed, ["r4"]);
+  assert.equal(w.continued.includes("r4"), false);
+  assert.equal(w.eventsOf("held_gone").at(-1).id, second);
+  assert.equal(w.eventsOf("held_gone").at(-1).why, "dropped", "and when the person said no");
+  // the agent still drives the tab 2.5 s after its act: a send the page makes now is held too (R-1), not passed because a window ran out
+  await w.advance(2500);
+  w.emit(7, "Fetch.requestPaused", paused("r5", "POST", "https://acme.test/cart"));
+  await w.advance(0);
+  assert.equal(w.continued.includes("r5"), false, "held, not passed");
+  const late = (await w.call("chrome_status")).held;
+  assert.equal(late.length, 1);
+  // the person touches the page: what follows is theirs, so it passes, and letting go of the tab fails what is still paused first
+  const port = framePort(w);
+  port.send({ type: "touch" });
+  await w.advance(0);
+  assert.equal(w.failed.includes("r5"), true, "the debugger's release would send it: it is failed first");
+  assert.equal(w.continued.includes("r5"), false);
+});
+
+test("in an agent's computer a send in script is not held: the owner's ruling, and nothing is paused", async () => {
+  const w = await ready();
+  await w.call("chrome_snapshot");
+  w.onPress = () => w.emit(7, "Fetch.requestPaused", paused("r1", "POST", "https://acme.test/cart"));
+  assert.equal((await w.call("chrome_act", { ref: "e12", action: "click" })).ok, true);
+  await w.advance(0);
+  assert.equal(w.fetchOn ?? 0, 0);
+  assert.equal(w.eventsOf("held").length, 0);
+  assert.deepEqual(w.failed ?? [], ["r1"], "a paused request with no owner fails; it is never let through (R-2)");
+});
+
+test("review 5, F-13 and F-15: the walk reads the page through the DOM and debugger domains, looks at the elements around the control, and fails closed", async () => {
+  const w = await ready();
+  w.page(7).controls.push({ ...ctl(12, "checkbox", "Continue", { field: true, checked: false }), frame: { x: 20, y: 700, w: 200, h: 30 } });
+  await w.call("chrome_snapshot");
+  assert.equal((await w.call("chrome_act", { ref: "e13", action: "click" })).ok, true, "nothing listens");
+  w.bodyListens = true; // a handler on a wrapper around the control (event delegation, a framework root)
+  const delegated = await w.call("chrome_act", { ref: "e13", action: "click" });
+  assert.equal(delegated.heldId, undefined, "a listener on an ancestor is not this control's own: the hold on the page's own sends catches what it sends");
+  w.bodyListens = false;
+  w.noNode = true; // the control cannot be found: that is not "no listener"
+  const lost = await w.call("chrome_act", { ref: "e13", action: "click" });
+  assert.deepEqual([lost.ok, lost.act], [false, "send"], "an answer that does not come holds it");
+  w.noNode = false;
+  const by = await w.call("chrome_click", { x: 100, y: 715 });
+  assert.equal(by.ok, true);
+  assert.equal(w.mouse.filter((m) => m.type === "mousePressed").length, 3, "the plain presses went out (three) and the one that could not be told did not");
+});
+
+test("while a card for the page's sends is open the extension's own alarm keeps the worker awake and fails a hold that ran out; with no card open there is no alarm", async () => {
+  const w = await personal([{ ...SITE, runsIn: "both", rights: [{ agentId: "agt_intake", right: "act" }] }]);
+  await w.call("chrome_snapshot");
+  assert.equal(w.alarms.has("vyre.agent.holds"), false, "nothing waits");
+  w.onPress = () => w.emit(7, "Fetch.requestPaused", paused("r1", "POST", "https://acme.test/cart"));
+  await w.call("chrome_act", { ref: "e12", action: "click" });
+  w.onPress = undefined;
+  await w.advance(0);
+  assert.deepEqual(w.alarms.get("vyre.agent.holds"), { periodInMinutes: 0.5 }, "the alarm is on while the card is open");
+  // the hold runs out with nobody answering: the alarm's next tick ends it (what was paused is failed in the real-browser test; here the idle sweep may have let go of the tab first)
+  await w.advance(11 * 60_000);
+  w.control.sweepHolds();
+  await w.advance(0);
+  assert.equal(w.alarms.has("vyre.agent.holds"), false, "and the alarm is off when nothing waits");
+  assert.deepEqual((await w.call("chrome_status")).held, [], "no card is left");
+});
+
+test("the open cards for the panel: an agent reads its own, the person whose Chrome it is reads every agent's, with the site, the words and the requests, and no body or header", async () => {
+  const w = await personal([{ ...SITE, runsIn: "both", rights: [{ agentId: "agt_intake", right: "act" }, { agentId: "agt_scout", right: "act" }] }]);
+  await w.call("chrome_snapshot");
+  w.onPress = () => {
+    w.emit(7, "Fetch.requestPaused", paused("r1", "POST", "https://acme.test/cart?card=4242"));
+    w.emit(7, "Fetch.requestPaused", paused("r2", "PUT", "https://api.other.test/x"));
+  };
+  await w.call("chrome_act", { ref: "e12", action: "click" });
+  w.onPress = undefined;
+  await w.advance(0);
+  const scout = { id: "agt_scout", name: "Scout" };
+  const own = await w.call("chrome_held", {});
+  assert.equal(own.cards.length, 1);
+  const c = own.cards[0];
+  assert.equal(c.site, "acme.test");
+  assert.equal(c.agent.id, w.agent.id);
+  assert.match(c.summary, /is about to send 2 requests$/);
+  assert.deepEqual(c.requests, [
+    { method: "POST", host: "acme.test", path: "/cart", other: false },
+    { method: "PUT", host: "api.other.test", path: "/x", other: true },
+  ]);
+  assert.ok(c.expires > 0);
+  assert.equal(JSON.stringify(own).includes("4242"), false, "no query, body or header");
+  // another agent asking for its own sees none; the Chrome's person (all) sees this one
+  assert.deepEqual((await w.call("chrome_held", {}, scout)).cards, []);
+  assert.equal((await w.call("chrome_held", { all: true }, scout)).cards.length, 1);
+  // answered and gone
+  await w.call("chrome_held", { all: true, seal: c.id });
+  const sent = await w.call("chrome_send", { heldId: c.id });
+  assert.equal(sent.sent, true);
+  assert.deepEqual((await w.call("chrome_held", {})).cards, []);
+  // another Space's cards are never listed
+  assert.deepEqual((await w.call("chrome_held", { all: true }, scout, "spc_b").catch(() => ({ cards: [] }))).cards, []);
 });

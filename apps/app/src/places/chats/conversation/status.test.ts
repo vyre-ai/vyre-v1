@@ -525,6 +525,12 @@ test("an agent the asker may no longer reach (made in a private chat they are no
   assert.equal(w.retryable, false);
 });
 
+test("an agent whose person left says so, and offers no retry: nobody in the chat can resume it", () => {
+  const w = wordsFor("agent_owner_left");
+  assert.equal(w.message, "This agent is paused, the person it belonged to has left.");
+  assert.equal(w.retryable, false);
+});
+
 test("engine.policy_model says the Space only allows certain models and opens the model menu; Try again would fail the same way, so there is none", async () => {
   const { wordsFor } = await import("./status.ts");
   const w = wordsFor("engine.policy_model");
@@ -551,4 +557,56 @@ test("a chat turn and a goal's check-in say the same sentence for the same cause
     assert.ok(KNOWN_CODES.includes(code), `${code} has words in the chat too`);
     assert.equal(wordsFor(code).message, w.what, code);
   }
+});
+
+test("a key held for a person's approval says it is waiting for the OK, offers no retry, and the same sentence reaches a goal's check-in", () => {
+  const w = wordsFor("engine.key_held");
+  assert.equal(w.message, "Waiting for your OK to use the Space's AI key.");
+  assert.equal(w.retryable, false);
+  assert.doesNotMatch(`${w.message} ${w.cause ?? ""}`, /engine\.|--|\u2014/);
+  assert.notEqual(w.message, wordsFor("provider.auth_failed").message, "not the sign-in line");
+});
+
+test("a full AI plan whose work goes on by itself is a wait with a way to start it now, not a failure", () => {
+  const full = { state: "failed", turnId: "t", code: "provider.rate_limited" };
+  const v = statusView(block({ ...full, waits: Date.now() + 7_200_000 })) as {
+    kind: string;
+    text: string;
+    action?: unknown;
+  };
+  assert.equal(v.kind, "wait");
+  assert.match(v.text, /goes on by itself/);
+  assert.deepEqual(v.action, { key: "continue_turn:t", label: "Try now" });
+  assert.equal(statusView(block(full)).kind, "error", "with no time it is a failure, as before");
+  const { turnId: _none, ...unnamed } = full;
+  assert.equal(
+    statusView(block({ ...unnamed, waits: Date.now() + 7_200_000 })).kind,
+    "note",
+    "no turn to start: words only",
+  );
+});
+
+test("an answer that waits for a goal's budget says so, with no time and no button that could not help", () => {
+  const v = statusView(block({ state: "failed", turnId: "t", code: "engine.goal_budget", waits: Date.now() + 60_000 }));
+  assert.deepEqual(v, { kind: "note", id: "b1", text: "A goal's budget is used up. This goes on when the budget is raised." });
+});
+
+test("an answer that waits for its turn at a goal's budget asks for no money and offers nothing to press", () => {
+  const v = statusView(block({ state: "failed", turnId: "t", code: "engine.goal_budget_busy", waits: Date.now() + 15_000 }));
+  assert.deepEqual(v, { kind: "note", id: "b1", text: "Other work is using the goal's budget right now. This goes on when that is finished." });
+});
+
+test("an answer that waits because all AI is paused gives the reason once and offers nothing to press", () => {
+  const at = { state: "failed", turnId: "t", code: "engine.ai_paused", waits: Date.now() + 60_000 };
+  assert.deepEqual(statusView(block({ ...at, detail: "AI is paused in this Space. Reason: Costs" })), { kind: "note", id: "b1", text: "AI is paused in this Space. Reason: Costs. This goes on when AI is resumed." });
+  assert.deepEqual(statusView(block(at)), { kind: "note", id: "b1", text: "AI is paused in this Space. This goes on when AI is resumed." });
+});
+
+test("engine.spend_limit says whose limit was used in the server's own words, and offers Try again for when it is raised", async () => {
+  const { statusView } = await import("./status.ts");
+  const line = "Finder has used its daily limit, counting its helpers. Raise it in Needs you, or wait until tomorrow.";
+  const v = statusView({ type: "turn_status", id: "b1", data: { state: "failed", turnId: "t1", code: "engine.spend_limit", detail: line } } as never) as { block: { data: { message?: string; retryable?: boolean; cause?: string } } };
+  assert.equal(v.block.data.message, line);
+  assert.equal(v.block.data.retryable, true);
+  assert.equal(v.block.data.cause, undefined);
 });

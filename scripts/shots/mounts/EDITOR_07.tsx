@@ -8,7 +8,7 @@ import { MemorySwitch } from "../../../apps/app/src/places/chats/conversation/me
 export const title = "Composer layout";
 
 const LONG =
-  "Please read the Rivera engagement letter and compare clause 4 with the fee agreement we sent in March, then tell me which of the two the client signed, and whether the retainer in the second one still matches what @Aliza agreed with Priya last week. If they differ, draft a short note to Omar that explains the difference in plain words.";
+  "Please read the Rivera engagement letter and compare clause 4 with the fee agreement we sent in March, then tell me which of the two the client signed, and whether the retainer in the second one still matches what @Alina agreed with Priya last week. If they differ, draft a short note to Omar that explains the difference in plain words.";
 
 export default function Mount() {
   const [q, setQ] = useState<{ pane: string; state: string } | null>(null);
@@ -35,7 +35,7 @@ export default function Mount() {
           lead="Assistant"
           label="Message"
           placeholder="Message Assistant..."
-          lists={{ agents: ["Assistant", "Aliza"], people: ["Priya Raman"] }}
+          lists={{ agents: ["Assistant", "Alina"], people: ["Priya Raman"] }}
           agents={[
             {
               id: "a1",
@@ -44,7 +44,7 @@ export default function Mount() {
               modelTitle: st === "strip" ? "Claude Sonnet 5.5" : "Auto",
               effort: "medium",
               provider: "claude_code",
-              ...(st === "strip" ? { accountName: "Imran personal", context: { used: 140000, window: 200000 } } : {}),
+              ...(st === "strip" ? { accountName: "Ilian personal", context: { used: 140000, window: 200000 } } : {}),
             },
           ]}
           mode="ask"

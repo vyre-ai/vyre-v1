@@ -1,6 +1,7 @@
 // A person's profile pane, the same skeleton as an agent's: the header (face with presence, name, one role line that opens on press, Message and what the shell can do, one "..." menu), tabs only when useful
 // (About, Chats, Files, Tasks) and About with what they are responsible for, how they are right now and what they set about themselves (their time, working hours, pronouns). A line the Space has
 // no answer for is left out; nothing here is guessed. Reads are the Space's own capabilities: devices.presence, settings.public_of, threads.list, files.shared_with_me and tasks.list.
+import { unnamed } from "../names.ts";
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -231,7 +232,7 @@ const kv = (k: string, v: string | undefined): ReactElement | null =>
 
 /** A chat's one name: its title, else who is in it (lib/chat-name.ts), the same as the sidebar and the tabs. */
 export function chatLabel(p: PersonProfileProps, t: ThreadRow): string {
-  const name = p.nameOf ?? ((id: string): string => id);
+  const name = p.nameOf ?? unnamed;
   return chatName(
     {
       title: t.title,

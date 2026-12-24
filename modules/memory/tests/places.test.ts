@@ -166,6 +166,26 @@ test("a memory learned in a channel keeps its place, its message and the words a
   assert.match(String(s.noted[0]!["text"]), /Harbor/);
 });
 
+test("what is learned in a chat open to its project is that chat's memory, even with one person in it", async () => {
+  const learned = async (open: boolean) => {
+    const s = setup();
+    s.w.said["thr_open"] = [msg("msg_1", DANA, "We decided to go with Harbor for the freight contract.")];
+    const thread = {
+      threadId: "thr_open",
+      kind: "chat",
+      starter: DANA,
+      members: [person(DANA)],
+      agents: [{ agentId: AGENT, mode: "lead" }],
+      ...(open ? { projectId: "prj_1", reach: "project" } : {}),
+    };
+    await capture(s.as(DANA, [], { "threads.get": () => ({ thread }) }).ctx, { threadId: "thr_open", reason: "closed" });
+    const row = s.raw.all("SELECT layer, audience FROM memory_facts")[0] as { layer: string; audience: string | null };
+    return [row.layer, (JSON.parse(row.audience ?? "{}") as { live?: string }).live];
+  };
+  assert.deepEqual(await learned(true), ["agent", "thr_open"]);
+  assert.deepEqual(await learned(false), ["person", undefined], "a chat nobody else reads stays the person's own");
+});
+
 test('the room\'s own "Noted" line is never learned back as something a person said', async () => {
   const s = setup();
   s.w.said["thr_chan"] = [
@@ -488,7 +508,15 @@ test("a private chat that gains people: what was said before stays private, in m
           }
         : b["threadId"] === "thr_group"
           ? { thread: { threadId: "thr_group", kind: "chat", starter: DANA, members: [person(DANA), person(MAYA)] } }
-          : { thread: { threadId: b["threadId"], kind: "chat", starter: DANA, members: [person(DANA)] } },
+          : {
+              thread: {
+                threadId: b["threadId"],
+                kind: "chat",
+                starter: DANA,
+                members: [person(DANA)],
+                ...(b["threadId"] === "thr_open" ? { projectId: "prj_1", reach: "project" } : {}),
+              },
+            },
   };
   const inGroup = harness({ raw: s.raw, principal: person(DANA), respond });
   const g = await quote(inGroup.ctx, { q: "decided", excludeThreadId: "thr_group" });
@@ -503,6 +531,17 @@ test("a private chat that gains people: what was said before stays private, in m
     (await quote(asAgent.ctx, { q: "decided" })).quotes.map((x) => x.ref),
     ["r2"],
   );
+  // nobody else sits in it, but everybody who sees its project reads it: nothing from a chat of two; and from a chat now open to the same project, only what was said since others read it
+  const inOpen = async (extra: Record<string, unknown>) => {
+    const threads = (b: Record<string, unknown>) => {
+      const t = respond["threads.get"](b).thread;
+      return { thread: b["threadId"] === "thr_priv" ? { ...t, ...extra } : t };
+    };
+    const o = harness({ raw: s.raw, principal: { kind: "person", id: DANA }, respond: { ...respond, "threads.get": threads } });
+    return (await quote(o.ctx, { q: "decided", excludeThreadId: "thr_open" })).quotes.map((x) => x.ref);
+  };
+  assert.deepEqual(await inOpen({}), []);
+  assert.deepEqual(await inOpen({ members: [person(DANA)], projectId: "prj_1", reach: "project" }), ["r2"]);
   const alone = harness({ raw: s.raw, principal: person(DANA), respond });
   const a = await quote(alone.ctx, { q: "decided", excludeThreadId: "thr_dana_alone" });
   assert.deepEqual(a.quotes.map((x) => x.ref).sort(), ["r1", "r2"]);

@@ -105,6 +105,7 @@ export default defineManifest({
       tool: "automations",
     }),
     write("forms.update", "Change form name, match rule, consent text, captcha toggle, upload policy and rate limits", {
+      gate: { act: "authority", scope: "public", when: "gate.by_actor(input)" },
       in: {
         formId: id.form,
         name: t.opt(t.str()),
@@ -120,6 +121,7 @@ export default defineManifest({
       tool: "automations",
     }),
     write("forms.fields_set", "Set Ask, Show or Hide per field, prefill keys and multi-step grouping", {
+      gate: { act: "authority", scope: "public", when: "forms.not_draft(input)" },
       in: {
         formId: id.form,
         fields: t.arr(t.obj({ field: t.str(), mode: fieldMode, prefillKey: t.opt(t.str()), step: t.opt(t.int()) })),
@@ -133,6 +135,7 @@ export default defineManifest({
       "forms.design_set",
       "Set layout, theme, fonts, the form source (custom HTML template, CSS and JavaScript), cover image, conditional logic and thank-you page or redirect",
       {
+        gate: { act: "authority", scope: "public", when: "gate.by_actor(input)" },
         in: {
           formId: id.form,
           theme: t.opt(t.rec()),
@@ -152,6 +155,7 @@ export default defineManifest({
       "forms.choices_set",
       "Publish the records or people a public relation or person question may offer: a bounded list the visitor can only pick from; a visitor sees each one's display label only",
       {
+        gate: { act: "authority", scope: "public", when: "gate.by_actor(input)" },
         in: { formId: id.form, field: t.str(), choices: t.arr(t.obj({ refId: t.str() })) },
         out: {
           choices: t.arr(t.obj({ key: t.str(), refId: t.str(), kind: t.enm("record", "person"), label: t.str() })),
@@ -257,6 +261,8 @@ export default defineManifest({
           token: t.opt(t.str()),
           code: t.opt(t.str()),
           captcha: t.opt(t.str()),
+          // set by the public page from the connection, for somebody without a session; from any caller but the host it is ignored
+          visitor: t.opt(t.str()),
         },
         out: { recordId: id.record, thankYou: t.opt(t.str()) },
         emits: ["form.submitted"],
@@ -289,6 +295,7 @@ export default defineManifest({
       tool: "automations",
     }),
     write("source_rules.set", "Replace the Source rules", {
+      gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
       in: { rules: t.arr(t.obj({ match: t.json(), channel: t.str() })) },
       out: { ok: t.bool() },
       perm: "forms.publish",
@@ -299,6 +306,7 @@ export default defineManifest({
       "bookings.page_create",
       "Create a booking page with host or round-robin pool, length, buffer and questions",
       {
+        gate: { act: "authority", scope: "public", when: "gate.by_actor(input)" },
         in: {
           name: t.str(),
           hostIds: t.arr(id.user),
@@ -326,7 +334,7 @@ export default defineManifest({
     ),
     create("bookings.book", "Public: make a booking; creates or updates a record and a meeting", {
       in: { slug, startsAt: t.ts(), answers: t.rec(), tz: t.str() },
-      out: { booking: bookingRow },
+      out: { booking: bookingRow, confirmationSent: t.opt(t.bool()) },
       emits: ["booking.created"],
       http: { method: "POST", path: "/book/create" },
       team: true,

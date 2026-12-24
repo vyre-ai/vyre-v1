@@ -41,6 +41,7 @@ type In = {
   token?: string;
   code?: string;
   captcha?: string;
+  visitor?: string;
   idempotencyKey: string;
 };
 ```
@@ -87,7 +88,8 @@ type Out = {
     "code": "example",
     "idempotencyKey": "idem_1",
     "slug": "intake",
-    "token": "example"
+    "token": "example",
+    "visitor": "example"
   },
   "output": {
     "recordId": "rec_a1b2c3",

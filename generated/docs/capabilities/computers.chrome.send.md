@@ -46,6 +46,7 @@ type Out = {
       fileId?: string;
       note?: string;
     }>;
+  result?: unknown;
 };
 ```
 
@@ -83,6 +84,7 @@ type Out = {
     ],
     "note": "example",
     "reopened": true,
+    "result": {},
     "sent": true,
     "taskId": "tsk_a1b2c3"
   }

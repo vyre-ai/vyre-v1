@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2024", "DOM"], "types": ["node"] },
+  "include": [
+    "kernel/**/*.ts",
+    "testkit/**/*.ts",
+    "scripts/kernel-size.ts",
+    "scripts/kernel-guard.test.ts",
+    "scripts/clock-reads.ts",
+    "scripts/clock-reads.test.ts",
+    "scripts/boundaries.ts"
+  ],
+  "exclude": ["**/node_modules", "**/*.d.mts"]
+}

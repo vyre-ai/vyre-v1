@@ -4,11 +4,15 @@ import { tryRun } from "../../lib/erase-agent.ts";
 //   access.snapshot      the authorize snapshot built from the store.
 // The log is also how a Space seeded outside this module (roles, principals, resources, grants as `role.defined`, `principal.created`, ...) reaches the store. A cursor kept in the
 // store makes the replay safe at every boot: an event at or below it is already applied, so a revoke made since is never undone by a restart.
+import { cardsFor } from "./handlers/request-cards.ts";
 import type { Ctx } from "../../packages/contracts/src/ctx.ts";
 import type { AccessSnapshot } from "../../kernel/src/authorize/index.ts";
 import { isElevatedRole } from "../../kernel/src/authorize/snapshot.ts";
+import { ON_TASK } from "../../lib/trust.ts";
 import { fail } from "../../host/src/routes/errors.ts";
 import { rawDbOf } from "../../host/src/ctx/db.ts";
+import { keptByItsPerson, ownerRowAfterHandover } from "./handlers/share.ts";
+import { takenOut } from "./taken-out.ts";
 import {
   AccessStore,
   CURSOR_KEY,
@@ -135,10 +139,52 @@ function seededGrant(store: AccessStore, p: Record<string, unknown>, at: number)
     by: str(p["by"]) ?? "svc_host",
     createdAt: at,
     // a grant a call made for the thing it made (made-by:<agent>) says so, so the share list can show who made it
-    ...(typeof p["source"] === "string" && (p["source"].startsWith("made-by:") || p["source"].startsWith("birth:"))
+    ...(typeof p["source"] === "string" &&
+    (p["source"].startsWith("made-by:") || p["source"].startsWith("birth:") || p["source"] === ON_TASK)
       ? { source: p["source"] }
       : {}),
   };
+}
+
+/** One thing changes hands. Answers whether anything moved; the caller saves. */
+function handOver(actx: AccessCtx, store: AccessStore, r: ResourceRec, from: string, to: string): boolean {
+  const heldBy = (who: string) =>
+    [...store.grants.entries()].filter(
+      ([, g]) =>
+        g.resource.type === r.type &&
+        g.resource.id === r.id &&
+        (g.subject.kind === "person" || (g.subject.kind === "actor" && who.startsWith("usr_"))) &&
+        g.subject.id === who,
+    );
+  const held = heldBy(from);
+  if (r.ownerId === from) {
+    // an agent handed over: the access engine's own record of who owns it moves in the same change, first, so nothing reads the previous owner as the agent's person (whose authority a turn
+    // nobody asked for used to borrow, and whose owner's rights on the agent stayed) while the new owner lacks them (lead 12 Nov)
+    if (r.type === "agent") {
+      const p = store.principals.get(r.id);
+      if (p && p.kind === "agent" && p.owner === from) p.owner = to;
+    }
+    // theirs: the resource changes owner and their direct grants on it go. Given to a person, it is theirs and no longer the Space's (the host's mark goes, so a Space transfer leaves it)
+    r.ownerId = to;
+    if (r.row?.["spaceOwned"] === true) {
+      const { spaceOwned: _m, ...rest } = r.row;
+      void _m;
+      if (Object.keys(rest).length) r.row = rest;
+      else delete r.row;
+    }
+    for (const [id] of held) store.grants.delete(id);
+    dropMadeBy(store, r.id, true);
+    ownerRowAfterHandover(actx, store, r);
+  } else if (held.length > 0) {
+    // not theirs, only a grant of theirs: the grant moves to the heir and the owner stays whoever it was (nobody gains ownership of what they did not own)
+    const mine = heldBy(to);
+    for (const [id, g] of held) {
+      const dup = mine.some(([, m]) => m.source === g.source && m.level === g.level);
+      if (dup) store.grants.delete(id);
+      else g.subject = { kind: "person", id: to };
+    }
+  } else return false; // the previous owner has nothing here: nothing moves
+  return true;
 }
 
 /** The made-by grants on a thing (source made-by:<agent>) go when the owner changed, or when the place it now sits in is labelled above the clearance of the agent that holds one. A move between places the owner controls leaves them. */
@@ -489,6 +535,15 @@ export function applyEvent(store: AccessStore, e: LogEvent, at: number, grantAt:
       if (p["space_owned"] === true) row["spaceOwned"] = true;
       else delete row["spaceOwned"];
       if (p["outside"] === true) row["outside"] = true;
+      // whose agent folder this is: kept by a registration that says nothing, cleared by a null
+      if (typeof p["agent_home"] === "string") {
+        row["agentHome"] = p["agent_home"];
+        if (p["agent_shut"] === true) row["agentShut"] = true;
+        else delete row["agentShut"];
+      } else if (p["agent_home"] === null) {
+        delete row["agentHome"];
+        delete row["agentShut"];
+      }
       // who made it for its owner: set at the first registration, kept by every later one (a move or a label change re-registers without it)
       if (typeof p["made_by"] === "string" && row["madeBy"] === undefined) {
         row["madeBy"] = p["made_by"];
@@ -568,8 +623,8 @@ function apply(
   for (const e of events) {
     if (e.seq >= 0 && e.seq <= cursor) continue;
     // a boot-time registration (seq -1: the host's record types at every start) makes a resource that is missing and never changes one that exists: its label, owner, parent and
-    // audience are whatever was set since, and the same event at every start reset them (review finding 5)
-    if (e.seq < 0 && e.type === "resource.created") {
+    // audience are whatever was set since, and the same event at every start reset them (review finding 5). An agent folder closed while the log took no writes does change it (unsaved_home)
+    if (e.seq < 0 && e.type === "resource.created" && rec(e.payload)["unsaved_home"] !== true) {
       const id = str(rec(e.payload)["id"]) ?? "",
         have = store.resources.get(id);
       // a mark only (hostOwnedMarks: a registration in the Space owner's name from before the mark): set the mark on a resource that exists, never make one
@@ -989,6 +1044,25 @@ const LEGACY_ROLE: Readonly<Record<string, string>> = {
   member: "rol_member",
   temp: "rol_guest",
 };
+/**
+ * What was filed under a deleted agent (a task in no project that it had) must not be left under a resource that is gone: nobody could open it. An agent everybody could use leaves it where that agent
+ * was, in the Space. Otherwise it goes to the agent's owner alone, so what was private with the agent does not open to others. Read before the agent's grants are deleted.
+ */
+function handOnWhatLivedUnder(ctx: AccessCtx, agentId: string): void {
+  const store = storeOf(ctx);
+  const agent = store.resources.get(agentId);
+  if (!agent) return;
+  const parent = store.snapshot().openToEveryone(agentId, ctx.now()) ? agent.parentId : null;
+  tryRun(
+    ctx.db as never,
+    `UPDATE access_resources SET parent_id = ?, owner_id = ?, row_json = json_set(row_json, '$.parent_id', ?, '$.owner_id', ?) WHERE parent_id = ?`,
+    parent,
+    agent.ownerId,
+    parent,
+    agent.ownerId,
+    agentId,
+  );
+}
 export const hostCalls = {
   /**
    * Delete for good (F77): every grant where the agent is the one given access or the thing access is given to, its group memberships and role assignments, its own folder's resource row, and its principal row.
@@ -997,6 +1071,7 @@ export const hostCalls = {
   "access.erase_agent": (ctx: Ctx, i: { agentId: string; folderId?: string; dry?: boolean }): Record<string, never> => {
     if (i.dry === true) return {};
     const db = ctx.db as never;
+    handOnWhatLivedUnder(ctx as unknown as AccessCtx, i.agentId);
     tryRun(
       db,
       `DELETE FROM access_grants WHERE (subjectKind = 'agent' AND subjectId = ?) OR (resourceType = 'agent' AND resourceId = ?)`,
@@ -1063,55 +1138,35 @@ export const hostCalls = {
     changed(actx, store, "label");
     return true;
   },
+  /** Somebody is taken out of a channel: see taken-out.ts. */
+  "access.taken_out": takenOut,
   /** Ruling 88: a resource changes owner (an agent's folder follows its owner). The previous owner keeps nothing on it: their direct grants on the resource go too. Answers whether anything moved. */
   "access.transfer_ownership": (
     ctx: Ctx,
-    input: { resource: { type: string; id: string }; from: string; to: string },
+    input: { resource?: { type: string; id: string }; resources?: Array<{ type: string; id: string }>; from: string; to: string; by?: string },
   ): boolean => {
     // host only: it moves ownership and drops grants. The host runs it at depth 0 with origin "hook"; a module reaching it through ctx.call arrives deeper, and the gateway has no route to it.
     if (ctx.origin !== "hook" || ctx.depth !== 0)
       throw fail("permission.no_grant", ctx.trace.traceId, { message: "Only the server itself may do that." });
     const actx = ctx as unknown as AccessCtx;
     const store = storeOf(actx);
-    const r = store.resources.get(input.resource.id);
-    if (!r || r.type !== input.resource.type) return false;
-    const heldBy = (who: string) =>
-      [...store.grants.entries()].filter(
-        ([, g]) =>
-          g.resource.type === r.type &&
-          g.resource.id === r.id &&
-          (g.subject.kind === "person" || (g.subject.kind === "actor" && who.startsWith("usr_"))) &&
-          g.subject.id === who,
-      );
-    const held = heldBy(input.from);
-    if (r.ownerId === input.from) {
-      // an agent handed over: the access engine's own record of who owns it moves in the same change, first, so nothing reads the previous owner as the agent's person (whose authority a turn
-      // nobody asked for used to borrow, and whose owner's rights on the agent stayed) while the new owner lacks them (lead 12 Nov)
-      if (r.type === "agent") {
-        const p = store.principals.get(r.id);
-        if (p && p.kind === "agent" && p.owner === input.from) p.owner = input.to;
-      }
-      // theirs: the resource changes owner and their direct grants on it go. Given to a person, it is theirs and no longer the Space's (the host's mark goes, so a Space transfer leaves it)
-      r.ownerId = input.to;
-      if (r.row?.["spaceOwned"] === true) {
-        const { spaceOwned: _m, ...rest } = r.row;
-        void _m;
-        if (Object.keys(rest).length) r.row = rest;
-        else delete r.row;
-      }
-      for (const [id] of held) store.grants.delete(id);
-      dropMadeBy(store, r.id, true);
-    } else if (held.length > 0) {
-      // not theirs, only a grant of theirs: the grant moves to the heir and the owner stays whoever it was (nobody gains ownership of what they did not own)
-      const mine = heldBy(input.to);
-      for (const [id, g] of held) {
-        const dup = mine.some(([, m]) => m.source === g.source && m.level === g.level);
-        if (dup) store.grants.delete(id);
-        else g.subject = { kind: "person", id: input.to };
-      }
-    } else return false; // the previous owner has nothing here: nothing moves
-    changed(actx, store, "assignment");
-    return true;
+    const found = (input.resources ?? (input.resource ? [input.resource] : [])).flatMap((ref) => {
+      const r = store.resources.get(ref.id);
+      return r && r.type === ref.type ? [r] : [];
+    });
+    // somebody pressed "hand over" (the host's own moves name nobody): a private agent is handed over by its person only. All are asked about before any moves
+    for (const r of found) {
+      const only = input.by === undefined ? null : keptByItsPerson(store, r);
+      if (only !== null && only !== input.by)
+        throw fail("permission.no_grant", ctx.trace.traceId, {
+          message: "Only the person this agent belongs to hands it over.",
+        });
+    }
+    let moved = false;
+    for (const r of found) moved = handOver(actx, store, r, input.from, input.to) || moved;
+    // saved once for the whole list: somebody who leaves may hold thousands of files
+    if (moved) changed(actx, store, "assignment");
+    return moved;
   },
   /** The authorize snapshot as the tables hold it now (a share, a revoke or a role change made by a capability is already there). */
   "access.snapshot": (ctx: Ctx): AccessSnapshot => {
@@ -1121,4 +1176,7 @@ export const hostCalls = {
   },
 };
 
-export const consumers = {};
+export const consumers = {
+  /** Somebody asked for access: the people who may decide get their card (handlers/request-cards.ts). */
+  "access.request_cards": { on: ["access.requested"], run: cardsFor },
+};

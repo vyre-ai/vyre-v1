@@ -97,10 +97,10 @@ test("You has My work, Starred and Settings", () => {
         selectTab: () => undefined,
         origin: undefined,
       }}
-      data={{ name: "Imran Ibarra", space: "Northwind", workOpen: 4, starred: 3 }}
+      data={{ name: "Ilian Ibarra", space: "Northwind", workOpen: 4, starred: 3 }}
     />,
   ).replaceAll("<!-- -->", "");
-  for (const t of ["Imran Ibarra", "Northwind", "My work", "4 open", "Starred", "3 starred", "Automations", "Settings"])
+  for (const t of ["Ilian Ibarra", "Northwind", "My work", "4 open", "Starred", "3 starred", "Automations", "Settings"])
     assert.ok(has(out, t), t);
   // My work (a check) and Automations (a bolt) have an icon each: two rows never share one
   assert.ok(

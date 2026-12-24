@@ -196,6 +196,15 @@ export function createWorkspaceFleet(o: FleetOptions): WorkspaceFleet {
       }
       return [];
     },
+    async openPorts(agentId) {
+      const m = homes.get(agentId);
+      if (m) return m.openPorts(agentId);
+      for (const x of all()) {
+        const rows = await x.openPorts(agentId).catch(() => []);
+        if (rows.length > 0) return rows;
+      }
+      return [];
+    },
     async jobStart(agentId, spec) {
       return (await managerFor(agentId)).jobStart(agentId, spec);
     },
@@ -212,7 +221,15 @@ export function createWorkspaceFleet(o: FleetOptions): WorkspaceFleet {
     async awake(agentId) {
       const m = homes.get(agentId);
       if (m) return m.awake(agentId);
-      for (const x of all()) if (await x.awake(agentId).catch(() => false)) return true;
+      // no machine saying yes is a no only when every machine answered
+      let unanswered: unknown = null;
+      for (const x of all())
+        try {
+          if (await x.awake(agentId)) return true;
+        } catch (e) {
+          unanswered = e;
+        }
+      if (unanswered !== null) throw unanswered;
       return false;
     },
     // the health of the Space's own server: its own Docker (a server added in Console reports its own)
@@ -227,6 +244,19 @@ export function createWorkspaceFleet(o: FleetOptions): WorkspaceFleet {
     },
     async hostSubnets() {
       return o.space ? o.space.hostSubnets() : null;
+    },
+    // asked of the agent's own machine: a server that joined answers null (this process cannot hold a key there, so a command gets it only when a person allowed it)
+    async edgeAddress(agentId) {
+      return (await managerFor(agentId)).edgeAddress(agentId);
+    },
+    async edgeClient(agentId) {
+      return (await (await managerFor(agentId)).edgeClient?.(agentId)) ?? null;
+    },
+    async keyHelperOf(agentId) {
+      return (await managerFor(agentId).catch(() => null))?.keyHelper;
+    },
+    async edgePools() {
+      return (await o.space?.edgePools?.()) ?? (o.space ? null : []);
     },
     subnets() {
       return [...new Set(all().flatMap((m) => m.subnets()))];

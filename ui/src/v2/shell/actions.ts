@@ -1,0 +1,606 @@
+// What a press does: the table of `data-act` handlers, opening a window, Away, search, switching Space, and reading the data in.
+import { startInBox } from "../begin.ts";
+import { startProject } from "./first-project.ts";
+import { readStarts } from "./drafts.ts";
+import { openOld } from "../older.ts";
+import type { OlderId } from "../older.ts";
+import { speaksTo } from "./box.ts";
+import type { App } from "./app.ts";
+import { closePane, fill, focusPane, openPane, paneFor, shelvePane, toggleWall, unshelve } from "./stage.ts";
+import { clearAskNotice, notice } from "./ask.ts";
+import { placeOf, targetOf } from "./place.ts";
+import { newStage } from "./stage.ts";
+import type { Target } from "./stage.ts";
+import type { Ask, CatchUp, Counts, Hit, Project, Screen, Space, SpaceRef } from "./types.ts";
+import { findProject, known, NOT_HERE, unlisted, remember } from "./find-project.ts";
+import { CHECK_STEPS } from "./home.ts";
+import { personOf } from "./util.ts";
+
+const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], ["files", "Files", "folder"], ["library", "Library", "lib"], ["settings", "Settings", "gear"]];
+/** The width of .sg-menu (shell.css). */
+const MORE_W = 270;
+const two = (n: number): string => String(n).padStart(2, "0");
+/** The clock time Away began, in the person's own time, from the app's clock. */
+export const hhmm = (ms: number): string => `${two(new Date(ms).getHours())}:${two(new Date(ms).getMinutes())}`;
+
+export interface Actions {
+  /** The `data-act` table: one handler per name. */
+  table: Record<string, (b: HTMLElement) => void>;
+  palQuery(q: string): Promise<void>;
+  palPick(h: Hit): void;
+  openPalette(): Promise<void>;
+  send(): void;
+}
+
+export function installActions(app: App): Actions {
+  const { S, ctx, flIn } = app;
+  const idOf = (b: HTMLElement): number => Number(b.dataset["id"]);
+
+  app.go = (t: Target) => {
+    /* an agent or a person opens as the chat with them */
+    if ((t.kind === "agent" || t.kind === "person") && t.id) return void openChat({ kind: t.kind, id: t.id, title: t.title ?? "Chat" });
+    if (t.kind === "home") return app.goPlace("");
+    if (unlisted(t, known(app))) return void findProject(app, t.id!).then((found) => (found ? app.go(t) : app.lose()));
+    const p = paneFor(t, known(app));
+    if (!p) return;
+    S.lost = "";
+    app.closeLayers();
+    openPane(S.stage, p);
+    app.renderStage();
+    /* Team chosen again while it shows a profile goes back to everyone */
+    if (t.kind === "team" && !t.id) app.live.get(p.key)?.surface?.update({ id: "" });
+  };
+  app.lose = () => {
+    S.lost = NOT_HERE;
+    app.closeLayers();
+    toggleWall(S.stage, true);
+    app.render();
+  };
+  app.setAway = (on) => {
+    S.menu = null;
+    if (on) {
+      void app.tell("shell.away", { on });
+      S.awayOn = hhmm(ctx.now());
+      S.catchup = null;
+      app.renderTop();
+      app.renderLayers();
+      return;
+    }
+    S.awayOn = null;
+    /* back: the server lets what waited through and writes the catch-up (shell.away.clear); then one catch-up is read, which goes when it is read */
+    void app
+      .tell("shell.away.clear")
+      .then(() => app.get("shell.catchup"))
+      .then((c) => {
+        S.catchup = { id: c?.id, asks: c && c.asks.length ? c.asks : S.asks, did: c?.did ?? [], changed: c?.changed ?? [] };
+        S.tray = true;
+        app.renderTop();
+        app.renderLayers();
+      });
+  };
+  app.spend = async () => {
+    const totals = new Map<string, number>();
+    await Promise.all(
+      S.raw.map(async (p) => {
+        if (!p.projectId) return;
+        /* a project the spend log cannot answer (or no such capability yet) keeps the goal's own figure; zero is shown as nothing (L59) */
+        const r = await app.get("shell.spend", { projectId: p.projectId }).then((v) => v, () => null);
+        if (r && typeof r.totalMicros === "number") totals.set(p.id, r.totalMicros / 1_000_000);
+      }),
+    );
+    /* onto the list as it is now: a newer one may have arrived while the figures were asked, and it must not be put back */
+    S.raw = S.raw.map((p) => (totals.has(p.id) ? { ...p, spent: totals.get(p.id)! } : p));
+  };
+  app.merge = () => {
+    S.asks = [...S.waiting, ...S.taskAsks, ...S.starts];
+    S.counts = { ...S.counts, needs: S.taskNeeds + S.waiting.length + S.starts.length };
+  };
+
+  app.load = async () => {
+    let catchNow = false;
+    const soft = async <T,>(p: Promise<T>, fallback: T): Promise<T> => {
+      try {
+        return await p;
+      } catch (e) {
+        ctx.onAction({ type: "failed", what: "load", sentence: (e as { sentence?: string }).sentence ?? "Couldn't load this. Try again." });
+        return fallback;
+      }
+    };
+    const frame = Promise.all([
+      soft(app.get("session.me"), { id: "", name: "" }),
+      soft(app.get("session.space"), { id: "", kind: "", name: "" }),
+      app.get("shell.projects").then((v) => ((S.read.failed = false), v), (e) => ((S.read.failed = true), soft(Promise.reject(e), [] as Project[]))),
+      soft(app.get("shell.faces"), null), // before the first drawing, so no chat shows a face that changes a moment later
+    ]);
+    /* a link to one place: it opens as soon as the frame knows the person and the projects, and the rest of the shell is asked after it */
+    const pending = app.placeState.pending;
+    if (pending) {
+      const [who, space, found, early] = await frame;
+      S.made = early?.made ?? [];
+      S.space = { name: space?.name ?? "", me: personOf(who?.id ?? "", who?.name ?? "") } satisfies Space;
+      S.raw = S.projects = found ?? [];
+      app.placeState.pending = null;
+      const t = targetOf(pending);
+      if (t && unlisted(t, S.projects) && !(await findProject(app, t.id!))) S.lost = NOT_HERE;
+      const pane = t ? paneFor(t, known(app)) : null;
+      if (pane) {
+        openPane(S.stage, pane);
+        app.placeState.last = placeOf(pane);
+      }
+      app.render();
+    }
+    const [[me, sp, goals, faces], screens, asks, run, need, msg, spaces, saved, account, awayState, email, checklist, dashboard] = await Promise.all([
+      frame,
+      soft(app.get("shell.screens"), null),
+      soft(app.get("shell.asks"), [] as Ask[]),
+      soft(app.get("shell.count.running"), { count: 0 }),
+      soft(app.get("shell.count.needs"), { count: 0 }),
+      soft(app.get("shell.count.messages"), { count: 0 }),
+      soft(app.get("shell.spaces"), null),
+      soft(app.get("session.spaces"), null),
+      soft(app.get("shell.account"), null),
+      soft(app.get("shell.away.state"), null),
+      soft(app.get("shell.email"), null),
+      soft(app.get("shell.checklist"), null),
+      soft(app.get("shell.dashboard"), null),
+    ]);
+    S.space = { name: sp?.name ?? "", me: personOf(me?.id ?? "", me?.name ?? "") } satisfies Space; // a read nothing answers (no map yet) is null: it counts as empty
+    S.account = account;
+    S.email = email?.email ?? null;
+    S.dashboard = dashboard?.has === true;
+    S.made = faces?.made ?? [];
+    S.checklist = checklist && checklist.visible && checklist.items.some((i) => !i.done) ? checklist : null;
+    if (awayState?.catchUp) {
+      catchNow = true; // Away already ended on the server because the person acted: the catch-up is made now
+    } else if (awayState?.away && S.awayOn === null) S.awayOn = awayState.since !== undefined ? hhmm(awayState.since) : "earlier"; // Away was set elsewhere (the phone)
+    S.raw = goals ?? [];
+    S.projects = S.raw;
+    S.taskAsks = asks ?? [];
+    S.screens = screens ?? [{ name: "Work", items: S.raw.map((p) => p.id) }];
+    S.spaces = (spaces ?? ([{ id: sp?.id ?? "", name: sp?.name ?? "", active: true }] as SpaceRef[])) satisfies SpaceRef[];
+    // the Spaces saved on this device join the list: the Space answers only for itself
+    const listed = new Set(S.spaces.map((s) => s.id));
+    S.spaces = [...S.spaces, ...(saved ?? []).filter((s) => !s.active && !listed.has(s.id)).map((s) => ({ ...s, here: true }))];
+    S.counts = { running: run?.count ?? 0, needs: 0, messages: msg?.count ?? 0 } satisfies Counts;
+    S.taskNeeds = need?.count ?? 0;
+    S.starts = await readStarts(app);
+    app.merge();
+    await app.spend();
+    app.join();
+    /* a place the host asked for before the data was read (a pasted link): open it now, so the first thing drawn is the right one */
+    const ps = app.placeState;
+    const want = ps.pending;
+    ps.pending = null;
+    const t = want ? targetOf(want) : null;
+    if (t && unlisted(t, S.projects) && !(await findProject(app, t.id!))) S.lost = NOT_HERE;
+    const first = t ? paneFor(t, known(app)) : null;
+    if (first) {
+      openPane(S.stage, first);
+      ps.last = placeOf(first);
+    }
+    app.render();
+    if (catchNow) app.setAway(false);
+  };
+
+  const goScreen = (i: number, smooth: boolean): void => {
+    S.screen = Math.max(0, Math.min(S.screens.length - 1, i));
+    const sc = flIn.querySelector<HTMLElement>(".x7-screens");
+    if (sc) sc.scrollTo({ left: S.screen * sc.clientWidth, behavior: smooth ? "smooth" : "auto" });
+    flIn.querySelectorAll<HTMLElement>(".x7-scrn button[data-s]").forEach((b) => b.classList.toggle("on", Number(b.dataset["s"]) === S.screen));
+  };
+  const resetSpace = async (): Promise<void> => {
+    for (const l of app.live.values()) l.surface?.unmount();
+    app.live.clear();
+    app.notices.clear();
+    S.stage = newStage();
+    app.nav.list = [];
+    app.nav.i = -1;
+    app.navState.lastVis = null;
+    app.closeLayers();
+    S.openAsk = null;
+    S.screen = 0;
+    await app.load();
+  };
+  const openPalette = async (): Promise<void> => {
+    app.closeLayers();
+    S.pal = { q: "", sel: 0, hits: await searchHits("") };
+    app.renderTop();
+    app.renderLayers();
+  };
+  /** Search through the product when it can, else over the projects and the places the shell knows. */
+  const searchHits = async (q: string): Promise<Hit[]> => {
+    const got = await app.get("shell.search", { q });
+    if (got && (got.length > 0 || q.trim())) return got; // the product answered (an empty page for a blank query is not an answer)
+    const n = q.trim().toLowerCase();
+    const all: Hit[] = [
+      ...S.projects.map((p): Hit => ({ kind: "project", id: p.id, title: p.title, sub: p.short, icon: "proj" })),
+      ...PLACES.map(([id, title, icon]): Hit => ({ kind: "place", id, title, sub: "Place", icon })),
+    ];
+    return all.filter((h) => !n || (h.title + " " + h.sub).toLowerCase().includes(n)).slice(0, 8);
+  };
+  let palSeq = 0;
+  const palQuery = async (q: string): Promise<void> => {
+    if (!S.pal) return;
+    S.pal.q = q;
+    S.pal.sel = 0;
+    const seq = ++palSeq;
+    const hits = await searchHits(q);
+    if (seq !== palSeq || !S.pal) return; // a newer keystroke has already asked
+    S.pal.hits = hits;
+    app.drawPalette(true);
+  };
+  /* with an agent: your one main chat, which the product finds or makes. With a person: your one direct chat */
+  let opens = 0;
+  const openChat = async (h: Pick<Hit, "kind" | "id" | "title">): Promise<void> => {
+    let threadId: string | undefined;
+    try {
+      const got = h.kind === "person" ? await app.ctx.data.act("shell.chat.start", { personId: h.id, key: `open:${h.id}:${app.ctx.now()}:${++opens}` }) : await app.ctx.data.act("shell.chat.main", { agentId: h.id });
+      threadId = (got as { threadId?: string } | null)?.threadId;
+      if (!threadId) throw new Error("no thread");
+    } catch (e) {
+      return notice(app, (e as { sentence?: string }).sentence ?? "Couldn't open the chat. Try again.");
+    }
+    app.go({ kind: "chat", id: threadId, title: h.title });
+  };
+  /* the key stays with the name, so a second press after a lost answer makes no second project */
+  let projectKey = { name: "", key: "" };
+  const startNamed = async (): Promise<void> => {
+    const n = S.naming;
+    if (!n || n.busy) return;
+    if (projectKey.name !== n.name.trim()) projectKey = { name: n.name.trim(), key: `first-project:${app.ctx.now()}` };
+    S.naming = { ...n, busy: true, error: "" };
+    app.renderWall();
+    try {
+      const projectId = await startProject(app.ctx.data, n.name, projectKey.key);
+      S.naming = null;
+      await app.load();
+      if (projectId) {
+        if (unlisted({ kind: "project", id: projectId }, known(app))) remember(app, projectId, n.name.trim());
+        app.go({ kind: "project", id: projectId });
+      }
+    } catch (e) {
+      S.naming = { ...n, busy: false, error: (e as { sentence?: string }).sentence ?? "Couldn't start the project. Try again." };
+      app.renderWall();
+    }
+  };
+  const palPick = (h: Hit): void => {
+    S.pal = null;
+    if (h.open) app.go(h.open);
+    else if (h.kind === "project") app.go({ kind: "project", id: h.id });
+    else if (h.kind === "place") app.go({ kind: h.id });
+    else void openChat(h);
+    app.renderLayers();
+  };
+  const send = (): void => {
+    const text = app.field.value.trim();
+    const files = app.attach.files();
+    if (!text && !files.length) return;
+    const f = speaksTo(app);
+    const l = f ? app.live.get(f.key) : undefined;
+    if (files.length) {
+      /* files only ever go to the surface they were chosen for; if it cannot take them now, they and the words stay */
+      if (!l?.surface?.say?.(text, files)) return;
+      app.field.value = "";
+      return app.attach.clear();
+    }
+    app.field.value = "";
+    if (l?.surface?.say?.(text)) return;
+    void app.ask(text);
+  };
+  const toggleMenu = (b: HTMLElement): void => {
+    void b;
+    const open = S.menu === "me";
+    app.closeLayers();
+    S.menu = open ? null : "me";
+    app.renderTop();
+    app.renderLayers();
+    if (S.menu) app.top.querySelector<HTMLElement>(".x7-acct [role^=menuitem]")?.focus();
+  };
+
+  const addScreen = (): void => {
+    S.screens.push({ name: "Screen " + (S.screens.length + 1), items: [] } satisfies Screen);
+    void app.tell("shell.screens.save", S.screens);
+    app.renderWall();
+    goScreen(S.screens.length - 1, true);
+  };
+
+  const table: Record<string, (b: HTMLElement) => void> = {
+    /* the first-run checklist: a step opens where it is done; "Hide this" dismisses it for good */
+    "ck-step": (b) => {
+      const t = CHECK_STEPS[b.dataset["key"] ?? ""];
+      if (!t) return;
+      if (b.dataset["key"] === "open_first_project") {
+        S.naming ??= { name: "", busy: false, error: "" };
+        app.renderWall();
+        return app.root.querySelector<HTMLInputElement>(".x7-newname")?.focus();
+      }
+      if (b.dataset["key"] !== "meet_assistant") return app.go(t.open);
+      /* which chat is theirs is the product's to say: there is none with the id "assistant" */
+      void app.get("shell.assistant").then((who) => (who ? openChat({ kind: "agent", id: who.agentId, title: who.name }) : notice(app, "There is no Assistant in this Space yet.")));
+    },
+    /* the three presses of an empty Home */
+    begin: (b) => {
+      if (b.dataset["b"] === "files") return app.go({ kind: "files" });
+      if (b.dataset["b"] === "team") return app.go({ kind: "team" });
+      /* an agent named on Home opens your chat with them */
+      const met = b.dataset["b"] === "meet" ? S.made.find((a) => a.id === b.dataset["id"]) : undefined;
+      if (met) return void openChat({ kind: "agent", id: met.id, title: met.name });
+      app.field.value = startInBox(b.dataset["b"] ?? "", app.field.value);
+      app.field.dispatchEvent(new Event("input", { bubbles: true }));
+      app.field.focus();
+    },
+    "ck-start": () => void startNamed(),
+    "ck-cancel": () => {
+      S.naming = null;
+      app.renderWall();
+    },
+    "ck-all": () => {
+      S.checklistOpen = !S.checklistOpen;
+      app.renderWall();
+    },
+    "ask-owner": (b) => {
+      const person = b.dataset["id"] ?? "";
+      b.setAttribute("disabled", "");
+      void (async () => {
+        const made = (await app.ctx.data.act("shell.chat.start", { personId: person, key: `ask:${person}:${app.ctx.now()}` })) as { threadId: string };
+        await app.ctx.data.act("shell.chat.ask_license", { thread: made.threadId });
+        app.go({ kind: "chat", id: made.threadId });
+      })().catch(() => b.removeAttribute("disabled"));
+    },
+    "ck-hide": () => {
+      S.checklist = null;
+      app.renderWall();
+      void app.tell("shell.checklist.dismiss");
+    },
+    plus: () => void app.attach.pick(),
+    "drop-file": (b) => app.attach.drop(Number(b.dataset["k"])),
+    "card-ask": (b) => {
+      S.openAsk = S.openAsk === b.dataset["id"] ? null : (b.dataset["id"] ?? null);
+      app.renderWall();
+    },
+    approve: (b) => {
+      const id = b.dataset["ask"];
+      if (!id) return;
+      S.openAsk = null;
+      /* a work hand-in is decided (tasks.decide); a held act or a request is answered (tasks.act). Either may refuse: the server's sentence is shown. */
+      const ask = S.asks.find((x) => x.id === id) ?? S.projects.find((p) => p.ask?.id === id)?.ask;
+      if (ask?.link) {
+        window.open(ask.link, "_blank", "noopener");
+        return;
+      }
+      const pick = b.dataset["pick"];
+      if (ask?.readIn && !pick) {
+        app.go(ask.readIn.threadId ? { kind: "chat", id: ask.readIn.threadId } : { kind: "goal", id });
+        return;
+      }
+      if (ask?.start) {
+        void app.tell("shell.start", { id: ask.start }).then((sentence) => {
+          if (sentence) notice(app, sentence);
+        });
+        return;
+      }
+      void app.tell(ask?.kind === "work" ? "shell.decide" : "shell.approve", { ask: id, ...(pick ? { key: "answer", pick } : ask?.yes ? { key: ask.yes.key } : {}) }).then((sentence) => {
+        if (sentence) notice(app, sentence);
+      });
+    },
+    /* the line that opens what would go out is the browser's own: this only keeps the press from opening the project */
+    peek: () => undefined,
+    pick: (b) => {
+      const { ask, pick } = b.dataset;
+      if (!ask || !pick) return;
+      S.picked[ask] = pick;
+      /* only the card changes: drawing the panel again would slide it in again */
+      const card = b.closest(".dcard");
+      card?.querySelectorAll<HTMLElement>('[data-act="pick"]').forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+      const yes = card?.querySelector<HTMLButtonElement>('[data-act="approve"]');
+      if (yes) {
+        yes.dataset["pick"] = pick;
+        yes.disabled = false;
+      }
+    },
+    "open-project": (b) => app.go({ kind: "project", id: b.dataset["id"] }),
+    "open-card": (b) => app.go({ kind: "project", id: b.dataset["open"] }),
+    reject: (b) => {
+      const id = b.dataset["ask"];
+      if (!id) return;
+      /* "Not now" says no to a held act with tasks.act (reject); only a work hand-in is rejected with tasks.decide. The server may refuse: its sentence shows. */
+      const ask = S.asks.find((x) => x.id === id) ?? S.projects.find((p) => p.ask?.id === id)?.ask;
+      void app.tell(ask?.kind === "work" ? "shell.decide.reject" : "shell.reject", { ask: id, note: ask?.no?.label ?? "Not now", ...(ask?.no ? { key: ask.no.key } : {}) }).then((sentence) => {
+        if (sentence) notice(app, sentence);
+      });
+    },
+    "open-tool": (b) => app.go({ kind: b.dataset["k"] ?? "", ...(b.dataset["p"] ? { id: b.dataset["p"] } : {}) }),
+    screen: (b) => goScreen(Number(b.dataset["s"]), true),
+    "wall-again": () => void app.load(),
+    "screen-new": (b) => {
+      const open = typeof S.menu === "object" && S.menu !== null && "add" in S.menu;
+      app.closeLayers();
+      const at = b.getBoundingClientRect();
+      const base = app.root.getBoundingClientRect();
+      if (!open) S.menu = { add: { x: at.left - base.left, y: at.bottom - base.top + 6 } };
+      app.renderTop();
+      app.renderLayers();
+      app.root.querySelector<HTMLElement>(".x7-addm [role^=menuitem]")?.focus();
+    },
+    "add-project": () => {
+      app.closeLayers();
+      app.renderLayers();
+      S.naming ??= { name: "", busy: false, error: "" };
+      goScreen(0, false);
+      app.renderWall();
+      app.root.querySelector<HTMLInputElement>(".x7-newname")?.focus();
+    },
+    "add-screen": () => {
+      app.closeLayers();
+      app.renderLayers();
+      addScreen();
+    },
+    "add-dashboard": () => {
+      app.closeLayers();
+      app.renderLayers();
+      app.go({ kind: "dashboard" });
+    },
+    "see-tasks": () => void openOld(app.ctx.older, "tasks"),
+    wall: () => {
+      app.closeLayers();
+      S.openAsk = null;
+      S.stage.wallOver = false;
+      app.renderWall();
+      app.renderStage();
+    },
+    "wall-toggle": () => {
+      app.closeLayers();
+      toggleWall(S.stage);
+      app.renderStage();
+    },
+    send,
+    "open-mail": () => {
+      /* "new messages" opens where the message is: the chat with something unread, else Mail */
+      void app.get("shell.unread").then((u) => app.go(u ? { kind: "chat", id: u.threadId, title: u.title } : { kind: "mail" }));
+    },
+    "open-running": () => app.go({ kind: "autos" }),
+    search: () => void openPalette(),
+    me: toggleMenu,
+    space: (b) => {
+      const id = b.dataset["id"] ?? "";
+      if (S.spaces.find((s) => s.id === id)?.active) return toggleMenu(b);
+      const to = S.spaces.find((s) => s.id === id);
+      app.closeLayers();
+      if (to?.here) {
+        ctx.onAction({ type: "open-space", id, here: true });
+        return app.renderTop();
+      }
+      if (to?.address) {
+        /* a Space is its own address: the host opens it, and the sign-in carries over or asks */
+        ctx.onAction({ type: "open-space", id, address: to.address });
+        return app.renderTop();
+      }
+      void app.tell("shell.space.switch", { id }).then(resetSpace);
+    },
+    "space-add": () => {
+      app.closeLayers();
+      ctx.onAction({ type: "space-add" });
+      app.renderTop();
+    },
+    "away-toggle": () => app.setAway(!S.awayOn),
+    signout: () => {
+      app.closeLayers();
+      void app.tell("shell.signout");
+      ctx.onAction({ type: "signout" });
+      app.renderTop();
+    },
+    tray: () => {
+      const open = S.tray;
+      app.closeLayers();
+      S.tray = !open;
+      if (open && S.catchup) {
+        /* a catch-up goes when it is read, and the server is told so */
+        const id = S.catchup.id;
+        S.catchup = null;
+        if (id) void app.tell("shell.catchup.seen", { id });
+      }
+      app.renderTop();
+      app.renderLayers();
+    },
+    undo: (b) => {
+      const id = b.dataset["id"];
+      if (!id) return;
+      void app.tell("shell.undo", { id }).then(async () => {
+        const c: CatchUp | null = await app.get("shell.catchup");
+        if (c) S.catchup = c;
+        app.renderLayers();
+      });
+    },
+    back: () => void app.goNav(-1),
+    fwd: () => void app.goNav(1),
+    "nav-to": (b) => app.goTo(Number(b.dataset["i"])),
+    "pal-close": () => {
+      S.pal = null;
+      app.renderLayers();
+    },
+    "pal-go": (b) => {
+      const h = S.pal?.hits[Number(b.dataset["i"])];
+      if (h) palPick(h);
+    },
+    "pal-ask": () => {
+      const q = S.pal?.q.trim();
+      S.pal = null;
+      if (q) void app.ask(q);
+      app.renderLayers();
+    },
+    focus: (b) => {
+      focusPane(S.stage, idOf(b));
+      app.renderStage();
+    },
+    more: (b) => {
+      const p = S.stage.panes[idOf(b)];
+      const open = typeof S.menu === "object" && S.menu !== null && "more" in S.menu && S.menu.more.key === p?.key;
+      app.closeLayers();
+      const at = b.getBoundingClientRect();
+      const base = app.root.getBoundingClientRect();
+      /* under the button, its right edges level; never off the left side */
+      if (p && !open) S.menu = { more: { key: p.key, x: Math.max(8, at.right - base.left - MORE_W), y: at.bottom - base.top + 6 } };
+      app.renderTop();
+      app.renderLayers();
+      app.root.querySelector<HTMLElement>(".x7-more [role^=menuitem]")?.focus();
+    },
+    "more-job": (b) => {
+      app.closeLayers();
+      openOld(app.ctx.older, b.dataset["k"] as OlderId);
+      app.renderLayers();
+    },
+    shelve: (b) => {
+      shelvePane(S.stage, idOf(b));
+      app.renderStage();
+    },
+    close: (b) => {
+      closePane(S.stage, idOf(b));
+      app.renderStage();
+    },
+    fill: (b) => {
+      fill(S.stage, idOf(b));
+      app.renderStage();
+    },
+    work: (b) => {
+      const p = S.stage.panes[idOf(b)];
+      app.go({ kind: "work", id: p?.project ?? p?.id });
+    },
+    overview: (b) => app.go({ kind: "goal", id: b.dataset["id"] }),
+    ov: () => {
+      const open = S.ov;
+      app.closeLayers();
+      S.ov = !open;
+      app.renderStage();
+    },
+    "ov-keep": () => undefined,
+    "ov-go": (b) => {
+      S.ov = false;
+      focusPane(S.stage, idOf(b));
+      app.renderStage();
+    },
+    "ov-un": (b) => {
+      S.ov = false;
+      unshelve(S.stage, idOf(b));
+      app.renderStage();
+    },
+    "ov-x": (b) => {
+      S.stage.shelf.splice(idOf(b), 1);
+      if (!S.stage.shelf.length) S.ov = false;
+      app.renderStage();
+    },
+    "notice-retry": (b) => {
+      const key = b.dataset["key"] ?? "";
+      const n = app.notices.get(key);
+      app.notices.delete(key);
+      app.live.get(key)?.article.querySelector(".x7-notice")?.remove();
+      n?.retry?.();
+    },
+    "askn-x": () => clearAskNotice(app),
+    "notice-x": (b) => {
+      const key = b.dataset["key"] ?? "";
+      app.notices.delete(key);
+      app.live.get(key)?.article.querySelector(".x7-notice")?.remove();
+    },
+  };
+  return { table, palQuery, palPick, openPalette, send };
+}

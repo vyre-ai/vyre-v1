@@ -5,7 +5,7 @@ import type { ComposerRef } from "./props.ts";
 
 /* ---------- mode ---------- */
 
-export type ChatMode = "ask" | "auto" | "plan";
+export type ChatMode = "ask" | "auto" | "plan" | "never";
 
 export interface ModeInfo {
   id: ChatMode;
@@ -14,17 +14,19 @@ export interface ModeInfo {
 }
 
 export const MODES: readonly ModeInfo[] = [
-  { id: "auto", label: "Auto", note: "Acts on its own; still asks before anything leaves Vyre" },
+  { id: "auto", label: "Auto", note: "Works by itself. Asks before it sends something you did not ask for." },
   { id: "ask", label: "Ask first", note: "Asks before it changes or sends anything" },
   { id: "plan", label: "Plan", note: "Writes a plan first; nothing runs until you approve" },
+  { id: "never", label: "Never ask", note: "Works until it is done. Sends mail and messages without asking you first." },
 ];
 
 export const modeInfo = (m: ChatMode): ModeInfo => MODES.find((x) => x.id === m) ?? (MODES[0] as ModeInfo);
 
-/** Shift+Tab: Auto, Ask first, Plan, and round again. */
+/** Shift+Tab: Auto, Ask first, Plan, and round again. Never ask is only ever picked by its own name, never passed through. */
 export function nextMode(m: ChatMode): ChatMode {
-  const i = MODES.findIndex((x) => x.id === m);
-  return (MODES[(i + 1) % MODES.length] as ModeInfo).id;
+  const round = MODES.filter((x) => x.id !== "never");
+  const i = round.findIndex((x) => x.id === m);
+  return (round[(i + 1) % round.length] as ModeInfo).id;
 }
 
 /* ---------- effort ---------- */

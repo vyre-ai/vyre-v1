@@ -1,0 +1,1 @@
+Known limit: an agent that may add records can write an email address in a new one. If a person's own automation later uses that address, for example to change a customer or to send a mail, Vyre does not ask first, because the person built every step of it. If your automations read records that agents fill in, add an approval step before the address is used.

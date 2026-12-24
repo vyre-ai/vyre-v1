@@ -2,7 +2,7 @@
   "module": "audit",
   "capabilities": {
     "audit.append@1": "7a00bde84fe9dab20a7edcc974e7675984adba319c97dd616712e28ad1287ff2",
-    "audit.archive@1": "6722d438f02a67e86b20f46d73921977cd738592172a55aeb2b391c22cab85e6",
+    "audit.archive@1": "d6c172d2af4ba5ec650e6338b13b9ac7055a634427651960d8a00f4bfc9478b3",
     "audit.archives.list@1": "095fa7153cf1789eb05922180624808be79d96ff7eb654add68a98f748839557",
     "audit.chain_health@1": "7513203bbaeda2d48c308c52f4832c43fc6c831aa0f5843a3842701dba20240c",
     "audit.checkpoint@1": "82c4e83de164c5045690826e76f7e7dead52e16acc3dd14b402ff38718ee4a31",

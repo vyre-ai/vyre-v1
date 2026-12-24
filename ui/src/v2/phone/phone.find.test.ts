@@ -1,0 +1,67 @@
+// Find anything on the sample set, in a real browser through the shared harness at phone width.
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Page } from 'playwright-core';
+import { closeBrowser, openSurface } from '../harness/browser.ts';
+
+after(closeBrowser);
+
+type Ev = { action?: Record<string, unknown>; open?: Record<string, unknown> };
+type W = typeof globalThis & { __v2: { events: Ev[] } };
+
+async function boot(start: string[] = [], theme: 'light' | 'dark' = 'light', width = 390): Promise<Page> {
+  const s = await openSurface('phone', { view: 'find', start, theme, size: { width, height: width === 390 ? 844 : 932 } });
+  await s.waitFor('.fd');
+  return s.page as unknown as Page;
+}
+const opened = async (p: Page): Promise<Array<Record<string, unknown>>> => (await p.evaluate(() => (window as unknown as W).__v2.events)).flatMap((e) => (e.open ? [e.open] : []));
+
+test('with nothing typed: three of each kind, by kind, with one field at the thumb', async () => {
+  const p = await boot();
+  assert.deepEqual(await p.locator('.fd h4').allInnerTexts(), ['Projects', 'Files', 'Tables', 'Apps', 'Keys and logins', 'Automations']);
+  assert.equal(await p.locator('.row2.fr').count(), 3 + 3 + 3 + 3 + 1 + 3);
+  assert.equal(await p.locator('input[data-in=find]').getAttribute('placeholder'), 'Find anything in Northwind');
+  assert.equal(await p.locator('.at-top .cap').innerText(), 'Find anything');
+  await p.close();
+});
+
+test('typing finds by the start of a word, across kinds; nothing found says so', async () => {
+  const p = await boot();
+  await p.locator('input[data-in=find]').fill('da');
+  await p.waitForFunction(() => document.querySelectorAll('.row2.fr').length > 0 && document.querySelectorAll('.row2.fr').length < 19);
+  const names = await p.locator('.row2.fr b').allInnerTexts();
+  assert.ok(names.includes('Daily report') && !names.includes('Email version 1'));
+  assert.equal(await p.locator('input[data-in=find]').inputValue(), 'da');
+  await p.locator('input[data-in=find]').fill('zzzz');
+  await p.waitForSelector('.dim');
+  assert.equal(await p.locator('.dim').innerText(), 'Nothing in Northwind is called that.');
+  await p.close();
+});
+
+test('a result opens its thing: a project, a file, a table, a key, an automation', async () => {
+  const p = await boot();
+  await p.locator('.row2.fr', { hasText: 'Book 10 demo calls' }).click();
+  await p.locator('input[data-in=find]').fill('pricing');
+  await p.locator('.row2.fr', { hasText: 'pricing.md' }).click();
+  await p.locator('input[data-in=find]').fill('');
+  await p.waitForFunction(() => document.querySelectorAll('.row2.fr').length === 16);
+  await p.locator('.row2.fr', { hasText: 'Leads' }).click();
+  await p.locator('.row2.fr', { hasText: 'The Vault' }).click();
+  await p.locator('.row2.fr', { hasText: 'Reply watcher' }).click();
+  assert.deepEqual(await opened(p), [{ kind: 'project', id: 'calls' }, { kind: 'file', id: '5' }, { kind: 'table', id: 'Leads' }, { kind: 'vault' }, { kind: 'running' }]);
+  await p.close();
+});
+
+test('start token find=<text> types it; both themes and widths draw without sideways scroll', async () => {
+  const q = await boot(['find=lea']);
+  assert.equal(await q.locator('input[data-in=find]').inputValue(), 'lea');
+  assert.ok((await q.locator('.row2.fr b').allInnerTexts()).includes('Leads'));
+  await q.close();
+  for (const [theme, w] of [['light', 390], ['dark', 390], ['light', 430], ['dark', 430]] as const) {
+    const p = await boot([], theme, w);
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+    const unnamed = await p.locator('.v2-phone button, .v2-phone input').evaluateAll((n) => n.filter((x) => !(x.textContent ?? '').trim() && !x.getAttribute('aria-label') && !x.getAttribute('placeholder')).length);
+    assert.equal(unnamed, 0);
+    await p.close();
+  }
+});

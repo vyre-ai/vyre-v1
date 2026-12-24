@@ -15,7 +15,11 @@ import type { ErrorCode, NextStep, VyreError } from "../../../../packages/contra
 import { validZone } from "../../../../lib/zones.ts";
 
 /** The part of the host Ctx these handlers use. The full Ctx satisfies it. */
-export type ExtraCtx = Pick<Ctx, "space" | "principal" | "actingFor" | "trace" | "now" | "db" | "emit" | "call">;
+export type ExtraCtx = Pick<Ctx, "space" | "principal" | "actingFor" | "trace" | "now" | "db" | "emit" | "call"> &
+  Partial<Pick<Ctx, "log">> & {
+  /** Hands the team agents of the person who is asking, and nobody else's, to `to`. Answers how many moved, their names, and the names of those that could not move; `unknown` when not all their agents could be looked up. The host gives it (host/src/seams/people.ts), only to a person. */
+  handMyAgentsTo?: (to: string) => Promise<{ count: number; names: string[]; stayed: string[]; unknown?: true }>;
+};
 
 // ---- tables
 
@@ -247,9 +251,9 @@ async function settleZone(ctx: ExtraCtx, p: Profile): Promise<string> {
   } catch {
     zone = undefined;
   }
-  const chosen = validZone(zone) ? zone : "UTC";
-  ctx.db.run("UPDATE spaces_profile_extra SET timezone = ? WHERE id = ? AND timezone IS NULL", chosen, ctx.space);
-  return chosen;
+  if (!validZone(zone)) return "UTC"; // none known yet: nothing is kept, so the owner's zone still counts once they have one
+  ctx.db.run("UPDATE spaces_profile_extra SET timezone = ? WHERE id = ? AND timezone IS NULL", zone, ctx.space);
+  return zone;
 }
 
 async function spaceRow(ctx: ExtraCtx, p: Profile) {
@@ -295,6 +299,18 @@ const isOwner = async (ctx: ExtraCtx): Promise<boolean> =>
 
 export async function get(ctx: ExtraCtx, _input: Record<string, unknown>) {
   return { space: await spaceRow(ctx, live(ctx)) };
+}
+
+/**
+ * The Spaces I am in, for the switcher: this one, marked active, with the address a person opens to reach it. A Space knows only itself (each is its own server), so the app adds the Spaces it has signed in to.
+ * The address is the Space's first public address, else its host as a web address; a Space that runs only on a device has none.
+ */
+export async function mine(ctx: ExtraCtx, _input: Record<string, unknown>) {
+  const s = await spaceRow(ctx, live(ctx));
+  const first = "addresses" in s ? s.addresses[0] : undefined;
+  const host = s.address.host;
+  const address = first ?? (host ? `https://${host}` : undefined);
+  return { spaces: [{ id: s.id, name: s.name, kind: s.kind, active: true, ...(address ? { address } : {}) }] };
 }
 
 /**
@@ -494,6 +510,41 @@ export async function exportLatest(ctx: ExtraCtx, _input: Record<string, unknown
   return typeof r?.["at"] === "number" ? { at: r["at"] } : {};
 }
 
+/** One line in Needs you for the owner, who holds the agents now. Leaving never waits on it: without the line the agents are still theirs, in their list. */
+async function tellHolder(
+  ctx: ExtraCtx,
+  me: string,
+  owner: string,
+  held: { names: string[]; stayed: string[]; unknown?: true },
+): Promise<void> {
+  const listed = (all: string[]): string => {
+    const names = [...all].sort((x, y) => x.localeCompare(y));
+    return names.length < 3 ? names.join(" and ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+  };
+  const got = held.names.length === 1 ? "is yours for now. Choose who gets it next." : "are yours for now. Choose who gets them next.";
+  const stayed = `${listed(held.stayed)} could not be handed to you. ${held.stayed.length === 1 ? "It is" : "They are"} paused.`;
+  try {
+    const them = asRow(await ctx.call("access.principals.get", { principal: { kind: "person", id: me } }));
+    const who = str(asRow(them?.["principal"])?.["name"]) ?? "Someone";
+    await ctx.call("tasks.create", {
+      kind: "work",
+      title: (held.names.length + held.stayed.length === 0
+        ? `${who} left, but Vyre could not look up their agents. Any they had are paused.`
+        : held.names.length === 0
+          ? `${who} left, but ${stayed}`
+          : `${who} left, so ${listed(held.names)} ${got}${held.stayed.length ? ` ${stayed}` : ""}`
+      ).concat(held.unknown && held.names.length + held.stayed.length > 0 ? " Vyre could not look up all their agents. Any others are paused." : "").slice(0, 300),
+      assigned: { kind: "person", id: owner },
+      due: ctx.now(),
+      idempotencyKey: `agents-held:${me}:${ctx.trace.traceId}`,
+    });
+  } catch (e) {
+    // a guest may not make tasks, and a Space without a license takes no new ones: the agents moved all the same
+    const code = e instanceof VyreErr ? e.error.code : "internal.unexpected";
+    ctx.log?.warn("spaces: the owner was not told about the agents they hold now", { person: me, code });
+  }
+}
+
 export async function leave(ctx: ExtraCtx, input: { confirm: boolean }) {
   const d = need(ctx);
   live(ctx);
@@ -502,15 +553,20 @@ export async function leave(ctx: ExtraCtx, input: { confirm: boolean }) {
   if (ctx.principal.kind !== "person")
     return failWith(ctx.trace.traceId, "validation.precondition_failed", "Only a person can leave a Space.");
   const me = ctx.principal.id;
-  if (me === (await d.owner()))
+  const owner = await d.owner();
+  if (me === owner)
     return failWith(
       ctx.trace.traceId,
       "validation.precondition_failed",
       "You own this Space. Hand it to someone else first, or delete it.",
     );
+  // only what is theirs stops: a team agent goes on for everybody else, held by the owner. One that could not move pauses when the agents module hears they left
+  const held = await ctx.handMyAgentsTo?.(owner);
+  if (held !== undefined && (held.unknown || held.names.length + held.stayed.length > 0)) await tellHolder(ctx, me, owner, held);
   // devices purge and the Space key epoch rotates on member.removed; the principal stops being served on principal.suspended
-  ctx.emit("member.removed" as never, `entity/${me}`, { personId: me, by: me, reason: "left" });
+  // removed is said last, as the removal does: the last one is what they are from now on
   ctx.emit("principal.suspended" as never, `entity/${me}`, { principalId: me, reason: "left" });
+  ctx.emit("member.removed" as never, `entity/${me}`, { personId: me, by: me, reason: "left" });
   return { ok: true };
 }
 

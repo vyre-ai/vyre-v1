@@ -57,9 +57,12 @@ export function hostCovers(listed: string, host: string): boolean {
   return listed === host;
 }
 
+/** A Vault handle as the fillers read it: a name may start with a number ("11 Labs" is #11_Labs). */
+export const KEY_HANDLE = /#[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)?/g;
+
 /** A Vault handle (#Name or #Name.field) anywhere in a call's input, a few levels deep. */
 export function carriesHandle(v: unknown, depth = 0): boolean {
-  if (typeof v === "string") return /^#[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)?$/.test(v.trim());
+  if (typeof v === "string") return /^#(?=\w*[A-Za-z_])\w+(\.\w+)?$/.test(v.trim());
   if (v === null || typeof v !== "object" || depth > 5) return false;
   return Object.values(v as Record<string, unknown>).some((x) => carriesHandle(x, depth + 1));
 }

@@ -1,6 +1,7 @@
 // The moves a person can make on a task from where they sit, as plain data (no React). The status menu, the row's menu and the keys offer only these, in the words of the move ("Hand in for
 // review", "Send back", "Approve"), never the six states. It mirrors the server's table (modules/tasks/handlers/state.ts planMove and its actors), which still decides: a move offered here that the
 // server refuses says why. Handing work in is one path from every door: tasks.submit with a one-line summary.
+import { isKeyAsk } from "../../../../../../lib/key-command.ts";
 import type { TaskState } from "../../../../../../ui/src/TaskPage/model.ts";
 
 export interface MoveTask {
@@ -131,3 +132,7 @@ export const canTake = (t: Pick<MoveTask, "assigned" | "takenBy" | "yourTurn" | 
 /** A task this person took from a group or role: they can give it back. */
 export const canRelease = (t: Pick<MoveTask, "assigned" | "takenBy" | "state">, me: string): boolean =>
   OPEN.has(t.state) && shared(t.assigned.kind) && t.takenBy === me;
+
+/** The moves a list may offer on a row. A saved key is allowed only on its card, which shows the whole command and folder. */
+export const pressableMoves = (t: MoveTask & { blocks?: unknown }, me: string): Move[] =>
+  movesFor(t, me).filter((m) => m.key !== "approve" || !isKeyAsk(t));

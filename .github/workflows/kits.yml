@@ -35,4 +35,4 @@ jobs:
       - name: Run them (20 s cap per file, the same runner as every shard)
         env:
           FILES: ${{ steps.find.outputs.files }}
-        run: node scripts/test-run.mjs --files $FILES
+        run: node scripts/test-run.mjs --rest-ok --files $FILES

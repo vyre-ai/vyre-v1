@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AgentForm } from "./AgentForm.tsx";
+import { shareRefusal } from "./AgentShare.tsx";
 import {
   createInput,
   draftInstructions,
@@ -204,4 +205,11 @@ test("the instructions (AGENT.md) are written in the shared Markdown editor, wit
     out.slice(at, at + 1500).includes('data-testid="markdown-editor-host"'),
     "it mounts the Markdown editor, not a plain text field",
   );
+});
+
+test("a member who opens their agent to everyone reads that only an admin can; any other failure stays plain", () => {
+  const refused = { code: "permission.role_lacks_permission" };
+  assert.match(shareRefusal("grp_everyone", refused), /^Only an admin can share with everyone\./);
+  assert.equal(shareRefusal("usr_ada", refused), "Could not change access.");
+  assert.equal(shareRefusal("grp_everyone", new Error("offline")), "Could not change access.");
 });

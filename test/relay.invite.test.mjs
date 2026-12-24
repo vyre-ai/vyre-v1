@@ -195,8 +195,15 @@ test("the invite scope, path by path", () => {
     ["POST", "/v1/members/accept"],
     ["POST", "/v1/members/invites/preview?x=1"],
     ["GET", "/healthz"],
+    ["GET", "/join/request/ABCD-1234"],
+    ["POST", "/v1/members/join_link/preview"],
+    ["POST", "/v1/members/join_link/request"],
   ];
   const no = [
+    ["POST", "/v1/members/join_link/rotate"],
+    ["GET", "/v1/members/join_link/get"],
+    ["GET", "/join/request/ABCD-1234/x"],
+    ["POST", "/v1/members/join_requests/decide"],
     ["WS", "/sync/v1/ws"],
     ["POST", "/join/ABCD-1234"],
     ["GET", "/v1/members/accept"],

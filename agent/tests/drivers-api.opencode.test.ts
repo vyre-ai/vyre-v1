@@ -31,7 +31,8 @@ async function turnOn(
     s,
   );
   const out: DriverEvent[] = [];
-  for await (const e of session.send(turnInput("kimi-k2"))) out.push(e);
+  // the turn names its own chat and agent (a warm session serves others too): the same ones the session was opened for here
+  for await (const e of session.send(turnInput("kimi-k2", undefined, { threadId: s.threadId, agent: s.agent }))) out.push(e);
   await session.close();
   return out;
 }

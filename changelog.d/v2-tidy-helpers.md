@@ -1,0 +1,1 @@
+- A helper an agent makes is never allowed more than its maker: folders, apps, records, tools, keys and spending caps. Tightening the maker holds its helpers at once. A person can take a helper over with agents.set_owner.

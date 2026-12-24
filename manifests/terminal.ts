@@ -205,6 +205,7 @@ export default defineManifest({
       "terminal.open_server",
       "Open a shell on the Space server (needs server.services; locked state with Ask for access otherwise)",
       {
+        gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
         in: {
           name: t.opt(t.str()),
           cwd: t.opt(t.str()),
@@ -461,7 +462,7 @@ export default defineManifest({
     ),
     write(
       "terminal.job.start",
-      "Keep a command running on your computer as a background job (a server, a watcher, a bot): it is started again if it dies and after a restart, keeps its log, and keeps your computer awake until it ends. Gated like terminal.run",
+      "Keep a command running on your computer as a background job (a server, a watcher, a bot): restarted if it dies, logged, keeps your computer awake (7 idle days at most). Gated like terminal.run",
       {
         in: {
           command: t.str(),
@@ -519,14 +520,40 @@ export default defineManifest({
     ),
     read(
       "terminal.job.list",
-      "The background jobs of a computer, newest first: running, restarting or ended, how often each restarted, and the last line it printed. Never wakes the computer",
+      "The background jobs of a computer, newest first: running, restarting or ended, restarts and last line; also open ports. Never wakes the computer",
       {
         in: { agentId: t.opt(id.agent) },
-        out: { jobs: t.arr(jobRow) },
+        out: { jobs: t.arr(jobRow), ports: t.opt(t.arr(t.obj({ port: t.int(), program: t.opt(t.str()) }))) },
         level: "view",
         tool: "terminal",
         mcpName: "terminal_job_list",
         errors: ["permission.role_lacks_permission", "validation.precondition_failed", "internal.unavailable"],
+      },
+    ),
+    read(
+      "terminal.workspace_list",
+      "Everything an agent or a project has open: terminals, background jobs, open ports and browser tabs, each with whose it is, the chat it is for, and why it stays or when it closes. Never wakes a computer",
+      {
+        in: { agentId: t.opt(id.agent), projectId: t.opt(id.project) },
+        out: {
+          rows: t.arr(
+            t.obj({
+              kind: t.enm("terminal", "job", "server", "tab"),
+              id: t.str(),
+              name: t.str(),
+              agentId: id.agent,
+              personId: t.opt(t.str({ description: "A tab a person opened: that person" })),
+              threadId: t.opt(t.str()),
+              projectId: t.opt(id.project),
+              where: t.opt(t.enm("shared", "own")),
+              lastUsedAt: t.opt(t.ts()),
+              stays: t.opt(t.enm("person", "running", "watched", "held", "waiting", "typed", "in_front", "busy")),
+              closesAt: t.opt(t.ts()),
+            }),
+          ),
+        },
+        level: "view",
+        errors: ["validation.bad_input", "permission.role_lacks_permission", "internal.unavailable"],
       },
     ),
     write(
@@ -549,7 +576,15 @@ export default defineManifest({
           env: t.opt(t.rec(t.str({ description: "Literal or #Handle.field" }))),
           background: t.opt(
             t.bool({
-              description: "Keep a long command running; wait with wait_for on run.node_ended",
+              description:
+                "Return at once; wait_for run.node_ended with the runId",
+            }),
+          ),
+          untilLine: t.opt(
+            t.str({
+              maxLength: 200,
+              description:
+                "With background: wake on a printed line holding these words (terminal.line_matched)",
             }),
           ),
         },
@@ -591,13 +626,33 @@ export default defineManifest({
       "Ask the person to run a command themselves (sudo, a login, an interactive install): the chat shows the command, why and its risk, and the person runs it in their terminal, copies it or declines; what it printed comes back to you",
       {
         in: { threadId: id.thread, command: t.str(), why: t.str(), host: t.opt(host) },
-        out: { blockId: id.block, messageId: id.message, risk: t.enm("read", "change", "danger") },
+        out: {
+          blockId: t.opt(id.block),
+          messageId: id.message,
+          risk: t.enm("read", "change", "danger"),
+          notAsked: t.opt(t.str()),
+        },
         on: ["thread", "/threadId"],
         level: "use",
         tool: "terminal",
         mcpName: "terminal_request",
         agent: { planMode: "allowed", blocks: ["question"] },
         errors: ["permission.role_lacks_permission", "validation.bad_input"],
+      },
+    ),
+    write(
+      "terminal.key.allow",
+      "Let one command use a saved key (terminal.run asks this itself when no rule covers the command): a person says yes, then run the same command again",
+      {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
+        idem: "natural",
+        in: { command: t.str(), env: t.opt(t.rec(t.str())), direct: t.opt(t.bool()), folder: t.opt(t.str()), computer: t.opt(t.str()), on: t.opt(t.str()) },
+        out: { next: t.str() },
+        level: "use",
+        perm: "terminal.use",
+        audit: "sensitive",
+        risk: "high",
+        errors: ["permission.needs_approval", "permission.role_lacks_permission"],
       },
     ),
     write(
@@ -646,6 +701,7 @@ export default defineManifest({
       "terminal.rules.set",
       "Change your allow, ask and deny rules and the extra folders (a Personal Space terminal is locked to its own folder plus these)",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: { rules },
         out: { rules },
         perm: "terminal.use",
@@ -705,6 +761,16 @@ export default defineManifest({
         },
         subject: ["terminal", "/terminalId"],
         vis: "participants",
+      },
+    ),
+    ev(
+      "terminal.line_matched",
+      "A line the agent waited for appeared in a running command (terminal.run with untilLine). Names the terminal and the Run only: never the line or any output",
+      {
+        p: { terminalId: id.terminal, runId: id.run, matched: t.opt(t.bool({ description: "False when the watch ended with no match (its terminal was closed)" })), summary: t.opt(t.str()) },
+        subject: ["terminal", "/terminalId"],
+        vis: "participants",
+        retention: "logs",
       },
     ),
     ev("terminal.renamed", "A terminal session was renamed", {

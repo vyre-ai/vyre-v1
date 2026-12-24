@@ -1,6 +1,8 @@
 // The step bar and the part picker that the extension draws inside a page, in paper and graphite at 1440 and 390, in a real headless Chromium with the unpacked extension. Screenshots go to VYRE_SHOT_DIR.
+// @reads ../src/panel/panel.js
 import test from "node:test";
 import assert from "node:assert/strict";
+import { RECORDING } from "../src/ui/recording.js";
 import { findChromium, launch, site } from "./e2e/rig.ts";
 import { AGENTS, LAB, lab, openPanelFor } from "./e2e/show-watch.ts";
 
@@ -48,6 +50,18 @@ for (const [scheme, tone] of [
       await r.shot(page, `chrome2b-picker-390-${tone}`);
       await page.keyboard.press("Escape");
       await page.waitForFunction(() => !document.querySelector("[data-vyre-pick]"));
+      if (!RECORDING) {
+        const refused = JSON.stringify(await send("panel.rec.start", { name: "Lab" }));
+        assert.match(refused, /Recording in Chrome is switched off for now/);
+        const state = (await send("panel.rec.state")) as { data: { running: boolean } };
+        assert.equal(state.data.running, false);
+        assert.equal(await page.$("[data-vyre-recbar]"), null, "no step bar");
+        await panel.click('[data-a="more"]');
+        await panel.waitForSelector("#menu .mi:has-text('Watch this page')");
+        assert.equal(await panel.$("#menu .mi:has-text('Show Vyre how')"), null, "no button for it");
+        await r.shot(panel, `recording-off-${tone}`);
+        return;
+      }
       assert.ok(((await send("panel.rec.start", { name: "Lab" })) as any).data.id);
       await page.waitForSelector("[data-vyre-recbar]", { state: "attached" });
       await page.click("h1");

@@ -3,13 +3,17 @@
 // With text selected, Save and Ask are about the selection; otherwise about the page. Chrome puts an extension's items under its name when there are several.
 // Each click is a user gesture, so Ask, Watch and Show may open the side panel; the panel is told which view to show.
 
+import { RECORDING } from "../ui/recording.js";
+
 export const MENU = Object.freeze([
   { id: "vyre-save-sel", title: "Save to Vyre Notes", contexts: ["selection"] },
   { id: "vyre-save-page", title: "Save page to Vyre Notes", contexts: ["page", "link", "image", "frame"] },
   { id: "vyre-ask-sel", title: "Ask Vyre about this", contexts: ["selection"] },
   { id: "vyre-ask-page", title: "Ask Vyre about this page", contexts: ["page", "link", "image", "frame"] },
   { id: "vyre-watch", title: "Watch this with Vyre", contexts: ["page", "selection", "link", "image", "frame"] },
-  { id: "vyre-show", title: "Show Vyre how", contexts: ["page", "selection", "link", "image", "frame"] },
+  ...(RECORDING
+    ? [{ id: "vyre-show", title: "Show Vyre how", contexts: ["page", "selection", "link", "image", "frame"] }]
+    : []),
 ]);
 const PAGES = ["https://*/*", "http://*/*"];
 
@@ -28,7 +32,7 @@ export function intent(id, info) {
     case "vyre-watch":
       return { do: "panel", view: "watch" };
     case "vyre-show":
-      return { do: "panel", view: "show" };
+      return RECORDING ? { do: "panel", view: "show" } : null;
     default:
       return null;
   }

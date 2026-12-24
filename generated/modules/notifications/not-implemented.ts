@@ -5,6 +5,7 @@ import type { Handlers } from './handlers.ts';
 
 /** Served while the module is a stub and no example answer is wanted: every capability fails with a typed error carrying the trace id. */
 export const handlers: Handlers<HandlerCtx> = {
+  "notifications.act": async (ctx) => { throw new VyreErr(notImplemented("notifications.act", ctx.trace)); },
   "notifications.away.clear": async (ctx) => { throw new VyreErr(notImplemented("notifications.away.clear", ctx.trace)); },
   "notifications.away.get": async (ctx) => { throw new VyreErr(notImplemented("notifications.away.get", ctx.trace)); },
   "notifications.away.set": async (ctx) => { throw new VyreErr(notImplemented("notifications.away.set", ctx.trace)); },
@@ -27,4 +28,6 @@ export const handlers: Handlers<HandlerCtx> = {
   "notifications.rules.set": async (ctx) => { throw new VyreErr(notImplemented("notifications.rules.set", ctx.trace)); },
   "notifications.send": async (ctx) => { throw new VyreErr(notImplemented("notifications.send", ctx.trace)); },
   "notifications.unseen_by_thread": async (ctx) => { throw new VyreErr(notImplemented("notifications.unseen_by_thread", ctx.trace)); },
+  "notifications.urgent_words.get": async (ctx) => { throw new VyreErr(notImplemented("notifications.urgent_words.get", ctx.trace)); },
+  "notifications.urgent_words.set": async (ctx) => { throw new VyreErr(notImplemented("notifications.urgent_words.set", ctx.trace)); },
 };

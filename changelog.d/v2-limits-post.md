@@ -1,0 +1,3 @@
+- An agent from outside Vyre can post plain text in a chat without a yes, as long as everybody who reads that chat may open all the agent has read. Before, almost every post in a channel waited for a person. A file or a card still follows the stricter rule.
+- What a guest or anybody else outside the Space wrote in one chat is not carried to another chat by an outside agent without a yes, also when both chats are open.
+- Fixed: an agent that had read a closed channel could repeat it where people read who are not in that channel. Vyre now asks the channel itself who may read it.

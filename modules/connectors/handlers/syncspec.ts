@@ -30,6 +30,7 @@ import {
 import type { Compiled, CompiledType, Problem, SpecObject, SyncSpec } from "../syncspec.ts";
 import { forgetGrantOf } from "./grant-port.ts";
 import { createConnectionsHandlers } from "./connections.ts";
+import { audienceStep, stillOpenTo } from "./spec-audience.ts";
 import { diffDefs, executeAction, runCases } from "./runtime.ts";
 import type { TestResult } from "./runtime.ts";
 import { shapeList } from "./shape.ts";
@@ -810,69 +811,63 @@ export function createSpecHandlers(deps: SyncDeps): SpecHandlers {
         );
     }
 
-    // 1. record types (before anything else is made, so a refusal below leaves nothing behind): new ones whole, existing ones gain the fields they lack; relations once both ends exist
-    if (makes.length)
-      await ctx.call("schema.apply", {
-        idempotencyKey: `${idem}:type.create`,
-        ops: makeOps,
-        reason: `Bring in ${spec.app.name}`,
-      });
-    if (adds.length)
-      await ctx.call("schema.apply", {
-        idempotencyKey: `${idem}:field.add`,
-        ops: adds,
-        reason: `Fields from ${spec.app.name}`,
-      });
-    if (rels.length)
-      await ctx.call("schema.apply", {
-        idempotencyKey: `${idem}:relation.add`,
-        ops: rels,
-        reason: `Links from ${spec.app.name}`,
-      });
-    // who the types are open to, set before any record is imported. It is set on every type the spec maps (a retry after a refusal must not find them wider than chosen). If it cannot be set the apply stops here:
-    // no binding, no first pull, no record, and the reason is said in plain words. There is no fallback to the whole Space.
-    if (spec.plan.audience !== undefined) {
-      const words = { space: "everyone in the Space", added: "only the people added", me: "only you" }[
-        spec.plan.audience
-      ];
-      for (const t of compiled.types) {
-        try {
-          await ctx.call("access.audience_set", {
-            idempotencyKey: `${idem}:audience:${t.recordType}`,
-            resource: { type: "record_type", id: t.recordType },
-            audience: spec.plan.audience,
-          });
-        } catch (e) {
-          const why =
-            (e as { error?: { message?: string } }).error?.message ??
-            "the right to choose who it is open to is missing";
-          // nothing is left behind: the types this apply just made hold no records yet, so they go again (the connector and the connection are made after this step)
-          if (makes.length)
-            await ctx
-              .call("schema.apply", {
-                idempotencyKey: `${idem}:undo`,
-                ops: [
-                  ...rels
-                    .filter((r) => makes.some((m) => m.recordType === r.type))
-                    .map((r) => ({ op: "relation.drop", type: r.type, field: r.field })),
-                  ...makes.map((m) => ({ op: "type.drop", type: m.recordType })),
-                ],
-                confirm: [
-                  ...rels
-                    .filter((r) => makes.some((m) => m.recordType === r.type))
-                    .map((r) => `relation.drop:${r.type}.${r.field}`),
-                  ...makes.map((m) => `type.drop:${m.recordType}`),
-                ],
-                reason: `Undo: ${spec.app.name} was not brought in`,
-              })
-              .catch(() => undefined);
-          refuse(
-            ctx,
-            "permission.no_grant",
-            `Nothing was brought in. ${t.recordType} should be open to ${words}, and that could not be set (${why}). Ask an admin who can manage ${t.recordType} to run this, or to give the assistant that right, then try again.`,
-          );
-        }
+    // 1. who the types are open to and the record types, before anything else is made, so a refusal below leaves nothing behind. Types that exist are settled first (one of them may need a person's yes), then
+    // new ones are made whole and closed, existing ones gain the fields they lack, and relations come once both ends exist. An audience that cannot be set stops the apply: no binding, no first pull, no
+    // record. There is no fallback to the whole Space.
+    // a step that an earlier try undid is done again, not answered from that try: its key is this try's own
+    const own = `${idem}:${mintShort("try", now)}`;
+    const want = spec.plan.audience;
+    let made = false;
+    const undo = async (): Promise<string> => {
+      const back = want === undefined || !audience ? "" : stillOpenTo(await audience.putBack(), want);
+      if (!made) return back;
+      made = false;
+      try {
+        await ctx.call("schema.apply", {
+          idempotencyKey: `${own}:undo`,
+          ops: makes.map((m) => ({ op: "type.drop", type: m.recordType })),
+          confirm: makes.map((m) => `type.drop:${m.recordType}`),
+          reason: `Undo: ${spec.app.name} was not brought in`,
+        });
+        return back;
+      } catch (e) {
+        ctx.log?.warn("the tables an import made could not be taken away again", {
+          why: (e as { error?: { code?: string } }).error?.code,
+        });
+        return `${back} The new and empty ${makes.map((m) => m.title).join(", ")} could not be taken away again.`;
       }
+    };
+    const audience = want === undefined ? undefined : audienceStep(ctx, want, { idem, own }, undo);
+    await audience?.settle(
+      compiled.types.map((t) => t.recordType).filter((t) => existing.has(t)),
+      makes.map((m) => m.recordType),
+    );
+    try {
+      if (makes.length) {
+        await ctx.call("schema.apply", {
+          idempotencyKey: `${own}:type.create`,
+          ops: makeOps,
+          reason: `Bring in ${spec.app.name}`,
+        });
+        made = true;
+      }
+      await audience?.close(makes.map((m) => m.recordType));
+      if (adds.length)
+        await ctx.call("schema.apply", {
+          idempotencyKey: `${idem}:field.add`,
+          ops: adds,
+          reason: `Fields from ${spec.app.name}`,
+        });
+      if (rels.length)
+        await ctx.call("schema.apply", {
+          idempotencyKey: `${own}:relation.add`,
+          ops: rels,
+          reason: `Links from ${spec.app.name}`,
+        });
+    } catch (e) {
+      // an audience that stopped it has undone everything already; anything else is undone here and said as it is
+      await undo();
+      throw e;
     }
 
     // 2. the connector: tests first, then live (a failing test keeps the last good version)
@@ -924,7 +919,7 @@ export function createSpecHandlers(deps: SyncDeps): SpecHandlers {
         version,
         JSON.stringify(next),
         now,
-        actorOf(ctx),
+        ctx.author ?? actorOf(ctx),
         "From a sync spec",
         test.passed,
       );
@@ -946,7 +941,7 @@ export function createSpecHandlers(deps: SyncDeps): SpecHandlers {
         version,
         JSON.stringify(next),
         now,
-        actorOf(ctx),
+        ctx.author ?? actorOf(ctx),
         "From a sync spec",
         test.passed,
       );

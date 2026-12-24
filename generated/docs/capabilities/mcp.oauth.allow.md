@@ -11,7 +11,7 @@ A person allows an app to join: it becomes an agent they own, acting for them, a
 | Grant level | member |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |
@@ -25,7 +25,7 @@ A person allows an app to join: it becomes an agent they own, acting for them, a
 
 ```ts
 type In = {
-  requestId: string;
+  code: string;
   setup?: boolean;
 };
 ```
@@ -37,6 +37,7 @@ type Out = {
   agentId: string;
   name: string;
   setup?: boolean;
+  expiresAt?: number;
 };
 ```
 
@@ -45,6 +46,7 @@ type Out = {
 - auth.expired
 - internal.unexpected
 - permission.above_clearance
+- permission.limit
 - permission.no_grant
 - validation.bad_input
 - validation.not_found
@@ -55,11 +57,12 @@ type Out = {
 {
   "name": "example",
   "input": {
-    "requestId": "oar_a1b2c3",
+    "code": "482113",
     "setup": true
   },
   "output": {
     "agentId": "agt_a1b2c3",
+    "expiresAt": 1760000000000,
     "name": "example",
     "setup": true
   }

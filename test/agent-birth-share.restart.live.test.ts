@@ -61,7 +61,8 @@ const as =
 // the maker's own grant is how every agent is born: it is left out of what is compared
 const shares = async (d: Daemon, agentId: string, owner: string): Promise<string[]> =>
   (
-    (await as(d, "usr_olivia")("access.shares_of", { resource: { type: "agent", id: agentId } })).shares as Array<{
+    // its owner asks: an agent that is shared with nobody does not exist for anybody else
+    (await as(d, owner)("access.shares_of", { resource: { type: "agent", id: agentId } })).shares as Array<{
       grant: { subject: { kind: string; id: string }; resource?: { id?: string } };
     }>
   )

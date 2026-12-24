@@ -36,9 +36,10 @@ type In = {
 
 ```ts
 type Out = {
-  blockId: string;
+  blockId?: string;
   messageId: string;
   risk: "read" | "change" | "danger";
+  notAsked?: string;
 };
 ```
 
@@ -65,6 +66,7 @@ type Out = {
   "output": {
     "blockId": "blk_a1b2c3",
     "messageId": "msg_a1b2c3",
+    "notAsked": "example",
     "risk": "read"
   }
 }

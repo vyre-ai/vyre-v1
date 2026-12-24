@@ -38,6 +38,23 @@ interface AlertRow {
   createdAt: number;
 }
 
+/**
+ * A branch or loop round of an automation: a child of a run of the same automation that was still going when it started. It says nothing of its own, its parent says how the automation went.
+ * A retry stands for what it retries. A live rerun starts after the old run ended, so it is a whole run.
+ */
+export function isBranch(db: Db, run: Run): boolean {
+  let first = run;
+  for (let i = 0; i < 20; i++) {
+    const of = readExtra(db, first.id).retryOf;
+    const before = of ? findRun(db, of) : undefined;
+    if (!before) break;
+    first = before;
+  }
+  const parent = first.parentRun ? findRun(db, first.parentRun) : undefined;
+  if (!parent || parent.subject?.id !== first.subject?.id) return false;
+  return parent.endedAt === undefined || parent.endedAt > first.startedAt;
+}
+
 const SKIP: readonly RunKind[] = ["automation_test", "replay", "wait"];
 /** What a Run without settings gets: told to its owner only, every time, no chain. */
 const DEFAULT_ALERTS: Alerts = {
@@ -107,7 +124,7 @@ async function alertsOf(ctx: RunsCtx, run: Run): Promise<Alerts> {
 const label = (run: Run): string => run.name ?? "A run";
 const assignee = (s: Subject): { kind: string; id: string } => ({ kind: s.kind, id: s.id });
 
-async function task(ctx: RunsCtx, run: Run, to: Subject, key: string, title: string, summary: string): Promise<void> {
+async function task(ctx: RunsCtx, run: Run, to: Subject, key: string, title: string, summary: string, notes?: Record<string, string>): Promise<void> {
   await ctx.call!(
     "tasks.create",
     clean({
@@ -119,6 +136,7 @@ async function task(ctx: RunsCtx, run: Run, to: Subject, key: string, title: str
       source: { kind: "run", id: run.id },
       recordId: run.subject?.type === "record" ? run.subject.id : undefined,
       idempotencyKey: key,
+      notes,
     }),
   );
 }
@@ -140,7 +158,7 @@ export async function onRunFailed(ctx: RunsCtx, ev: { runId: string }): Promise<
   });
   const run = findRun(ctx.db, ev.runId);
   if (!run || run.status !== "failed") return none("not_failed");
-  if (SKIP.includes(run.kind)) return none("not_tracked");
+  if (SKIP.includes(run.kind) || isBranch(ctx.db, run)) return none("not_tracked");
   if (findAlert(ctx.db, run.id)) return none("already");
   const alerts = await alertsOf(ctx, run);
   const consecutive = readExtra(ctx.db, run.id).consecutive ?? 1;
@@ -177,7 +195,10 @@ export async function onRunFailed(ctx: RunsCtx, ev: { runId: string }): Promise<
   for (const s of alerts.who.filter((x) => ASSIGNABLE.has(x.kind) && !(x.kind === "person" && x.id === run.owner))) {
     const target = `${s.kind}:${s.id}`;
     if (alerts.where.needsYou)
-      await attempt(`needs_you:${target}`, () => task(ctx, run, s, `run-alert:${run.id}:${target}`, title, message));
+      await attempt(`needs_you:${target}`, () =>
+        // one open task per automation for each person told, as for the owner (modules/tasks/handlers/failures.ts)
+        task(ctx, run, s, `run-alert:${run.id}:${target}`, title, message, { "run.failed": run.subject?.id ?? run.id }),
+      );
     if (alerts.where.dm && s.kind === "person") {
       await attempt(`dm:${s.id}`, async () => {
         await ctx.call!("chat.start", { kind: "chat", agentIds: [], personId: s.id, first: `${title}: ${message}` });

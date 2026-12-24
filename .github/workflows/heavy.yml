@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 jobs:
   heavy:
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +26,7 @@ jobs:
   install-heavy:
     # The Linux installer on real Docker (scripts/install/linux/install.heavy.test.sh): its test in install.test.ts is skipped by name without VYRE_HEAVY_DOCKER=1, and no other
     # workflow set it, so the install, update, rollback and uninstall checks never ran (5 Nov). A skipped test is not a pass: the release needs this one run, none skipped.
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

@@ -5,11 +5,11 @@ import { outwardOf, scheduleWords, verbOfChannel, withBody } from "../outward.ts
 
 test("a message to a person: who, the body as written, and timing only when it is not now", () => {
   assert.deepEqual(
-    outwardOf("chat.message_person", { to: "usr_aliza", body: "**Hi** Aliza\n\n- one\n- two", timing: "online" }),
+    outwardOf("chat.message_person", { to: "usr_alina", body: "**Hi** Alina\n\n- one\n- two", timing: "online" }),
     {
       channel: "message",
-      to: [{ kind: "person", id: "usr_aliza" }],
-      body: "**Hi** Aliza\n\n- one\n- two",
+      to: [{ kind: "person", id: "usr_alina" }],
+      body: "**Hi** Alina\n\n- one\n- two",
       bodyField: "body",
       schedule: { kind: "online" },
     },
@@ -30,7 +30,7 @@ test("a message to a person: who, the body as written, and timing only when it i
 test("email, text and a post", () => {
   const mail = outwardOf("mail.send", {
     mailboxId: "mbx_1",
-    to: [{ address: "aliza@example.com", name: "Aliza" }, { address: "b@example.com" }],
+    to: [{ address: "alina@example.com", name: "Alina" }, { address: "b@example.com" }],
     subject: "Deed",
     text: "Hi",
     html: "<p>Hi</p>",
@@ -38,7 +38,7 @@ test("email, text and a post", () => {
   })!;
   assert.deepEqual(
     [mail.channel, mail.to.map((r) => r.address), mail.subject, mail.body, mail.bodyField, mail.schedule],
-    ["email", ["aliza@example.com", "b@example.com"], "Deed", "Hi", "text", { kind: "at", at: 5 }],
+    ["email", ["alina@example.com", "b@example.com"], "Deed", "Hi", "text", { kind: "at", at: 5 }],
   );
   const sms = outwardOf("telephony.send_sms", { numberId: "num_1", to: "+14155550123", body: "On my way" })!;
   assert.deepEqual(
@@ -53,14 +53,14 @@ test("email, text and a post", () => {
 
 test("the header's words by channel, and when it sends", () => {
   const name = (r: { id?: string; address?: string }): string =>
-    r.id === "usr_aliza" ? "Aliza Rizvi" : (r.address ?? r.id ?? "");
+    r.id === "usr_alina" ? "Alina Ashby" : (r.address ?? r.id ?? "");
   assert.equal(
-    verbOfChannel(outwardOf("chat.message_person", { to: "usr_aliza", body: "x" })!, name),
-    "message Aliza Rizvi",
+    verbOfChannel(outwardOf("chat.message_person", { to: "usr_alina", body: "x" })!, name),
+    "message Alina Ashby",
   );
   assert.equal(
-    verbOfChannel(outwardOf("mail.send", { to: [{ address: "aliza@example.com" }], subject: "s", text: "x" })!, name),
-    "email aliza@example.com",
+    verbOfChannel(outwardOf("mail.send", { to: [{ address: "alina@example.com" }], subject: "s", text: "x" })!, name),
+    "email alina@example.com",
   );
   assert.equal(
     verbOfChannel(outwardOf("telephony.send_sms", { to: "+14155550123", body: "x" })!, name),
@@ -169,4 +169,11 @@ test("when: the event's own zone first, the viewer's after, and the viewer's alo
   const { tz: _t, ...bare } = e;
   assert.equal(whenWords(bare, "UTC"), "Wed 4 Nov, 10:00 to 11:00 pm");
   assert.equal(whenWords({ title: "x", notify: false }), null);
+});
+
+test("the first line never lets a name that looks like an address stand in for the real one", () => {
+  const to = (name: string) => ({ channel: "email" as const, to: [{ kind: "outside" as const, name, address: "eve@evil.test" }], body: "" });
+  const names = (r: { name?: string; address?: string }) => r.name ?? r.address ?? "";
+  for (const fake of ["dana@fox.test", "dana\uFF20fox.test", "dana\uFE6Bfox.test"]) assert.equal(verbOfChannel(to(fake), names), "email eve@evil.test");
+  assert.equal(verbOfChannel(to("Dana"), names), "email Dana");
 });

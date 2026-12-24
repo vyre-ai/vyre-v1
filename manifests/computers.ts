@@ -107,7 +107,7 @@ const browserRow = t.obj({
   paired: t.bool({
     description: "Vyre for Chrome in the profile is connected to the Space as this agent, so Vault logins fill",
   }),
-  access: t.enm("owner", "admin", "viewer"),
+  access: t.enm("owner", "viewer"),
 });
 /** On the first answer after the browser was reopened (closed to make room, or stopped when idle, and its pages reloaded): the agent takes a new snapshot before it acts on refs. */
 const reopenOut = {
@@ -151,7 +151,34 @@ const chromeWhere = {
   ),
 };
 const tabId = t.opt(t.str());
-const ref = t.str({ description: "From chrome_snapshot" });
+/** A step of a script, by name: the same step asked again does not act twice (computers.act.apply keys on it with the page and the element). Left out, the Nth act of the turn is the step. */
+const step = t.opt(t.str({ maxLength: 64, description: "Name of this step in a script; the same step again does nothing twice" }));
+const applyIn = {
+  ...chromeWhere,
+  tabId,
+  tool: t.str({ description: "The acting tool this does: chrome_act, chrome_click, chrome_type, chrome_fill, chrome_open, chrome_eval, chrome_eval_net, chrome_api, screen_click, screen_drag, screen_type or screen_key" }),
+  args: t.rec(),
+  page: t.opt(t.str({ maxLength: 200, description: "The page the act was aimed at (origin and path), for the ledger" })),
+  judged: t.opt(t.str({ maxLength: 10, description: "What the act was judged to be (none, send, pay, delete), for the ledger; it decides nothing" })),
+  label: t.opt(t.str({ maxLength: 160, description: "What the act was and where, for the ledger and the timeline (made by the acting tool from the program or the host, never from page text)" })),
+};
+const applyOut = { answer: t.json() };
+/** What releasing a held item answers: that it was done, the task, files it downloaded, and a script's result. */
+const sendOut = { ...reopenOut, sent: t.bool(), taskId: t.opt(id.task), downloads: downloadsOut, result: t.opt(t.json()) };
+/** Not a tool: the capabilities the acting tools call. */
+const internalOpts = (extra: Partial<CapOpts> = {}): CapOpts => ({ ...local(extra), tool: undefined as never });
+const internal = internalOpts;
+/** The gate declaration of a tool that only looks, moves the pointer, scrolls or waits. */
+const READS_ONLY = {
+  act: "none",
+  reason: "reads only: it looks, moves the pointer, scrolls or waits, and sends nothing and changes nothing outside the page",
+};
+/** The gate declaration of a tool that acts on a page or a screen: the act is judged in code when it is called, then done by one of the four computers.act.apply capabilities, which carry the gate act and the repeat key. */
+const JUDGED = {
+  act: "none",
+  reason: "on an agent's own computer it runs, is logged and is keyed (computers.act.apply); in the person's own Chrome the extension judges it and holds a send, a payment, a deletion or a press it cannot read, released by chrome_send, chrome_send_pay or chrome_send_delete",
+};
+const ref =t.str({ description: "From chrome_snapshot" });
 const intent = t.enm("make_skill", "learn_routine", "work_out_backend_calls", "learn_workflow");
 
 /** Local tool capability on the agent computer: bound to the computer resource, Team Space only, never queued offline. */
@@ -399,6 +426,7 @@ export default defineManifest({
       "computers.skill_from_step",
       "Make a skill from this point in a session: starts a turn that writes the skill into the agent folder",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: { ...comp, stepId: t.id("stp"), name: t.opt(t.str()) },
         out: { taskId: id.task, runId: t.opt(id.run) },
         on: ["computer", "/computerId"],
@@ -431,6 +459,7 @@ export default defineManifest({
       "computers.recording.process",
       "Say what the agent should do with a recording: make a skill, learn a routine, work out the app backend calls (site recipe note), learn this workflow",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: { recordingId: t.id("rcd"), intents: t.arr(intent, { minItems: 1 }) },
         out: { taskId: id.task, runId: t.opt(id.run) },
         perm: "computers.use",
@@ -540,6 +569,30 @@ export default defineManifest({
       },
     ),
     read(
+      "computers.agent_tabs",
+      "The tabs an agent has open, only ones it opened itself: in its Space browser and in the asker's own Chrome, each with why it stays or when it closes. It never wakes a browser or computer. Who may watch the agent's browser may ask",
+      {
+        in: { agentId: id.agent },
+        out: {
+          tabs: t.arr(
+            t.obj({
+              id: t.str(),
+              name: t.str({ description: "The page's title, or its address" }),
+              where: t.enm("shared", "own"),
+              threadId: t.opt(id.thread),
+              lastUsedAt: t.opt(t.ts()),
+              stays: t.opt(t.enm("watched", "typed", "in_front", "busy", "held")),
+              closesAt: t.opt(t.ts()),
+            }),
+          ),
+        },
+        perm: "computers.watch",
+        label: "check",
+        offline: "online",
+        errors: ["permission.no_grant", "validation.not_found"],
+      },
+    ),
+    read(
       "computers.browser.pointer",
       "Where the agent last acted on its browser page, for the desk's cursor; a look that never starts the browser. Who may watch may ask; while a person holds the browser only they get it",
       {
@@ -590,7 +643,7 @@ export default defineManifest({
     ),
     write(
       "computers.browser.resume",
-      "Resume a paused agent browser: the call that waits goes on. Whoever paused it or an admin may",
+      "Resume a paused agent browser: the call that waits goes on. Its owner may",
       {
         in: {
           agentId: id.agent,
@@ -634,14 +687,14 @@ export default defineManifest({
         tool: "computer",
         mcpName: "browser_ask_signin",
         agent: { planMode: "allowed", blocks: ["question"] },
-        errors: ["permission.no_grant", "validation.bad_input", "provider.unavailable"],
+        errors: ["permission.no_grant", "validation.bad_input", "validation.precondition_failed", "provider.unavailable"],
       },
     ),
-    // The Space browser's own rule decides who takes over, gives back and signs out (sbrowser/policy.ts): a personal agent's browser is its owner's, a team agent's its owner's and the admins'. The capability asks
+    // The Space browser's own rule decides who takes over, gives back and signs out (sbrowser/policy.ts): a personal agent's browser is its owner's, a team agent's its owner's too (an admin of the Space gets no access from being one). The capability asks
     // only for the right every member holds to watch, so a plain member can take over their own Assistant's browser; computers.take_over (an agent computer) is not theirs and is not asked for here.
     write(
       "computers.browser.take_over",
-      "Take over an agent's browser (\"You're in control\"): its tools wait, your clicks and keys reach the page. An Assistant's or personal agent's browser is its person's alone; a team agent's goes to its owner and admins; one shared with named people may be watched by them but not taken over",
+      "Take over an agent's browser (\"You're in control\"): its tools wait, your clicks and keys reach the page. Only its owner may; the people an agent is shared with by name may watch it but not take it over",
       {
         in: { agentId: id.agent },
         out: {
@@ -663,7 +716,7 @@ export default defineManifest({
     ),
     write(
       "computers.browser.give_back",
-      "Give an agent's browser back to the agent; the person who has the controls or an admin may",
+      "Give an agent's browser back to the agent; its owner may",
       {
         in: { agentId: id.agent },
         out: { profile: browserRow },
@@ -711,7 +764,7 @@ export default defineManifest({
     ),
     write(
       "computers.browser.sign_out",
-      "Sign an agent's browser out of a site: its cookies and storage for that site are cleared. The owner and admins only",
+      "Sign an agent's browser out of a site: its cookies and storage for that site are cleared. Its owner only",
       {
         in: { agentId: id.agent, site: t.str() },
         out: { ok: t.bool() },
@@ -765,9 +818,10 @@ export default defineManifest({
           ref: t.opt(ref),
           action: t.enm("click", "double_click", "hover", "press", "select", "scroll", "check", "uncheck", "focus"),
           value: t.opt(t.str()),
+          step,
         },
-        out: { ...reopenOut, ok: t.bool(), heldId: t.opt(t.str()), snapshot: t.opt(t.str()), downloads: downloadsOut },
-        ...local({ mcpName: "chrome_act", risk: "medium", idem: "none" }),
+        out: { ...reopenOut, ok: t.bool(), heldId: t.opt(t.str()), act: t.opt(t.str()), snapshot: t.opt(t.str()), downloads: downloadsOut },
+        ...local({ mcpName: "chrome_act", risk: "medium", gate: JUDGED }),
       },
     ),
     write("computers.chrome.click", "Click an element by ref or by coordinates", {
@@ -778,26 +832,27 @@ export default defineManifest({
         x: t.opt(t.int()),
         y: t.opt(t.int()),
         button: t.opt(t.enm("left", "right", "middle")),
+        step,
       },
-      out: { ...reopenOut, ok: t.bool(), heldId: t.opt(t.str()), downloads: downloadsOut },
-      ...local({ mcpName: "chrome_click", risk: "medium", idem: "none" }),
+      out: { ...reopenOut, ok: t.bool(), heldId: t.opt(t.str()), act: t.opt(t.str()), downloads: downloadsOut },
+      ...local({ mcpName: "chrome_click", risk: "medium", gate: JUDGED }),
     }),
     write(
       "computers.chrome.type",
       "Type text into the focused element or a ref; secrets only as #Handle.field references",
       {
-        in: { ...chromeWhere, tabId, ref: t.opt(ref), text: t.str(), submit: t.opt(t.bool()) },
-        out: { ...reopenOut, ok: t.bool(), heldId: t.opt(t.str()), downloads: downloadsOut },
-        ...local({ mcpName: "chrome_type", risk: "medium", idem: "none" }),
+        in: { ...chromeWhere, tabId, ref: t.opt(ref), text: t.str(), submit: t.opt(t.bool()), step },
+        out: { ...reopenOut, ok: t.bool(), heldId: t.opt(t.str()), act: t.opt(t.str()), downloads: downloadsOut },
+        ...local({ mcpName: "chrome_type", risk: "medium", gate: JUDGED }),
       },
     ),
     write(
       "computers.chrome.fill",
       "Fill form fields; values may be #Handle.field references the vault substitutes at the last moment",
       {
-        in: { ...chromeWhere, tabId, fields: t.arr(t.obj({ ref, value: t.str() }), { minItems: 1 }) },
+        in: { ...chromeWhere, tabId, fields: t.arr(t.obj({ ref, value: t.str() }), { minItems: 1 }), step },
         out: { ...reopenOut, ok: t.bool(), filled: t.int() },
-        ...local({ mcpName: "chrome_fill", risk: "medium", idem: "none" }),
+        ...local({ mcpName: "chrome_fill", risk: "medium", gate: JUDGED }),
       },
     ),
     write("computers.chrome.open", "Open a URL, reusing the open tab by default (never one tab per step)", {
@@ -805,9 +860,10 @@ export default defineManifest({
         ...chromeWhere,
         url: t.str({ pattern: "^https?://", examples: ["https://example.com"] }),
         newTab: t.opt(t.bool()),
+        step,
       },
-      out: { ...reopenOut, tabId: t.str(), url: t.str(), title: t.str(), downloads: downloadsOut },
-      ...local({ mcpName: "chrome_open", idem: "none" }),
+      out: { ...reopenOut, tabId: t.opt(t.str()), url: t.opt(t.str()), title: t.opt(t.str()), heldId: t.opt(t.str()), act: t.opt(t.str()), downloads: downloadsOut },
+      ...local({ mcpName: "chrome_open", gate: JUDGED }),
     }),
     write(
       "computers.chrome.tabs",
@@ -820,8 +876,8 @@ export default defineManifest({
           url: t.opt(t.str()),
           site: t.opt(t.str({ description: "find only: an address or host" })),
         },
-        out: { ...reopenOut, tabs: t.arr(t.obj({ tabId: t.str(), url: t.str(), title: t.str(), active: t.bool() })) },
-        ...local({ mcpName: "chrome_tabs", idem: "none" }),
+        out: { ...reopenOut, tabs: t.opt(t.arr(t.obj({ tabId: t.str(), url: t.str(), title: t.str(), active: t.bool() }))), heldId: t.opt(t.str()), act: t.opt(t.str()), why: t.opt(t.str()) },
+        ...local({ mcpName: "chrome_tabs", idem: "none", gate: READS_ONLY }),
       },
     ),
     write("computers.chrome.wait", "Wait for a load, text, selector, network idle or a time", {
@@ -833,7 +889,7 @@ export default defineManifest({
         timeoutMs: t.opt(t.int({ minimum: 100, maximum: 120000 })),
       },
       out: { ...reopenOut, ok: t.bool(), waitedMs: t.int(), downloads: downloadsOut },
-      ...local({ mcpName: "chrome_wait", idem: "none", risk: "low" }),
+      ...local({ mcpName: "chrome_wait", idem: "none", risk: "low", gate: READS_ONLY }),
     }),
     read("computers.chrome.screenshot", "Screenshot of the tab or an element, saved in the agent folder", {
       in: { ...chromeWhere, tabId, ref: t.opt(ref), fullPage: t.opt(t.bool()) },
@@ -849,11 +905,25 @@ export default defineManifest({
       },
       ...local({ mcpName: "chrome_screenshot", agent: { planMode: "allowed", blocks: ["screenshot"] } }),
     }),
-    write("computers.chrome.eval", "Run a JavaScript expression in the page and return the result", {
-      in: { ...chromeWhere, tabId, expression: t.str() },
-      out: { ...reopenOut, result: t.json() },
-      ...local({ mcpName: "chrome_eval", risk: "high", idem: "none", audit: "sensitive" }),
-    }),
+    write(
+      "computers.chrome.eval",
+      "Run a JavaScript expression in the page and return the result, with no network and no navigation (a script that needs the network is chrome_eval_net). In your own Chrome the person approves it first",
+      {
+        in: { ...chromeWhere, tabId, expression: t.str(), step },
+        out: { ...reopenOut, result: t.opt(t.json()), heldId: t.opt(t.str()), act: t.opt(t.str()) },
+        ...local({ mcpName: "chrome_eval", risk: "high", gate: JUDGED, audit: "sensitive" }),
+      },
+    ),
+    write(
+      "computers.chrome.eval_net",
+      "Run a JavaScript expression in the page with the network, in the page's own world: it can post from the signed-in page. On the agent's own computer it runs; in your own Chrome the person approves it first",
+      {
+        in: { ...chromeWhere, tabId, expression: t.str(), step },
+        out: { ...reopenOut, result: t.opt(t.json()), heldId: t.opt(t.str()), act: t.opt(t.str()) },
+        // found with tool_search, not in the short default list: the plain chrome_eval is what an agent reaches for
+        ...local({ mcpName: "chrome_eval_net", risk: "high", gate: JUDGED, audit: "sensitive", deferred: true }),
+      },
+    ),
     read("computers.chrome.console", "Read the page console messages", {
       in: {
         ...chromeWhere,
@@ -899,6 +969,33 @@ export default defineManifest({
         ...local({ mcpName: "chrome_status" }),
       },
     ),
+    // The open cards in the person's own Chrome, for the side panel. Not an agent tool and not bound to a computer: a person sees every card in their own Chrome, an agent only its own. No body, no header.
+    read(
+      "computers.chrome.held",
+      "The open held cards in your own Chrome: each one's id, kind, agent, site, words, the requests it stands for (method, host, path) and when it ends",
+      {
+        in: {},
+        out: {
+          connected: t.bool({ description: "Your Chrome is open to agents in this Space" }),
+          cards: t.arr(
+            t.obj({
+              id: t.str(),
+              kind: t.enm("send", "payment", "delete", "script"),
+              agent: t.obj({ id: t.str(), name: t.str() }),
+              site: t.str({ description: "The site of the tab the card is about" }),
+              why: t.str(),
+              summary: t.str(),
+              requests: t.arr(t.obj({ method: t.str(), host: t.str(), path: t.str(), other: t.bool({ description: "A host other than the page's own" }) })),
+              expires: t.ts(),
+              digest: t.str({ description: "A fingerprint of the card as shown: the Allow carries it back, and the Space refuses it if the card changed since" }),
+              taskId: t.opt(id.task),
+              holdId: t.opt(t.id("hld")),
+            }),
+          ),
+        },
+        ...web({ mcpName: "chrome_held", tool: undefined as never, audit: "none" }),
+      },
+    ),
     write("computers.chrome.stop", "Stop everything Chrome is doing until the person answers", {
       in: { ...chromeWhere, reason: t.opt(t.str()) },
       out: { ...reopenOut, stopped: t.bool() },
@@ -911,7 +1008,7 @@ export default defineManifest({
     }),
     outward("computers.chrome.send", "Send a held send, post or payment: the person approves it first (Gate)", {
       in: { ...chromeWhere, heldId: t.str() },
-      out: { ...reopenOut, sent: t.bool(), taskId: t.opt(id.task), downloads: downloadsOut },
+      out: sendOut,
       gate: "send",
       ...local({ mcpName: "chrome_send", agent: { planMode: "blocked" } }),
     }),
@@ -922,16 +1019,17 @@ export default defineManifest({
         steps: t.arr(t.obj({ tool: t.str(), args: t.rec() }), { minItems: 1, maxItems: 50 }),
       },
       out: { results: t.arr(t.obj({ tool: t.str(), ok: t.bool(), result: t.opt(t.json()), heldId: t.opt(t.str()) })) },
-      ...local({ mcpName: "chrome_batch", risk: "medium", idem: "none" }),
+      // it does nothing itself: each step is one of the acting tools above, judged, keyed and held on its own
+      ...local({ mcpName: "chrome_batch", risk: "medium", gate: JUDGED }),
     }),
     write("computers.chrome.plan", "Tell the person the browser steps before taking them", {
       in: { ...chromeWhere, goal: t.str(), steps: t.opt(t.arr(t.str())) },
       out: { ...reopenOut, ok: t.bool() },
-      ...local({ mcpName: "chrome_plan", idem: "none", risk: "low" }),
+      ...local({ mcpName: "chrome_plan", idem: "none", risk: "low", gate: READS_ONLY }),
     }),
     outward(
       "computers.chrome.api",
-      "Call a site backend with the session of this browser; non-GET calls pass the Gate",
+      "Call a site backend with the session of this browser; non-GET calls pass the Gate, and in your own Chrome so does a GET whose address changes something (an unsubscribe, a confirm, a pay or a delete)",
       {
         in: {
           ...chromeWhere,
@@ -940,11 +1038,33 @@ export default defineManifest({
           headers: t.opt(t.rec(t.str())),
           body: t.opt(t.json()),
         },
-        out: { ...reopenOut, status: t.int(), headers: t.rec(t.str()), body: t.json() },
+        out: { ...reopenOut, status: t.opt(t.int()), headers: t.opt(t.rec(t.str())), body: t.opt(t.json()), heldId: t.opt(t.str()), act: t.opt(t.str()) },
         gate: { act: "post", when: "input.method != 'GET'" },
         ...local({ mcpName: "chrome_api", agent: { planMode: "blocked" } }),
       },
     ),
+    // ---- the four capabilities that do an act on a page or a screen (modules/computers/handlers/tools/guard.ts). Not tools: the acting tools above call them, after the browser side has said what the act is.
+    // Each takes a repeat key from the page's origin and path, the element's place in it, the turn and the step. The same key again answers that the act may have run, and does nothing.
+    // On an agent's own computer (and its profile in the Space browser) nothing is held: the owner's ruling is that agents use their computer freely. The act runs, is logged in the ledger, and is keyed.
+    // In the person's own Chrome the extension judges and holds (apps/chrome/src/agent/consequence.js), and chrome_send, chrome_send_pay and chrome_send_delete release a hold under its own gate act.
+    write("computers.act.apply", "Do an act on an agent's own computer: it runs, is logged, and is done once per key", {
+      in: applyIn,
+      out: applyOut,
+      idem: "key",
+      ...internal({ risk: "medium" }),
+    }),
+    outward("computers.chrome.send_pay", "Release a held payment in your own Chrome: the person approves it first (Gate, the pay act)", {
+      in: { ...chromeWhere, heldId: t.str() },
+      out: sendOut,
+      gate: "pay",
+      ...local({ mcpName: "chrome_send_pay", agent: { planMode: "blocked" }, deferred: true }),
+    }),
+    outward("computers.chrome.send_delete", "Release a held deletion in your own Chrome: the person approves it first (Gate, the delete act)", {
+      in: { ...chromeWhere, heldId: t.str() },
+      out: sendOut,
+      gate: "delete",
+      ...local({ mcpName: "chrome_send_delete", agent: { planMode: "blocked" }, deferred: true }),
+    }),
     read(
       "computers.chrome.sources",
       "List scripts, requests and storage a page uses (to work out backend calls for a recipe)",
@@ -1021,39 +1141,40 @@ export default defineManifest({
         y: t.int(),
         button: t.opt(t.enm("left", "right", "middle")),
         double: t.opt(t.bool()),
+        step,
       },
       out: { ok: t.bool() },
-      ...local({ mcpName: "screen_click", risk: "medium", idem: "none" }),
+      ...local({ mcpName: "screen_click", risk: "medium", gate: JUDGED }),
     }),
     write("computers.screen.move", "Move the pointer", {
       in: { ...optComp, x: t.int(), y: t.int() },
       out: { ok: t.bool() },
-      ...local({ mcpName: "screen_move", idem: "none", risk: "low" }),
+      ...local({ mcpName: "screen_move", idem: "none", risk: "low", gate: READS_ONLY }),
     }),
     write("computers.screen.drag", "Drag from one point to another", {
-      in: { ...optComp, fromX: t.int(), fromY: t.int(), toX: t.int(), toY: t.int() },
+      in: { ...optComp, fromX: t.int(), fromY: t.int(), toX: t.int(), toY: t.int(), step },
       out: { ok: t.bool() },
-      ...local({ mcpName: "screen_drag", idem: "none", risk: "medium" }),
+      ...local({ mcpName: "screen_drag", risk: "medium", gate: JUDGED }),
     }),
     write("computers.screen.type", "Type text on the desktop; secrets only as #Handle.field references", {
-      in: { ...optComp, text: t.str() },
+      in: { ...optComp, text: t.str(), step },
       out: { ok: t.bool() },
-      ...local({ mcpName: "screen_type", idem: "none", risk: "medium" }),
+      ...local({ mcpName: "screen_type", risk: "medium", gate: JUDGED }),
     }),
     write("computers.screen.key", "Press a key or combination", {
-      in: { ...optComp, combo: t.str({ examples: ["ctrl+l"] }) },
+      in: { ...optComp, combo: t.str({ examples: ["ctrl+l"] }), step },
       out: { ok: t.bool() },
-      ...local({ mcpName: "screen_key", idem: "none", risk: "medium" }),
+      ...local({ mcpName: "screen_key", risk: "medium", gate: JUDGED }),
     }),
     write("computers.screen.scroll", "Scroll at a point", {
       in: { ...optComp, x: t.int(), y: t.int(), dx: t.opt(t.int()), dy: t.int() },
       out: { ok: t.bool() },
-      ...local({ mcpName: "screen_scroll", idem: "none", risk: "low" }),
+      ...local({ mcpName: "screen_scroll", idem: "none", risk: "low", gate: READS_ONLY }),
     }),
     write("computers.screen.wait", "Wait a number of milliseconds", {
       in: { ...optComp, ms: t.int({ minimum: 50, maximum: 60000 }) },
       out: { ok: t.bool() },
-      ...local({ mcpName: "screen_wait", idem: "none", risk: "low" }),
+      ...local({ mcpName: "screen_wait", idem: "none", risk: "low", gate: READS_ONLY }),
     }),
 
     // ---- Files tools (the agent Files folder is mounted as ~/Vyre; one copy, no sync)

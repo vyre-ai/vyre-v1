@@ -1,4 +1,4 @@
-export type LogErrorCode = "bad_event" | "wrong_space" | "log_closed" | "idem_conflict" | "bad_key" | "internal";
+export type LogErrorCode = "bad_event" | "wrong_space" | "log_closed" | "idem_conflict" | "may_have_run" | "bad_key" | "internal";
 
 export class LogError extends Error {
   code: LogErrorCode;

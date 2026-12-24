@@ -5,6 +5,7 @@
 // What an install applied is kept in kits_applied (item, hash, undo step), so an update and a rollback are the same diff between what is applied and what the target version wants.
 // Built-in and folder Kits come from the KitSource the host passes to configureKits; published versions are stored whole in kits_version.
 // @reads ../migrations/0001_kits.sql
+// @reads ../migrations/0002_kits_spent.sql
 
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import type { ErrorCode } from "../../../packages/contracts/src/types.ts";
@@ -14,6 +15,10 @@ import { fail as hostFail } from "../../../host/src/routes/errors.ts";
 import { registry } from "../../../generated/registry.ts";
 import { validate } from "../../../packages/contracts/src/jsonschema.ts";
 import { parseSkill } from "../../../lib/skill-md.ts";
+import { codeStepsOf } from "../../../lib/kit-card.ts";
+import { checkFileStep, FILE_STEP_CALLS, isFileStep, runFileStep } from "./steps.ts";
+import { stillThere } from "./still-there.ts";
+import { canonical as sealCanonical, sha256b64 } from "../../../kernel/src/seal/index.ts";
 
 export type KitChannel = "stable" | "beta";
 export type ContentType = "ui" | "structure" | "steps" | "tools";
@@ -80,6 +85,17 @@ export interface SpaceTest {
 
 export type KitTest = ScriptTest | SpaceTest;
 
+/** How a ready-made Kit is shown before anyone adds it, in plain words. */
+export interface KitOffer {
+  title: string;
+  summary: string;
+  /** words a company of this kind tends to have in its name; a match lists the Kit first */
+  words: string[];
+  /** the first thing to do once it is added, and the record type it opens */
+  first: string;
+  type: string;
+}
+
 export interface KitManifest {
   key: string;
   title: string;
@@ -87,6 +103,8 @@ export interface KitManifest {
   version: string;
   channel: KitChannel;
   description?: string;
+  /** Set on a Kit that is offered to companies as ready-made; a Kit without it (the Default Kit) is never offered. */
+  offer?: KitOffer;
   items: KitItem[];
   scripts?: KitScript[];
   tests?: KitTest[];
@@ -382,6 +400,15 @@ export function forbiddenCap(cap: string): boolean {
 }
 
 /** Checks a manifest read from a Kit folder. Returns the Kit or every problem, each a sentence naming the path. */
+function offerOf(v: unknown): KitOffer | null {
+  if (!isObj(v)) return null;
+  const { title, summary, words, first, type } = v;
+  const say = (x: unknown, max: number): x is string => typeof x === "string" && x.trim() !== "" && x.length <= max;
+  if (!say(title, 80) || !say(summary, 200) || !say(first, 60) || !say(type, 60)) return null;
+  if (!Array.isArray(words) || words.length > 20 || !words.every((w) => say(w, 30))) return null;
+  return { title, summary, words: [...(words as string[])], first, type };
+}
+
 export function checkKit(raw: unknown): { kit: KitManifest; problems: [] } | { kit: null; problems: string[] } {
   const problems: string[] = [];
   const bad = (path: string, message: string): void => {
@@ -396,6 +423,8 @@ export function checkKit(raw: unknown): { kit: KitManifest; problems: [] } | { k
   if (raw.channel !== undefined && raw.channel !== "stable" && raw.channel !== "beta") bad("channel", "stable or beta");
   if (raw.description !== undefined && (typeof raw.description !== "string" || raw.description.length > 300))
     bad("description", "a sentence of at most 300 characters");
+  const offer = raw.offer === undefined ? undefined : offerOf(raw.offer);
+  if (offer === null) bad("offer", "a title, a summary, words, the first thing to do and its record type");
 
   const stepOf = (v: unknown, path: string): KitStep | undefined => {
     if (v === undefined) return undefined;
@@ -406,6 +435,13 @@ export function checkKit(raw: unknown): { kit: KitManifest; problems: [] } | { k
     if (forbiddenCap(v.cap)) {
       bad(path, `${v.cap} cannot be used by a Kit`);
       return undefined;
+    }
+    if (isFileStep({ cap: v.cap })) {
+      const file = checkFileStep(v.input);
+      if (file.problem !== null) {
+        bad(path, file.problem);
+        return undefined;
+      }
     }
     return { cap: v.cap, input: (v.input ?? {}) as Record<string, unknown> };
   };
@@ -572,6 +608,7 @@ export function checkKit(raw: unknown): { kit: KitManifest; problems: [] } | { k
     version: raw.version as string,
     channel: (raw.channel as KitChannel | undefined) ?? "stable",
     ...(typeof raw.description === "string" ? { description: raw.description } : {}),
+    ...(offer ? { offer } : {}),
     items,
     ...(scripts.length ? { scripts } : {}),
     ...(tests.length ? { tests } : {}),
@@ -591,6 +628,8 @@ export interface InstallSheet {
   plugins: string[];
   connections: string[];
   agents: string[];
+  /** the code steps an approval of this Kit can clear, each by name or by a hash of its content (lib/kit-card.ts): exactly what the approver saw */
+  codeSteps: string[];
   problems: SheetProblem[];
 }
 
@@ -628,8 +667,8 @@ export function sheetOf(kit: KitManifest): InstallSheet {
     for (const c of Object.values((i["config"] as Record<string, string> | undefined) ?? {}))
       if (/^#[A-Za-z0-9_]+/.test(c)) vault.add(c.split(".")[0]!);
     for (const t of it.tools ?? []) tools.add(t);
-    if (it.apply) tools.add(it.apply.cap);
-    if (it.undo) tools.add(it.undo.cap);
+    for (const step of [it.apply, it.undo])
+      if (step) for (const cap of isFileStep(step) ? FILE_STEP_CALLS : [step.cap]) tools.add(cap);
     if (it.type === "record_type") types.add(it.recordType ?? it.key);
     for (const d of it.networkDomains ?? []) domains.add(d);
     for (const v of it.vaultNames ?? []) vault.add(v);
@@ -647,6 +686,7 @@ export function sheetOf(kit: KitManifest): InstallSheet {
     plugins: sort(plugins),
     connections: sort(connections),
     agents: sort(agents),
+    codeSteps: codeStepsOf(kit.items, (v) => sha256b64(sealCanonical(v)).slice(0, 22)),
     problems: [],
   };
 }
@@ -725,6 +765,8 @@ export async function storeVersion(ctx: Ctx, kitId: string, kit: KitManifest, by
 
 /** Kits already registered as resources by this process; the host's ensure is idempotent, this only saves asking again. */
 const registered = new Set<string>();
+// read from the shipped catalog, not from a stored version: a company that already holds this version is offered it too
+const offers = new Map<string, KitOffer>();
 async function registerResource(kitId: string): Promise<void> {
   const r = configured?.resources;
   if (!r || registered.has(kitId)) return;
@@ -743,6 +785,7 @@ export async function ensureCatalog(ctx: Ctx): Promise<void> {
       continue;
     }
     const kit = checked.kit;
+    if (kit.offer) offers.set(kit.key, kit.offer);
     let row = one(ctx, "SELECT * FROM kits_kit WHERE key = ?", kit.key);
     if (!row) {
       const id = nid(ctx, "kit"),
@@ -783,6 +826,7 @@ export interface KitOut {
   channel: KitChannel;
   installed: boolean;
   contents: ContentType[];
+  offer?: KitOffer;
 }
 
 export function kitOut(ctx: Ctx, k: KitRow): KitOut {
@@ -797,6 +841,7 @@ export function kitOut(ctx: Ctx, k: KitRow): KitOut {
     channel: k.channel,
     installed: k.installedVersion !== null,
     contents: vr ? contentsOf(parseManifest(vr)) : [],
+    ...(offers.has(k.key) ? { offer: offers.get(k.key)! } : {}),
   };
 }
 
@@ -875,7 +920,7 @@ async function sheetProblems(ctx: Ctx, kit: KitManifest): Promise<SheetProblem[]
   for (const it of kit.items) {
     for (const which of ["apply", "undo"] as const) {
       const step = it[which];
-      if (!step) continue;
+      if (!step || isFileStep(step)) continue; // a file step is the Kit's own, its input is checked with the format
       const def = caps.get(step.cap);
       const add = (message: string): void => {
         out.push({ item: it.key, step: which, cap: step.cap, input: step.input, message });
@@ -1090,6 +1135,10 @@ async function ensureTypes(ctx: Ctx, step: KitStep): Promise<{ step: KitStep | n
 
 /** The record types an apply step found already there (the manifest seeds the Default Kit's note_board). */
 async function runStep(ctx: Ctx, step: KitStep): Promise<string[]> {
+  if (isFileStep(step)) {
+    await runFileStep(ctx, step.input);
+    return [];
+  }
   const { step: run, reused } = await ensureTypes(ctx, step);
   // the step is a capability the Kit's author chose: it runs with the installer's own standing (asCaller), never as this module's code
   if (run !== null) await ctx.call(run.cap as never, run.input, { asCaller: true });
@@ -1110,7 +1159,26 @@ function undoWithout(undo: KitStep | undefined, reused: string[]): KitStep | nul
   return { cap: undo.cap, input: { ...undo.input, ops, ...(confirm !== undefined ? { confirm } : {}) } };
 }
 
-/** Applies a diff. Adds and changes run in manifest order, removals after them in reverse order of installing. A failure undoes the items added in this run. */
+/**
+ * A step that was tried and did not stick has used up its repeat key: the door answers that key with "may already have gone through" (K8, which stays as strict as it is),
+ * or with the stored result of a step the Kit has since undone. So the next attempt asks under a new key, counted here per item.
+ */
+function keyed(ctx: Ctx, kitId: string, item: string, step: KitStep): KitStep {
+  const n = num(one(ctx, "SELECT n FROM kits_spent WHERE kit_id = ? AND item_key = ?", kitId, item)?.n);
+  const key = step.input["idempotencyKey"];
+  return n === 0 || typeof key !== "string" ? step : { cap: step.cap, input: { ...step.input, idempotencyKey: `${key}.try${n}` } };
+}
+
+function spend(ctx: Ctx, kitId: string, item: string): void {
+  if (one(ctx, "SELECT n FROM kits_spent WHERE kit_id = ? AND item_key = ?", kitId, item))
+    ctx.db.run("UPDATE kits_spent SET n = n + 1 WHERE kit_id = ? AND item_key = ?", kitId, item);
+  else ctx.db.run("INSERT INTO kits_spent (kit_id, item_key, n) VALUES (?, ?, 1)", kitId, item);
+}
+
+/**
+ * Applies a diff. Adds and changes run in manifest order, removals after them in reverse order of installing. A failure undoes the items added in this run.
+ * An added item that cannot be undone (an agent, a form, a journey) stays and is written down, so the next attempt does the rest and never makes it twice.
+ */
 async function applyChanges(ctx: Ctx, kitId: string, target: KitManifest, verb: string): Promise<void> {
   const { changes, hashes } = await diffTo(ctx, kitId, target);
   const appliedBefore = new Map(appliedOf(ctx, kitId).map((a) => [a.key, a.undo] as const));
@@ -1119,36 +1187,61 @@ async function applyChanges(ctx: Ctx, kitId: string, target: KitManifest, verb: 
   for (const c of changes) {
     try {
       if (c.op === "remove") {
-        if (c.item.undo) await runStep(ctx, c.item.undo);
+        if (c.item.undo) await runStep(ctx, keyed(ctx, kitId, c.item.key, c.item.undo));
       } else if (c.item.apply) {
-        const reused = await runStep(ctx, c.item.apply);
+        const reused = await runStep(ctx, keyed(ctx, kitId, c.item.key, c.item.apply));
         if (c.op === "add") undoOf.set(c.item.key, undoWithout(c.item.undo, reused));
       }
       done.push(c);
     } catch (e) {
+      spend(ctx, kitId, c.item.key);
+      let stayed = false;
       for (const d of [...done].reverse()) {
-        const u = undoOf.get(d.item.key) ?? d.item.undo;
-        if (d.op !== "add" || !u) continue;
-        try {
-          await runStep(ctx, u);
-        } catch (u) {
-          ctx.log.warn("kits: undo after a failed install failed", {
-            item: d.item.key,
-            error: u instanceof Error ? u.message : String(u),
-          });
+        if (d.op !== "add") continue;
+        const u = undoOf.has(d.item.key) ? undoOf.get(d.item.key) : d.item.undo;
+        let undone = false;
+        if (u)
+          try {
+            await runStep(ctx, keyed(ctx, kitId, d.item.key, u));
+            undone = true;
+          } catch (u) {
+            ctx.log.warn("kits: undo after a failed install failed", {
+              item: d.item.key,
+              error: u instanceof Error ? u.message : String(u),
+            });
+          }
+        if (undone) spend(ctx, kitId, d.item.key);
+        else {
+          stayed = true;
+          ctx.db.run(
+            "INSERT INTO kits_applied (kit_id, item_key, item_hash, undo, at) VALUES (?, ?, ?, ?, ?)",
+            kitId,
+            d.item.key,
+            hashes.get(d.item.key) ?? "",
+            u ? JSON.stringify(u) : null,
+            ctx.now(),
+          );
         }
       }
-      // the ledger is written only after every step worked, so a failed run leaves it as it was: a retry re-applies what this run already did
+      // otherwise the ledger is written only after every step worked, so a failed run leaves it as it was
+      const left = stayed || (verb === "install" && appliedBefore.size > 0);
       const msg =
         (e as { error?: { message?: unknown } } | null)?.error?.message ??
         (e instanceof Error ? e.message : "The step failed.");
       const code = (e as { error?: { code?: unknown } } | null)?.error?.code;
       const why = (e as { error?: { details?: unknown } } | null)?.error?.details;
       ctx.log.warn(`kits: ${verb} failed`, { kitId, item: c.item.key, code: typeof code === "string" ? code : "" });
+      const said = String(msg).slice(0, 200).trimEnd();
       fail(
         ctx,
         "validation.precondition_failed",
-        `Could not ${verb} "${c.item.title}": ${String(msg).slice(0, 200)} Nothing was left half installed.`,
+        `Could not ${verb} "${c.item.title}": ${/[.!?]$/.test(said) ? said : `${said}.`} ${
+          !left
+            ? "Nothing was left half installed."
+            : verb === "install"
+              ? "What was already added stays. Press Add again to finish."
+              : "What was already added stays. Try again to finish."
+        }`,
         { item: c.item.key, ...(why !== undefined ? { step: why } : {}) },
       );
     }
@@ -1197,16 +1290,45 @@ async function applyChanges(ctx: Ctx, kitId: string, target: KitManifest, verb: 
   }
 }
 
+/** Before a next press: what an earlier one wrote down as staying, and somebody has deleted since, is forgotten, so it is made again. */
+async function forgetGone(ctx: Ctx, kitId: string, target: KitManifest): Promise<void> {
+  const items = new Map(target.items.map((i) => [i.key, i] as const));
+  const call = (cap: string, input: unknown): Promise<unknown> => ctx.call(cap as never, input as never, { asCaller: true });
+  for (const a of appliedOf(ctx, kitId)) {
+    const step = items.get(a.key)?.apply;
+    if (!step || (await stillThere(call, step))) continue;
+    ctx.db.run("DELETE FROM kits_applied WHERE kit_id = ? AND item_key = ?", kitId, a.key);
+    spend(ctx, kitId, a.key);
+  }
+}
+
+/** One install of a Kit at a time: a second press waits for the first and then hears that the Kit is there. */
+const installing = new Map<string, Promise<unknown>>();
+
 async function install(ctx: Ctx, input: unknown): Promise<{ kit: KitOut }> {
+  const kitId = str(rec(ctx, input)["kitId"]);
+  const go = (): Promise<{ kit: KitOut }> => installNow(ctx, input);
+  // the press before it may have failed: this one runs all the same
+  const turn = (installing.get(kitId) ?? Promise.resolve()).then(go, go);
+  installing.set(kitId, turn);
+  try {
+    return await turn;
+  } finally {
+    if (installing.get(kitId) === turn) installing.delete(kitId);
+  }
+}
+
+async function installNow(ctx: Ctx, input: unknown): Promise<{ kit: KitOut }> {
   const o = rec(ctx, input);
   if (o.accepted !== true) fail(ctx, "validation.bad_input", "Confirm the install sheet first.", { field: "accepted" });
   await ensureCatalog(ctx);
   const k = mustKit(ctx, reqStr(ctx, o, "kitId"));
   if (k.installedVersion !== null)
-    fail(ctx, "validation.precondition_failed", `${k.title} is already installed (${k.installedVersion}). Use update.`);
+    fail(ctx, "validation.precondition_failed", `${k.title} is already added (version ${k.installedVersion}).`);
   const head = headOf(ctx, k.id, k.channel);
   if (!head) fail(ctx, "validation.precondition_failed", "This Kit has no published version yet.");
   const target = parseManifest(head);
+  await forgetGone(ctx, k.id, target);
   await applyChanges(ctx, k.id, target, "install");
   const now = ctx.now();
   ctx.db.run(

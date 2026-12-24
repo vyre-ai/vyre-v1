@@ -1,0 +1,1 @@
+- In a project's main chat, a thread now shows under the last message said before it began. Pause and Huddle stand clearly in the bar, the project's lead is marked in the message box, and the line above the box names each agent once.

@@ -193,7 +193,7 @@ test("ruling 74: a key no folder claims is decided by the Space owner, even when
     "the owner is the one decider",
   );
   assert.equal(out.request.folderId, undefined);
-  // the owner asking for their own key has nobody else to decide: it is made for them now (meier-setup finding 1; it was refused before)
+  // the owner asking for their own key has nobody else to decide: it is made for them now (larkin-setup finding 1; it was refused before)
   const own = world({
     owners: [],
     admins: [],
@@ -989,11 +989,11 @@ test("an outside agent's request (handleOnly) gets the key's name and no Use; th
 
 test("a request addressed to one teammate goes to that person alone, never to the folder's managers; not to yourself (lane l-agentdm)", async () => {
   const w = world({ managers: { [FOLDER]: ["usr_mira", "usr_noah"] } });
-  const out = await ask(w, "agt_helper", { to: "usr_rubab" });
+  const out = await ask(w, "agt_helper", { to: "usr_rhoda" });
   outputOk("vault.request", out);
   assert.deepEqual(
     w.called("tasks.create").map((t) => t.input["assigned"]),
-    [{ kind: "person", id: "usr_rubab" }],
+    [{ kind: "person", id: "usr_rhoda" }],
   );
   const self = world({ managers: { [FOLDER]: ["usr_mira"] } });
   assert.equal(
@@ -1097,7 +1097,7 @@ test("15 Nov: a folder the caller cannot see answers fulfil with the same words 
   assert.equal(real, above);
 });
 
-test("a person who manages the folder asks nobody: the item is made at once with its fields empty, the answer says so, no card and no task (meier-setup finding 1)", async () => {
+test("a person who manages the folder asks nobody: the item is made at once with its fields empty, the answer says so, no card and no task (larkin-setup finding 1)", async () => {
   // the requester is the folder's only manager: this was a 422 "Nobody can decide this request"
   const only = world({ managers: { [FOLDER]: ["usr_mira"] }, owners: [], admins: [] });
   const out = await handlers["vault.request"](only.as("usr_mira"), {
@@ -1146,7 +1146,7 @@ test("a person who manages the folder asks nobody: the item is made at once with
   assert.equal(owner.called("vault.item.put")[0]!.input["folderId"], "vfd_mine", "no folder named: their own Mine");
 });
 
-test("a person who does not manage the folder still asks its managers; an agent still asks, even for a manager's Space (meier-setup finding 1)", async () => {
+test("a person who does not manage the folder still asks its managers; an agent still asks, even for a manager's Space (larkin-setup finding 1)", async () => {
   const w = world({ managers: { [FOLDER]: ["usr_mira"] } });
   const out = await handlers["vault.request"](w.as("usr_member"), {
     name: "Dana_Lawmatics",

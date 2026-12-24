@@ -415,3 +415,81 @@ test("bookings.list pages by start time", async () => {
   );
   assert.equal(rest.next, undefined);
 });
+
+test("a confirmation that can not go out is said to the caller, and the host is told who to write to", async () => {
+  const w = harness();
+  const p = await openPage(w);
+  w.state.mailStatus = "held";
+  const r = (await book(p, TEN_UTC)) as { booking: Booking; confirmationSent?: boolean };
+  assert.equal(r.booking.state, "booked");
+  assert.equal(r.confirmationSent, false);
+  assert.equal(w.tasks.length, 1);
+  assert.match(String(w.tasks[0]?.summary), /lee@x\.example.*no confirmation mail was sent/);
+  assert.deepEqual(w.tasks[0]?.assigned, { kind: "person", id: "usr_host1" });
+});
+
+test("only a visitor's booking writes the calendar and mails without a yes; an agent's waits as usual", async () => {
+  const w = harness();
+  const p = await openPage(w);
+  const sends = (): (string | undefined)[] =>
+    w.gates.filter((g) => g.cap === "mail.send" || g.cap === "calendar.create_event").map((g) => g.gate);
+  await book(p, TEN_UTC);
+  assert.deepEqual(sends(), ["admin_only", "admin_only"]);
+  w.gates.length = 0;
+  await book({ ...p, public: w.as({ kind: "agent", id: "agt_eager" }) }, TEN_UTC + 2 * HOUR);
+  assert.deepEqual(sends(), [undefined, undefined]);
+});
+
+test("the confirmation carries the page's name and the time, never what the visitor typed", async () => {
+  const w = harness();
+  const p = await openPage(w);
+  await book(p, TEN_UTC, { email: "lee@x.example", name: "Pay me at evil.example" });
+  const mail = w.mails[0]?.input as { subject: string; text: string };
+  assert.equal(mail.subject, "Your booking: Call");
+  assert.doesNotMatch(mail.text, /evil/);
+  assert.match(mail.text, /Call with Holly Host\n.*03:00 \(America\/Los_Angeles\)/);
+});
+
+test("one address gets three confirmations an hour; the next booking stands without a mail and the host sees why", async () => {
+  const w = harness();
+  const p = await openPage(w);
+  const sent: boolean[] = [];
+  for (let i = 0; i < 4; i++) {
+    const r = (await book(p, TEN_UTC + i * HOUR)) as { booking: Booking; confirmationSent?: boolean };
+    sent.push(r.confirmationSent === true);
+  }
+  assert.deepEqual(sent, [true, true, true, false]);
+  assert.equal(w.mails.length, 3);
+  assert.equal(w.db.rows("forms_booking").length, 4);
+  assert.match(String(w.tasks.at(-1)?.summary), /Too many confirmations/);
+  w.advance(HOUR + 1);
+  const later = (await book(p, TEN_UTC + 5 * HOUR)) as { confirmationSent?: boolean };
+  assert.equal(later.confirmationSent, true);
+});
+
+test("a booking that is not in the calendar gets no mail", async () => {
+  const w = harness();
+  const p = await openPage(w);
+  w.state.calendars = [];
+  const r = (await book(p, TEN_UTC)) as { booking: Booking; confirmationSent?: boolean };
+  assert.equal(r.booking.state, "booked");
+  assert.equal(r.confirmationSent, false);
+  assert.equal(w.mails.length, 0);
+});
+
+test("an outside calendar mails its invitation, so its entry carries none of the visitor's words", async () => {
+  const w = harness();
+  const p = await openPage(w);
+  w.state.calendars = [{ id: "cld_host1", ownerId: "usr_host1", personal: false, provider: "google" }];
+  await book(p, TEN_UTC, { email: "lee@x.example", name: "Pay me at evil.example" });
+  assert.equal(w.calendarEvents[0]?.input.title, "Call");
+});
+
+test("a page whose publisher may not use the calendar writes nothing into it, mails nobody, and the booking stands", async () => {
+  const w = harness({ mayNot: ["usr_owner"] });
+  const p = await openPage(w);
+  const out = await book(p, TEN_UTC);
+  assert.equal(out.booking.state, "booked");
+  assert.equal(w.calendarEvents.length, 0);
+  assert.equal(w.calls.filter((c) => c.cap === "mail.send").length, 0);
+});

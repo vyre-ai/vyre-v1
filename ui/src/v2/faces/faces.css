@@ -1,0 +1,31 @@
+/* Agent faces (ui/src/v2/faces). Every face host carries the class v2-faces; colours come from the shared tokens except the faces' own body colours, which are the same in light and dark. */
+.v2-faces{display:inline-block;vertical-align:middle;flex:none;line-height:0;position:relative;--vf-ring:var(--main);--vf-line:var(--vf-l)}
+.v2-faces:is([data-theme=dark],[data-theme=dark] *){--vf-line:var(--vf-d)}
+.v2-faces .vf-svg{display:block;overflow:visible;--b:var(--b0);--s:var(--s0);--d:var(--d0);--k:var(--k0);--vf-line:var(--vf-l)}
+.v2-faces .vf-svg:is([data-theme=dark] *){--vf-line:var(--vf-d)}
+.v2-faces .b{fill:var(--b)}.v2-faces .s{fill:var(--s)}.v2-faces .d{fill:var(--d)}.v2-faces .k{fill:var(--k)}
+.v2-faces .ds{fill:none;stroke:var(--d);stroke-linecap:round}
+.v2-faces .ks{fill:none;stroke:var(--k);stroke-linecap:round;stroke-linejoin:round}
+.v2-faces .sh{fill:#000;opacity:.12} /* standard-ok: the face's own soft shadow, the same in light and dark */
+.v2-faces .tl{fill:#fff;opacity:.11} /* standard-ok: the face's own highlight, the same in light and dark */
+.v2-faces .vf-tr{fill:none;stroke:var(--vf-line);stroke-opacity:.24;stroke-width:1.5px}
+.v2-faces .vf-arc{fill:none;stroke:var(--vf-line);stroke-width:1.6px;stroke-linecap:round}
+.v2-faces .vf-sp{transform-origin:50px 50px;animation:vf-spin 2.4s linear infinite}
+@keyframes vf-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.v2-faces .vf-sp{animation:none}}
+html[data-vf-still] .v2-faces .vf-sp{animation:none}
+
+/* a stack of faces: up to three, each ringed in the surface colour, then +N */
+.v2-faces.vf-stack{display:inline-flex;align-items:center;flex:none;vertical-align:middle}
+.v2-faces.vf-stack>.v2-faces{border-radius:50%;box-shadow:0 0 0 2px var(--main);margin-left:calc(var(--vf-s) * -.2)}
+.v2-faces.vf-stack>.v2-faces:first-child{margin-left:0}
+.v2-faces.vf-stack>.vf-more{display:inline-flex;align-items:center;justify-content:center;width:var(--vf-s);height:var(--vf-s);border-radius:50%;background:var(--sel);color:var(--ink2);box-shadow:0 0 0 2px var(--main);margin-left:calc(var(--vf-s) * -.2);font:600 calc(var(--vf-s) * .4)/1 var(--font)}
+
+/* the small working dot: beside a line that says something is being worked on */
+.v2-faces.vf-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--vf-line);vertical-align:middle;flex:none;animation:vf-pulse 1.6s ease-in-out infinite;--vf-line:var(--vf-l,var(--live))}
+.v2-faces.vf-dot:is([data-theme=dark] *){--vf-line:var(--vf-d,var(--live))}
+@keyframes vf-pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.v2-faces.vf-dot{animation:none}}
+html[data-vf-still] .v2-faces.vf-dot{animation:none}
+
+.v2-faces.vf-lab{color:var(--ink2)}

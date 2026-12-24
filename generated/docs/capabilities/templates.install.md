@@ -11,7 +11,7 @@ Install a template (install sheet shown first)
 | Grant level | edit |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when kits.brings_code(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

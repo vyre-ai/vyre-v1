@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { findChromium, launch, site } from "../apps/chrome/tests/e2e/rig.ts";
+import { RECORDING } from "../apps/chrome/src/ui/recording.js";
 import { changeWords, normalize } from "../modules/automations/handlers/watches.ts";
 import { AGENTS, LAB, lab, openPanelFor, shootAll } from "../apps/chrome/tests/e2e/show-watch.ts";
 
@@ -46,7 +47,7 @@ test(
         "people.list": () => ({
           people: [
             { id: "usr_me", name: "Me" },
-            { id: "usr_aliza", name: "Aliza" },
+            { id: "usr_alina", name: "Alina" },
           ],
           channels: [{ id: "chn_mkt", threadId: "thr_mkt", name: "marketing" }],
           me: "usr_me",
@@ -146,10 +147,10 @@ test(
       await panel.click("#menu .mi:has-text('Every 15 minutes')");
       await shootAll(r, panel, "chrome2b-watch-sheet-picked");
       await panel.click('[data-a="wTell"]');
-      await panel.click('[data-a="wTellPerson"][data-k="usr_aliza"]');
+      await panel.click('[data-a="wTellPerson"][data-k="usr_alina"]');
       await panel.click('[data-a="wTellThread"][data-k="thr_mkt"]');
       assert.equal(await panel.$('[data-a="wTellPerson"][data-k="usr_me"]'), null);
-      assert.match((await panel.textContent('[data-a="wTell"]')) ?? "", /Also Aliza and #marketing/);
+      assert.match((await panel.textContent('[data-a="wTell"]')) ?? "", /Also Alina and #marketing/);
       await panel.click('[data-a="wGoal"]');
       assert.equal(
         await panel.getAttribute('[data-a="wGoalPick"][data-k="gol_lab8"]', "aria-checked"),
@@ -160,7 +161,7 @@ test(
       await shootAll(r, panel, "chrome2b-watch-sheet-tell-goal");
       await panel.click('[data-a="wStart"]');
       await panel.waitForSelector(".rowh");
-      assert.deepEqual(r.callsTo("automations.watches.save")[0]!.input.tell, ["usr_aliza"]);
+      assert.deepEqual(r.callsTo("automations.watches.save")[0]!.input.tell, ["usr_alina"]);
       assert.deepEqual(r.callsTo("automations.watches.save")[0]!.input.tellThreads, ["thr_mkt"]);
       assert.equal(r.callsTo("automations.watches.save")[0]!.input.goalId, "gol_lab8");
       const w = store[0];
@@ -227,7 +228,9 @@ test("recording and watching are off on a site that is never sent", { skip: !fou
     await panel.click('[data-a="back"]');
     await panel.click('[data-a="more"]');
     assert.equal(await panel.getAttribute("#menu .mi:has-text('Watch this page')", "aria-disabled"), "true");
-    assert.equal(await panel.getAttribute("#menu .mi:has-text('Show Vyre how')", "aria-disabled"), "true");
+    // switched off, there is no button at all; switched on, it is there and greyed out on this site
+    if (RECORDING) assert.equal(await panel.getAttribute("#menu .mi:has-text('Show Vyre how')", "aria-disabled"), "true");
+    else assert.equal(await panel.$("#menu .mi:has-text('Show Vyre how')"), null);
     const res = await panel.evaluate(
       async () =>
         new Promise((resolve) =>
@@ -237,7 +240,7 @@ test("recording and watching are off on a site that is never sent", { skip: !fou
           ),
         ),
     );
-    assert.equal((res as any).error?.code, "never_site", JSON.stringify(res));
+    assert.equal((res as { error?: { code?: string } }).error?.code, RECORDING ? "never_site" : "recording_off", JSON.stringify(res));
     const watch = await panel.evaluate(
       async () =>
         new Promise((resolve) =>

@@ -1,6 +1,6 @@
 # mounts.engine_folders
 
-System: the folders on their own computers a person mounted into this Space (local mounts they added), with the path on the computer, for that person's CLI engine
+System: local folders a person mounted, with their paths, for their CLI engine
 
 | | |
 |---|---|

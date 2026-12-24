@@ -4,6 +4,9 @@ import type { Handlers } from './handlers.ts';
 
 /** Example answers: the first example output of each capability (used when the host serves a stub module). */
 export const handlers: Handlers<HandlerCtx> = {
+  "license.activate": async () => ({"state":"none"} as unknown) as never,
+  "license.install": async () => ({"state":"none"} as unknown) as never,
+  "license.status": async () => ({"customer":"example","expiresAt":1760000000000,"features":["example"],"graceDaysLeft":1,"lastTry":{"at":1760000000000,"ok":true,"text":"example"},"notice":"example","seats":1,"sends":"example","spaceKey":"example","state":"none"} as unknown) as never,
   "settings.contact.status": async () => ({"email":{"canVerify":true,"pending":true,"verified":true},"phone":{"canVerify":true,"pending":true,"verified":true}} as unknown) as never,
   "settings.contact.verify_confirm": async () => ({"verified":true} as unknown) as never,
   "settings.contact.verify_start": async () => ({"expiresAt":1,"sent":true,"verified":true} as unknown) as never,

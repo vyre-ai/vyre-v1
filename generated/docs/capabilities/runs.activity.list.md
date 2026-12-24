@@ -67,6 +67,13 @@ type Out = {
       updatedAt: number;
       usdMicros: number;
     }>;
+  inPrivateChats?: Array<{
+      runId: string;
+      agentId?: string;
+      agentName?: string;
+      startedAt: number;
+      usdMicros: number;
+    }>;
 };
 ```
 
@@ -87,6 +94,15 @@ type Out = {
     "scope": "mine"
   },
   "output": {
+    "inPrivateChats": [
+      {
+        "agentId": "example",
+        "agentName": "example",
+        "runId": "run_a1b2c3",
+        "startedAt": 1760000000000,
+        "usdMicros": 1
+      }
+    ],
     "rows": [
       {
         "kind": "turn",

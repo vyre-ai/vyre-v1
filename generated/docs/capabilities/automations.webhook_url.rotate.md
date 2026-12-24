@@ -11,7 +11,7 @@ Rotate the secret in the webhook URL; the old URL stops working
 | Grant level | manage |
 | Risk | high |
 | Resource | automation (/automationId) |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

@@ -67,9 +67,24 @@ export interface BrowserToolCall {
   seenFrom?: string;
   /** Who holds the controls as the module's table says (null: nobody). browserd takes on a person it did not know (it restarted); "nobody" never releases a takeover on this path. */
   hold?: string | null;
+  /** The chat the call is made in, kept with a tab it opens or works in (agent_tabs). */
+  thread?: string;
+}
+
+/** One tab the agent opened in its profile (browserd tidy.ts says which, and why it stays). */
+export interface BrowserTab {
+  id: string;
+  url: string;
+  title: string;
+  used: number;
+  thread?: string;
+  stays?: "watched" | "typed" | "in_front" | "busy" | "held";
+  closesAt?: number;
 }
 
 export interface SpaceBrowser {
+  /** The tabs the agent opened in its profile. Never starts the service or a browser. */
+  tabs?(profileId: string): Promise<BrowserTab[]>;
   /**
    * Start the profile's browser now, with no page asked of it, so the first call of the agent's turn finds it up (lead, 19 Nov: warm before asked). Best effort for the caller to throw away: it can fail
    * (no room in the service, the service not up) and nothing depends on it. A service without it is simply not warmed.

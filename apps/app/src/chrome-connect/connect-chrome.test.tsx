@@ -23,10 +23,10 @@ test("only a well-formed 64 character hash is taken from the address", () => {
 
 test("the first frame offers Connect and Not now and names the Space and the person", () => {
   const html = renderToStaticMarkup(
-    <ConnectChromeScreen call={async () => ({})} hash={`#challenge=${H}`} spaceName="Northwind" me="Imran Ibarra" />,
+    <ConnectChromeScreen call={async () => ({})} hash={`#challenge=${H}`} spaceName="Northwind" me="Ilian Ibarra" />,
   );
   assert.match(html, /Connect Chrome to Northwind/);
-  assert.match(html, /Imran Ibarra/);
+  assert.match(html, /Ilian Ibarra/);
   assert.ok(html.includes('data-testid="chrome-connect"') && html.includes('data-testid="chrome-decline"'));
 });
 
@@ -80,7 +80,7 @@ async function open(o: { fail?: boolean } = {}) {
         call={call}
         hash={`#challenge=${H}`}
         spaceName="Northwind"
-        me="Imran"
+        me="Ilian"
         win={win}
         onDone={() => done.push("done")}
         setTimer={(f) => timers.push(f)}

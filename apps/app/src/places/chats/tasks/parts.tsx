@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Avatar } from "../../../../../../ui/src/Avatar/index.tsx";
 import { menuTrigger } from "../../../../../../ui/src/Menu/index.tsx";
+import { isKeyAsk } from "../../../../../../lib/key-command.ts";
 import { injectCss } from "../../../../../../ui/src/theme/css.ts";
 import { StatusDot } from "../../../../../../ui/src/TaskPage/StatusDot.tsx";
 import type { ActivityStore, LiveTurn, TurnStreams } from "../../../shell/session/turn-streams.ts";
@@ -447,10 +448,10 @@ export const NeedLine = memo(function NeedLine({ item, env }: { item: NeedItem; 
         ? ((t.reviewer ?? t.approver)?.id ?? t.createdBy)
         : t.createdBy;
   const who: Who = { kind: by.startsWith("agt_") ? "agent" : "person", id: by };
-  // a team task is taken first; a held act is approved here; anything else opens, where its move is
+  // a team task is taken first; a held act is approved here; anything else opens, where its move is. A saved key opens too: the yes is given on the card that shows the whole command and folder
   const primary = canTake(t)
     ? { key: "take", label: "Take" }
-    : t.kind === "approve"
+    : t.kind === "approve" && !isKeyAsk(t)
       ? { key: "approve", label: "Allow" }
       : { key: "open", label: "Open" };
   const step =

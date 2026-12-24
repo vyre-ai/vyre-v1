@@ -47,7 +47,7 @@ export function snapshot(): AccessSnapshot {
 
 let seq = 0;
 /** A stored event as the log would hold it (payload JSON bytes). */
-export function logged(o: Partial<StoredEvent> & { type: string; payload?: unknown }): StoredEvent {
+export function logged(o: Partial<Omit<StoredEvent, "payload">> & { type: string; payload?: unknown }): StoredEvent {
   seq++;
   const { payload, ...rest } = o;
   return {
@@ -187,12 +187,12 @@ export function harness(o: { allow?: string[]; timeoutMs?: number } = {}): Harne
         principal: { kind: "person", id },
         ...(x.actingFor ? { actingFor: x.actingFor } : {}),
       }) as unknown as EventsCtx,
-    system: () => ({ ...base, principal: { kind: "service", id: "svc_events" } }) as unknown as EventsCtx,
+    system: () => ({ ...base, principal: { kind: "service", id: "svc_host" } }) as unknown as EventsCtx,
   };
 }
 
 /** Append an event to the in-memory log with the next seq and a fresh id. */
-export function addEvent(h: Harness, o: Partial<StoredEvent> & { type: string; payload?: unknown }): StoredEvent {
+export function addEvent(h: Harness, o: Partial<Omit<StoredEvent, "payload">> & { type: string; payload?: unknown }): StoredEvent {
   const n = (h.log.at(-1)?.seq ?? 0) + 1;
   const e = logged({ ...o, seq: n, id: o.id ?? `evt_t${String(n).padStart(5, "0")}` });
   h.log.push(e);

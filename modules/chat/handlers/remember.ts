@@ -4,9 +4,9 @@
 import { agentsOf, askerOf, channelBy, ensure, messageBy, raise, threadBy } from "../projections.ts";
 import { messageAsMe } from "./floor.ts";
 import type { ChatCtx } from "../projections.ts";
-import { load } from "./g24a.ts";
+import { load } from "./load.ts";
 import { postLinkCard } from "./link-card.ts";
-import { rootOf } from "./post.ts";
+import { rootOf } from "./may-read.ts";
 
 const MAX_TEXT = 400;
 const CARD_TITLE = 90;
@@ -70,12 +70,17 @@ export async function remember(
   // in it has none to keep it for, and the fact waits in the person's layer unscoped.
   const root = rootOf(ctx, t);
   const leader = agentsOf(ctx.db, root.id).find((a) => a.mode === "lead") ?? agentsOf(ctx.db, root.id)[0];
-  const out = (await ctx.call("memory.remember", {
-    text,
-    threadId: t.id,
-    sourceRef: m.id,
-    ...(project ? { layer: "project", projectId: project.projectId } : leader ? { agentId: leader.agentId } : {}),
-  })) as { fact: { factId: string; layer?: string }; merged: boolean };
+  // the fact is made from the message: a stranger's words in it stay marked in every chat the memory is later given to
+  const out = (await ctx.call(
+    "memory.remember",
+    {
+      text,
+      threadId: t.id,
+      sourceRef: m.id,
+      ...(project ? { layer: "project", projectId: project.projectId } : leader ? { agentId: leader.agentId } : {}),
+    },
+    { madeFrom: [m.id] },
+  )) as { fact: { factId: string; layer?: string }; merged: boolean };
   // a person who says "remember this" for a project they may edit is not held back (a person typing a fact in is not); one who may not edit leaves it proposed for someone who can
   let merged = out.merged;
   if (!merged && project) {

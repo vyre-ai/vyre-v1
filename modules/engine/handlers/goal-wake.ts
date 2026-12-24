@@ -28,11 +28,17 @@ export async function onGoalEvent(
   const goalId = str(p["goalId"]);
   if (event.name === "goal.resumed") {
     const woken: string[] = [];
+    let failed: unknown;
     for (const taskId of Array.isArray(p["taskIds"])
       ? (p["taskIds"] as unknown[]).map(str).filter((x) => x !== "")
       : []) {
-      woken.push(...(await onTaskEvent(ctx, host, engine, { name: "task.ready", payload: { taskId } })));
+      try {
+        woken.push(...(await onTaskEvent(ctx, host, engine, { name: "task.ready", payload: { taskId } })));
+      } catch (e) {
+        failed ??= e; // the goal's other tasks still go on; the event is delivered again for this one
+      }
     }
+    if (failed !== undefined) throw failed;
     return woken;
   }
   if (event.name !== "goal.woken") return [];
@@ -62,7 +68,8 @@ export async function onGoalEvent(
     return [];
   }
   if (!(await openThread(ctx.db as never, host, engine, threadId, agentId, owner, owner))) return [];
-  engine.wake(threadId, agentId);
+  // a goal asks its agent again by its own clock, so this wake does not wait for a full AI plan as well. Each try is a new thing: the goal spaces its tries and ends them by telling the owner, and the brake on repeats must not hold them a second time
+  engine.wake(threadId, agentId, { about: `goal:${str(p["wakeId"])}:${Number(p["attempt"] ?? 1)}`, ownClock: true });
   return [agentId];
 }
 

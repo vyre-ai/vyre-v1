@@ -258,3 +258,19 @@ test("a run whose program drew over the end marker's row (tput, a progress bar) 
   assert.ok(Date.now() - t0 < 2000, "it did not wait out its time");
   assert.equal(tm.sessions.get("vyre-e1")!.opts.size, 0, "the stored code is removed after");
 });
+
+test("a computer that cannot be looked at may still be working: its tab is running, not idle", async () => {
+  const dk = fakeDocker({ tmux: { scripts: { "echo hi": { out: "hi", code: 0 } } } });
+  let broken = false;
+  const http: typeof dk.http = async (req) =>
+    broken && req.method === "GET" && /^\/containers\/[^/]+\/json$/.test(req.path)
+      ? { status: 500, body: new TextEncoder().encode('{"message":"daemon busy"}') }
+      : dk.http(req);
+  const mgr = createWorkspaceManager({ api: createDockerApi(http), http });
+  const host = createWorkspaceTerminalHost({ manager: mgr });
+  await host.open({ terminalId: "trm_1", target: { host: "agent_computer", agentId: "agt_dex" }, name: "t", cols: 80, rows: 24, folders: [] });
+  await host.run("trm_1", { command: "echo hi", env: {}, timeoutMs: 5000 });
+  broken = true;
+  assert.equal((await host.status(["trm_1"]))[0]?.state, "running");
+  mgr.close();
+});

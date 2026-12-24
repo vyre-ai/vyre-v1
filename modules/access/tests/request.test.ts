@@ -8,6 +8,7 @@ import { validate } from "../../../packages/contracts/src/jsonschema.ts";
 import type { JsonSchema } from "../../../packages/contracts/src/types.ts";
 import { handlers } from "../impl.ts";
 import { ASK_LIMIT, resetAskLimit } from "../handlers/request.ts";
+import { cardsFor } from "../handlers/request-cards.ts";
 import { codeOf } from "../fixtures/requestdb.ts";
 import { can, world } from "../fixtures/askworld.ts";
 
@@ -26,7 +27,8 @@ const outputOk = (cap: string, out: unknown): void => {
 };
 
 const FOLDER = { type: "folder", id: "fld_1" };
-const ask = (h: ReturnType<typeof world>["h"], who: string, extra: Record<string, unknown> = {}) =>
+type H = ReturnType<typeof world>["h"];
+const askOnly = (h: H, who: string, extra: Record<string, unknown> = {}) =>
   handlers["access.request"](h.as(who), {
     resource: FOLDER,
     level: "edit",
@@ -34,6 +36,17 @@ const ask = (h: ReturnType<typeof world>["h"], who: string, extra: Record<string
     idempotencyKey: `idem_${who}`,
     ...extra,
   } as never);
+/** What the server does after the ask, for every ask so far: the cards of the people who may decide. */
+const cards = async (h: H): Promise<void> => {
+  for (const e of h.events.filter((x) => x.name === "access.requested"))
+    await cardsFor(h.as("svc_host", "service") as never, { payload: e.payload as Record<string, unknown> });
+};
+const ask = async (h: H, who: string, extra: Record<string, unknown> = {}) => {
+  const out = await askOnly(h, who, extra);
+  await cards(h);
+  return out;
+};
+const cardsMade = (h: H) => h.calls.filter((c) => c.cap === "tasks.create");
 
 test("a request goes to the Manage holders as one Needs you card each, and nobody else", async () => {
   const { h } = world();
@@ -174,6 +187,49 @@ test("a view-only asker never escalates: not by asking, not through an agent, no
   );
 });
 
+test("an agent cannot tell from an ask, or from the lists, whether its person has the thing", async () => {
+  const { h } = world();
+  const agent = h.as("agt_helper", "agent", "usr_maya");
+  const asks = async (id: string) => {
+    const input = { resource: { type: "folder", id }, level: "view" as const, idempotencyKey: `idem_${id}` };
+    const first = (await handlers["access.request"](agent, input)).request;
+    const again = (await handlers["access.request"](agent, { ...input, idempotencyKey: `again_${id}` })).request;
+    return [first, again].map((r) => ({ ...r, id: "", taskId: r.taskId === `tsk_${r.id.slice(4)}`, resource: "" }));
+  };
+  assert.deepEqual(await asks(FOLDER.id), await asks("fld_made_up"));
+  const mine = (await handlers["access.requests.list"](agent, { mine: true })).requests;
+  assert.deepEqual(mine.map((r) => r.resource.id).sort(), [FOLDER.id, "fld_made_up"].sort());
+  assert.deepEqual([...new Set(mine.map((r) => r.requester))], ["usr_maya"]);
+  assert.deepEqual((await handlers["access.requests.list"](agent, {})).requests, []);
+});
+
+test("an agent that asks for more, or for less, the second time cannot tell whether its person has the thing", async () => {
+  for (const levels of [
+    ["view", "manage"],
+    ["manage", "view"],
+  ] as const) {
+    const { h } = world();
+    const agent = h.as("agt_helper", "agent", "usr_maya");
+    const asks = async (id: string) => {
+      const out = [];
+      for (const level of levels)
+        out.push(
+          (
+            await handlers["access.request"](agent, {
+              resource: { type: "folder", id },
+              level,
+              idempotencyKey: `${level}_${id}`,
+            })
+          ).request,
+        );
+      return { same: out[0]!.id === out[1]!.id, levels: out.map((r) => r.level), who: out.map((r) => r.requester) };
+    };
+    assert.deepEqual(await asks(FOLDER.id), await asks("fld_made_up"), levels.join(" then "));
+    const mine = (await handlers["access.requests.list"](agent, { mine: true })).requests;
+    assert.equal(mine.length, 2, "one request for each thing");
+  }
+});
+
 test("guests cannot ask, and nothing is created for them", async () => {
   const { h } = world();
   await assert.rejects(ask(h, "usr_gus"), (e: unknown) => codeOf(e) === "permission.guest_cannot_request");
@@ -188,10 +244,9 @@ test("one open request per person and resource; the same idempotency key gives t
   assert.deepEqual(replay, first);
   assert.equal(h.calls.filter((c) => c.cap === "tasks.create").length, 1);
   assert.equal(h.events.length, 1);
-  await assert.rejects(
-    ask(h, "usr_other", { idempotencyKey: "idem_other_key" }),
-    (e: unknown) => codeOf(e) === "validation.duplicate",
-  );
+  const again = await ask(h, "usr_other", { idempotencyKey: "idem_other_key" });
+  assert.deepEqual(again, first, "asked again with another key: still the same request");
+  assert.equal(cardsMade(h).length, 1, "and no second card for the same person");
   // a different resource is a different request
   const elsewhere = await ask(h, "usr_other", {
     resource: { type: "folder", id: "fld_2" },
@@ -233,11 +288,41 @@ test("a request for the Space, or for a resource nobody manages, goes to the adm
   assert.deepEqual(blocks, ["this space", "this folder"]);
 });
 
-test("a card that cannot be created stops the request before anything is stored", async () => {
-  const { h } = world({ "tasks.create": new Error("tasks are down") });
-  await assert.rejects(ask(h, "usr_other"), /tasks are down/);
-  assert.equal(h.db.own.rows("access_requests").length, 0);
-  assert.equal(h.events.length, 0);
+test("a card that cannot be made does not touch the ask, and is made when it is tried again", async () => {
+  const down = world({ "tasks.create": new Error("tasks are down") }).h;
+  const { request } = await askOnly(down, "usr_other");
+  assert.equal(request.state, "waiting");
+  await assert.rejects(cards(down), /tasks are down/, "the server hears it, so it tries again");
+  const { h } = world();
+  await askOnly(h, "usr_other");
+  await cards(h);
+  await cards(h);
+  assert.equal(cardsMade(h).length, 1, "trying again makes no second card");
+});
+
+test("somebody who may decide only later gets a card when the person asks again", async () => {
+  const { h, store } = world();
+  const first = await ask(h, "usr_other");
+  store.grants.set("gnt_late", {
+    ...store.grants.get("gnt_mgr1")!,
+    id: "gnt_late",
+    subject: { kind: "person", id: "usr_mgr2" },
+  });
+  store.bump();
+  const again = await ask(h, "usr_other", { idempotencyKey: "idem_later" });
+  assert.equal(again.request.id, first.request.id);
+  assert.deepEqual(
+    cardsMade(h).map((c) => (c.input["assigned"] as { id: string }).id),
+    ["usr_mgr", "usr_mgr2"],
+  );
+});
+
+test("a request decided before its cards were made gets none", async () => {
+  const { h } = world();
+  const { request } = await askOnly(h, "usr_other");
+  await handlers["access.requests.decline"](h.as("usr_mgr"), { requestId: request.id });
+  await cards(h);
+  assert.equal(cardsMade(h).length, 0);
 });
 
 test("approve gives the level the approver chooses, never more than they hold", async () => {
@@ -357,30 +442,35 @@ test("the list shows what I asked and what waits on me, by state, newest first, 
   assert.equal(rest.next, undefined);
 });
 
-test("a member without view gets the same accepted answer for a real id and a made-up one; only the real one creates a request, a card and an event", async () => {
+test("asking for a thing one can not see and for one that is not there is the same: answer, list, event and asking again; only a real one makes a card", async () => {
   const { h, store } = world();
   resetAskLimit();
   assert.equal(can(h, store, "usr_other", "view", FOLDER), false, "usr_other cannot see the folder");
-  const real = await ask(h, "usr_other", { idempotencyKey: "idem_real" });
-  const cardsAfterReal = h.calls.filter((c) => c.cap === "tasks.create").length;
-  const eventsAfterReal = h.events.length;
-  const fake = await ask(h, "usr_other", {
-    resource: { type: "folder", id: "fld_made_up" },
-    idempotencyKey: "idem_fake",
-  });
-  outputOk("access.request", real);
-  outputOk("access.request", fake);
-  assert.deepEqual(Object.keys(fake.request).sort(), Object.keys(real.request).sort());
-  assert.equal(fake.request.state, "waiting");
-  assert.equal(fake.request.requester, "usr_other");
-  assert.equal(h.calls.filter((c) => c.cap === "tasks.create").length, cardsAfterReal, "a made-up id makes no card");
-  assert.equal(h.events.length, eventsAfterReal, "a made-up id emits nothing");
-  const listed = await handlers["access.requests.list"](h.as("usr_other"), { mine: true } as never);
-  assert.deepEqual(
-    listed.requests.map((r: { id: string }) => r.id),
-    [real.request.id],
-    "only the real request is stored",
-  );
+  const MADE_UP = { type: "folder", id: "fld_made_up" };
+  const shapeOf = (v: unknown, id: string): string =>
+    JSON.stringify(v)
+      .replaceAll(id, "THING")
+      .replace(/(arq|tsk)_[a-z0-9]+/gi, "$1_X")
+      .replace(/"at":\d+/g, '"at":0');
+  const seen: string[][] = [];
+  for (const resource of [FOLDER, MADE_UP]) {
+    h.events.length = 0;
+    h.calls.length = 0;
+    const key = `idem_${resource.id}`;
+    const out = await askOnly(h, "usr_other", { resource, idempotencyKey: key });
+    outputOk("access.request", out);
+    const asked = h.calls.length;
+    const replay = await askOnly(h, "usr_other", { resource, idempotencyKey: key });
+    const again = await askOnly(h, "usr_other", { resource, idempotencyKey: `${key}_2` });
+    const events = [...h.events];
+    await cards(h);
+    const mine = await handlers["access.requests.list"](h.as("usr_other"), { mine: true } as never);
+    const row = mine.requests.find((r: { id: string }) => r.id === out.request.id);
+    assert.ok(row, "it is in the list of the one who asked");
+    seen.push([out, replay, again, events, row, asked].map((x) => shapeOf(x, resource.id)));
+    assert.equal(cardsMade(h).length, resource === FOLDER ? 1 : 0, "a card only for a thing that is there");
+  }
+  assert.deepEqual(seen[0], seen[1]);
 });
 
 test("the rate limit counts real and made-up asks alike, per requester", async () => {
@@ -398,4 +488,78 @@ test("the rate limit counts real and made-up asks alike, per requester", async (
   );
   const maya = await ask(h, "usr_maya", { idempotencyKey: "idem_maya" });
   assert.equal(maya.request.state, "waiting", "another requester has their own allowance");
+});
+
+const titleOn = (h: H): unknown =>
+  (cardsMade(h)[0]!.input["blocks"] as { data: { resourceTitle: string } }[])[0]!.data.resourceTitle;
+
+test("a name that can not be read leaves the card with the kind of thing, and the card is still made", async () => {
+  resetAskLimit();
+  const { h } = world({ "files.folder.get": new Error("not now") });
+  await ask(h, "usr_other");
+  assert.equal(titleOn(h), "this folder");
+  assert.equal(h.warnings.length, 1, "the log of the server says why");
+});
+
+test("a record is named by the field its type calls the name", async () => {
+  resetAskLimit();
+  const { h, store } = world({
+    "schema.types.list": { types: [{ key: "contact" }, { key: "matter" }] },
+    "schema.types.get": (i: Record<string, unknown>) => ({
+      type: { titleField: i["type"] === "matter" ? "caption" : "name" },
+    }),
+    "records.get_many": (i: Record<string, unknown>) => ({
+      rows:
+        i["type"] === "matter"
+          ? [{ id: "rec_1", type: "matter", fields: { caption: "Rivera v. Holt", stage: "open" } }]
+          : [],
+    }),
+  });
+  store.resources.set("rec_1", { ...store.resources.get("fld_1")!, id: "rec_1", type: "record" });
+  store.bump();
+  await ask(h, "usr_other", { resource: { type: "record", id: "rec_1" } });
+  assert.equal(titleOn(h), "Rivera v. Holt");
+});
+
+test("two people share an agent: neither gets the ask or the note of the other, in the answer or in the list", async () => {
+  resetAskLimit();
+  const { h } = world();
+  const forMaya = h.as("agt_helper", "agent", "usr_maya");
+  const forOther = h.as("agt_helper", "agent", "usr_other");
+  const asked = async (ctx: typeof forMaya, id: string, idempotencyKey: string, note: string) =>
+    (await handlers["access.request"](ctx, { resource: { type: "folder", id }, level: "view", note, idempotencyKey }))
+      .request;
+  const mine = async (ctx: typeof forMaya) =>
+    (await handlers["access.requests.list"](ctx, { mine: true })).requests.map((r) => r.note).sort();
+
+  const first = await asked(forMaya, FOLDER.id, "one", "for Maya only");
+  assert.equal((await asked(forOther, FOLDER.id, "two", "real")).note, "real", "the same thing: their own ask");
+  assert.equal((await asked(forOther, "fld_made_up", "three", "made up")).note, "made up");
+  assert.equal((await asked(forOther, "fld_2", "one", "same key")).resource.id, "fld_2", "the same key: their own ask");
+  assert.deepEqual(await mine(forOther), ["made up", "real", "same key"]);
+  assert.deepEqual(await mine(forMaya), ["for Maya only"]);
+  assert.equal((await asked(forMaya, FOLDER.id, "four", "again")).id, first.id, "Maya asks again and gets her own");
+  await cards(h);
+  const told = cardsMade(h).filter((c) => (c.input["assigned"] as { id: string }).id === "usr_mgr");
+  assert.equal(told.length, 2, "whoever decides hears about both people");
+});
+
+test("an older ask of an agent, from before the person was kept, is nobody's own", async () => {
+  resetAskLimit();
+  const { h } = world();
+  const forMaya = h.as("agt_helper", "agent", "usr_maya");
+  await handlers["access.request"](forMaya, { resource: FOLDER, level: "view", idempotencyKey: "old" });
+  forMaya.db.run(`UPDATE access_requests SET asked_for = ? WHERE requester = ?`, null, "agt_helper");
+  assert.deepEqual((await handlers["access.requests.list"](forMaya, { mine: true })).requests, []);
+});
+
+test("the card in a chat never gives the name: not everybody there may know it", async () => {
+  resetAskLimit();
+  const { h } = world();
+  const ctx = Object.assign(h.as("usr_maya"), { thread: "thr_1" });
+  await handlers["access.request"](ctx, { resource: FOLDER, level: "edit", idempotencyKey: "chat" });
+  const post = h.calls.find((c) => c.cap === "chat.post");
+  assert.ok(post, "the card is in the chat");
+  assert.doesNotMatch(JSON.stringify(post.input), /Rivera/);
+  assert.match(JSON.stringify(post.input), /"resourceTitle":"this folder"/);
 });

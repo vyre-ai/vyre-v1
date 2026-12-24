@@ -31,7 +31,7 @@ export function app(seen: { keys: string[]; urls: string[] }, opts: AppOptions =
   let hung = 0;
   let hangSeen = 0;
   const people = [
-    { id: 1, name: "Imran Ibarra", ssn: DASHED },
+    { id: 1, name: "Ilian Ibarra", ssn: DASHED },
     { id: 2, name: "Andrea Lindahl", ssn: "" },
   ].map((p) => ({
     id: p.id,

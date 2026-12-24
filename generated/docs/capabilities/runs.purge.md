@@ -11,7 +11,7 @@ Remove Runs and step logs older than a time, a batch at a time (retention)
 | Grant level | manage |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (data) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

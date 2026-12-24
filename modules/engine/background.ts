@@ -2,8 +2,10 @@
 // started them ended. The CLI session tells this module when one starts, is on a step and ends (agent/src/drivers/cli/session.ts); this keeps their rows true (own-subagents.ts), wakes the agent ONCE when
 // the last one has ended, and stops them when a person presses Stop. The wake is an ordinary wake turn on the account of the person who asked.
 import { noteTask } from "./own-subagents.ts";
+import { HELPED } from "../../agent/src/turn-engine/brake.ts";
 import type { Db } from "./projections.ts";
 import type { SessionSpec } from "../../agent/src/turn-engine/types.ts";
+import type { TurnEngine } from "../../agent/src/turn-engine/engine.ts";
 import type { CliSession } from "../../agent/src/drivers/cli/session.ts";
 
 type Hold = () => Pick<CliSession, "cancel" | "background"> | null;
@@ -14,10 +16,15 @@ export interface BackgroundOptions {
   db: Db;
   now: () => number;
   /** Wake the agent in the chat for the person (the turn engine's wake). */
-  wake: (threadId: string, agentId: string, asker: string) => void;
+  wake: (threadId: string, agentId: string, asker: string, brought: boolean) => void;
   log?: (msg: string, attrs: Record<string, unknown>) => void;
   /** every task line of an engine in a chat, as it comes: a subagent started (the call that started it and its task id) is how a hook inside it is known */
   onTask?: (threadId: string, t: Parameters<typeof noteTask>[2]) => void;
+}
+
+/** The wake when the last helper has ended. It is about "helpers", so the brake counts it for the agent that sends them out. A round where a helper or job ended well with any text, the standard "completed (exit code 0)" sentence included, is told apart, so real work is not slowed (brake.ts). */
+export function helpersWake(engine: Pick<TurnEngine, "wake">): BackgroundOptions["wake"] {
+  return (threadId, agentId, asker, brought) => void engine.wake(threadId, agentId, { about: brought ? HELPED : "helpers", from: asker });
 }
 
 /** The `background` hook of the CLI driver (agent/src/drivers/cli/driver.ts). */
@@ -25,8 +32,10 @@ export function createBackground(o: BackgroundOptions) {
   return (spec: SessionSpec, session: Hold) => {
     const where = { threadId: spec.threadId, agentId: spec.agent.id, asker: spec.asker };
     (holds.get(spec.threadId) ?? holds.set(spec.threadId, new Set()).get(spec.threadId)!).add(session);
+    let brought = false; // a helper or job ended well since the last wake; its text does not say whether it found anything
     return {
       task: (t: Parameters<typeof noteTask>[2]): void => {
+        if (t.state === "end" && t.ok !== false && t.stopped !== true && (t.text ?? "").trim() !== "") brought = true;
         try {
           o.onTask?.(spec.threadId, t);
         } catch {
@@ -43,7 +52,9 @@ export function createBackground(o: BackgroundOptions) {
       },
       done: (): void => {
         try {
-          o.wake(spec.threadId, spec.agent.id, spec.asker);
+          const had = brought;
+          brought = false;
+          o.wake(spec.threadId, spec.agent.id, spec.asker, had);
         } catch (e) {
           o.log?.("the agent could not be woken when its helpers finished", {
             threadId: spec.threadId,

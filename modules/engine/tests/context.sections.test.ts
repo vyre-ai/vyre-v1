@@ -27,7 +27,7 @@ test("per-section size of a long chat's turn context, and what bounds each secti
     name: `skill-${i}`,
     description:
       "Use when the person wants this kind of thing done: a one-line description a skill index carries for each skill.",
-    tier: "space",
+    tier: "space" as const,
   }));
   const skills: SkillsPort = {
     async index() {
@@ -155,7 +155,7 @@ test("every turn carries one line about itself: the model and effort, who pays, 
       driver: "claude_code",
       provider: "anthropic",
       kind: "subscription" as const,
-      payer: "usr_imran",
+      payer: "usr_ilian",
       reason: "starter" as const,
     },
   };

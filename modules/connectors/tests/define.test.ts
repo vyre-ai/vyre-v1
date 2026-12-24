@@ -1,4 +1,4 @@
-// connectors.define gaps found building real connectors (lane r42-mcp, 19 Nov 2026, from meier-apps): a declared and validated body, optional {input.x?} parameters, pagination and a health action, an init that
+// connectors.define gaps found building real connectors (lane r42-mcp, 19 Nov 2026, from larkin-apps): a declared and validated body, optional {input.x?} parameters, pagination and a health action, an init that
 // agrees with its contract, and two more ways to sign in (HTTP Basic and a header template). Each test is red on the line before this change.
 import test from "node:test";
 import assert from "node:assert/strict";

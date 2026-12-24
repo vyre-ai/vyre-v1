@@ -2,7 +2,7 @@
 //   chat.start                   a chat, an Ask pane, a direct message, or (scopeType 'run') the one thread of a Run, shown as a line in the subject record's channel,
 //                                or (scopeType 'task') the one thread of a task: unlisted, open like a Run's, its agents listen and run only when woken or mentioned
 //   chat.thread                  the inline thread under a message
-//   threads.make_channel         a private chat becomes a channel with another person, linked back to the chat
+//   threads.make_channel         a private chat becomes a channel with another person; the chat stays private
 //   channels.create              a named room, public to the Team Space or invite-only; a record's channel is a Project or Journey channel
 //   chat.answer_block / chat.approve_plan   answers to the blocks that park a turn; the engine reads block.answered and queues the wake
 import {
@@ -30,13 +30,19 @@ import {
   refuseUnseenAgents,
   threadBy,
   threadOut,
+  together,
 } from "../projections.ts";
 import { messageAsMe } from "./floor.ts";
+import { callKey } from "../call-key.ts";
 import type { ChatCtx, Mode, PlanStep, ThreadRec } from "../projections.ts";
-import { canSpeak, deliver, isDirect } from "./post.ts";
+import { deliver } from "./post.ts";
+import { answersForTask, canSpeak, isDirect, seesOwner } from "./may-read.ts";
 import { privateFork } from "./g27.ts";
 import { ALREADY_DECIDED, tellAgent } from "./waiting.ts";
-import { takeoverPeople } from "./g24d.ts";
+import { signinPeople } from "./g24d.ts";
+import { mustSeePlace, projectFor } from "./link.ts";
+import { leaveChannelLine, leaveContinued, sourceMessage } from "./continue.ts";
+import { continueSeated, replyThread } from "./continue-seated.ts";
 
 type Row = Record<string, unknown>;
 const MAX_AGENTS = 20;
@@ -79,6 +85,8 @@ function emitStarted(ctx: ChatCtx, t: ThreadRec): void {
     ...(t.channelId !== undefined ? { channelId: t.channelId } : {}),
     ...(t.scopeType !== undefined ? { scopeType: t.scopeType } : {}),
     ...(t.scopeId !== undefined ? { scopeId: t.scopeId } : {}),
+    ...(t.projectId !== undefined ? { projectId: t.projectId } : {}),
+    ...(t.projectId !== undefined ? { reach: t.reach } : {}),
   });
 }
 
@@ -115,22 +123,102 @@ export interface StartInput {
   effort?: string;
   first?: string;
   idempotencyKey?: string;
+  /** The project the thread belongs to. Left out: a thread on its own. */
+  projectId?: string;
+  /** The piece of the project's Plan (a task id) this thread is about: the one thread of that task. */
+  pieceId?: string;
+  /** Who can read it: the whole project, or only the people named. */
+  reach?: "project" | "people";
+  people?: string[];
+  /** A message this thread carries on from. The source gets one quiet line; nothing is copied. */
+  from?: { threadId: string; messageId: string };
 }
 
 /** The first message of a new thread, from the caller. */
 function postFirst(ctx: ChatCtx, t: ThreadRec, body: string | undefined): void {
   if (body === undefined || body.trim() === "") return;
-  const m = insertMessage(ctx, t.id, {
-    author: ctx.principal.id,
-    kind: ctx.principal.kind === "agent" ? "agent" : "text",
-    body,
+  together(ctx, () => {
+    const m = insertMessage(ctx, t.id, {
+      author: ctx.principal.id,
+      kind: ctx.principal.kind === "agent" ? "agent" : "text",
+      body,
+    });
+    deliver(ctx, t, m, [], { kind: ctx.principal.kind, id: ctx.principal.id }, { notify: false });
   });
-  deliver(ctx, t, m, [], { kind: ctx.principal.kind, id: ctx.principal.id }, { notify: false });
 }
 
-export async function start(ctx: ChatCtx, input: StartInput) {
+/** The answer to a start that was already done. Asked again later: the caller may have left the chat since. */
+function startedBefore(ctx: ChatCtx, threadId: string) {
+  const t = threadBy(ctx.db, threadId);
+  if (!t || !canSpeak(ctx, t)) raise(ctx, "validation.not_found", "That chat is gone.");
+  return { thread: threadOut(ctx.db, t) };
+}
+
+/** The people a thread starts with. Any number, all of them from the project: a list that cannot be checked is refused, and nobody is added past the project. */
+function peopleToSeat(ctx: ChatCtx, named: string[] | undefined, onProject: string[] | undefined): string[] {
+  const people = uniqueIds(ctx, named, "usr_", "a person");
+  if (onProject === undefined || people.length === 0) return people;
+  if (onProject.length === 0)
+    raise(ctx, "internal.unavailable", "Who is on the project cannot be checked just now. Try again in a moment.");
+  const outside = people.filter((p) => !onProject.includes(p));
+  if (outside.length > 0)
+    raise(ctx, "validation.bad_input", "Only people on the project can be in a thread of it.", { people: outside });
+  return people;
+}
+
+/**
+ * threads.start as the product calls it. A thread for chosen people is made first and the people are added to it after: each is let in at the door by name, and the door knows a thread only once the call that made it is done.
+ * Everybody is checked before anything is made, and the opening message comes last, so the people it is for can read it.
+ */
+export async function startSeated(ctx: ChatCtx, input: StartInput) {
+  if (!ctx.call || input.reach !== "people" || input.projectId === undefined || (input.people ?? []).length === 0)
+    return start(ctx, input, "threads.start");
   ensure(ctx.db);
+  mustSeePlace(ctx, { folderId: input.folderId });
+  const once = callKey<{ threadId: string }>(ctx, "threads.start", input);
+  const before = once.made();
+  if (before) return startedBefore(ctx, before.threadId);
+  const people = peopleToSeat(ctx, input.people, (await projectFor(ctx, input.projectId)).people);
+  const { people: _people, first, idempotencyKey, ...rest } = input;
+  const made = (await ctx.call("threads.start", {
+    ...rest,
+    ...(idempotencyKey === undefined ? {} : { idempotencyKey: `${idempotencyKey}:thread` }),
+  })) as Awaited<ReturnType<typeof start>>;
+  const id = String(made.thread.threadId);
   const asker = askerOf(ctx);
+  // asked again after a stop half way: the same thread comes back, and only who is missing is let in
+  const inside = membersOf(ctx.db, id);
+  for (const personId of people)
+    if (personId !== asker && !inside.includes(personId))
+      await ctx.call("threads.members.add", { threadId: id, personId });
+  const t = threadBy(ctx.db, id)!;
+  together(ctx, () => {
+    if (once.made()) return;
+    postFirst(ctx, t, first);
+    once.keep({ threadId: id });
+  });
+  return { thread: threadOut(ctx.db, t) };
+}
+
+export async function start(ctx: ChatCtx, raw: StartInput, cap: "chat.start" | "threads.start" = "chat.start") {
+  ensure(ctx.db);
+  const once = callKey<{ threadId: string }>(ctx, cap, raw);
+  const answer = (made: { threadId: string }) => startedBefore(ctx, made.threadId);
+  const before = once.made();
+  if (before) return answer(before);
+  mustSeePlace(ctx, { folderId: raw.folderId }, true);
+  const asker = askerOf(ctx);
+  // A piece is a task: its thread is the task chat, so it is the same thread the scope fields name.
+  if (raw.pieceId !== undefined && (raw.scopeType !== undefined || raw.scopeId !== undefined))
+    raise(ctx, "validation.bad_input", "Name the piece with pieceId, or the object with scopeType and scopeId, not both.");
+  const input: StartInput =
+    raw.pieceId === undefined ? raw : { ...raw, scopeType: "task", scopeId: raw.pieceId };
+  const reach = input.reach ?? "project";
+  if (input.projectId === undefined && (input.reach === "people" || (input.people ?? []).length > 0))
+    raise(ctx, "validation.bad_input", "Name people only for a thread of a project.");
+  const project = input.projectId === undefined ? undefined : await projectFor(ctx, input.projectId);
+  const people = peopleToSeat(ctx, input.people, project?.people);
+  const source = input.from === undefined ? undefined : sourceMessage(ctx, input.from.threadId, input.from.messageId);
   const agentIds = uniqueIds(ctx, input.agentIds, "agt_", "an agent");
   await refuseUnseenAgents(ctx, agentIds);
   const personId = input.personId;
@@ -177,6 +265,7 @@ export async function start(ctx: ChatCtx, input: StartInput) {
     )[0];
     if (row) {
       const t = threadBy(ctx.db, String(row["id"]))!;
+      if (!canSpeak(ctx, t)) raise(ctx, "validation.not_found", "That chat does not exist or is not yours.");
       return { thread: threadOut(ctx.db, t) };
     }
   }
@@ -190,9 +279,13 @@ export async function start(ctx: ChatCtx, input: StartInput) {
     )[0];
     if (row) {
       const t = threadBy(ctx.db, String(row["id"]))!;
+      if (!canSpeak(ctx, t)) raise(ctx, "validation.not_found", "That chat does not exist or is not yours.");
       return { thread: threadOut(ctx.db, t) };
     }
   }
+  // no chat yet: one is started only about a run or a task the caller may see
+  if ((isRun || isTask) && !seesOwner(ctx, isRun ? "run" : "task", input.scopeId!))
+    raise(ctx, "validation.not_found", "That chat does not exist or is not yours.");
   // One Ask per person, agent and object: opening it again from any door finds the same conversation. An opening message starts a session of its own, and a comment's pane is its own conversation (it names its record).
   if (input.kind === "ask" && input.first === undefined && input.recordId === undefined) {
     const row = (
@@ -210,16 +303,24 @@ export async function start(ctx: ChatCtx, input: StartInput) {
   if (personId !== undefined && agentIds.length === 0 && input.scopeType === undefined) {
     const dm = directBetween(ctx, asker, personId);
     if (dm) {
-      postFirst(ctx, dm, input.first);
-      return { thread: threadOut(ctx.db, dm) };
+      together(ctx, () => {
+        if (once.made()) return;
+        postFirst(ctx, dm, input.first);
+        once.keep({ threadId: dm.id });
+      });
+      return answer({ threadId: dm.id });
     }
   }
 
+  const agentsForum = input.scopeType === "forum" && personId === undefined && people.every((p) => p === asker);
+
   // A Run in a record's channel shows up there as one line, and its chat hangs under that line.
-  let parent: { threadId: string; messageId: string } | undefined;
   const channel = isRun && input.recordId !== undefined ? channelOfRecord(ctx.db, input.recordId) : null;
-  if (channel) {
-    const main = threadBy(ctx.db, channel.mainThread);
+  const main = channel ? threadBy(ctx.db, channel.mainThread) : null;
+  const made = together(ctx, () => {
+    const already = once.made();
+    if (already) return { before: already.threadId };
+    let parent = source === undefined ? undefined : { threadId: source.thread.id, messageId: source.message.id };
     if (main) {
       const line = insertMessage(ctx, main.id, {
         author: ctx.principal.id,
@@ -229,34 +330,45 @@ export async function start(ctx: ChatCtx, input: StartInput) {
       deliver(ctx, main, line, [], { kind: ctx.principal.kind, id: ctx.principal.id }, { notify: false });
       parent = { threadId: main.id, messageId: line.id };
     }
-  }
+    const t = insertThread(ctx, {
+      kind: isRun ? "run" : isTask ? "thread" : input.kind,
+      title: input.title?.trim() || undefined,
+      starter: asker,
+      // the project's record stays beside projectId for the screens of 1.0 that read the chats about a record
+      recordId: input.recordId ?? (input.kind === "chat" ? project?.recordId : undefined),
+      folderId: input.folderId,
+      scopeType: input.scopeType,
+      scopeId: input.scopeId,
+      parentThreadId: parent?.threadId,
+      parentMessageId: parent?.messageId,
+      // a chat about the Forum is where an agent reads and answers it by itself (engine/quiet-join.ts): it is nobody's to read, so no list shows it.
+      // With another person in it, it is theirs to read and is listed like any chat.
+      listed: input.kind === "chat" && !isRun && !isTask && !agentsForum,
+      projectId: project?.projectId,
+      reach: project === undefined ? undefined : reach,
+      // an agent that starts a chat from its own chat is no freer in the new one
+      levelFrom: ctx.principal.kind === "agent" ? ctx.thread : undefined,
+    });
+    if (asker.startsWith("usr_")) addMember(ctx, t.id, asker, "owner");
+    if (personId !== undefined) addMember(ctx, t.id, personId);
+    for (const p of people) addMember(ctx, t.id, p);
+    if (source !== undefined) leaveContinued(ctx, source.thread, t);
+    // The first agent leads when nobody else is talking; a second person (a direct message) or more agents mean the rest listen.
+    const engaged = agentIds.map((agentId, i): { agentId: string; mode: Mode } => ({
+      agentId,
+      mode: i === 0 && personId === undefined && !isTask ? "lead" : "listen",
+    }));
+    for (const a of engaged)
+      addAgent(ctx, t.id, { ...a, model: input.model, provider: input.provider, effort: input.effort, addedBy: asker });
 
-  const t = insertThread(ctx, {
-    kind: isRun ? "run" : isTask ? "thread" : input.kind,
-    title: input.title?.trim() || undefined,
-    starter: asker,
-    recordId: input.recordId,
-    folderId: input.folderId,
-    scopeType: input.scopeType,
-    scopeId: input.scopeId,
-    parentThreadId: parent?.threadId,
-    parentMessageId: parent?.messageId,
-    listed: input.kind === "chat" && !isRun && !isTask,
+    emitStarted(ctx, t);
+    emitAgentsEngaged(ctx, t.id, engaged, asker);
+    postFirst(ctx, t, input.first);
+    once.keep({ threadId: t.id });
+    return { fresh: t };
   });
-  if (asker.startsWith("usr_")) addMember(ctx, t.id, asker, "owner");
-  if (personId !== undefined) addMember(ctx, t.id, personId);
-  // The first agent leads when nobody else is talking; a second person (a direct message) or more agents mean the rest listen.
-  const engaged = agentIds.map((agentId, i): { agentId: string; mode: Mode } => ({
-    agentId,
-    mode: i === 0 && personId === undefined && !isTask ? "lead" : "listen",
-  }));
-  for (const a of engaged)
-    addAgent(ctx, t.id, { ...a, model: input.model, provider: input.provider, effort: input.effort, addedBy: asker });
-
-  emitStarted(ctx, t);
-  emitAgentsEngaged(ctx, t.id, engaged, asker);
-  postFirst(ctx, t, input.first);
-  return { thread: threadOut(ctx.db, t) };
+  // a chat made in this very call is handed over as it is: the door does not know the task it is about yet, when that is being made too
+  return "fresh" in made ? { thread: threadOut(ctx.db, made.fresh) } : answer({ threadId: made.before });
 }
 
 // ---- inline threads ---------------------------------------------------------------------------------------------------------------------------------
@@ -267,44 +379,44 @@ export async function thread(ctx: ChatCtx, input: { threadId: string; messageId:
   const msg = messageAsMe(ctx, input.messageId);
   if (!parent || !msg || msg.thread !== parent.id || !canSpeak(ctx, parent))
     raise(ctx, "validation.not_found", "That message does not exist or is not yours to reply to.");
-  const existing = (
-    ctx.db.all(
-      "SELECT id FROM chat_thread WHERE parentMessageId = ? AND deleted_at IS NULL ORDER BY createdAt LIMIT 1",
-      msg.id,
-    ) as Row[]
-  )[0];
-  if (existing) return { thread: threadOut(ctx.db, threadBy(ctx.db, String(existing["id"]))!) };
+  const existing = replyThread(ctx, msg.id);
+  if (existing) return { thread: threadOut(ctx.db, existing) };
+  // a thread of a project has no reply threads in 2.0: the talk carries on in a thread of the project, and the parent keeps a line that says so
+  if (parent.projectId !== undefined) return continueSeated(ctx, { threadId: parent.id, messageId: msg.id }, { reply: true });
 
   const asker = askerOf(ctx);
-  const t = insertThread(ctx, {
-    kind: "thread",
-    starter: asker,
-    parentThreadId: parent.id,
-    parentMessageId: msg.id,
-    listed: false,
-  });
-  if (asker.startsWith("usr_")) addMember(ctx, t.id, asker, "owner");
-  // whoever wrote the message is in its thread: replies to what they said reach them
-  if (msg.author.startsWith("usr_") && msg.author !== asker) addMember(ctx, t.id, msg.author);
-  // An agent works inside the thread under its own message, and the agent that opens a thread leads it (spec 2.5); people's threads otherwise leave agents listening.
-  const leads = [msg.author, ctx.principal.id].filter((id, i, all) => id.startsWith("agt_") && all.indexOf(id) === i);
-  if (leads.length > 0) addAgent(ctx, t.id, { agentId: leads[0]!, mode: "lead", addedBy: asker });
-  // Where agents reply in threads, the agents of the chat are in its threads as they are in the chat: the thread is where they answer, so a question asked inside it is answered there.
-  if (agentsReplyInThreads(parent)) {
-    for (const a of agentsOf(ctx.db, parent.id)) {
-      addAgent(ctx, t.id, {
-        agentId: a.agentId,
-        mode: a.mode === "lead" && leads.length > 0 ? "listen" : a.mode,
-        ...(a.model !== undefined ? { model: a.model } : {}),
-        ...(a.provider !== undefined ? { provider: a.provider } : {}),
-        ...(a.effort !== undefined ? { effort: a.effort } : {}),
-        ...(a.accountRef !== undefined ? { accountRef: a.accountRef } : {}),
-        ...(a.quiet === true ? { quiet: true } : {}),
-        addedBy: asker,
-      });
+  const t = together(ctx, () => {
+    const t = insertThread(ctx, {
+      kind: "thread",
+      starter: asker,
+      parentThreadId: parent.id,
+      parentMessageId: msg.id,
+      listed: false,
+    });
+    if (asker.startsWith("usr_")) addMember(ctx, t.id, asker, "owner");
+    // whoever wrote the message is in its thread: replies to what they said reach them
+    if (msg.author.startsWith("usr_") && msg.author !== asker) addMember(ctx, t.id, msg.author);
+    // An agent works inside the thread under its own message, and the agent that opens a thread leads it (spec 2.5); people's threads otherwise leave agents listening.
+    const leads = [msg.author, ctx.principal.id].filter((id, i, all) => id.startsWith("agt_") && all.indexOf(id) === i);
+    if (leads.length > 0) addAgent(ctx, t.id, { agentId: leads[0]!, mode: "lead", addedBy: asker });
+    // Where agents reply in threads, the agents of the chat are in its threads as they are in the chat: the thread is where they answer, so a question asked inside it is answered there.
+    if (agentsReplyInThreads(parent)) {
+      for (const a of agentsOf(ctx.db, parent.id)) {
+        addAgent(ctx, t.id, {
+          agentId: a.agentId,
+          mode: a.mode === "lead" && leads.length > 0 ? "listen" : a.mode,
+          ...(a.model !== undefined ? { model: a.model } : {}),
+          ...(a.provider !== undefined ? { provider: a.provider } : {}),
+          ...(a.effort !== undefined ? { effort: a.effort } : {}),
+          ...(a.accountRef !== undefined ? { accountRef: a.accountRef } : {}),
+          ...(a.quiet === true ? { quiet: true } : {}),
+          addedBy: asker,
+        });
+      }
     }
-  }
-  emitStarted(ctx, t);
+    emitStarted(ctx, t);
+    return t;
+  });
   return { thread: threadOut(ctx.db, t) };
 }
 
@@ -344,10 +456,12 @@ export async function makeChannel(ctx: ChatCtx, input: { threadId: string; perso
     title: name,
     starter: asker,
     channelId,
-    parentThreadId: src.id,
+    // not under the chat it came from: what may be read of a chat is asked of the chat above it, and that one stays private. The old chat keeps the link (thread.promoted)
     recordId: src.recordId,
     folderId: src.folderId,
     listed: true,
+    // and it is still no freer than that chat
+    levelFrom: src.id,
   });
   const people = [
     ...new Set([asker, ...membersOf(ctx.db, src.id).filter((p) => !p.startsWith("agt_")), input.personId]),
@@ -379,7 +493,9 @@ export async function makeChannel(ctx: ChatCtx, input: { threadId: string; perso
     visibility: "invite",
     ...(src.recordId !== undefined ? { recordId: src.recordId } : {}),
   });
+  emitStarted(ctx, main);
   ctx.emit("thread.promoted", src.id, { threadId: src.id, channelId: channel.id, personId: input.personId });
+  leaveChannelLine(ctx, src, main);
   return { channel: channelOut(ctx.db, channel) };
 }
 
@@ -401,8 +517,15 @@ export async function channelsCreate(
   const name = cleanName(ctx, input.name);
   if (channelByName(ctx.db, name))
     raise(ctx, "validation.bad_input", "A channel with that name already exists.", { name });
-  if (input.recordId !== undefined && channelOfRecord(ctx.db, input.recordId))
-    raise(ctx, "validation.bad_input", "That record already has a channel.", { recordId: input.recordId });
+  mustSeePlace(ctx, input, true);
+  const has = input.recordId === undefined ? null : channelOfRecord(ctx.db, input.recordId);
+  if (has) {
+    const main = threadBy(ctx.db, has.mainThread);
+    // who can see the record but not its channel is not told that there is one
+    if (main && canSpeak(ctx, main))
+      raise(ctx, "validation.bad_input", "That record already has a channel.", { recordId: input.recordId });
+    raise(ctx, "validation.bad_input", "This record can't get a channel from you.", { recordId: input.recordId });
+  }
   const memberIds = uniqueIds(ctx, input.memberIds, "usr_", "a person");
   const agentIds = uniqueIds(ctx, input.agentIds, "agt_", "an agent");
   await refuseUnseenAgents(ctx, agentIds);
@@ -420,6 +543,8 @@ export async function channelsCreate(
     recordId: input.recordId,
     folderId: input.folderId,
     listed: true,
+    // a channel an agent makes is no freer than the chat it was made in
+    levelFrom: ctx.principal.kind === "agent" ? ctx.thread : undefined,
   });
   if (asker.startsWith("usr_")) addMember(ctx, main.id, asker, "owner");
   for (const p of memberIds) addMember(ctx, main.id, p);
@@ -495,7 +620,7 @@ export async function answerBlock(ctx: ChatCtx, input: { threadId: string; block
   ensure(ctx.db);
   const block = blockBy(ctx.db, input.blockId);
   const t = threadBy(ctx.db, input.threadId);
-  if (!block || !t || block.thread !== t.id || !canSpeak(ctx, t))
+  if (!block || !t || block.thread !== t.id || !(canSpeak(ctx, t) || answersForTask(ctx)))
     raise(ctx, "validation.not_found", "That question does not exist.");
   onlyPeople(ctx);
   if (block.type !== "question")
@@ -516,9 +641,9 @@ export async function answerBlock(ctx: ChatCtx, input: { threadId: string; block
   if (
     card?.kind === "signin" &&
     typeof card.agentId === "string" &&
-    !(await takeoverPeople(ctx, card.agentId)).includes(askerOf(ctx) ?? "")
+    !(await signinPeople(ctx, block.data as Record<string, unknown>)).includes(askerOf(ctx))
   )
-    raise(ctx, "permission.no_grant", "Only people who may take over this computer can answer this.", {
+    raise(ctx, "permission.no_grant", "Only the person who can sign in there can answer this.", {
       reason: "not_a_taker",
     });
 
@@ -560,7 +685,7 @@ export async function approvePlan(ctx: ChatCtx, input: { threadId: string; planI
   ensure(ctx.db);
   const plan = planBy(ctx.db, input.planId);
   const t = threadBy(ctx.db, input.threadId);
-  if (!plan || !t || plan.thread !== t.id || !canSpeak(ctx, t))
+  if (!plan || !t || plan.thread !== t.id || !(canSpeak(ctx, t) || answersForTask(ctx)))
     raise(ctx, "validation.not_found", "That plan does not exist.");
   onlyPeople(ctx);
   const edits = input.edits ?? [];
@@ -600,8 +725,8 @@ export async function approvePlan(ctx: ChatCtx, input: { threadId: string; planI
     now,
     plan.block,
   );
-  // Approving ends plan mode for the thread: it goes back to Auto, the agent may now change things, and the steps tick off as they finish.
-  ctx.db.run("UPDATE chat_thread SET modePlan = 2, updated_at = ? WHERE id = ?", now, t.id);
+  // Approving ends plan mode for the thread: it goes to Auto, the agent may now change things, and the steps tick off as they finish. A chat on any other level keeps it.
+  ctx.db.run("UPDATE chat_thread SET modePlan = CASE WHEN modePlan = 1 THEN 2 ELSE modePlan END, updated_at = ? WHERE id = ?", now, t.id);
   const block = blockBy(ctx.db, plan.block);
   if (block)
     patchBlockInMessage(ctx.db, block.message, block.id, (b) => ({

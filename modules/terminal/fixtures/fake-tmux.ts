@@ -239,6 +239,11 @@ export function fakeTmux(o: FakeTmuxOptions = {}) {
     if (argv[0] === "sh" && argv[1] === "-c") {
       const src = argv[2] ?? "";
       if (src.startsWith("# vyre-run")) return runScript(argv);
+      // the terminal's mode: a shell at its prompt has left line mode, one with something running has not
+      if (src.startsWith("stty -a")) {
+        const sess = [...sessions.values()].find((x) => argv[4] === `/dev/pts/${pidOf(x.name)}`);
+        return sess ? ok(sess.hung ? "isig icanon\n" : "isig -icanon\n") : bad("no such terminal");
+      }
     }
     // commands joined with ";" run one after another, their output together
     if (argv[0] === "tmux" && argv.includes(";")) {
@@ -265,6 +270,8 @@ export function fakeTmux(o: FakeTmuxOptions = {}) {
       const sess = [...sessions.values()].find((x) => String(pidOf(x.name)) === argv[4]);
       return sess ? ok(`${sess.hung ? pidOf(sess.name) + 1 : pidOf(sess.name)}\n`) : bad("no such process");
     }
+    // the parents of what runs: a tab's shell is one only while something runs under it
+    if (argv[0] === "ps" && argv[1] === "-A") return ok([...sessions.values()].flatMap((x) => [`${pidOf(x.name)} 1 pts/${pidOf(x.name)}`, ...(x.hung ? [`${pidOf(x.name) + 1} ${pidOf(x.name)} pts/${pidOf(x.name)}`] : [])]).join("\n") + "\n");
     if (argv[0] !== "tmux") return bad("not tmux");
     if (!installed) return { code: 127, stdout: "", stderr: "tmux: command not found" };
     const sub = argv[1];
@@ -300,6 +307,8 @@ export function fakeTmux(o: FakeTmuxOptions = {}) {
     if (sub === "has-session") return s ? ok() : bad(`can't find session: ${name}`);
     if (!s) return bad(`can't find session: ${String(name)}`);
     switch (sub) {
+      case "list-panes":
+        return ok(`${pidOf(s.name)} /dev/pts/${pidOf(s.name)} ${s.hung ? "sleep" : "bash"}\n`);
       case "display-message": {
         const fmt = argv[argv.length - 1];
         if (fmt === "#{history_size} #{cursor_y} #{history_limit}") {

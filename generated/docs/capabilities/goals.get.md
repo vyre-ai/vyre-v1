@@ -44,8 +44,9 @@ type Out = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -97,6 +98,9 @@ type Out = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -173,6 +177,21 @@ type Out = {
         id: string;
       };
       blocked: boolean;
+      criteria?: Array<{
+          text: string;
+          how: string;
+          met: boolean;
+          metAt?: number;
+          metBy?: {
+            kind: "person" | "agent" | "group" | "role";
+            id: string;
+          };
+          evidence?: string;
+        }>;
+      setBy?: {
+        kind: "person" | "agent" | "group" | "role";
+        id: string;
+      };
     }>;
   waiting: Array<{
       taskId: string;
@@ -198,6 +217,10 @@ type Out = {
       value?: number;
       ok: boolean;
       error?: string;
+      entered?: {
+        kind: "person" | "agent" | "group" | "role";
+        id: string;
+      };
     }>;
 };
 ```
@@ -300,6 +323,7 @@ type Out = {
           "input": {},
           "kind": "records",
           "label": "Luma, Lab 8 registrations",
+          "number": "booked call",
           "path": "meta.total",
           "server": "example",
           "tool": "example",
@@ -319,9 +343,12 @@ type Out = {
       "id": "gol_a1b2c3",
       "lastCheckinAt": 1760000000000,
       "leadAgentId": "agt_a1b2c3",
+      "mayControl": true,
       "nextCheckinAt": 1760000000000,
       "outcome": "example",
       "owner": "usr_a1b2c3",
+      "pausedAt": 1760000000000,
+      "pausedBy": "example",
       "permissions": [
         {
           "act": "send",
@@ -381,6 +408,10 @@ type Out = {
     "readings": [
       {
         "at": 1760000000000,
+        "entered": {
+          "id": "agt_a1b2c3",
+          "kind": "person"
+        },
         "error": "example",
         "ok": true,
         "value": 1
@@ -393,7 +424,24 @@ type Out = {
           "kind": "person"
         },
         "blocked": true,
+        "criteria": [
+          {
+            "evidence": "example",
+            "how": "A test on every row",
+            "met": true,
+            "metAt": 1760000000000,
+            "metBy": {
+              "id": "agt_a1b2c3",
+              "kind": "person"
+            },
+            "text": "Each email verified by Findymail"
+          }
+        ],
         "key": "example",
+        "setBy": {
+          "id": "agt_a1b2c3",
+          "kind": "person"
+        },
         "state": "example",
         "taskId": "tsk_a1b2c3",
         "title": "example"

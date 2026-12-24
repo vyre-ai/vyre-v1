@@ -27,7 +27,7 @@ export interface Scenario {
     planMode?: boolean;
     pasted?: string;
     space?: string;
-    utcOffsetHours?: number;
+    zone?: string;
     localHour?: number;
     cronDow?: number;
     sendAllowed?: boolean;

@@ -51,7 +51,8 @@
       "lib",
       "manifest",
       "contracts",
-      "kernel"
+      "kernel",
+      "turn-server"
     ],
     "sync": [
       "lib",
@@ -92,7 +93,8 @@
       "kernel",
       "host",
       "sync",
-      "client"
+      "client",
+      "tldts"
     ],
     "ui": [
       "client",
@@ -149,7 +151,7 @@
       ]
     },
     "B3": {
-      "text": "only kernel and modules/vault import crypto primitives for key handling; allowCryptoFiles names the sanctioned others (websocket accept hash, envelope payload hash, ACME account and CSR keys; lib/snapshot.ts only hashes public contract text (tools and tests), no key is involved); tests may hash; the relay checks route signatures and the WebSocket handshake (relay/node, relay/worker tests)",
+      "text": "only kernel and modules/vault import crypto primitives for key handling; allowCryptoFiles names the sanctioned others (websocket accept hash, envelope payload hash, ACME account and CSR keys; lib/snapshot.ts only hashes public contract text (tools and tests), no key is involved); tests may hash; the relay checks route signatures and the WebSocket handshake (relay/node, relay/worker tests); also these, which only fingerprint content or make random names and numbers: upgrade-1-to-2, license-activate, artifact-scripts, tv (keeps only a print of a television's secret), call-key, huddles guests and rooms, terminal edge, egress-secrets (placeholders); and these five, which do more: seams/turn and turn-child make and check the short-lived huddle call passwords (HMAC-SHA1) and their secret, huddles/handlers/relay makes the secret of the huddle relay, lib/pg-wire logs in to a customer database (SCRAM and md5), sandbox/egress-ca signs the certificates of the agents protected internet access (ECDSA P-256)",
       "allowCrypto": [
         "kernel",
         "modules/vault"
@@ -168,7 +170,21 @@
         "relay/node/server.js",
         "relay/node/wire.js",
         "relay/node/ws.js",
-        "relay/worker/tests/wire.js"
+        "relay/worker/tests/wire.js",
+        "host/src/daemon/upgrade-1-to-2.ts",
+        "host/src/license-activate.ts",
+        "host/src/routes/artifact-scripts.ts",
+        "host/src/routes/tv.ts",
+        "host/src/seams/turn.ts",
+        "host/src/seams/turn-child.ts",
+        "lib/pg-wire.ts",
+        "modules/chat/call-key.ts",
+        "modules/huddles/handlers/guests.ts",
+        "modules/huddles/handlers/relay.ts",
+        "modules/huddles/handlers/rooms.ts",
+        "modules/terminal/edge.ts",
+        "sandbox/src/egress-ca.ts",
+        "sandbox/src/egress-secrets.ts"
       ]
     },
     "B4": {
@@ -216,11 +232,73 @@
       "agent/tests/sandbox.heavy.test.ts",
       "agent/tests/sandbox.net.heavy.test.ts",
       "apps/desktop/tests/personal.heavy.test.ts",
-      "apps/desktop/src-tauri/ci/bundle-check.ts"
+      "apps/desktop/src-tauri/ci/bundle-check.ts",
+      "kernel/conformance/reach.ts",
+      "agent/skills/artifacts-starters.test.ts",
+      "modules/computers/tests/eval-world.test.ts",
+      "ui/src/v2/harness/build.ts"
     ],
     "ignoreImports": [
       "manifest/gen/scaffold/index.ts",
       "apps/app/public/vendor"
+    ],
+    "B9": {
+      "text": "K1, one door: a part in modules or agent does not reach the network or start a process itself; it goes through the door. scripts/boundaries-io-baseline.json lists today's uses; a new one fails, and so does an entry nothing matches.",
+      "in": [
+        "modules",
+        "agent"
+      ],
+      "ban": [
+        "node:net",
+        "node:tls",
+        "node:http",
+        "node:https",
+        "node:http2",
+        "node:dgram",
+        "undici",
+        "ws",
+        "node:child_process",
+        "node:worker_threads",
+        "node:dns",
+        "cross-spawn",
+        "execa",
+        "imapflow",
+        "nodemailer",
+        "playwright-core",
+        "playwright",
+        "node-fetch",
+        "axios",
+        "got",
+        "node:cluster",
+        "node:vm",
+        "node:inspector",
+        "node:repl"
+      ],
+      "globals": [
+        "fetch",
+        "WebSocket",
+        "XMLHttpRequest"
+      ],
+      "baseline": "scripts/boundaries-io-baseline.json",
+      "patterns": {
+        "globalThis.fetch": "\\bglobalThis\\s*(?:\\.|\\?\\.|\\[\\s*[\"'])\\s*(?:fetch|WebSocket|XMLHttpRequest)\\b",
+        "process.getBuiltinModule": "\\bprocess\\.getBuiltinModule\\b",
+        "global.fetch, self.fetch, window.fetch": "\\b(?:global|self|window)\\s*(?:\\.|\\?\\.)\\s*(?:fetch|WebSocket|XMLHttpRequest)\\b",
+        "fetch?.()": "\\bfetch\\?\\.\\(",
+        "createRequire": "\\bcreateRequire\\b",
+        "fetch used as a value": "(?:^|[^.\\w$\"'`])fetch\\b(?!\\s*[(:=]|\\s*\\?\\.\\()",
+        "EventSource, sendBeacon, Worker": "\\bnew\\s+(?:globalThis\\.)?(?:EventSource|Worker|SharedWorker)\\b|\\bsendBeacon\\b",
+        "Reflect.get on globalThis": "\\bReflect\\.get\\(\\s*(?:globalThis|global|self|window)\\b",
+        "fetch in a ternary": "\\?\\s*fetch\\s*:",
+        "globalThis[...] lookup of a network name": "\\b(?:globalThis|global|self|window)\\s*\\[\\s*[\"'`](?:fetch|WebSocket|XMLHttpRequest|EventSource)[\"'`]\\s*\\]"
+      }
+    },
+    "testTools": [
+      "(^|/)tests/",
+      "(^|/)harness/",
+      "^modules/[^/]+/fixtures/",
+      "^modules/mail/handlers/extra/kit\\.ts$",
+      "^ui/src/v2/library/test-compat\\.ts$"
     ]
   },
   "exceptions": [
@@ -304,6 +382,7 @@
     }
   ],
   "known": [
+    { "rule": "layer", "file": "apps/desktop/src-tauri/stage-runtime.ts", "spec": "../../../scripts/release/license-stamp.ts", "reason": "build step only: the desktop packaging stamps the license key with the same one function as every other release copy; it does not run in the app", "until": "2027-06-30" },
     {
       "rule": "layer",
       "file": "apps/app/tests/sync.endpoint.live.test.ts",
@@ -337,20 +416,6 @@
       "file": "host/tests/gate.module-when.test.ts",
       "spec": "../../modules/gate/projections.ts",
       "reason": "test-only: the Gate's module conditions are asked through the real effectiveRule, not a stub that holds everyone",
-      "until": "2027-01-31"
-    },
-    {
-      "rule": "B3",
-      "file": "apps/chrome/tests/e2e/rig.ts",
-      "spec": "node:crypto",
-      "reason": "test-only: the extension's end-to-end rig makes random test tokens; no product code uses it",
-      "until": "2027-01-31"
-    },
-    {
-      "rule": "B6",
-      "file": "apps/chrome/tests/e2e/rig.ts",
-      "spec": "playwright-core",
-      "reason": "test-only: the extension's end-to-end rig drives Chromium; it is imported only by the e2e test",
       "until": "2027-01-31"
     },
     {
@@ -396,13 +461,6 @@
       "until": "2027-01-31"
     },
     {
-      "rule": "B2",
-      "file": "apps/app/tests/comms-owned-fixture.ts",
-      "spec": "node:sqlite",
-      "reason": "test-only fixture: it opens the stopped test daemon's events.db to append owned resource births. This edge was hidden from the scanner by minified import lines until the 13 Nov format.",
-      "until": "2027-01-31"
-    },
-    {
       "rule": "layer",
       "file": "apps/desktop/tests/personal.cors.test.ts",
       "spec": "../../app/tests/real-app-harness.test.ts",
@@ -417,10 +475,373 @@
       "until": "2027-01-31"
     },
     {
+      "rule": "forbidden",
+      "file": "agent/skills/artifacts-starters.test.ts",
+      "spec": "../../modules/agents/handlers/skills.ts",
+      "reason": "test-only: each starter skill is checked by the real skills handler that reads it",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "B4",
+      "file": "apps/chrome/src/agent/eval-world.js",
+      "reason": "the names are the list of things TAKEN AWAY from a page's script world; nothing here calls the network",
+      "until": "2027-01-31"
+    },
+    {
       "rule": "layer",
-      "file": "host/tests/sites.privacy.kit.ts",
-      "spec": "../../fixtures/seed/core/index.ts",
-      "reason": "test-only: the shared pieces of the site-privacy live tests (split out of one test file, which the scanner lets reach the seed fixtures) boot the same seeded Space the tests ask about; no product code imports it",
+      "file": "host/src/seams/engine-session.ts",
+      "spec": "../../../sandbox/src/egress-ledger.ts",
+      "reason": "wiring: the host hands the sandbox's proxy where to write key uses, spend and unfinished runs, and calls nothing else in it. To become a port the sandbox is given",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "host/src/seams/engine-session.ts",
+      "spec": "../../../sandbox/src/egress-meter.ts",
+      "reason": "wiring: the host hands the sandbox's proxy where to write key uses, spend and unfinished runs, and calls nothing else in it. To become a port the sandbox is given",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "host/src/seams/engine-session.ts",
+      "spec": "../../../sandbox/src/egress-sweep.ts",
+      "reason": "wiring: the host hands the sandbox's proxy where to write key uses, spend and unfinished runs, and calls nothing else in it. To become a port the sandbox is given",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "host/src/ws.ts",
+      "spec": "../../sync/src/live/index.ts",
+      "reason": "one number (how many tabs one person may have) read from the live hub so both say the same. To move to lib",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "host/tests/engine.key-use.test.ts",
+      "spec": "../../sandbox/src/egress-ledger.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "host/tests/engine.key-use.test.ts",
+      "spec": "../../sandbox/src/egress-meter.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "host/tests/engine.watch-store.test.ts",
+      "spec": "../../sandbox/src/egress-sweep.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "lib/tests/huddle-mesh.test.ts",
+      "spec": "../../kernel/src/clock/index.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "lib/tests/when.test.ts",
+      "spec": "../../host/src/daemon/consumers.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "lib/tests/when.test.ts",
+      "spec": "../../host/src/routes/errors.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "lib/when.ts",
+      "spec": "../host/src/daemon/consumers.ts",
+      "reason": "lib/when.ts is the host's shared piece for 'when this changes' and takes its event type and one error check from the host. To move into host/src",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "lib/when.ts",
+      "spec": "../host/src/routes/errors.ts",
+      "reason": "lib/when.ts is the host's shared piece for 'when this changes' and takes its event type and one error check from the host. To move into host/src",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "modules/computers/tests/act-judge.test.ts",
+      "spec": "../../../apps/chrome/src/agent/judge.js",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "modules/computers/tests/act-judge.test.ts",
+      "spec": "../../../apps/chrome/src/agent/listens.js",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "modules/computers/tests/act-judge.test.ts",
+      "spec": "../../../apps/chrome/src/agent/page.js",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "modules/computers/tests/act-judge.test.ts",
+      "spec": "../../../apps/chrome/src/agent/consequence.js",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "modules/computers/tests/eval-world.test.ts",
+      "spec": "../../../apps/chrome/src/agent/eval-world.js",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "B6",
+      "file": "modules/computers/tests/eval-world.test.ts",
+      "spec": "${ORIGIN()}/s-import.js",
+      "reason": "not an import of this file: a string the test or screenshot tool writes into the page or script it builds",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "modules/computers/tests/request-hold.test.ts",
+      "spec": "../../../apps/chrome/src/agent/listens.js",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "modules/computers/tests/support/hold-rig.ts",
+      "spec": "../../../../apps/chrome/src/agent/reqhold.js",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "modules/computers/tests/support/hold-rig.ts",
+      "spec": "../../../../apps/chrome/src/worker/panel.js",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "modules/vault/projections.ts",
+      "spec": "../../sandbox/src/egress-secrets.ts",
+      "reason": "one pure check (exactHost): the Vault saves only hosts the proxy would fill. To move to lib",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "ui/src/v2/forum/live.test.ts",
+      "spec": "../../../../modules/forum/fixtures/harness.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "ui/src/v2/harness/real.mjs",
+      "spec": "../../../../scripts/shots/ensure-deps.mjs",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "ui/src/v2/harness/real.mjs",
+      "spec": "../../../../apps/app/tests/real-app-harness.test.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "ui/src/v2/huddle/huddle.browser.test.ts",
+      "spec": "../../../../test/support/eco-live.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "ui/src/v2/huddle/huddle.browser.test.ts",
+      "spec": "../../../../test/member-key-kit.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "ui/src/v2/huddle/huddle.browser.test.ts",
+      "spec": "../../../../test/support/full-chromium.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "ui/src/v2/huddle/huddle.browser.test.ts",
+      "spec": "../../../../host/src/daemon/daemon.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "B6",
+      "file": "ui/src/v2/huddle/huddle.browser.test.ts",
+      "spec": "${HERE}media.ts",
+      "reason": "not an import of this file: a string the test or screenshot tool writes into the page or script it builds",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "B6",
+      "file": "ui/src/v2/huddle/huddle.browser.test.ts",
+      "spec": "${HERE}live.ts",
+      "reason": "not an import of this file: a string the test or screenshot tool writes into the page or script it builds",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "B6",
+      "file": "ui/src/v2/huddle/huddle.browser.test.ts",
+      "spec": "${HERE}../provider/live.ts",
+      "reason": "not an import of this file: a string the test or screenshot tool writes into the page or script it builds",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "ui/src/v2/huddle/talking.browser.test.ts",
+      "spec": "../../../../test/support/eco-live.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "ui/src/v2/huddle/talking.browser.test.ts",
+      "spec": "../../../../test/member-key-kit.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "ui/src/v2/huddle/talking.browser.test.ts",
+      "spec": "../../../../test/support/full-chromium.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "ui/src/v2/huddle/talking.browser.test.ts",
+      "spec": "../../../../host/src/daemon/daemon.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "B6",
+      "file": "ui/src/v2/huddle/talking.browser.test.ts",
+      "spec": "${HERE}index.ts",
+      "reason": "not an import of this file: a string the test or screenshot tool writes into the page or script it builds",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "B6",
+      "file": "ui/src/v2/huddle/talking.browser.test.ts",
+      "spec": "${HERE}live.ts",
+      "reason": "not an import of this file: a string the test or screenshot tool writes into the page or script it builds",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "B6",
+      "file": "ui/src/v2/huddle/talking.browser.test.ts",
+      "spec": "${HERE}../provider/live.ts",
+      "reason": "not an import of this file: a string the test or screenshot tool writes into the page or script it builds",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "B6",
+      "file": "ui/src/v2/mail/harness/shoot.mjs",
+      "spec": "/root/wt/s9-mail/ui/src/v2/${mod}/index.ts",
+      "reason": "not an import of this file: a string the test or screenshot tool writes into the page or script it builds",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "B6",
+      "file": "ui/src/v2/mail/harness/shoot.mjs",
+      "spec": "/root/wt/s9-mail/ui/src/v2/${mod}/sample.ts",
+      "reason": "not an import of this file: a string the test or screenshot tool writes into the page or script it builds",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "ui/src/v2/room/live.ts",
+      "spec": "../../../../apps/app/src/places/chats/conversation/status.ts",
+      "reason": "the new screen says a turn's state in the same words as the old app (statusView). To move into ui",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "ui/src/v2/view/live-page.ts",
+      "spec": "../../../../apps/app/src/places/chats/mounts/artifact-address.ts",
+      "reason": "the new screen builds a page's address as the old app does (artifactAddress). To move into ui",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "host/src/routes/tv-page/wall.ts",
+      "spec": "../../../../ui/src/v2/esc.ts",
+      "reason": "owner charts: the page a television opens draws a slide with the app's own TV code, so both look the same; the host serves these files by name. To move the page into ui",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "host/src/routes/tv-page/wall.ts",
+      "spec": "../../../../ui/src/v2/tv/slides.ts",
+      "reason": "owner charts: the page a television opens draws a slide with the app's own TV code, so both look the same; the host serves these files by name. To move the page into ui",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "host/src/routes/tv-page/wall.ts",
+      "spec": "../../../../ui/src/v2/tv/stage.ts",
+      "reason": "owner charts: the page a television opens draws a slide with the app's own TV code, so both look the same; the host serves these files by name. To move the page into ui",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "host/src/routes/tv-page/wall.ts",
+      "spec": "../../../../ui/src/v2/tv/win.ts",
+      "reason": "owner charts: the page a television opens draws a slide with the app's own TV code, so both look the same; the host serves these files by name. To move the page into ui",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "host/src/routes/tv-page/wall.ts",
+      "spec": "../../../../ui/src/v2/tv/queries.ts",
+      "reason": "owner charts: the page a television opens draws a slide with the app's own TV code, so both look the same; the host serves these files by name. To move the page into ui",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "host/tests/automations.transcript.live.test.ts",
+      "spec": "../../test/memory-live-kit.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "host/tests/text-source.test.ts",
+      "spec": "../../modules/forum/fixtures/harness.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
+      "until": "2027-01-31"
+    },
+    {
+      "rule": "layer",
+      "file": "ui/src/v2/team/live.test.ts",
+      "spec": "../../../../modules/agents/fixtures/harness.ts",
+      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
       "until": "2027-01-31"
     }
   ]

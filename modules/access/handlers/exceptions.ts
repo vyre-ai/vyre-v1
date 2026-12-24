@@ -4,6 +4,7 @@
 // same answer: the gateway, identity.whoami's permissions and the app's gates.
 // Rules: a person's own exception beats a group's, which beats the role; among peers Allow wins; the Owner is never restricted; an admin gives only what they hold; an exception with an end
 // lapses on its own (the periodic job below) with an audited row; agents follow the person they act for, because authorize checks the agent and that person both.
+import { checkPlaces, peopleBehind } from "./places.ts";
 import type { AccessCtx } from "../projections.ts";
 import type { GrantRec } from "../projections.ts";
 import { catalogue, nid, raise, storeOf } from "../projections.ts";
@@ -151,6 +152,7 @@ export async function exceptionsSet(ctx: AccessCtx, input: ExceptionIn & { idemp
         `You can give only what you hold yourself. You don't hold ${over.length === 1 ? `"${permTitle(over[0]!)}"` : `${over.length} of these`}.`,
       );
   }
+  if (input.effect === "allow" || input.effect === "own") checkPlaces(ctx, peopleBehind(store, subject));
   const why = input.why?.trim();
   const g: GrantRec = {
     id: nid("exc"),

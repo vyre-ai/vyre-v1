@@ -1,4 +1,4 @@
-// A Site that points at a service on this server (a Next.js app with its own login, in the Meier case) is opened by Vyre's own sign-in on a host of its own: <tok>.s.localhost:<port> on this computer
+// A Site that points at a service on this server (a Next.js app with its own login, in the Larkin case) is opened by Vyre's own sign-in on a host of its own: <tok>.s.localhost:<port> on this computer
 // (lib/service-host.ts, host/src/routes/service-host.ts). A member of the Space opens it; a stranger is refused and the service is not even dialled; the app's own cookie survives and Vyre's session
 // never reaches the app; root-absolute paths work because the app is served at the root of its own origin; an approval taken away, or the site made private, ends it at the next request.
 import test from "node:test";
@@ -118,7 +118,7 @@ test(
     } as unknown as NonNullable<Parameters<typeof boot>[3]>);
     try {
       const port = new URL(d.url).port;
-      const rubab = await join(d, "rubab");
+      const rhoda = await join(d, "rhoda");
       // an unapproved service is refused when the site is made, and a service is never public
       const refused = await api(d, d.token, "sites.create", {
         name: "Nope",
@@ -230,7 +230,7 @@ test(
       assert.equal(up.hits(), before, "and the service was not dialled for any of them");
 
       // a member opens it: a one-time code on the service host, traded once for the session cookie
-      const opened = await ok(d, rubab.token, "sites.artifact_open", { artifactId: id, idempotencyKey: "sv-open" });
+      const opened = await ok(d, rhoda.token, "sites.artifact_open", { artifactId: id, idempotencyKey: "sv-open" });
       const code = /\/x\/([0-9a-f]{48})/.exec(opened.path)?.[1] as string;
       assert.equal(opened.url, `http://${HOST}/x/${code}`, "the code is on the service's own host");
       const first = await ask(d, opened.path, HOST);
@@ -248,7 +248,7 @@ test(
         ["cases", "/"],
         ["%2Fa%5Cb", "/"],
       ] as const) {
-        const again = await ok(d, rubab.token, "sites.artifact_open", {
+        const again = await ok(d, rhoda.token, "sites.artifact_open", {
           artifactId: id,
           idempotencyKey: `sv-next-${next}`,
         });
@@ -322,7 +322,7 @@ test(
       const hitsOpen = up.hits();
       await ok(d, d.token, "sites.update", { siteId: id, access: "private", idempotencyKey: "sv-private" });
       // a member the site is not shared with is refused at the source: no code is made for them
-      const no = await api(d, rubab.token, "sites.artifact_open", { artifactId: id, idempotencyKey: "sv-no-code" });
+      const no = await api(d, rhoda.token, "sites.artifact_open", { artifactId: id, idempotencyKey: "sv-no-code" });
       assert.ok(
         no.status >= 400 && no.status < 500,
         `a private site opens for no one it is not shared with: ${JSON.stringify(no.data)}`,

@@ -473,7 +473,7 @@ export function moved<T>(list: readonly T[], from: number, to: number): T[] {
   out.splice(to, 0, item as T);
   return out;
 }
-/** "Aliza", "Aliza and Rubab", "Aliza, Rubab and Content". */
+/** "Alina", "Alina and Rhoda", "Alina, Rhoda and Content". */
 export function nameList(names: readonly string[]): string {
   return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }

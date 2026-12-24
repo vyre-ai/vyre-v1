@@ -35,10 +35,10 @@ withSpace(
       const c = new Client(`${s.d.url}/mcp`);
       await c.discover();
       await c.register();
-      return (await c.authorize()).requestId;
+      return (await c.authorize()).number;
     })();
     assert.equal(
-      expectStatus(await s.call("mcp.oauth.request", owner, { requestId: req }), 200, "mcp.oauth.request").request
+      expectStatus(await s.call("mcp.oauth.request", owner, { code: req }), 200, "mcp.oauth.request").request
         .canSetup,
       true,
       "the owner is offered the choice",
@@ -151,12 +151,12 @@ withSpace(
     const n = new Client(`${s.d.url}/mcp`, {}, "Noah's Codex");
     await n.discover();
     await n.register();
-    const { requestId } = await n.authorize();
+    const { number } = await n.authorize();
     assert.equal(
-      expectStatus(await s.call("mcp.oauth.request", noah, { requestId }), 200, "mcp.oauth.request").request.canSetup,
+      expectStatus(await s.call("mcp.oauth.request", noah, { code: number }), 200, "mcp.oauth.request").request.canSetup,
       undefined,
     );
-    const refused = await s.call("mcp.oauth.allow", noah, { requestId, setup: true });
+    const refused = await s.call("mcp.oauth.allow", noah, { code: number, setup: true });
     assert.equal(refused.status >= 400, true);
     assert.equal(refused.body?.error?.code, "permission.role_lacks_permission", JSON.stringify(refused.body));
     const noahAgent = new Client(`${s.d.url}/mcp`, {}, "Noah's other app");
@@ -364,5 +364,32 @@ withSpace(
       false,
       "the agent never went into the group",
     );
+  },
+);
+
+withSpace(
+  "an admin gives the grant, then is moved down to Member: the agent's next setup call is no longer run under the grant, through the booted daemon (review S-1)",
+  async (s, owner) => {
+    const adam = s.signedIn("usr_adam");
+    const c = new Client(`${s.d.url}/mcp`, {}, "Adam's Claude Code");
+    const { agentId } = await signIn(s, c, adam, { setup: true });
+    await c.rpc("initialize", INIT);
+    const rename = (name: string) =>
+      tool(c, "spaces_update", { name, legalName: "Adam Law LLP", logoFileId: null });
+    const ran = await rename("Adam Law");
+    assert.equal(ran.isError, false, JSON.stringify(ran).slice(0, 400));
+    assert.equal(ran.structuredContent?.held, undefined, "under the grant: no card");
+    const nameNow = async (): Promise<string> =>
+      expectStatus(await s.call("spaces.get", owner, {}), 200, "spaces.get").space.name as string;
+    assert.equal(await nameNow(), "Adam Law", "the rename went through as him");
+    expectStatus(
+      await s.call("access.roles.unassign", owner, { subject: { kind: "person", id: "usr_adam" }, roleId: "rol_admin" }),
+      200,
+      "access.roles.unassign",
+    );
+    // the grant row is still a day from its end; with the daemon's `manages` the door stops saying "grant" at once, and either way the person's own access is checked again when the call runs
+    await rename("Adam Law Two");
+    assert.equal(await nameNow(), "Adam Law", "a moved-down giver changes nothing");
+    assert.ok(agentId);
   },
 );

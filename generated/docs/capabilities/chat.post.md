@@ -19,7 +19,7 @@ Post a message in a thread or channel; routes to the lead agent or @mentioned ag
 | HTTP | POST /v1/chat/post |
 | MCP tool | chat_post (chats) |
 | CLI | vyre chat post |
-| Emits | message.received, message.mentioned, message.direct, thread.replied, thread.unarchived, agent.engaged |
+| Emits | message.received, message.mentioned, message.direct, thread.replied, thread.unarchived, thread.reopened, agent.engaged |
 
 ## Input
 
@@ -96,6 +96,7 @@ type Out = {
       routineOwner: string;
     };
     paidBy?: string;
+    filledBy?: string;
     depth: number;
     attachments: Array<string>;
     reactions: Array<{
@@ -210,6 +211,7 @@ type Out = {
       "depth": 1,
       "editedAt": 1760000000000,
       "enc": 1,
+      "filledBy": "agt_a1b2c3",
       "kind": "text",
       "mentions": [
         {

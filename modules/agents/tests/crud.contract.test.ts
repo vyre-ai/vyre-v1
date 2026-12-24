@@ -43,8 +43,8 @@ const withMarket = async (hn: Harness) => {
 const mine = registry.capabilities.filter((c) => c.module === "agents");
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: any) => Promise<any>>;
 
-test("the handler table covers exactly the 114 capabilities of the agents manifest", () => {
-  assert.equal(mine.length, 114); // agents.delete_for_good, agents.delete_preview and agents.trash.list (F77); 109 and agents.routine.fire (P1 step 4); 105 with the nine of install-from-link and agent skills (wip/l-install); agents.people_summary and agents.pause_person (l-consolidate), then 68, agents.config.may_save (l-agenttoml), the eight Connections of l-connections, agents.assistant_of (l-meetings) and the fifteen skill scopes of l-skills2, agents.instruction.append (lessons), agents.share_class (the Space browser)
+test("the handler table covers exactly the 121 capabilities of the agents manifest", () => {
+  assert.equal(mine.length, 121); // agents.line (who made a helper, for one money limit with its maker); agents.exists (a TV draws only a real agent); agents.outside.give_back; agents.instruction.list, agents.instruction.remove, agents.team.set and agents.draft (team page); agents.delete_for_good, agents.delete_preview and agents.trash.list (F77); 109 and agents.routine.fire (P1 step 4); 105 with the nine of install-from-link and agent skills (wip/l-install); agents.people_summary and agents.pause_person (l-consolidate), then 68, agents.config.may_save (l-agenttoml), the eight Connections of l-connections, agents.assistant_of (l-meetings) and the fifteen skill scopes of l-skills2, agents.instruction.append (lessons), agents.share_class (the Space browser)
   assert.deepEqual(Object.keys(h).sort(), mine.map((c) => c.name).sort());
   for (const c of mine) assert.equal(typeof h[c.name], "function", c.name);
 });
@@ -168,6 +168,16 @@ const scenarios: Scenario[] = [
       }),
   },
   {
+    cap: "agents.outside.give_back",
+    setup: async (hn) => {
+      const { id } = await withOutside(hn);
+      await h["agents.outside.enqueue"]!(nested(hn), { agentId: id, kind: "mention", messageId: "msg_a", asker: DANA });
+      const { job } = (await h["agents.next"]!(hn.as({ kind: "agent", id }, DANA), {})) as { job: { jobId: string } };
+      return { agentId: id, jobId: job.jobId };
+    },
+    run: (hn, s) => h["agents.outside.give_back"]!(nested(hn), s),
+  },
+  {
     cap: "agents.outside.seen",
     setup: withOutside,
     run: (hn, s) => h["agents.outside.seen"]!(nested(hn), { agentId: s.id }),
@@ -207,6 +217,7 @@ const scenarios: Scenario[] = [
     run: (hn) => h["agents.share_class"]!(hn.ctx, { agentId: "agt_none" }),
     expect: "validation.not_found",
   },
+  { cap: "agents.exists", setup: (hn) => (hn.world.answer("access.company_holds", () => ({ holds: true })), withAgent(hn)), run: (hn, s) => h["agents.exists"]!(hn.ctx, { agentId: s.id }) },
   {
     cap: "agents.assistant_of",
     run: (hn) => h["agents.assistant_of"]!(hn.as({ kind: "service", id: "svc_host" }), { personId: DANA }),
@@ -222,6 +233,7 @@ const scenarios: Scenario[] = [
     run: (hn) => h["agents.memory_key.get"]!(hn.ctx, { agentId: "agt_none" }),
     expect: "validation.not_found",
   },
+  { cap: "agents.line", setup: withAgent, run: (hn, s) => h["agents.line"]!(hn.as({ kind: "service", id: "svc_host" }), { agentId: s.id }) },
   { cap: "agents.status", setup: withAgent, run: (hn, s) => h["agents.status"]!(hn.ctx, { agentId: s.id }) },
   {
     cap: "agents.status",
@@ -1206,6 +1218,25 @@ const scenarios: Scenario[] = [
     cap: "skills.policy.set",
     run: (hn) => h["skills.policy.set"]!(hn.ctx, { scriptsAdminOnly: true, idempotencyKey: k() }),
   },
+  { cap: "agents.instruction.list", setup: withAgent, run: (hn, s) => h["agents.instruction.list"]!(hn.ctx, { agentId: s.id }) },
+  {
+    cap: "agents.instruction.remove",
+    setup: async (hn) => {
+      const s = await withAgent(hn);
+      await h["agents.instruction.append"]!(hn.ctx, { agentId: s.id, line: "Reply in two lines." });
+      return s;
+    },
+    run: (hn, s) => h["agents.instruction.remove"]!(hn.ctx, { agentId: s.id, line: "Reply in two lines." }),
+  },
+  { cap: "agents.team.set", setup: withAgent, run: (hn, s) => h["agents.team.set"]!(hn.ctx, { agentId: s.id, team: "Coders" }) },
+  {
+    cap: "agents.team.set",
+    setup: withAgent,
+    run: (hn, s) => h["agents.team.set"]!(hn.ctx, { agentId: s.id, team: "x".repeat(41) }),
+    expect: "validation.bad_input",
+  },
+  { cap: "agents.draft", run: (hn) => h["agents.draft"]!(hn.ctx, { sentence: "someone to run our channel" }) },
+  { cap: "agents.draft", run: (hn) => h["agents.draft"]!(hn.ctx, { sentence: "  " }), expect: "validation.bad_input" },
 ];
 
 test("every path through every capability: answers match the schema, errors are declared, events are declared and match their schemas", async () => {
@@ -1300,4 +1331,24 @@ test("the capabilities that change something raise their declared events and the
     await h[cap]!(hn.ctx, input);
   assert.equal(hn.emitted.length, before, "reads emit nothing");
 });
+test("agents.exists answers for a private agent as it does for one that never was", async () => {
+  const hn = harness();
+  const shared = await mk(hn);
+  const hidden = (await h["agents.outside.connect"]!(nested(hn), { clientName: "Claude Code" })).agentId as string;
+  const ask = (agentId: string) => h["agents.exists"]!(hn.ctx, { agentId });
+  hn.world.answer("access.company_holds", (i: { agentId: string }) => ({ holds: i.agentId === shared.agentId || i.agentId === hidden }));
+  assert.deepEqual(await ask(shared.agentId), { exists: true });
+  assert.deepEqual(await ask(hidden), await ask("agt_none"));
+});
+
+test("agents.exists says yes only for an agent the whole company holds", async () => {
+  const hn = harness();
+  const mine = await mk(hn, { sharing: "me" });
+  const whole = await mk(hn, { name: "Whole" });
+  hn.world.answer("access.company_holds", (i: { agentId: string }) => ({ holds: i.agentId === whole.agentId }));
+  assert.deepEqual(await h["agents.exists"]!(hn.ctx, { agentId: whole.agentId }), { exists: true });
+  const never = await h["agents.exists"]!(hn.ctx, { agentId: "agt_none" });
+  for (const a of [mine]) assert.deepEqual(await h["agents.exists"]!(hn.ctx, { agentId: a.agentId }), never, a.name);
+});
+
 // P-CC_20: run now and delegate are covered here; touched so the check selects this file.

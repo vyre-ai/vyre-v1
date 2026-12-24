@@ -35,6 +35,7 @@ export const GUEST_CAPS: Readonly<Record<string, GuestWhat>> = Object.freeze({
   "chat.ask_level": "never",
   "chat.catch_up": "view", // what they missed since they last looked
   "chat.crew_line": "never",
+  "chat.rule_line": "never",
   "chat.delete_message": "reply", // delete their own message (the handler refuses anyone elses)
   "chat.edit": "reply", // edit their own message (the handler refuses anyone elses)
   "chat.flow_card": "never",
@@ -74,6 +75,7 @@ export const GUEST_CAPS: Readonly<Record<string, GuestWhat>> = Object.freeze({
   "chat.thread": "reply", // open the reply thread under a message
   "chat.title_make": "never",
   "chat.transcript.append": "never",
+  "chat.transcript.brief": "never",
   "chat.transcript.get": "never",
   "chat.transcript.read": "never",
   "chat.transcript.summarize": "never",
@@ -127,8 +129,12 @@ export const GUEST_CAPS: Readonly<Record<string, GuestWhat>> = Object.freeze({
   "threads.agent.configure": "never",
   "threads.agent.create": "never",
   "threads.agent_settings.set": "never",
+  "huddles.start": "never", // a guest joins a huddle only through its own link, never by opening one
   "threads.archive": "never",
   "threads.close": "never",
+  "threads.continue_from": "reply", // start a reply thread from where this one left off
+  "threads.read_summary": "view", // read the short summary of a thread they can see
+  "threads.set_reach": "never",
   "threads.delete": "never",
   "threads.follow": "view", // follow or mute it
   "threads.get": "view", // open the chat or reply thread

@@ -10,23 +10,22 @@ import {
   actorOf,
   boundServer,
   ensure,
-  hasSetup,
   mintId,
-  putSetup,
   raise,
   sessionBy,
 } from "../projections.ts";
 import type { McpCtx } from "../projections.ts";
 import { doneWords, groupKey } from "../words.ts";
+import { putSetup, setupRowOn, setupTerms } from "../setup-grant.ts";
 import {
   clientBy,
   grantBy,
   grantsOfAgent,
   grantsOfPerson,
   insertGrant,
-  liveGrant,
   redirectHostOf,
   requestBy,
+  requestByNumber,
   revokeGrant,
 } from "../oauth.ts";
 import type { GrantRow, RequestRow } from "../oauth.ts";
@@ -44,18 +43,39 @@ function person(ctx: McpCtx): string {
   return ctx.principal.id;
 }
 
-function openRequest(ctx: McpCtx, requestId: string): RequestRow {
+/** How long a person's wrong numbers are counted, and so how long they wait after too many. */
+const TRIES_MS = 10 * 60_000;
+const MAX_WRONG = 5;
+const NO_SUCH_NUMBER = "No app is waiting with that number. Check it, or start again from the app you are connecting.";
+
+/**
+ * The waiting request whose number this person typed. The number is the only way to a request from inside Vyre: its id is never given out, and after a few wrong numbers the person waits. Nothing is deleted for a wrong number, since a
+ * request belongs to nobody before the yes.
+ */
+function typedRequest(ctx: McpCtx, me: string, code: string): RequestRow {
   ensure(ctx.db);
-  const r = requestBy(ctx.db, requestId);
-  if (!r) raise(ctx, "validation.not_found", "That request is not here. Start again from the app you are connecting.");
-  if (r.expiresAt <= ctx.now() || r.status !== "open")
-    raise(ctx, "auth.expired", "That request has ended. Start again from the app you are connecting.");
-  return r;
+  const now = ctx.now();
+  const t = (ctx.db.all("SELECT wrong, since FROM mcp_oauth_tries WHERE person = ?", me) as Row[])[0];
+  const counted = t && now - Number(t["since"]) < TRIES_MS ? Number(t["wrong"]) : 0;
+  if (counted >= MAX_WRONG)
+    raise(ctx, "permission.limit", "Too many wrong numbers. Try again in ten minutes.");
+  const r = requestByNumber(ctx.db, code, now);
+  if (r) return r;
+  const gone = "SELECT 1 FROM mcp_oauth_requests WHERE status = 'pushed' AND match = ? AND expires_at > ?";
+  if (ctx.db.all(gone, code, now).length > 0) raise(ctx, "validation.not_found", NO_SUCH_NUMBER);
+  // a right number clears nothing: somebody with a request of their own would reset the count with it
+  ctx.db.run(
+    "INSERT INTO mcp_oauth_tries (person, wrong, since) VALUES (?, ?, ?) ON CONFLICT (person) DO UPDATE SET wrong = excluded.wrong, since = excluded.since",
+    me,
+    counted + 1,
+    counted === 0 ? now : Number(t?.["since"]),
+  );
+  raise(ctx, "validation.not_found", NO_SUCH_NUMBER);
 }
 
-export async function oauthRequest(ctx: OauthCtx, input: { requestId: string }) {
+export async function oauthRequest(ctx: OauthCtx, input: { code: string }) {
   const me = person(ctx);
-  const r = openRequest(ctx, input.requestId);
+  const r = typedRequest(ctx, me, input.code);
   const client = clientBy(ctx.db, r.clientId);
   if (!client)
     raise(ctx, "validation.not_found", "That request is not here. Start again from the app you are connecting.");
@@ -64,18 +84,32 @@ export async function oauthRequest(ctx: OauthCtx, input: { requestId: string }) 
     | { space?: { name?: string } }
     | null
     | undefined;
+  // the same look as the yes takes: a signed-out app hands its agent over too
+  const old = resumable(ctx, r.clientId, me, r.resource);
+  const replaces = old
+    ? ((await ctx.call?.("agents.get", { agentId: old.agentId }).catch(() => null)) as { agent?: { name?: string } } | null | undefined)?.agent?.name
+    : undefined;
   return {
     request: {
-      requestId: r.requestId,
       clientName: client.name,
       ...(host ? { redirectHost: host } : {}),
       spaceName: space?.space?.name ?? "this Space",
-      match: r.match,
       expiresAt: r.expiresAt,
-      rejoins: liveGrant(ctx.db, r.clientId, me, r.resource) !== null,
+      rejoins: old !== null,
+      ...(replaces ? { replaces } : {}),
       ...(manages(ctx) ? { canSetup: true } : {}),
     },
   };
+}
+
+/** Whether an app is waiting while this person listens, for the card in Vyre. It says neither which app nor its number: the person types the number their own app shows. */
+export function oauthWaiting(ctx: McpCtx) {
+  const me = person(ctx);
+  const at = asked.get(askKey(ctx, me));
+  const now = ctx.now();
+  if (at === undefined || now - at >= LISTEN_MS) return { listening: false, asking: false };
+  ensure(ctx.db);
+  return { listening: true, asking: ctx.db.all("SELECT 1 FROM mcp_oauth_requests WHERE status = 'open' AND expires_at > ? LIMIT 1", now).length > 0 };
 }
 
 /** The sign-in this person last made with this client, if it can carry on: not one they removed. An app that signs in again stays the same agent. */
@@ -91,7 +125,7 @@ function resumable(ctx: McpCtx, clientId: string, me: string, resource: string):
   return r ? grantBy(ctx.db, String(r["grant_id"])) : null;
 }
 
-export async function oauthAllow(ctx: OauthCtx, input: { requestId: string; setup?: boolean }) {
+export async function oauthAllow(ctx: OauthCtx, input: { code: string; setup?: boolean }) {
   const me = person(ctx);
   // "Act for me, including setup" (owner ruling 3 Nov): only a person who holds those rights can hand them on, and only as an explicit choice
   if (input.setup === true && !manages(ctx))
@@ -100,7 +134,7 @@ export async function oauthAllow(ctx: OauthCtx, input: { requestId: string; setu
       "permission.role_lacks_permission",
       "Only an owner or admin can let an agent do setup. Allow it to ask you first instead.",
     );
-  const r = openRequest(ctx, input.requestId);
+  const r = typedRequest(ctx, me, input.code);
   const client = clientBy(ctx.db, r.clientId);
   if (!client)
     raise(ctx, "validation.not_found", "That request is not here. Start again from the app you are connecting.");
@@ -166,11 +200,18 @@ export async function oauthAllow(ctx: OauthCtx, input: { requestId: string; setu
     });
     // the choice made at this Allow is the agent's grant from now on, whatever an earlier sign-in of the same app had
     const setup = input.setup === true;
-    if (setup || hasSetup(ctx.db, agentId, me)) {
-      putSetup(ctx.db, agentId, me, setup, me, now);
-      ctx.emit("mcp.setup_changed", agentId, { agentId, person: me, setup, by: me });
+    let expiresAt: number | null = null;
+    if (setup || setupRowOn(ctx.db, agentId, me, now)) {
+      expiresAt = putSetup(ctx.db, agentId, me, setup, me, now);
+      ctx.emit("mcp.setup_changed", agentId, {
+        agentId,
+        person: me,
+        setup,
+        by: me,
+        ...(expiresAt === null ? {} : { expiresAt }),
+      });
     }
-    return { agentId, name, setup };
+    return { agentId, name, setup, ...(expiresAt === null ? {} : { expiresAt }) };
   } catch (e) {
     ctx.db.run(
       "UPDATE mcp_oauth_requests SET status = 'open', person = NULL WHERE request_id = ? AND status = 'taken'",
@@ -180,9 +221,9 @@ export async function oauthAllow(ctx: OauthCtx, input: { requestId: string; setu
   }
 }
 
-export function oauthDecline(ctx: McpCtx, input: { requestId: string }) {
+export function oauthDecline(ctx: McpCtx, input: { code: string }) {
   const me = person(ctx);
-  const r = openRequest(ctx, input.requestId);
+  const r = typedRequest(ctx, me, input.code);
   const client = clientBy(ctx.db, r.clientId);
   if (
     ctx.db.run(
@@ -247,6 +288,7 @@ export function connectedList(ctx: McpCtx, input: { all?: boolean } = {}) {
       : grantsOfPerson(ctx.db, me);
   const agents = grants.map((g) => {
     const did = lastDid(ctx, g.agentId);
+    const terms = setupTerms(ctx.db, g.agentId, g.person, ctx.now());
     const s = g.sessionId ? sessionBy(ctx.db, "session_id", g.sessionId) : null;
     return {
       agentId: g.agentId,
@@ -256,7 +298,9 @@ export function connectedList(ctx: McpCtx, input: { all?: boolean } = {}) {
       ...(s?.lastCallAt === undefined ? {} : { lastSeenAt: s.lastCallAt }),
       calls: s?.calls ?? 0,
       ...(did ? { lastDid: did } : {}),
-      setup: hasSetup(ctx.db, g.agentId, g.person),
+      setup: terms?.live === true,
+      // who gave it and when it ends, so Settings and the Console can say so and offer Renew; an ended one is listed as ended, not as off
+      ...(terms === null ? {} : { setupBy: terms.giver, setupExpiresAt: terms.expiresAt, setupEnded: terms.lapsed }),
       ...(input.all === true ? { person: g.person } : {}),
     };
   });
@@ -283,14 +327,37 @@ export function setupSet(ctx: McpCtx, input: { agentId: string; setup: boolean }
     );
   if (input.setup && !manages(ctx))
     raise(ctx, "permission.role_lacks_permission", "Only an owner or admin can let an agent do setup.");
-  if (hasSetup(ctx.db, input.agentId, its) !== input.setup) {
-    putSetup(ctx.db, input.agentId, its, input.setup, me, ctx.now());
-    ctx.emit("mcp.setup_changed", input.agentId, { agentId: input.agentId, person: its, setup: input.setup, by: me });
+  const at = ctx.now();
+  // turning it on again is a renewal: the end moves to a day from now, and only the giver can press it (checked above: on is its own person, who must hold the rights)
+  if (input.setup || setupRowOn(ctx.db, input.agentId, its, at)) {
+    const expiresAt = putSetup(ctx.db, input.agentId, its, input.setup, me, at);
+    ctx.emit("mcp.setup_changed", input.agentId, {
+      agentId: input.agentId,
+      person: its,
+      setup: input.setup,
+      by: me,
+      ...(expiresAt === null ? {} : { expiresAt }),
+    });
+    return { setup: input.setup, ...(expiresAt === null ? {} : { expiresAt }) };
   }
   return { setup: input.setup };
 }
 
-export function connectedLink(_ctx: McpCtx, _input: Record<string, never>) {
+/** System: an authority act ran under a setup grant. Files the event the giver reads in their catch-up. Not a tool; the host files it as itself. */
+export function setupNote(ctx: McpCtx, input: { agentId: string; giver: string; cap: string; did: string; at: number }) {
+  if (!isSystemCall(ctx)) raise(ctx, "permission.no_grant", "Only the server says that.");
+  ctx.emit("mcp.setup_used", input.agentId, input);
+  return { noted: true };
+}
+
+/** Who asked for the line to paste, and when. A request to join names nobody, so Vyre shows it only to somebody who just asked: never to the whole Space, where a stranger's request would arrive as a question. Kept in memory. */
+const asked = new Map<string, number>();
+export const LISTEN_MS = 10 * 60_000;
+const askKey = (ctx: McpCtx, person: string): string => `${ctx.space} ${person}`;
+
+export function connectedLink(ctx: McpCtx, _input: Record<string, never>) {
+  const { kind, id } = ctx.principal;
+  if (kind === "person" && (ctx.actingFor === undefined || ctx.actingFor === id)) asked.set(askKey(ctx, id), ctx.now());
   const url = endpointOf().url;
   return { url, claudeCode: `claude mcp add --transport http vyre ${url}` };
 }
@@ -317,7 +384,8 @@ export async function connectedRemove(ctx: OauthCtx, input: { agentId: string })
   }
   ctx.db.run("UPDATE mcp_oauth_grants SET revoked_why = 'removed' WHERE agent_id = ?", input.agentId);
   ctx.emit("mcp.client_removed", input.agentId, { agentId: input.agentId, by: me });
-  await ctx.call?.("agents.delete", { agentId: input.agentId });
+  // the agent ends with it. For its own person at once; an admin can not open somebody else's agent, so for them the agents module ends it when it hears the event (agents.client_removed)
+  if (seen["person"] === me) await ctx.call?.("agents.delete", { agentId: input.agentId });
   return { removed: true };
 }
 

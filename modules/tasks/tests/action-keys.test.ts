@@ -24,7 +24,7 @@ test("every tasks.create in the modules names only actions its kind takes", () =
   const bad: string[] = [];
   for (const file of sources(MODULES)) {
     const text = fs.readFileSync(file, "utf8");
-    for (const m of text.matchAll(/call\("tasks\.create",\s*\{/g)) {
+    for (const m of text.matchAll(/call\(\s*"tasks\.create",\s*\{/g)) {
       const window = text.slice(m.index!, m.index! + 1400).split(/\n\s*\}\)\)?;?\n/)[0]!;
       const kind = /kind:\s*"(\w+)"/.exec(window)?.[1] ?? "work";
       const keys = [...window.matchAll(/actions:\s*\[([^\]]*)\]/g)].flatMap((a) =>

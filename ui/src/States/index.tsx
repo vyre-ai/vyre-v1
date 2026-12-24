@@ -209,7 +209,7 @@ export function ErrorState({ props, startOpen = false }: { props: ErrorProps; st
       {props.retryable ? (
         <View style={styles.actions}>
           <Button
-            label={retrying ? "Trying again…" : "Retry"}
+            label={retrying ? "Trying again…" : (props.retryLabel ?? "Retry")}
             busy={retrying}
             onPress={retry}
             primary

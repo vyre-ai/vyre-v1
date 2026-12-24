@@ -6,6 +6,7 @@
 // of the cost in micro-dollars, and no model call starts once the month's spend reaches the monthly cap (setting memory.upkeep_monthly_cap).
 // The model sees only what the scope's own key may see: Space, project and agent text with the Space or project key, and a person's own facts only when that person runs it.
 import { excerpt } from "../../../lib/md.ts";
+import { outsideOf } from "../outside.ts";
 import { factRows } from "../enrich.ts";
 import { emitLearned, insertFact, normal } from "../factcore.ts";
 import { readPage, saveNotes } from "../pages.ts";
@@ -26,6 +27,8 @@ import {
   trigramSim,
 } from "../projections.ts";
 import type { Fact, Layer, MemCtx, Row } from "../projections.ts";
+import { keepSources, openToAll } from "../read-words.ts";
+import type { Kept } from "../read-words.ts";
 import { canSee, trashFact } from "./lifecycle.ts";
 
 const DAY = 86_400_000;
@@ -175,6 +178,7 @@ async function keyedModel(req: UpkeepRequest, ctx: MemCtx): Promise<UpkeepResult
     ...(key.model ? { model: key.model } : {}),
     system: SYSTEM,
     prompt: promptOf(req),
+    chats: [], // saved facts and pages, no chat's words
   })) as { text: string; tokensIn: number; tokensOut: number };
   return { actions: parseActions(out.text), usage: { inTokens: out.tokensIn, outTokens: out.tokensOut } };
 }
@@ -365,10 +369,17 @@ function ruleUpkeep(ctx: MemCtx, facts: Fact[], runId: string, c: Counters): voi
 
 // ---- model actions
 
+/** What the model was given in one call. Its words may come from any of it, whatever it names: `made` is all of that. */
+interface Shown {
+  byId: Map<string, Fact>;
+  pages: ReadonlySet<string>;
+  made: readonly Kept[];
+}
+
 function applyActions(
   ctx: MemCtx,
   scope: UpkeepScope,
-  byId: Map<string, Fact>,
+  { byId, pages, made }: Shown,
   actions: UpkeepAction[],
   runId: string,
   c: Counters,
@@ -378,13 +389,15 @@ function applyActions(
     const f = byId.get(id);
     return f && f.status === "current" ? (loadFact(ctx, id) ?? undefined) : undefined;
   };
+  // the memories of one call are kept for the same people, so what is written from them is too
+  const heard = [...byId.values()][0]?.audience ?? null;
   for (const a of actions) {
     const why = (a as { reason?: string }).reason ?? "tidying";
     if (a.type === "merge") {
       const keep = known(a.keep);
       if (!keep || keep.status !== "current") continue;
       let stays = keep;
-      if (a.text && normal(a.text) !== normal(keep.text)) stays = replaceFact(ctx, keep, a.text, runId, why);
+      if (a.text && normal(a.text) !== normal(keep.text)) stays = replaceFact(ctx, keep, a.text, runId, why, made);
       for (const d of a.drop) {
         const f = d === a.keep ? undefined : known(d);
         if (
@@ -426,31 +439,42 @@ function applyActions(
         who: UPKEEP,
         why,
         runId,
+        ...(heard ? { audience: heard, ...(heard.live ? { placeThread: heard.live } : {}) } : {}),
       });
+      keepSources(ctx, { kind: "fact", id: f.id }, made);
       emitLearned(ctx, f, status === "current", UPKEEP);
       c.created++;
     } else if (a.type === "correct") {
       const f = known(a.id);
       if (!f || a.text.trim() === "" || normal(a.text) === normal(f.text)) continue;
-      replaceFact(ctx, f, a.text, runId, why);
+      replaceFact(ctx, f, a.text, runId, why, made);
       c.corrected++;
     } else if (a.type === "delete") {
       const f = known(a.id);
       if (f && trashFact(ctx, f, { reason: why, action: "delete", who: UPKEEP, source: "upkeep:model", runId }))
         c.deleted++;
     } else if (a.type === "tidy_page") {
+      if (!pages.has(a.pageId)) continue;
       const r = rowsOf(ctx.db, "SELECT * FROM memory_pages WHERE page_id = ? AND trashed_at IS NULL", a.pageId)[0];
       if (!r) continue;
       const page = readPage(ctx, r);
       if (page.layer !== scope.layer || page.ownerRef !== scope.ownerRef) continue;
       saveNotes(ctx, page, a.notes, { who: UPKEEP, reason: why, source: "upkeep:model", runId });
+      keepSources(ctx, { kind: "page", id: page.id }, made);
       c.tidied++;
     }
   }
 }
 
 /** Close the old fact and add the corrected one; the old row stays in history. */
-function replaceFact(ctx: MemCtx, old: Fact, text: string, runId: string, why: string): Fact {
+function replaceFact(
+  ctx: MemCtx,
+  old: Fact,
+  text: string,
+  runId: string,
+  why: string,
+  made: readonly Kept[],
+): Fact {
   const now = ctx.now();
   ctx.db.run("UPDATE memory_facts SET status = 'closed', valid_to = ?, closed_at = ? WHERE id = ?", now, now, old.id);
   const fresh = insertFact(ctx, {
@@ -474,12 +498,26 @@ function replaceFact(ctx: MemCtx, old: Fact, text: string, runId: string, why: s
     why,
     runId,
   });
+  keepSources(ctx, { kind: "fact", id: fresh.id }, made);
   ctx.emit("memory.fact_corrected", fresh.id, { factId: fresh.id, closedFactId: old.id, by: "upkeep" });
   return fresh;
 }
 
 const MAX_FACTS_PER_CALL = 120;
 const NOTE_CHARS = 4000;
+
+/** The facts the model may be shown together: of one place, kept for the same people, and either all open to everybody or none, so tidying never closes an open fact by putting it beside a closed one. */
+async function together(ctx: MemCtx, facts: readonly Fact[]): Promise<Array<{ open: boolean; facts: Fact[] }>> {
+  const groups = new Map<string, { open: boolean; facts: Fact[] }>();
+  for (const f of facts) {
+    const open = await openToAll(ctx, { kind: "fact", id: f.id });
+    const key = JSON.stringify([placeOf(f), f.audience?.live ?? f.audience, open]);
+    const g = groups.get(key) ?? { open, facts: [] };
+    g.facts.push(f);
+    groups.set(key, g);
+  }
+  return [...groups.values()];
+}
 
 async function modelUpkeep(
   ctx: MemCtx,
@@ -495,19 +533,17 @@ async function modelUpkeep(
       "s"
     ],
   );
-  const groups = new Map<string, Fact[]>();
-  for (const f of facts) groups.set(placeOf(f), [...(groups.get(placeOf(f)) ?? []), f]);
   let withoutKey = 0;
   let asked = 0;
-  for (const g of groups.values()) {
+  for (const { open, facts: g } of await together(ctx, facts)) {
     if (before + run.cost >= cap) {
       run.stopped = "cap";
       return;
     }
     const scope = scopeOfFact(g[0]!);
     const recent = g.slice(-MAX_FACTS_PER_CALL);
-    const pageRows =
-      scope.layer === "person"
+    const allPages =
+      scope.layer === "person" || g[0]!.audience !== null
         ? []
         : rowsOf(
             ctx.db,
@@ -515,9 +551,17 @@ async function modelUpkeep(
             scope.layer,
             scope.ownerRef,
           );
+    const outside = await outsideOf(ctx, [
+      ...allPages.map((r) => str(r["page_id"])),
+      ...recent.flatMap((f) => (f.replaces ? [f.replaces] : [])),
+    ]);
+    const pageRows: Row[] = [];
+    for (const r of allPages)
+      if (!outside.has(str(r["page_id"])) && (await openToAll(ctx, { kind: "page", id: str(r["page_id"]) })) === open)
+        pageRows.push(r);
     const corrections: UpkeepRequest["corrections"] = [];
     for (const f of recent) {
-      if (!f.replaces || ctx.now() - f.learnedAt > 30 * DAY) continue;
+      if (!f.replaces || outside.has(f.replaces) || ctx.now() - f.learnedAt > 30 * DAY) continue;
       const was = loadFact(ctx, f.replaces);
       if (was && was.text !== "") corrections.push({ factId: f.id, was: was.text, now: f.text });
     }
@@ -563,7 +607,15 @@ async function modelUpkeep(
     run.tokensOut += res.usage.outTokens;
     run.cost += estimateMicros(res.usage);
     const review = await reviewRequired(ctx, scope.layer, scope.projectId);
-    applyActions(ctx, scope, new Map(g.map((f) => [f.id, f])), res.actions, runId, c, review);
+    const shown: Shown = {
+      byId: new Map(recent.map((f) => [f.id, f])),
+      pages: new Set(req.pages.map((p) => p.id)),
+      made: [
+        ...recent.flatMap((f) => [f.id, ...(f.replaces ? [f.replaces] : [])]).map((id): Kept => ({ kind: "fact", id })),
+        ...req.pages.map((p): Kept => ({ kind: "page", id: p.id })),
+      ],
+    };
+    applyActions(ctx, scope, shown, res.actions, runId, c, review);
   }
   if (asked === 0 && withoutKey > 0) run.stopped = "no_key";
 }
@@ -616,9 +668,13 @@ export async function maintain(ctx: MemCtx, input: { agentId?: string; rulesOnly
     `SELECT * FROM memory_facts WHERE status = 'current' AND (enc = 0 OR (layer = 'person' AND owner_ref = ?))${only ? " AND agent_id = ?" : ""} ORDER BY learned_at, id`,
     ...(only ? [me, only] : [me]),
   );
-  const facts = rows.map((r) => readFact(ctx, r)).filter((f) => f.text !== "");
+  const all = rows.map((r) => readFact(ctx, r)).filter((f) => f.text !== "");
   const c = zero();
+  // what came from outside is tidied by the rules on its own, never together with ours, and no model reads it
+  const outside = await outsideOf(ctx, all.map((f) => f.id));
+  const facts = all.filter((f) => !outside.has(f.id));
   ruleUpkeep(ctx, facts, runId, c);
+  ruleUpkeep(ctx, all.filter((f) => outside.has(f.id)), runId, c);
   const run = { tokensIn: 0, tokensOut: 0, cost: 0, stopped: null as string | null, used: false };
   if (!input.rulesOnly) {
     const left = facts.filter(
@@ -643,17 +699,24 @@ export async function maintain(ctx: MemCtx, input: { agentId?: string; rulesOnly
   }
   let maps = 0;
   for (const a of [...agents].sort()) {
-    const notes = rowsOf(
+    const allNotes = rowsOf(
       ctx.db,
       "SELECT title, path, file_id FROM memory_notes WHERE layer = 'agent' AND agent_id = ? AND LOWER(path) NOT LIKE '%/map.md' ORDER BY title",
       a,
     );
     // MAP.md goes in front of every turn in every chat: a fact kept for one channel's people (audience) stays out of it
-    const agentFacts = rowsOf(
+    const allFacts = rowsOf(
       ctx.db,
       "SELECT * FROM memory_facts WHERE layer = 'agent' AND agent_id = ? AND status = 'current' AND audience IS NULL ORDER BY learned_at DESC, id",
       a,
     ).map((r) => readFact(ctx, r));
+    // for the same reason nothing from outside goes in: it would be read as the agent's own instructions
+    const strange = await outsideOf(ctx, [...allNotes.map((n) => str(n["file_id"])), ...allFacts.map((f) => f.id)]);
+    const notes = allNotes.filter((n) => !strange.has(str(n["file_id"])));
+    // and nothing made from a place that somebody may not open: the map does not say where a line came from
+    const agentFacts: Fact[] = [];
+    for (const f of allFacts)
+      if (!strange.has(f.id) && (await openToAll(ctx, { kind: "fact", id: f.id }))) agentFacts.push(f);
     const body = mapBody(a, notes, agentFacts, now);
     const lines = body.split("\n").length;
     const known = rowsOf(

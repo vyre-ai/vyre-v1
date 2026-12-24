@@ -64,11 +64,11 @@ test("the line under a deploy: who and when and how long; the step and its clock
   assert.equal(
     depNote(
       dep({ branch: "main", commit: "a3f9c12ffff", message: "x", finishedAt: NOW - 13_000 }),
-      "Imran",
+      "Ilian",
       "1 min ago",
       NOW,
     ),
-    "main · a3f9c12 · Imran · 1 min ago · 47 s",
+    "main · a3f9c12 · Ilian · 1 min ago · 47 s",
   );
   assert.equal(
     depNote(

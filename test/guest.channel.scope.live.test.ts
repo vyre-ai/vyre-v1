@@ -10,12 +10,13 @@ import { world } from "./guest-channel-kit.ts";
 type W = Awaited<ReturnType<typeof world>>;
 type G = Awaited<ReturnType<W["invite"]>>;
 
+// refused as a chat that does not exist: a guest does not learn that it is there
 const stays = async (g: G, id: string, why: string): Promise<void> => {
   for (const cap of ["threads.get", "chat.messages.list"])
-    assert.equal((await g.call(cap, { threadId: id })).status, 403, `${why}: ${cap} is refused`);
+    assert.equal((await g.call(cap, { threadId: id })).status, 404, `${why}: ${cap} is refused`);
   assert.equal(
     (await g.call("chat.post", { threadId: id, body: "let me in" })).status,
-    403,
+    404,
     `${why}: chat.post is refused`,
   );
 };

@@ -4,7 +4,7 @@ Lane L7a. Kind module. Version 0.1.0.
 
 Requires: access, members.
 
-## Capabilities (24)
+## Capabilities (25)
 
 - [follows.list](../capabilities/follows.list.md): What I follow
 - [follows.toggle](../capabilities/follows.toggle.md): Follow or unfollow something so its updates reach my Inbox
@@ -17,6 +17,7 @@ Requires: access, members.
 - [spaces.image](../capabilities/spaces.image.md): The Space image for its faces (the rail tile, the switcher, the join and sign-in pages, invites): a data: address of the picture, sent only when it differs from the logoFileId the caller already shows
 - [spaces.leave](../capabilities/spaces.leave.md): Leave this Space; the local folder is wiped and the server stops serving this person (the owner must transfer first)
 - [spaces.matrix](../capabilities/spaces.matrix.md): Which features work in this Space and which need a Team Space (the Personal matrix)
+- [spaces.mine](../capabilities/spaces.mine.md): The Spaces I am in, for the switcher: this Space, marked active (a Space knows only itself; the app adds the others it has signed in to)
 - [spaces.onboarding.complete](../capabilities/spaces.onboarding.complete.md): Mark a checklist step done (steps also complete themselves when the event happens)
 - [spaces.onboarding.dismiss](../capabilities/spaces.onboarding.dismiss.md): Hide the checklist
 - [spaces.onboarding.flow](../capabilities/spaces.onboarding.flow.md): My onboarding screen for one flow (personal, team or member): each step done or put off, and whether the screen has opened for me

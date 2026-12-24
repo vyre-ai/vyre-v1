@@ -57,7 +57,7 @@ const mountRow = t.obj({
   twoWayOffer: t.opt(t.bool()),
   /** a listing larger than one sync is still being read: how many items were seen so far */
   scanned: t.opt(t.int({ minimum: 0 })),
-  fromDevice: t.opt(t.str({ examples: ["Imran's MacBook"] })),
+  fromDevice: t.opt(t.str({ examples: ["Ilian's MacBook"] })),
   error: t.opt(t.str()),
   // items the last pass could not bring in (a name Files cannot hold, a refused file): the mount is not failing for them; the list says why for each
   skippedCount: t.opt(t.int({ minimum: 1 })),
@@ -184,6 +184,49 @@ export default defineManifest({
     }),
   ],
   capabilities: [
+    create("mounts.database_add", "Connect a Postgres database as a drive; its address comes from a Vault item", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
+      in: { into: id.folder, name: t.str({ minLength: 1, maxLength: 120 }), vaultItem: t.str({ description: "The Vault item holding the postgres:// address" }) },
+      out: { databaseId: t.str() },
+      perm: null,
+      audit: "always",
+      errors: ["provider.unavailable", "provider.network", "validation.precondition_failed", "internal.unavailable"],
+    }),
+    read("mounts.database_list", "List the connected databases the caller can see", {
+      in: {},
+      out: { databases: t.arr(t.obj({ databaseId: t.str(), folderId: id.folder, name: t.str() })) },
+      tool: "files",
+      label: "filter",
+    }),
+    read("mounts.database_tables", "List the tables inside a connected database", {
+      in: { databaseId: t.str() },
+      out: { name: t.str(), tables: t.arr(t.obj({ id: t.str(), schema: t.str(), name: t.str() })) },
+      tool: "files",
+      errors: ["validation.not_found", "provider.unavailable", "provider.network", "internal.unavailable"],
+    }),
+    read("mounts.database_rows", "Read a page of a database table (outside text)", {
+      in: { databaseId: t.str(), table: t.str(), offset: t.opt(t.int({ minimum: 0 })) },
+      out: { columns: t.arr(t.obj({ name: t.str(), type: t.str(), key: t.bool() })), rows: t.arr(t.arr(t.json())), more: t.bool(), canChange: t.bool() },
+      tool: "files",
+      errors: ["validation.not_found", "provider.unavailable", "provider.network", "internal.unavailable"],
+    }),
+    outward("mounts.database_change", "Change one database row, named by its whole key", {
+      in: { databaseId: t.str(), table: t.str(), key: t.json(), set: t.json() },
+      out: { changed: t.int({ minimum: 0 }) },
+      perm: null,
+      gate: "post",
+      tool: "files",
+      deferred: true,
+      errors: ["validation.not_found", "validation.precondition_failed", "internal.unavailable"],
+    }),
+    write("mounts.database_remove", "Disconnect a database; nothing in the database changes", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
+      in: { databaseId: t.str() },
+      out: { removed: t.bool() },
+      perm: null,
+      idem: "natural",
+      errors: ["validation.not_found"],
+    }),
     read("mounts.browse", "Browse a drive, library, Dropbox folder or repository search to pick what to mount", {
       in: { kind, connectionId: t.opt(id.connection), parent: t.opt(t.str()), q: t.opt(t.str()), ...pageIn },
       out: { items: t.arr(browseItem), ...pageOut },
@@ -199,7 +242,7 @@ export default defineManifest({
     // owner ruling 3 Nov: a CLI engine on the person's own computer works in the folders the person added to Vyre from that computer (modules/engine/sandbox.ts). Host only: the engine asks as each process starts.
     read(
       "mounts.engine_folders",
-      "System: the folders on their own computers a person mounted into this Space (local mounts they added), with the path on the computer, for that person's CLI engine",
+      "System: local folders a person mounted, with their paths, for their CLI engine",
       {
         in: { person: id.user },
         out: {
@@ -222,8 +265,9 @@ export default defineManifest({
     }),
     create(
       "mounts.add",
-      "Mount a Google, SharePoint, OneDrive or Dropbox folder, a folder on your computer or a GitHub repository into a folder of the tree; the first sync is a Run",
+      "Mount a Drive, SharePoint, OneDrive, Dropbox, local or GitHub folder into the tree; first sync is a Run",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: {
           into: id.folder,
           source,
@@ -244,6 +288,7 @@ export default defineManifest({
       },
     ),
     write("mounts.update", "Change mount options: server copy or live only, Review changes, read-only pull", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: {
         mountId: id.mount,
         mode: t.opt(mode),
@@ -259,7 +304,7 @@ export default defineManifest({
     }),
     write(
       "mounts.resolve",
-      "Settle a file that changed at the provider while it was edited in Vyre: keep both (the Vyre edit is saved beside it as a copy there) or use theirs; or one deleted there while an edit waited: keep it here (it goes back as a new file) or discard the edit",
+      "Settle a file changed both sides: keep both or use theirs; deleted there: keep here or discard",
       {
         in: { fileId: id.file, choice: t.enm("keep_both", "use_theirs", "keep_here", "discard") },
         out: { resolved: t.bool(), copyName: t.opt(t.str()) },
@@ -304,8 +349,9 @@ export default defineManifest({
     }),
     write(
       "mounts.company_drive",
-      "Bring the person's own Drive or OneDrive into their Personal folder, with nothing to sign in to, once the company connected Files. Runs as the person; nothing for anyone excluded",
+      "Bring the person's own Drive or OneDrive into their Personal folder",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: {},
         out: { mounted: t.arr(id.mount) },
         emits: ["folder.mounted", "mount.synced", "mount.failed", "mount.conflict", "mount.file_sent"],
@@ -315,6 +361,7 @@ export default defineManifest({
       "mounts.account_pause",
       "The connector stops or restarts everything that syncs as one address; the folders stay",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { account: t.str(), paused: t.bool() },
         out: { changed: t.int() },
         perm: "connectors.manage",
@@ -365,7 +412,7 @@ export default defineManifest({
     // ---- mounted files at their provider (live folders L3): where they open, and editing them in place through the provider's own API
     read(
       "mounts.file_link",
-      "Where a mounted file opens at its provider (Google Docs, Sheets, Slides, Word, Excel, PowerPoint, Dropbox) and what an agent can do to it in place",
+      "Where a mounted file opens at its provider, and how an agent can edit it",
       {
         in: { fileId: id.file },
         out: { link: t.opt(fileLink), reason: t.opt(t.str()) },
@@ -376,7 +423,7 @@ export default defineManifest({
     ),
     outward(
       "mounts.doc_replace_text",
-      "Replace text in a mounted Google Doc, in the Doc itself; the change shows in its Google version history",
+      "Replace text in a mounted Google Doc itself",
       {
         in: { fileId: id.file, find: t.str({ minLength: 1 }), replace: t.str(), matchCase: t.opt(t.bool()) },
         out: { replaced: t.int({ minimum: 0 }) },
@@ -391,7 +438,7 @@ export default defineManifest({
     ),
     outward(
       "mounts.doc_insert_text",
-      "Insert text into a mounted Google Doc after or before some existing text, or at its start or end; refuses if the Doc changed meanwhile",
+      "Insert text into a mounted Google Doc; refused if it changed meanwhile",
       {
         in: {
           fileId: id.file,
@@ -418,7 +465,7 @@ export default defineManifest({
     ),
     read(
       "mounts.sheet_read",
-      "Read cells of a mounted Google Sheet or Excel workbook from the provider, without downloading the file",
+      "Read cells of a mounted Google Sheet or Excel workbook",
       {
         in: {
           fileId: id.file,
@@ -434,7 +481,7 @@ export default defineManifest({
     ),
     read(
       "mounts.sheet_tabs",
-      "List the tabs of a mounted Google Sheet, with their names and sizes, so every tab can be read and edited",
+      "List a mounted Google Sheet's tabs and sizes",
       {
         in: { fileId: id.file },
         out: {
@@ -481,7 +528,7 @@ export default defineManifest({
     }),
     write(
       "mounts.open",
-      "Open a file of a mount: ask the provider what it holds now and fetch the content only when the copy in Vyre is not that version",
+      "Open a mounted file, fetching it only if the copy is out of date",
       {
         in: { fileId: id.file },
         out: {
@@ -501,7 +548,7 @@ export default defineManifest({
     ),
     read(
       "mounts.history",
-      "The provider's revisions of a file, newest first, with who saved each (the person or agent for edits sent from Vyre)",
+      "A file's revisions at the provider, newest first, with who saved each",
       {
         in: { fileId: id.file },
         out: { revisions: t.arr(revision) },
@@ -525,7 +572,7 @@ export default defineManifest({
     }),
     read(
       "mounts.editors",
-      "Who last edited each file at the provider, for the rows of a file list (files outside a mount are left out)",
+      "Who last edited each mounted file",
       {
         in: { fileIds: t.arr(id.file, { maxItems: 200 }) },
         out: {
@@ -545,7 +592,7 @@ export default defineManifest({
     ),
     write(
       "mounts.nudge",
-      "A provider push notice (Drive channel, Graph subscription, Dropbox account) or an app showing a mount asks for a sync pass (system)",
+      "System: a provider notice or an open mount asks for a sync",
       {
         in: {
           source: t.enm("google", "microsoft", "dropbox", "client"),

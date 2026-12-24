@@ -1,0 +1,1 @@
+The frame of the new Vyre has a top line with the Space's name and its counts, a Home wall with one card per project (the question that needs you in amber), the one composer, and windows: a project or a tool opens as a rounded window, two sit side by side with a drag handle, and the Vyre mark sits in a notch at the top left of the first window.

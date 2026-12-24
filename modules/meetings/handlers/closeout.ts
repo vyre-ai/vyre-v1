@@ -616,7 +616,7 @@ async function prepareCore(
         source: { kind: "meeting", id: meetingId },
         notes: { brief, "meeting.closeout": meetingId, "meeting.gen": String(gen), "baton.owner": owner },
         idempotencyKey: key,
-      }),
+      }, { madeFrom: [meetingId] }),
     ).task,
   );
   const taskId = text(made["id"]);
@@ -629,7 +629,7 @@ async function prepareCore(
       /* the task goes on without it */
     }
     try {
-      await ctx.call("chat.post", { threadId, body: brief, idempotencyKey: `${key}:brief` });
+      await ctx.call("chat.post", { threadId, body: brief, idempotencyKey: `${key}:brief` }, { madeFrom: [meetingId] });
     } catch {
       /* the brief is in the task's notes too */
     }
@@ -1279,7 +1279,7 @@ async function runItem(ctx: MeetCtx, it: Item, env: Env): Promise<Pick<Item, "st
             recordId: contact ?? env.meetingId,
             source: { kind: "meeting", id: env.meetingId },
             idempotencyKey: key,
-          }),
+          }, { madeFrom: [env.meetingId] }),
         ).task,
       );
       return { status: "approved", made: [{ type: "task", id: text(t["id"]), title: b.title }], error: null };

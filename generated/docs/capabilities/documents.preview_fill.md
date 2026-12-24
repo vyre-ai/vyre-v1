@@ -48,6 +48,7 @@ type Out = {
   missing: Array<string>;
   unused: Array<string>;
   digest: string;
+  printed: string;
 };
 ```
 
@@ -88,6 +89,7 @@ type Out = {
     "missing": [
       "example"
     ],
+    "printed": "example",
     "unused": [
       "example"
     ]

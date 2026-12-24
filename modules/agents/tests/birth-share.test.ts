@@ -40,3 +40,32 @@ test("a Personal Space has no team to share with", async () => {
   await h["agents.create"]!(hn.ctx, { name: "Mine", idempotencyKey: "a" });
   assert.equal(born(hn)[0]!["shared"], false);
 });
+
+test("choosing everyone is for an admin: anybody else is told so, and nothing is made", async () => {
+  const hn = harness();
+  const deny = { ...hn.ctx, authorize: () => ({ effect: "deny" }) } as unknown as Harness["ctx"];
+  await assert.rejects(
+    h["agents.create"]!(deny, { name: "Open", sharing: "everyone", idempotencyKey: "a" }),
+    (e: Error & { error?: { code?: string } }) =>
+      e.error?.code === "permission.role_lacks_permission" && /^Only an admin can share with everyone/.test(e.message),
+  );
+  assert.equal(born(hn).length, 0, "no agent was made");
+  await h["agents.create"]!(deny, { name: "Open", idempotencyKey: "b" });
+  assert.equal(born(hn).length, 1, "with nothing chosen it is made as before");
+  const allow = { ...hn.ctx, authorize: () => ({ effect: "allow" }) } as unknown as Harness["ctx"];
+  await h["agents.create"]!(allow, { name: "Team", sharing: "everyone", idempotencyKey: "c" });
+  assert.equal(born(hn)[1]!["shared"], true, "an admin's is shared");
+});
+
+test("an agent can not choose everyone, also not one that works for an admin", async () => {
+  const hn = harness();
+  const agent = {
+    ...hn.as({ kind: "agent", id: "agt_maker" }, DANA),
+    authorize: () => ({ effect: "allow" }),
+  } as unknown as Harness["ctx"];
+  await assert.rejects(
+    h["agents.create"]!(agent, { name: "Open", sharing: "everyone", idempotencyKey: "a" }),
+    /Only an admin can share with everyone/,
+  );
+  assert.equal(born(hn).length, 0);
+});

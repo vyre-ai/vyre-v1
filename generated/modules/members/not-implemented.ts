@@ -34,6 +34,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "members.join_requests.list": async (ctx) => { throw new VyreErr(notImplemented("members.join_requests.list", ctx.trace)); },
   "members.joins.list": async (ctx) => { throw new VyreErr(notImplemented("members.joins.list", ctx.trace)); },
   "members.joins.retry": async (ctx) => { throw new VyreErr(notImplemented("members.joins.retry", ctx.trace)); },
+  "members.list": async (ctx) => { throw new VyreErr(notImplemented("members.list", ctx.trace)); },
   "members.reactivate": async (ctx) => { throw new VyreErr(notImplemented("members.reactivate", ctx.trace)); },
   "members.remove": async (ctx) => { throw new VyreErr(notImplemented("members.remove", ctx.trace)); },
   "members.remove_preview": async (ctx) => { throw new VyreErr(notImplemented("members.remove_preview", ctx.trace)); },

@@ -121,6 +121,14 @@ export function fakeFiles(clock: { t: number }) {
   const agentsRoot = root("Agents");
 
   const handlers: Record<string, Handler> = {
+    // nothing is on legal hold unless a test says so
+    "host.hook.call.governance.on_hold": () => ({ held: [], overridden: false }),
+    // what chat and files say an agent has, asked before it is deleted for good: nothing on hold
+    "host.hook.call.chat.erase_agent": () => ({}),
+    "host.hook.call.files.erase_agent": () => ({}),
+    "host.hook.call.memory.erase_agent": () => ({}),
+    // the Vault's list of what the caller may use, asked before a key is named in an address: no items unless a test says otherwise
+    "vault.items.list": () => ({ items: [] }),
     // agents.create shares the new folder to an owner who is not the asker (ruling 88): the share is recorded in `calls`
     // agents.set_owner asks who the new owner is and moves ownership of the agent and its folder (ruling 88)
     "access.principals.get": (i) => {
@@ -189,6 +197,7 @@ export function fakeFiles(clock: { t: number }) {
       return { canceled: true };
     },
     "access.transfer_ownership": () => true,
+    "projects.get": (i) => ({ project: { projectId: (i as { projectId: string }).projectId } }),
     "access.share": (i) => ({
       grant: { id: "gnt_fake", subject: i["subject"], resource: i["resource"], level: i["level"] },
     }),
@@ -312,7 +321,7 @@ export function fakeFiles(clock: { t: number }) {
     "files.save": (i) => {
       const f = file(i.fileId);
       if (f.name === "agent.toml") {
-        const c = checkToml(i.text);
+        const c = checkToml(i.text, { before: f.versions[f.versions.length - 1]?.text ?? "" });
         if (!c.ok)
           fail("validation.precondition_failed", `Not saved: ${c.errors[0]?.message ?? "the lint found an error."}`);
       }
@@ -350,6 +359,7 @@ export function fakeFiles(clock: { t: number }) {
     },
     "settings.get": (i) => ({ row: { key: i.key, value: settings[i.key] ?? "suggest" } }),
     "tasks.create": (i) => ({ task: { id: next("tsk"), title: i.title } }),
+    "tasks.withdraw": (i) => ({ task: { id: i.taskId } }),
   };
 
   return {
@@ -434,11 +444,23 @@ export function fakeFiles(clock: { t: number }) {
 export type FakeFiles = ReturnType<typeof fakeFiles>;
 
 /** A real in-memory SQLite, opened through the kernel's projection host (modules never import node:sqlite, boundary B2). */
-export function openRaw(): RawDb {
+export function openRaw(): RawDb & { tx<T>(fn: () => T): T } {
   const host = ProjectionHost.open({ path: ":memory:", space: SPACE, projections: [] });
   return {
     all: (sql, ...args) => host.tx.all(sql, ...args),
     run: (sql, ...args) => ({ changes: host.tx.run(sql, ...args).changes }),
+    tx: (fn) => {
+      host.tx.run("SAVEPOINT harness_batch");
+      try {
+        const out = fn();
+        host.tx.run("RELEASE harness_batch");
+        return out;
+      } catch (e) {
+        host.tx.run("ROLLBACK TO harness_batch");
+        host.tx.run("RELEASE harness_batch");
+        throw e;
+      }
+    },
   };
 }
 
@@ -461,7 +483,13 @@ export function harness(o: HarnessOptions = {}) {
   const world = o.files ?? fakeFiles(clock);
   let allow = o.allow ?? (() => true);
   const db = scopedDb("agents", raw, TRACE);
+  // the chat's own answer to "may this person see it" (chat.visible_to_me, asked through the host): yes, unless a test answers otherwise
+  let sees = (_person: string, _r: { type: string; id: string }): boolean => true;
+  // each person on their own rights, as the server answers it (ctx.mayAll): yes, unless a test answers otherwise
+  let may = (_person: string, _level: string, _id: string): boolean => true;
   const ctx: AgentsCtx = {
+    mayAll: (people, action, resource) => people.every((p) => may(p, action.level, String(resource.id))),
+    chatSees: async (person, r) => sees(person, r),
     space: SPACE,
     principal: o.principal ?? { kind: "person", id: DANA },
     ...(o.actingFor === undefined ? {} : { actingFor: o.actingFor }),
@@ -502,6 +530,12 @@ export function harness(o: HarnessOptions = {}) {
     errored,
     advance(ms: number) {
       clock.t += ms;
+    },
+    chatAnswers(f: (person: string, r: { type: string; id: string }) => boolean) {
+      sees = f;
+    },
+    mayAnswers(f: (person: string, level: string, id: string) => boolean) {
+      may = f;
     },
     allowOnly(f: NonNullable<HarnessOptions["allow"]>) {
       allow = f;

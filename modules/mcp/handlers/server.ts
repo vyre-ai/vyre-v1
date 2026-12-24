@@ -236,3 +236,8 @@ export async function health(ctx: McpCtx, _input: Record<string, never>) {
 }
 
 export { isLive };
+
+/** run_script is run by an agent's own tool session, which has the chat and the sandbox (agent/src/tools/script.ts). Called any other way there is nothing to run it in. */
+export function scriptRun(ctx: McpCtx): never {
+  raise(ctx, "validation.precondition_failed", "A script runs only as an agent's tool, inside a chat.");
+}

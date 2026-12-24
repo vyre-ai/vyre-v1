@@ -4,6 +4,8 @@
 import { trail } from "../trail.ts";
 import { ensure, orNull, rowsOf, str } from "../projections.ts";
 import type { Layer, MemCtx } from "../projections.ts";
+import { memoryHeld } from "../holds.ts";
+import { onHold } from "../../../packages/contracts/src/legal-hold.ts";
 
 const codeOf = (e: unknown): string => (e as { error?: { code?: string } } | null)?.error?.code ?? "";
 
@@ -19,6 +21,7 @@ export async function noteErase(ctx: MemCtx, input: { noteId: string; idempotenc
   ensure(ctx.db);
   const note = rowsOf(ctx.db, "SELECT * FROM memory_notes WHERE note_id = ?", input.noteId)[0];
   if (!note) return { erased: false };
+  if ((await memoryHeld(ctx, { noteId: input.noteId })).held) onHold(ctx, "note");
   const fileId = str(note["file_id"]);
   await tolerant(() => ctx.call("files.delete", { fileId }));
   await tolerant(() => ctx.call("files.purge", { fileId }));

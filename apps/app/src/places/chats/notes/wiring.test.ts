@@ -58,7 +58,7 @@ test("a note found in the top search opens in Notes", () => {
   const hit = {
     kind: "note" as const,
     id: "nte_1",
-    title: "Weinberger intake call",
+    title: "Halloway intake call",
     link: "vyre://note/nte_1",
     score: 1,
   };

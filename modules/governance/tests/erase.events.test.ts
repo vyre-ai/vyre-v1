@@ -125,3 +125,19 @@ test("the module hands the host its events port setter, and the setter is the on
     hostSeams.setEventsCompact(null);
   }
 });
+
+test("erase drops the kept answers that carry the person's words or the erased ids, not only the log", async () => {
+  const h = harness();
+  pat(h);
+  const x = port();
+  const forgotten: string[] = [];
+  g.setEventsCompact({ ...x.p, forgetText: async (needles: readonly string[]) => (forgotten.push(...needles), 1) });
+  try {
+    const f = (await find(h)) as Json;
+    await apply(h, String(f["findingId"]), ["records", "files"]);
+    assert.ok(forgotten.includes("Pat Lee"), "the name");
+    assert.ok(forgotten.includes(PAT), "the record");
+  } finally {
+    g.setEventsCompact(null);
+  }
+});

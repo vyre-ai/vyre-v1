@@ -15,7 +15,7 @@ const SCOPE = ["apps/app/src", "ui/src"];
 const EXEMPT = /(\.test\.|\.support\.|\/tests?\/|\/sample|\/samples\/|\/fixtures\/|\/testing\/|\.d\.ts$|\/generated\/)/;
 /** Wake-up, principal, capability, and "turn" as a noun (the turn, a turn, its turn, turns, turn limit). "Turn on" and "turn off" are verbs and stay. */
 export const SYSTEM_WORDS =
-  /\bwake-?ups?\b|\bwake up\b|\bprincipals?\b|\bcapabilit(?:y|ies)\b|\b(?:a|an|the|its|next|last|that|this|each|every|per|your|their|first|one)\s+turns?\b|\bturns\b|\bturn limit\b|\bthe doer\b/i;
+  /\bwake-?ups?\b|\bwake up\b|\bprincipals?\b|\bcapabilit(?:y|ies)\b|\b(?:a|an|the|its|next|last|that|this|each|every|per|your|their|first|one)\s+turns?\b|\bturns\b(?!\s+(?:on|off)\b)|\bturn limit\b|\bthe doer\b/i;
 const LITERAL = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\\n]|\\.)*`/g;
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -90,6 +90,7 @@ test("the check sees a system word in a string and in text, and ignores a commen
     'const c = "Turn plan mode on or off";',
     "const d = <Text>The principal is missing</Text>;",
     'const e = "capability";',
+    'const f = "Then this TV turns on. It turns off again at night.";',
   ].join("\n");
   assert.equal(
     countIn(sample),

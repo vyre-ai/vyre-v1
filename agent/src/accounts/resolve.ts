@@ -19,6 +19,7 @@ import type {
   SkipWhy,
   SpaceUses,
   Trigger,
+  Via,
 } from "./types.ts";
 
 interface Candidate {
@@ -29,6 +30,8 @@ interface Candidate {
   strict?: true;
   use?: true;
   via?: Via;
+  /** Somebody set this account here, and the payer did not: by the chat, the agent or a list. */
+  othersPick?: true;
 }
 
 function payerOf(req: ResolveRequest): { payer: string; reason: "starter" | "steerer" } {
@@ -41,6 +44,10 @@ function payerOf(req: ResolveRequest): { payer: string; reason: "starter" | "ste
 /** A turn the account's owner asked for themselves: their message, or a wake of their own chat. A routine, a goal or an automation's step is not (a sign-in needs the standing switch for those). */
 const ownTurn = (row: AccountRow, req: ResolveRequest, payer: string): boolean =>
   row.mine && row.ownerId === payer && (req.trigger === "message" || req.trigger === "wake");
+
+/** May this kind of turn run on this sign-in at all? On a server, one that is not lent to the Space pays only for turns its owner asked for. */
+const planAllowed = (row: AccountRow, req: ResolveRequest, payer: string): boolean =>
+  !req.onServer || row.spaceMayUse === true || ownTurn(row, req, payer);
 
 type Use = keyof SpaceUses;
 const USE: Readonly<Record<Trigger, Use>> = {
@@ -102,8 +109,7 @@ export function skipReason(
   if (req.unavailable?.includes(row.ref)) return "failed_this_turn";
   if (req.policy === "company" && (row.mine || row.kind === "subscription")) return "policy_company";
   if (row.mine && row.ownerId !== payer) return "not_yours";
-  if (row.kind === "subscription" && req.onServer && !row.spaceMayUse && !ownTurn(row, req, payer))
-    return "space_may_not_use";
+  if (row.kind === "subscription" && !planAllowed(row, req, payer)) return "space_may_not_use";
   if (row.status === "expired") return "expired";
   if (row.status === "failed") return "failed";
   // a pick made for this kind of work (an agent's own work, an automation's AI account): a Space account pays only for what its "Used for" says
@@ -117,15 +123,15 @@ export function skipReason(
 
 function candidates(req: ResolveRequest, payerReason: "starter" | "steerer", payer: string): Candidate[] {
   const out: Candidate[] = [];
-  // the fallbacks someone configured (the agent's ordered list, the Space's backups) keep that reason wherever they land in the order, so moving on to one never stops to ask (switch-on-limit.ts)
-  const configured = new Set<string>([
-    ...(req.trigger !== "task" ? (req.agent.accountFallback ?? []) : []),
-    ...req.backupRefs,
-  ]);
+  // the fallbacks someone configured (the agent's ordered list, the payer's own backups) keep that reason wherever they land in the order, so moving on to one never stops to ask (switch-on-limit.ts).
+  // Whoever manages an agent writes its list, so a person's own key on it was not chosen by that person: it counts only when they named it as their backup too. Else it pays as any other key of theirs, after they are asked.
+  const personal = new Set(req.accounts.filter((a) => a.mine).map((a) => a.ref));
+  const agentList = req.trigger === "task" ? [] : (req.agent.accountFallback ?? []);
+  const configured = new Set<string>([...agentList.filter((ref) => !personal.has(ref)), ...req.backupRefs]);
   const add = (
     ref: string | undefined,
     reason: ResolveReason,
-    o: { pin?: true; space?: true; use?: true; via?: Via } = {},
+    o: { pin?: true; space?: true; use?: true; via?: Via; othersPick?: true } = {},
   ): void => {
     if (ref !== undefined && ref !== "" && !out.some((c) => c.ref === ref))
       out.push({
@@ -134,6 +140,19 @@ function candidates(req: ResolveRequest, payerReason: "starter" | "steerer", pay
         ...o,
         via: configured.has(ref) && o.pin !== true ? "backup" : (o.via ?? "other"),
       });
+  };
+  // a person's own key that somebody else set here: theirs to allow, unless they picked it, named it as their backup, or it is the only account of theirs a chat would use anyway
+  const others = (ref: string | undefined, by: string | undefined): { othersPick?: true } => {
+    const row = req.accounts.find((a) => a.ref === ref);
+    if (!row?.mine || row.kind !== "api_key" || by === payer || req.backupRefs.includes(row.ref)) return {};
+    const chat = req.trigger === "message" || req.trigger === "wake";
+    const only = !req.accounts.some((a) => a.mine && a.ownerId === payer && a.older !== true && a.ref !== row.ref);
+    // "would pay anyway" only when it really would: an agent kept to a key, or to another company, never reaches the person's own accounts by itself
+    const reached = req.agent.accountPolicy !== "key" && (req.agent.provider === undefined || sameProviderFamily(row.provider, req.agent.provider));
+    return chat && only && reached ? {} : { othersPick: true };
+  };
+  const addAgentList = (): void => {
+    for (const ref of agentList) add(ref, payerReason, { ...(personal.has(ref) ? { via: "own" as const } : {}), ...others(ref, undefined) });
   };
   const own = (): void => {
     // the payer's own accounts: subscription sign-ins before keys (already paid for); an older sign-in listed under another row of the provider is not picked on its own
@@ -144,8 +163,15 @@ function candidates(req: ResolveRequest, payerReason: "starter" | "steerer", pay
         a.older !== true &&
         (req.agent.provider === undefined || sameProviderFamily(a.provider, req.agent.provider)),
     );
-    for (const a of [...mine.filter((a) => a.kind === "subscription"), ...mine.filter((a) => a.kind === "api_key")])
-      add(a.ref, payerReason, { via: "own" });
+    const plans = mine.filter((a) => a.kind === "subscription");
+    const keys = mine.filter((a) => a.kind === "api_key");
+    // Of the same kind, one the person named as a backup waits until the others cannot pay, in the order they named them. Behind a plan this turn may run on, a key is itself the fallback, and there the named ones come first:
+    // they were chosen for this, while any other key stops the work to ask (switch-on-limit.ts).
+    const named = (a: AccountRow): number => req.backupRefs.indexOf(a.ref);
+    const last = (a: AccountRow): number => (named(a) < 0 ? req.backupRefs.length : named(a));
+    plans.sort((x, y) => named(x) - named(y));
+    keys.sort(plans.some((a) => planAllowed(a, req, payer)) ? (x, y) => last(x) - last(y) : (x, y) => named(x) - named(y));
+    for (const a of [...plans, ...keys]) add(a.ref, payerReason, { via: "own" });
   };
   const space = (): void => {
     const kept = req.accounts.map((a, i) => ({ a, i })).filter(({ a }) => covers(a, req));
@@ -154,7 +180,9 @@ function candidates(req: ResolveRequest, payerReason: "starter" | "steerer", pay
   };
   if (req.trigger === "task") {
     add(req.stepKey, "step_key", { pin: true, via: "step" });
-    if (req.agent.accountPolicy === "key") add(req.agent.accountKey, payerReason, { pin: true, via: "chat_key" });
+    // a step has nobody to ask: a person's own key the agent was set to by somebody else is not used
+    if (req.agent.accountPolicy === "key" && !others(req.agent.accountKey, req.agent.accountKeyBy).othersPick)
+      add(req.agent.accountKey, payerReason, { pin: true, via: "chat_key" });
     space();
     // a step that names no key is the person's own Run: their own accounts after the Space's; a step with a key keeps to it, the Space's and its backup
     if (req.stepKey === undefined && req.agent.accountPolicy !== "key") own();
@@ -162,14 +190,17 @@ function candidates(req: ResolveRequest, payerReason: "starter" | "steerer", pay
     add(
       req.threadAccountRef,
       payerReason,
-      req.modelPinned === true ? { pin: true, strict: true, via: "thread" } : { pin: true, via: "thread" },
+      {
+        ...(req.modelPinned === true ? { pin: true, strict: true, via: "thread" } : { pin: true, via: "thread" }),
+        ...others(req.threadAccountRef, req.threadAccountBy),
+      },
     );
     // the AI account picked for the agent's own work (routines, watchers, helpers): before its chat key, and only a Space account that is kept for this agent's work
-    if (req.trigger === "routine") add(req.agent.workKey, payerReason, { pin: true, use: true, via: "work" });
+    if (req.trigger === "routine") add(req.agent.workKey, payerReason, { pin: true, use: true, via: "work", ...others(req.agent.workKey, req.agent.workKeyBy) });
     if (req.agent.accountPolicy === "key") {
-      add(req.agent.accountKey, payerReason, { pin: true, via: "chat_key" });
+      add(req.agent.accountKey, payerReason, { pin: true, via: "chat_key", ...others(req.agent.accountKey, req.agent.accountKeyBy) });
       // an agent pinned to a key goes on down its own ordered fallback list, as configured, before anything else
-      for (const f of req.agent.accountFallback ?? []) add(f, "backup_key");
+      addAgentList();
     }
     const chat = req.trigger === "message" || req.trigger === "wake";
     if (chat) {
@@ -181,7 +212,7 @@ function candidates(req: ResolveRequest, payerReason: "starter" | "steerer", pay
     }
   }
   // The agent's own ordered fallback list comes before the Space's backups; a task keeps to its step key, the Space accounts and the Space backups.
-  if (req.trigger !== "task") for (const f of req.agent.accountFallback ?? []) add(f, "backup_key");
+  addAgentList();
   for (const b of req.backupRefs) add(b, "backup_key");
   return out;
 }
@@ -241,6 +272,7 @@ export function resolveAccount(req: ResolveRequest): Resolution {
       tried,
       via: c.via ?? "other",
       ...(pin ? { pin } : {}),
+      ...(c.othersPick ? { needsYes: true } : {}),
     };
     if (broken) res.unblock = needs(payer, broken.ref, broken.why, true);
     return res;

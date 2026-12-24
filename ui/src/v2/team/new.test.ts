@@ -1,0 +1,228 @@
+// New agent and Bring your own agent, as a person meets them, on the Team sample set in a real browser.
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { closeBrowser, openSurface } from "../harness/browser.ts";
+import type { Opened } from "../harness/browser.ts";
+
+after(closeBrowser);
+const DEV = "A developer to support the dev team";
+
+const boot = async (): Promise<Opened> => {
+  const s = await openSurface("team", { view: "", id: "new", size: { width: 1280, height: 900 } });
+  await s.waitFor(".nw0 h1");
+  return s;
+};
+/** Make the named action fail once with a plain sentence. */
+const failOnce = (s: Opened, name: string, sentence: string): Promise<void> =>
+  s.page.evaluate<void>(`(() => {
+    const p = window.__v2.provider, real = p.act.bind(p);
+    let failed = false;
+    window.__keys = [];
+    p.act = async (a, i) => {
+      if (a === "team.create") window.__keys.push(i.key);
+      if (a === ${JSON.stringify(name)} && !failed) { failed = true; throw Object.assign(new Error("x"), { sentence: ${JSON.stringify(sentence)} }); }
+      return real(a, i);
+    };
+  })()`);
+const creates = async (s: Opened) => (await s.calls()).filter((c) => c.name === "team.create").map((c) => c.input as Record<string, unknown>);
+const toName = async (s: Opened): Promise<void> => {
+  await s.click(`[data-t="${DEV}"]`);
+  await s.waitFor(".nm2");
+};
+
+test("the first screen asks who is joining and offers examples", async () => {
+  const s = await boot();
+  assert.match(await s.text(".nw0 h1"), /Who is joining\?\s+Describe them like a new hire\./);
+  assert.equal(await s.count(".hnd button"), 4);
+  assert.match(await s.text(".nw0 .qt"), /Already have one in Claude Code or Codex\?\s+Bring it here/);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("an example leads to the name, then the setup, then the agent is added", async () => {
+  const s = await boot();
+  await toName(s);
+  assert.match(await s.text("h1"), /Name your developer\.\s+The name makes the face\./);
+  await s.fill(".nm2", "ada");
+  assert.equal(await s.text(".mates .me i"), "Ada");
+  await s.press(".nm2", "Enter");
+  await s.waitFor('[data-a="add"]');
+  assert.equal(await s.text('[data-a="add"]'), "Add Ada");
+  assert.match(await s.text(".set"), /Team\s+Dev[\s\S]*Shared with\s+Everyone here/);
+  await s.press('[data-a="add"]', "Enter");
+  await s.page.waitForFunction(() => (window as unknown as { __v2: { provider: { calls(): { name: string }[] } } }).__v2.provider.calls().some((c) => c.name === "team.create"));
+  const [made] = await creates(s);
+  assert.equal(made!["name"], "Ada");
+  assert.equal(made!["role"], "Developer");
+  assert.equal(made!["team"], "Dev");
+  assert.equal(typeof made!["key"], "string");
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("the composer describes on the first step and names on the next", async () => {
+  const s = await boot();
+  assert.equal(await s.say("Someone to look after the books"), true);
+  await s.waitFor(".nm2");
+  assert.equal(await s.say("call it ada."), true);
+  assert.equal(await s.page.locator(".v2 .nm2").inputValue(), "Ada");
+  await s.close();
+});
+
+test("a name that is taken or too long is refused in words", async () => {
+  const s = await boot();
+  await toName(s);
+  await s.fill(".nm2", "mira");
+  await s.press(".nm2", "Enter");
+  assert.equal(await s.text('[role="alert"]'), "There is already a Mira here. Pick another name.");
+  await s.say("Abcdefghijklmnop");
+  assert.equal(await s.text('[role="alert"]'), "A name can have 14 letters.");
+  assert.equal(await s.count('[data-a="add"]'), 0);
+  await s.close();
+});
+
+test("team and sharing can be changed, and the choice is what is sent", async () => {
+  const s = await boot();
+  await toName(s);
+  await s.click('[data-a="next"]');
+  await s.click('[data-k="share"]');
+  await s.click('.mn [data-v="me"]');
+  await s.click('[data-k="team"]');
+  await s.click('.mn [data-v="Sales"]');
+  await s.click('[data-a="add"]');
+  const [made] = await creates(s);
+  assert.equal(made!["team"], "Sales");
+  assert.equal(made!["onlyMe"], true);
+  await s.close();
+});
+
+test("a failed add says why, keeps what was typed, and tries again with the same key", async () => {
+  const s = await boot();
+  await toName(s);
+  await s.fill(".nm2", "Ada");
+  await s.press(".nm2", "Enter");
+  await failOnce(s, "team.create", "The Space cannot be reached.");
+  await s.click('[data-a="add"]');
+  await s.waitFor('[role="alert"]');
+  assert.equal(await s.text('[role="alert"]'), "The Space cannot be reached.");
+  assert.equal(await s.text(".nmp"), "Ada");
+  await s.click('[data-a="add"]');
+  await s.page.waitForFunction(() => (window as unknown as { __keys: string[] }).__keys.length === 2);
+  const keys = await s.page.evaluate<string[]>("window.__keys");
+  assert.equal(keys[0], keys[1]);
+  await s.close();
+});
+
+test("a failed draft keeps the sentence where it can be sent again", async () => {
+  const s = await boot();
+  await failOnce(s, "team.draft", "No answer just now.");
+  await s.say("Someone to look after the books");
+  await s.waitFor(".need");
+  assert.equal(await s.text('[role="alert"]'), "No answer just now.");
+  assert.equal(await s.page.locator(".v2 .need").inputValue(), "Someone to look after the books");
+  await s.press(".need", "Enter");
+  await s.waitFor(".nm2");
+  await s.close();
+});
+
+test("what a person or a model wrote is only ever text", async () => {
+  const s = await boot();
+  await s.say("<img src=x onerror=alert(1)>");
+  await s.waitFor(".nm2");
+  await s.click('[data-a="next"]');
+  assert.equal(await s.count("img"), 0);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("bringing your own shows the real line, copies it, and says when it has joined", async () => {
+  const s = await boot();
+  await s.click('[data-a="conn"]');
+  await s.waitFor(".code code");
+  assert.equal(await s.text(".ask h1"), "Bring your own agent");
+  const line = await s.text(".code code");
+  assert.match(line, /^claude mcp add --transport http vyre https:/);
+  await s.page.evaluate<void>(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.__copied = t; } } })`);
+  await s.click(".code");
+  await s.page.waitForFunction(() => document.querySelector(".v2 .code span")?.textContent === "Copied");
+  assert.equal(await s.page.evaluate<string>("window.__copied"), line);
+  assert.equal(await s.text(".qt"), "Waiting for it to say hello");
+  await s.page.evaluate<void>(`(() => {
+    const p = window.__v2.provider, real = p.get.bind(p);
+    p.get = async (q, i) => {
+      const a = await real(q, i);
+      return q === "team.list" ? { members: [...a.members, { id: "o9", name: "Terminal helper", role: "Runs outside Vyre", face: "f.o9", status: "awake", outside: true, assistant: false }] } : a;
+    };
+  })()`);
+  await s.advance(5000);
+  await s.waitFor('[data-a="done"]');
+  assert.equal(await s.text(".ask h1"), "Terminal helper is here");
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("an app asking to join shows on the screen where the person waits, with its code and the way to answer", async () => {
+  const s = await boot();
+  await s.click('[data-a="conn"]');
+  await s.waitFor(".code code");
+  assert.equal(await s.count(".wait"), 0);
+  await s.page.evaluate<void>(`(() => {
+    const p = window.__v2.provider, real = p.get.bind(p);
+    p.get = async (q, i) => (q === "team.waiting" ? { asking: true } : real(q, i));
+  })()`);
+  await s.advance(5000);
+  await s.waitFor(".wait");
+  assert.match(await s.text(".wait p"), /An app wants to join\. Type the number it shows you\./);
+  assert.equal(await s.page.locator(".v2 .wait a").getAttribute("href"), "/oauth/allow");
+  await s.page.evaluate<void>(`(() => {
+    const p = window.__v2.provider, real = p.get.bind(p);
+    p.get = async (q, i) => (q === "team.waiting" ? { asking: false } : real(q, i));
+  })()`);
+  await s.advance(5000);
+  await s.page.locator(".v2 .wait").waitFor({ state: "detached" });
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("the name step shows every colour, and the picked one is the face that is made", async () => {
+  const s = await boot();
+  await toName(s);
+  assert.equal(await s.count(".pks.co button"), 12);
+  assert.equal(await s.count('.pks.co button[aria-pressed="true"]'), 1);
+  await s.fill(".nm2", "Ada");
+  await s.click('.pks.co button[data-v="berry"]');
+  assert.equal(await s.page.locator(".pks.co button[aria-pressed=\"true\"]").getAttribute("aria-label"), "Berry");
+  assert.equal(await s.page.locator(".v2 .nm2").inputValue(), "Ada");
+  await s.press(".nm2", "Enter");
+  await s.click('[data-a="add"]');
+  await s.page.waitForFunction(() => (window as unknown as { __v2: { provider: { calls(): { name: string }[] } } }).__v2.provider.calls().some((c) => c.name === "team.create"));
+  const [made] = await creates(s);
+  assert.match(String(made!["face"]), /^f\.[a-z]+\.berry\.[a-z]+$/);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("a colour nobody picked is left to the server", async () => {
+  const s = await boot();
+  await toName(s);
+  await s.press(".nm2", "Enter");
+  await s.click('[data-a="add"]');
+  await s.page.waitForFunction(() => (window as unknown as { __v2: { provider: { calls(): { name: string }[] } } }).__v2.provider.calls().some((c) => c.name === "team.create"));
+  assert.equal((await creates(s))[0]!["face"], undefined);
+  await s.close();
+});
+
+test("on a phone there is a box to describe them in, and on a computer the bar is the only one", async () => {
+  const shown = (s: Opened): Promise<boolean> => s.page.evaluate<boolean>(`(() => { const e = document.querySelector(".nw0 .need"); return !!e && e.getClientRects().length > 0; })()`);
+  const wide = await boot();
+  assert.equal(await shown(wide), false);
+  await wide.close();
+  const s = await openSurface("team", { view: "", id: "new", size: { width: 390, height: 844 } });
+  await s.waitFor(".nw0 h1");
+  assert.equal(await shown(s), true);
+  await s.page.evaluate(`(() => { const e = document.querySelector(".nw0 .need"); e.value = "a developer for the dev team"; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+  await s.waitFor(".nm2");
+  assert.ok((await s.calls()).some((c) => c.name === "team.draft" && JSON.stringify(c.input).includes("a developer for the dev team")));
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});

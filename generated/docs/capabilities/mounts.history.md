@@ -1,6 +1,6 @@
 # mounts.history
 
-The provider's revisions of a file, newest first, with who saved each (the person or agent for edits sent from Vyre)
+A file's revisions at the provider, newest first, with who saved each
 
 | | |
 |---|---|

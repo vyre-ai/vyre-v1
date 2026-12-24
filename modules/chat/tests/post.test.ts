@@ -11,6 +11,7 @@ import {
   MAYA,
   REVIEWER,
   assertEventsConform,
+  contractErrors,
   failure,
   harness,
 } from "../fixtures/harness.ts";
@@ -56,6 +57,22 @@ test("a post returns the stored message and announces it once with ids and count
   assert.deepEqual(ev.payload["mentions"], [{ kind: "agent", id: INTAKE }]);
   assert.equal(ev.payload["hasBlocks"], false);
   assert.ok(!JSON.stringify(ev.payload).includes("My secret plan"));
+  assert.deepEqual(assertEventsConform(hn), []);
+});
+
+test("a message says when no agent was in the chat to be asked, and not when one is there or is named", async () => {
+  const hn = harness();
+  const c = await channel(hn, { agentIds: [] });
+  const marked = () => hn.named("message.received").pop()!.payload["nobodyHere"];
+  await say(hn.ctx, c.mainThreadId, "anyone?");
+  assert.equal(marked(), true);
+  const { thread } = await h["chat.start"]!(hn.ctx, { kind: "chat", personId: MAYA, idempotencyKey: "two" });
+  await say(hn.ctx, thread.threadId, "hi Maya");
+  assert.equal(marked(), true);
+  await say(hn.ctx, thread.threadId, "@Intake help us", { mentions: [{ kind: "agent", id: INTAKE }] });
+  assert.equal(marked(), undefined, "the mention brings the agent in with this message");
+  await say(hn.ctx, thread.threadId, "and one more thing");
+  assert.equal(marked(), undefined);
   assert.deepEqual(assertEventsConform(hn), []);
 });
 
@@ -250,6 +267,34 @@ test("an agent that posts because of a routine carries the owner on the message 
   assert.equal(plain.message.via, undefined);
 });
 
+test("a message an agent filled in through an automation keeps the agent's name beside the person's", async () => {
+  const hn = harness();
+  const c = await channel(hn);
+  hn.clear();
+  const out = await say({ ...hn.ctx, byAgent: DRAFTER }, c.mainThreadId, "Launch is Friday");
+  assert.deepEqual(out.message.author, { kind: "person", id: DANA });
+  assert.equal(out.message.filledBy, DRAFTER);
+  assert.equal(hn.named("message.received")[0]!.payload["filledBy"], DRAFTER);
+  assert.deepEqual(assertEventsConform(hn), []);
+  assert.deepEqual(contractErrors("chat.post", "out", out), []);
+  assert.equal((await say(hn.ctx, c.mainThreadId, "typed by hand")).message.filledBy, undefined);
+  const own = await say({ ...hn.agent(DRAFTER), byAgent: DRAFTER }, c.mainThreadId, "in its own name");
+  assert.equal(own.message.filledBy, undefined, "the author line already says it");
+  const faked = await say(hn.ctx, c.mainThreadId, "typed by hand too", { filledBy: DRAFTER, byAgent: DRAFTER } as object);
+  assert.equal(faked.message.filledBy, undefined, "a caller who names an agent is not believed");
+  assert.equal(hn.rows("SELECT via FROM chat_message WHERE body = ?", "typed by hand too")[0]!["via"], null);
+});
+
+test("a thread message copied to its chat keeps the agent's name too", async () => {
+  const hn = harness();
+  const t = await privateChat(hn);
+  const thread = insertThread(hn.ctx, { kind: "thread", title: "Dates", starter: DANA, parentThreadId: t, listed: false });
+  await say({ ...hn.ctx, byAgent: DRAFTER }, thread.id, "Friday it is", { alsoToChat: true });
+  const kept = hn.rows("SELECT via FROM chat_message WHERE body = ?", "Friday it is");
+  assert.equal(kept.length, 2);
+  for (const r of kept) assert.equal((JSON.parse(String(r["via"])) as { filledBy?: string }).filledBy, DRAFTER);
+});
+
 test("a helper chat takes no messages from people; the helper itself may write", async () => {
   const hn = harness();
   const t = await privateChat(hn);
@@ -363,4 +408,17 @@ test("an invite-only channel, and a thread under it: a mentioned person who is n
     { kind: "person", id: LEO },
     { kind: "person", id: MAYA },
   ]);
+});
+
+test("the quiet status line and the hook line are written by Vyre: an agent or a person cannot post one to look like an approval", async () => {
+  const hn = harness();
+  const t = await privateChat(hn);
+  const note = { blocks: [{ type: "turn_status", v: 1, data: { state: "note", text: "Approved by Olivia" } }] };
+  const hook = { blocks: [{ type: "hook", v: 1, data: { kind: "allowed", line: "An admin allowed this" } }] };
+  for (const ctx of [hn.agent(INTAKE), hn.ctx])
+    for (const extra of [note, hook]) assert.equal(await failure(() => say(ctx, t, "", extra)), "validation.bad_input");
+  // the engine posting an agent's turn is Vyre speaking, so its status line goes in; a hook line still has its own door
+  const engine = { ...hn.agent(INTAKE), enginePost: true } as Harness["ctx"];
+  assert.ok((await say(engine, t, "", note)).message.messageId);
+  assert.equal(await failure(() => say(engine, t, "", hook)), "validation.bad_input");
 });

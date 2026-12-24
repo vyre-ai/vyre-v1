@@ -5,6 +5,7 @@
 // Journey only once (a second start with another key is validation.duplicate; the same key returns the same record).
 // DECISION: records stay on the version they started on; their stages are read from that version. Deleting a stage that records are in is refused until they move or migrate.
 // DECISION: the Journey record's folder comes with the record type's Projects template; start makes the record and its channel.
+import { oneAtATime, typeLeftBehind } from "./half-made.ts";
 import { registry } from "../../../generated/registry.ts";
 import {
   HOUR,
@@ -236,8 +237,12 @@ export function refuseWhileMigrating(ctx: JourneysCtx, j: Journey): void {
     });
 }
 
-export async function create(ctx: JourneysCtx, input: In): Promise<unknown> {
+export const create = (ctx: JourneysCtx, input: In): Promise<unknown> => {
   const name = typeof input.name === "string" ? input.name.trim() : "";
+  return oneAtATime(ctx, name, () => createOne(ctx, input, name));
+};
+
+async function createOne(ctx: JourneysCtx, input: In, name: string): Promise<unknown> {
   if (!name) raise(ctx, "validation.precondition_failed", "A Journey needs a name.", { reason: "name_required" });
   if (allJourneys(ctx.db).some((j) => j.name.toLowerCase() === name.toLowerCase()))
     raise(ctx, "validation.duplicate", "A Journey with that name exists.", { reason: "journey_name" });
@@ -258,11 +263,16 @@ export async function create(ctx: JourneysCtx, input: In): Promise<unknown> {
   if (recordTypeTaken(ctx.db, recordType)) recordType = `${recordType}_${id.slice(-4)}`;
   if (!ctx.call) raise(ctx, "internal.unavailable", "Records are not available right now.");
   // the record type is made through a controlled path: only journeys.manage is needed, not schema rights
-  await ctx.call("schema.apply", {
-    ops: [{ op: "type.create", type: recordType, def: typeDef(recordType, name, input.subjectType, stages) }],
-    reason: `Journey ${name}`,
-    idempotencyKey: `jrn-type:${id}`,
-  });
+  const def = typeDef(recordType, name, input.subjectType, stages);
+  try {
+    await ctx.call("schema.apply", {
+      ops: [{ op: "type.create", type: recordType, def }],
+      reason: `Journey ${name}`,
+      idempotencyKey: `jrn-type:${id}`,
+    });
+  } catch (e) {
+    if (!(await typeLeftBehind(ctx, recordType, def))) throw e;
+  }
   const j: Journey = clean({
     id,
     name,

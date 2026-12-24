@@ -597,3 +597,15 @@ test("the page draws sections, a primary New record type, an Edit fields menu it
     ["Rename", "Edit fields", "Delete record type"],
   );
 });
+
+test("the New record type sheet says which icon is picked and which field is on, not by colour alone", () => {
+  const out = renderToStaticMarkup(
+    <TypeSheet call={async () => ({})} takenKeys={[]} onClose={() => undefined} onDone={() => undefined} />,
+  );
+  const tag = (id: string): string => out.match(new RegExp(`<[^>]*data-testid="${id}"[^>]*>`))?.[0] ?? "";
+  assert.ok(tag("type-icon-table").includes('aria-checked="true"'), "the chosen icon is checked");
+  assert.ok(tag("type-icon-people").includes('aria-checked="false"'));
+  assert.ok(tag("type-starter-stage").includes('aria-pressed="false"'), "a field chip is a toggle");
+  assert.ok(!tag("type-starters-more").includes("aria-pressed"), "More is not a toggle");
+  assert.ok(tag("type-sheet-save").includes('aria-disabled="true"'), "Create is off until there is a name");
+});

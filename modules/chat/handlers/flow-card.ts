@@ -5,7 +5,7 @@ import { describeFlow } from "../../../lib/describe-flow.ts";
 import { registry } from "../../../generated/registry.ts";
 import { ensure, raise } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
-import { load } from "./g24a.ts";
+import { load } from "./load.ts";
 import { postLinkCard } from "./link-card.ts";
 
 export async function flowCard(

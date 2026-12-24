@@ -107,7 +107,7 @@ test("the [[ and @ menus open on the trigger and its query, and close once the t
   assert.equal(findTrigger("See [[Brooks]] and", "[["), null, "a closed link is done");
   assert.equal(findTrigger("no trigger", "[["), null);
   assert.deepEqual(findTrigger("hi @Sa", "@"), { query: "Sa", length: 3 });
-  assert.deepEqual(findTrigger("@Aliza", "@"), { query: "Aliza", length: 6 });
+  assert.deepEqual(findTrigger("@Alina", "@"), { query: "Alina", length: 6 });
   assert.equal(findTrigger("mail me@example.com", "@"), null, "an @ inside an address is not a mention");
 });
 

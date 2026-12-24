@@ -33,6 +33,8 @@ export interface ChatsNav {
   openNewProject?(): void;
   /** The two rows at the top of the list: everything you owe, and the threads you are in. */
   openTasks?(): void;
+  /** The Goals head with no goals under it: the list of goals, with New goal on it (it does not make a goal by itself). */
+  openGoals?(): void;
   /** Notes: the grid of your notes; the same in a tab behind this one; the grid with Take a note open. Left out where the shell has no Notes page. */
   openNotes?(): void;
   openNotesTab?(): void;

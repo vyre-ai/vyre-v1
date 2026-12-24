@@ -518,7 +518,7 @@ function AnswerView({ ask, controller }: { ask: AskState; controller: CmdKContro
       {ask.phase === "failed" ? (
         <View>
           <Text style={styles.answerText} testID="cmdk-failed">
-            I could not get an answer just now. These are what I found.
+            {ask.text || "I could not get an answer just now. These are what I found."}
           </Text>
         </View>
       ) : null}

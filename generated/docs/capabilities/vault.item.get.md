@@ -44,6 +44,11 @@ type Out = {
     handle: string;
     spaceOnly: boolean;
     injectIntoDeployments: boolean;
+    allowedHosts?: Array<string>;
+    allowedPaths?: Array<string>;
+    allowedMethods?: Array<string>;
+    allowedPlaces?: Array<string>;
+    onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
     lastUsedAt?: number;
@@ -57,6 +62,11 @@ type Out = {
       secret: boolean;
       hasValue: boolean;
     }>;
+  may?: {
+    reveal: boolean;
+    change: boolean;
+    delete: boolean;
+  };
 };
 ```
 
@@ -85,6 +95,18 @@ type Out = {
       }
     ],
     "item": {
+      "allowedHosts": [
+        "example"
+      ],
+      "allowedMethods": [
+        "example"
+      ],
+      "allowedPaths": [
+        "example"
+      ],
+      "allowedPlaces": [
+        "example"
+      ],
       "createdAt": 1760000000000,
       "fieldKeys": [
         "api_key"
@@ -98,12 +120,18 @@ type Out = {
       "lastRotatedAt": 1760000000000,
       "lastUsedAt": 1760000000000,
       "name": "example",
+      "onlyFor": "example",
       "owner": "usr_a1b2c3",
       "rotateEveryDays": 1,
       "scope": "mine",
       "spaceOnly": true,
       "updatedAt": 1760000000000,
       "yourLevel": "view"
+    },
+    "may": {
+      "change": true,
+      "delete": true,
+      "reveal": true
     }
   }
 }

@@ -107,6 +107,7 @@ export function harness() {
       if (cap === "access.unshare") return { revoked: 1 };
       // a folder shared with the whole Space (lib/space-folder.ts): recorded so a test can see who it went to
       if (cap === "vault.share") return { granted: true };
+      if (cap === "spaces.get") return { space: { kind: "team" } };
       if (cap === "engine.usage.query") return usage(body);
       // the connect request module's answer: yes only for an (item, request) pair a test has said the card saved
       if (cap === "vault.connect_card.may_discard") {

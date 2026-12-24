@@ -1,0 +1,1 @@
+- Letting the Space use your own AI key: when you may not share it, Vyre says why and whom to ask. Before, it said something went wrong, and a second press said the key was shared while nobody else could open it.

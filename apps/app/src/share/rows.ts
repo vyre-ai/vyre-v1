@@ -1,6 +1,8 @@
 // The rows and the directory the one Access sheet takes, from the access data every place reads (access.shares_of, the Space directory).
 import { targetOfOpen } from "../shell/reach/open-link.ts";
 import { setSpaceLinkTools } from "../../../../ui/src/link-origin.ts";
+import { isLocalHost, reachedLink, webOrigin } from "../../../../ui/src/invite-link.ts";
+export { reachedLink };
 import { notices } from "../shell/noticeslot/model.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import { isMadeBySource } from "../../../../ui/src/AccessSheet/model.ts";
@@ -90,19 +92,6 @@ export function setLinkOrigin(address: string | null): void {
   });
 }
 
-const isLocalHost = (host: string): boolean =>
-  host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || /^127\./.test(host) || host === "0.0.0.0";
-
-const webOrigin = (raw: string | null | undefined): URL | null => {
-  if (!raw) return null;
-  try {
-    const u = new URL(raw);
-    return (u.protocol === "https:" || u.protocol === "http:") && u.hostname !== "" ? u : null;
-  } catch {
-    return null;
-  }
-};
-
 /**
  * The origin a link to this Space is made from for people on other computers: the Space's own public address, else (a web app opened at the Space) the page's origin. Never tauri:// or a loopback or local
  * name: then "". A link made from location.origin was copied as tauri://localhost/a/<id> from the desktop app (13 Nov 2026) and opened nowhere.
@@ -181,28 +170,4 @@ export function copyLinkText(link: string, forOthers = false): boolean {
 
 export function copyItemLink(type: string, id: string, forOthers = false): void {
   copyLinkText(itemLink(type, id), forOthers);
-}
-
-/**
- * An invite or join link as the Space is actually reached. The Space writes the link from its own address and always says https: for a Space reached over plain http (127.0.0.1, a LAN address) that link opens
- * nothing. When the link's host is this page's own host (or a loopback or local name, which can only mean this page's Space), the scheme is the page's; the host and port stay the Space's own address.
- * A public host, and a page that is not a web page (the desktop app), keep the link as made.
- */
-export function reachedLink(
-  link: string,
-  page: string | undefined = (globalThis as { location?: { origin?: string } }).location?.origin,
-): string {
-  const here = webOrigin(page);
-  if (!here || here.hostname.toLowerCase() === "tauri.localhost") return link;
-  let u: URL;
-  try {
-    u = new URL(link);
-  } catch {
-    return link;
-  }
-  const host = u.hostname.toLowerCase();
-  if (host !== here.hostname.toLowerCase() && !(isLocalHost(host) && isLocalHost(here.hostname.toLowerCase())))
-    return link;
-  u.protocol = here.protocol;
-  return u.toString();
 }

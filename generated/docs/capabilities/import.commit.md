@@ -11,7 +11,7 @@ Write the previewed rows as an import Run; no automations fire unless runAutomat
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (data) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

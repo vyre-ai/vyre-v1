@@ -14,7 +14,7 @@ import { createIdempotency } from "../../../kernel/src/idempotency/index.ts";
 import type { IdemRecord } from "../../../kernel/src/idempotency/index.ts";
 import { LogStore } from "../../../kernel/src/log/store.ts";
 import type { NewEvent, StoredEvent } from "../../../kernel/src/log/types.ts";
-import { cacheDir, copyTemplate, templateKey } from "../core/cache.ts";
+import { cacheDir, copyTemplate, placeTemplate, templateKey } from "../core/cache.ts";
 import type { Template } from "../core/cache.ts";
 import { registry } from "../../../generated/registry.ts";
 import { roleDefaults } from "../../../generated/permissions.ts";
@@ -457,7 +457,7 @@ export async function ensurePrototype(dir: string, key: SpaceKey, hash: string):
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
   try {
     await buildInto(tmp, spec);
-    fs.renameSync(tmp, file);
+    placeTemplate(tmp, file);
   } finally {
     fs.rmSync(tmp, { force: true });
     fs.rmSync(`${tmp}-wal`, { force: true });

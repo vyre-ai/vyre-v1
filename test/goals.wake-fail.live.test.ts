@@ -374,7 +374,10 @@ test(
         clock.t += 10_000;
         await tickClock(w.d, 0);
       }
-      // the fourth failure: it keeps failing, so the owner is told, once
+      // the fourth failure: it keeps failing, so the owner is told, once. The brake on repeated wake-ups holds this attempt for a minute first
+      await tickClock(w.d, 200);
+      clock.t += 61_000;
+      await tickClock(w.d, 0);
       await waitHeld(w.d);
       // the held row is written first and the goal's own status follows it a moment later: on a busy runner the read fell between the two (CI, 16 Nov 2026), so wait for the status
       await waitFor(

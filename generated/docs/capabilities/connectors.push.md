@@ -11,7 +11,7 @@ Write one outbox item to the remote app (called by the outbox consumer only)
 | Grant level | use |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | send |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

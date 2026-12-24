@@ -675,3 +675,14 @@ test("a CI run sent again with a newer state keeps the latest on the one link (l
   assert.equal(list.links[0].state, "Passed");
   assert.equal(h.named("project.item_linked").length, 0, "no second link");
 });
+
+test("Draft again while all AI is paused says that AI is paused, not that the account failed", async () => {
+  const h = harness();
+  const p = await mkProject(h);
+  withAi(h);
+  h.world.handlers["engine.complete"] = () => {
+    const message = "AI is paused in this Space. Reason: Holiday";
+    throw Object.assign(new Error(message), { error: { code: "permission.limit", message, details: { reason: "spend_paused" } } });
+  };
+  await assert.rejects(run(h, "projects.update.draft", { projectId: p.projectId }), /AI is paused in this Space\. Reason: Holiday/);
+});

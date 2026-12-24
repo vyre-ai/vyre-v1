@@ -24,6 +24,13 @@ export function patchFields(op: Op): Record<string, unknown> | null {
   return isObj(f) ? f : null;
 }
 
+/** The input with only the fields that won. An action that takes its changes as `patch` (records.update) gets them there: `fields` is then the queue's own list, which the action does not know, and a field that lost is not written. */
+function withFields(input: Record<string, unknown>, winning: Record<string, unknown>): Record<string, unknown> {
+  if (!isObj(input["patch"])) return { ...input, fields: winning };
+  const { fields: _queue, ...own } = input;
+  return { ...own, patch: winning };
+}
+
 function verr(code: VyreError["code"], message: string, traceId: string, details?: Record<string, unknown>): VyreError {
   return {
     code,
@@ -125,7 +132,7 @@ async function applyOp(d: PushDeps, who: PushWho, op: Op): Promise<OpOutcome> {
 
   let seq = Math.max(0, ...Object.values(clocks).map((c) => c.seq));
   if (Object.keys(winning).length) {
-    const r = await run({ ...(op.input as Record<string, unknown>), fields: winning });
+    const r = await run(withFields(op.input as Record<string, unknown>, winning));
     if (r.kind === "rejected") return { kind: "rejected", error: r.error, copyOut: fields };
     if (r.kind === "held") return r;
     seq = r.seq;

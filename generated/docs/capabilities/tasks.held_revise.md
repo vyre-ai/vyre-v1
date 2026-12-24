@@ -11,7 +11,7 @@ Rewrite the card of a held act and the hash its approval is bound to (the Gate's
 | Grant level | use |
 | Risk | medium |
 | Resource | task (/taskId) |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

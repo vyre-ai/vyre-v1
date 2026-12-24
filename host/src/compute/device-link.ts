@@ -40,7 +40,7 @@ export interface DeviceLinkDeps {
   fix?: (fix: string, service?: string) => Promise<string>;
   /** Pause between dials after a drop. Default 2 s. */
   retryMs?: number;
-  /** The person's own Chrome on this computer, for the Space's agents working for them: answers the Space's questions (chrome.available, chrome.call, chrome.drop, chrome.takeover, chrome.watch) and reports what the extension does. */
+  /** The person's own Chrome on this computer, for the Space's agents working for them: answers the Space's questions (chrome.available, chrome.call, chrome.drop, chrome.takeover, chrome.watch, chrome.done) and reports what the extension does. */
   chrome?: {
     answer(kind: string, input: unknown): Promise<unknown>;
     onEvent(f: (e: Record<string, unknown>) => void): () => void;

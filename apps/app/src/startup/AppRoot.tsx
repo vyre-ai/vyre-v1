@@ -8,6 +8,9 @@ import { lazyPart } from "../../../../ui/src/Lazy/index.tsx";
 import type { ReactElement, ReactNode } from "react";
 import { States } from "../../../../ui/src/States/index.tsx";
 import { claimToken } from "../claim/logic.ts";
+import { RequestAccess, requestCodeOf } from "../join/RequestAccess.tsx";
+import { isV2Path, markV2Entry, onV2Entry } from "../v2/path.ts";
+import { keepsOld } from "../v2/front.ts";
 import { SessionGate } from "../shell/session/SessionGate.tsx";
 import { FirstFrame, Opening } from "../join/kit.tsx";
 import { hydrationBaseUrl } from "../shell/session/hydration.ts";
@@ -22,6 +25,7 @@ import { WhatsNewOnce } from "./update/WhatsNewSheet.tsx";
 registerShellPlaces();
 
 /** /claim/<token>: the first screen on a fresh install (ruling 71). Loaded only when that address is opened. */
+const V2ClaimRoute = lazyPart(() => import("../v2/door/V2Claim.tsx").then((m) => ({ default: m.V2ClaimRoute })));
 const OAuthRoute = lazyPart(() => import("../oauth/OAuthRoute.tsx").then((m) => ({ default: m.OAuthRoute })));
 const AllowRoute = lazyPart(() => import("../oauth/AllowRoute.tsx").then((m) => ({ default: m.AllowRoute })));
 const ConnectChromeRoute = lazyPart(() =>
@@ -83,7 +87,18 @@ function AppRoute(): ReactElement {
   // the address decides what to draw only after mount (a hydration mismatch, React #418, otherwise).
   const [path, setPath] = useState<string | null>(null);
   useEffect(() => {
-    const p = currentPath();
+    let p = currentPath();
+    // /v2/join/<code>: the gate reads an invite at /join/<code>; the tab remembers it came in by /v2 so the join page and the shell after it are the 2.0 ones
+    // the history entry keeps the mark, so a reload of the rewritten address is still a /v2 entry
+    const loc = globalThis as {
+      location?: { search: string; hash: string };
+      history?: { state: { vyreV2?: boolean } | null; replaceState(d: unknown, u: string, url: string): void };
+    };
+    if (/^\/v2\/join\/./.test(p)) {
+      markV2Entry();
+      p = p.replace(/^\/v2/, "");
+      loc.history?.replaceState({ vyreV2: true }, "", `${p}${loc.location?.search ?? ""}${loc.location?.hash ?? ""}`);
+    } else if (/^\/join\//.test(p) && (loc.history?.state?.vyreV2 || !keepsOld(loc.location?.search ?? ""))) markV2Entry();
     setPath(p);
     warmSignedIn(p);
     // /open/site/<short name> is a service site's own address asking to be opened (open-service), not an item for the shell to hold
@@ -92,8 +107,9 @@ function AppRoute(): ReactElement {
   }, []);
   const token = path === null ? null : claimToken(path);
   const home = (): void => {
-    replacePath("/chat");
-    setPath("/chat");
+    const next = keepsOld("") ? "/chat" : "/v2";
+    replacePath(next);
+    setPath(next);
   };
   // /oauth/callback: where an app sends a person back after approving a connection; it finishes the sign-in as the signed-in person
   if (path === "/oauth/callback")
@@ -109,7 +125,7 @@ function AppRoute(): ReactElement {
         <AllowRoute />
       </Suspense>
     );
-  // /open/site/<short name>: a service site (meier-docs.vyre.run) sent a visit with no session of its own: the normal sign-in, then the code that opens it
+  // /open/site/<short name>: a service site (larkin-docs.vyre.run) sent a visit with no session of its own: the normal sign-in, then the code that opens it
   const serviceSlug = path === null ? null : serviceSlugOfPath(path);
   if (serviceSlug !== null)
     return (
@@ -124,6 +140,18 @@ function AppRoute(): ReactElement {
         <ConnectChromeRoute />
       </Suspense>
     );
+  // /join/request/<code>: someone with no account asks to join; nobody signs in here
+  const asked = path === null ? null : requestCodeOf(path, window.location.hash);
+  if (asked)
+    return <RequestAccess code={asked} fingerprint={new URLSearchParams(window.location.hash.slice(1)).get("fp") ?? ""} />;
+  // /v2/claim/<token>: the same claim, on the start surface
+  const v2Token = path !== null && isV2Path(path) ? claimToken(path.replace(/^\/v2/, "")) : null;
+  if (v2Token)
+    return (
+      <Suspense fallback={<Opening />}>
+        <V2ClaimRoute token={v2Token} />
+      </Suspense>
+    );
   if (token) {
     return (
       <Suspense fallback={<Opening />}>
@@ -135,7 +163,7 @@ function AppRoute(): ReactElement {
   return (
     <StartupUpdate>
       <SessionGate baseUrl={hydrationBaseUrl(path !== null)} onHub={setHub} voice={loadTwilioDevice} />
-      {hub ? <UrlSync hub={hub} /> : null}
+      {hub && !isV2Path(path ?? "/") && !onV2Entry() ? <UrlSync hub={hub} /> : null}
       {hub ? <WhatsNewOnce /> : null}
     </StartupUpdate>
   );

@@ -11,7 +11,7 @@ Remove a connector and its connections
 | Grant level | edit |
 | Risk | medium |
 | Resource | connector (/key) |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

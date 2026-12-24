@@ -11,7 +11,7 @@ Make a document for a record from a template
 | Grant level | use |
 | Risk | medium |
 | Resource | record (/recordId) |
-| Gate | none |
+| Gate | authority (access) when documents.make_widens(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

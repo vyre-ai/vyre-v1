@@ -1,5 +1,6 @@
 # The input injector (XTEST). One JSON object per line on stdin, one JSON answer per line on stdout, after the X server has taken the event (a round trip), with the pointer where it is now.
 #   {"id":1,"op":"move","x":10,"y":20}        {"id":2,"op":"button","n":1,"down":true}      {"id":3,"op":"key","name":"Return","down":true}
+#   {"id":7,"op":"app","x":10,"y":20}   the program on top at a point (no point: the one with the keyboard): app and title
 #   {"id":4,"op":"scroll","dx":0,"dy":120}     {"id":5,"op":"type","text":"hello"}            {"id":6,"op":"pointer"}
 import json
 import sys
@@ -67,8 +68,76 @@ def scroll(dx, dy):
             xtest.fake_input(d, X.ButtonRelease, button)
 
 
+def wm_class(w):
+    try:
+        c = w.get_wm_class()
+    except Exception:
+        return None
+    return c[1] if c else None
+
+
+def wm_title(w):
+    try:
+        n = w.get_wm_name()
+    except Exception:
+        return ""
+    return n if isinstance(n, str) else ""
+
+
+def app_of(w, depth=0):
+    """The class and title of the program in this window: its own, or the first one of its children that has one (a window manager's frame holds the program's window)."""
+    cls = wm_class(w)
+    if cls:
+        return cls, wm_title(w)
+    if depth >= 3:
+        return None
+    try:
+        children = w.query_tree().children
+    except Exception:
+        return None
+    for child in children:
+        found = app_of(child, depth + 1)
+        if found:
+            return found
+    return None
+
+
+def app_at(x, y):
+    """The program whose window is on top at this point; with no point, the one that has the keyboard."""
+    if x is None or y is None:
+        w = d.get_input_focus().focus
+        for _ in range(6):
+            if not hasattr(w, "query_tree"):
+                return None
+            cls = wm_class(w)
+            if cls:
+                return cls, wm_title(w)
+            w = w.query_tree().parent
+        return None
+    for w in reversed(root.query_tree().children):
+        try:
+            if w.get_attributes().map_state != X.IsViewable:
+                continue
+            g = w.get_geometry()
+        except Exception:
+            continue
+        if g.x <= x < g.x + g.width and g.y <= y < g.y + g.height:
+            found = app_of(w)
+            if found:
+                return found
+    return None
+
+
 def handle(req):
     op = req.get("op")
+    if op == "app":
+        x = req.get("x")
+        y = req.get("y")
+        found = app_at(None if x is None else int(x), None if y is None else int(y))
+        out = pointer()
+        out["app"] = found[0] if found else ""
+        out["title"] = found[1] if found else ""
+        return out
     if op == "move":
         xtest.fake_input(d, X.MotionNotify, x=int(req["x"]), y=int(req["y"]))
     elif op == "button":

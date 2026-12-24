@@ -4,6 +4,7 @@
 //             From your Space (set by an admin for everyone; seen, never removed here), Built in, and Your agents (which skills each one uses, by the name it sees).
 //   Console:  Space-wide skills (install, update, remove, keys), the scripts rule (off by default), members' skills by name with Make Space-wide on shared ones, Built in.
 // Adding is one sheet: paste a link, drop a folder or zip, browse a marketplace, or ask the Assistant. What a skill can touch is shown before it is added and on every card.
+import { nameOr } from "../places/chats/names.ts";
 import { createElement, useCallback, useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
@@ -1040,7 +1041,7 @@ export function SkillsPage({ call, mode, ask, initialAdd = false, addTick = 0 }:
       setBusy(false);
     }
   };
-  const nameOf = (id: string): string => people.find((x) => x.id === id)?.name ?? id;
+  const nameOf = (id: string): string => nameOr(people.find((x) => x.id === id)?.name, id);
   if (!page)
     return (
       <View testID="skills-loading" style={{ padding: 14 }}>

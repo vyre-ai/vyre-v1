@@ -11,7 +11,7 @@ Remove a hook you made
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

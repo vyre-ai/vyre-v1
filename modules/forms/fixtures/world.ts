@@ -58,7 +58,7 @@ function err(code: "validation.not_found" | "internal.unexpected", message: stri
   });
 }
 
-export function harness(o: { principal?: Principal; now?: number; captcha?: boolean; configure?: boolean } = {}) {
+export function harness(o: { principal?: Principal; now?: number; captcha?: boolean; configure?: boolean; mayNot?: string[] } = {}) {
   const db = new MemoryDb();
   const captcha = new FakeCaptcha();
   if (o.configure !== false)
@@ -70,6 +70,8 @@ export function harness(o: { principal?: Principal; now?: number; captcha?: bool
   const records = new Map<string, WorldRecord>();
   const tasks: Record<string, unknown>[] = [];
   const events2: CalEvent[] = [];
+  const mails: { input: Record<string, unknown>; gate: string | undefined }[] = [];
+  const gates: { cap: string; gate: string | undefined }[] = [];
   const deleted: string[] = [];
   const state = {
     busy: [] as Busy[],
@@ -77,9 +79,11 @@ export function harness(o: { principal?: Principal; now?: number; captcha?: bool
     calendars: [
       { id: "cld_host1", ownerId: "usr_host1", personal: false },
       { id: "cld_host2", ownerId: "usr_host2", personal: false },
-    ] as { id: string; ownerId: string; personal: boolean }[],
+    ] as { id: string; ownerId: string; personal: boolean; provider?: string }[],
     failCreate: false,
     failRecords: false,
+    /** what a send answers; a mail that waits for a person answers "held" */
+    mailStatus: "sent",
     next: 1,
   };
   let clock = o.now ?? NOW;
@@ -98,8 +102,9 @@ export function harness(o: { principal?: Principal; now?: number; captcha?: bool
       events.push({ name, subject, payload });
       return {} as EventEnvelope<T>;
     },
-    async call(cap, input) {
+    async call(cap, input, opts) {
       calls.push({ cap, input, principal: this.principal });
+      gates.push({ cap, gate: opts?.gate });
       const i = input as Record<string, unknown>;
       switch (cap) {
         case "records.get": {
@@ -165,6 +170,15 @@ export function harness(o: { principal?: Principal; now?: number; captcha?: bool
           events2.push({ id, input: i });
           return { event: { id } };
         }
+        case "access.principals.get":
+          return { principal: { name: "Holly Host" } };
+        case "mail.domain.list":
+          return { domains: [{ name: "harbor.example", verified: true }] };
+        case "mail.mailbox.list":
+          return { mailboxes: [{ id: "mbx_space", address: "hello@harbor.example" }] };
+        case "mail.send":
+          mails.push({ input: i, gate: opts?.gate });
+          return { status: state.mailStatus };
         case "calendar.delete_event":
           deleted.push(String(i.eventId));
           return { deleted: true };
@@ -172,6 +186,8 @@ export function harness(o: { principal?: Principal; now?: number; captcha?: bool
           throw new Error(`unscripted call ${cap}`);
       }
     },
+    // the publisher of a booking page may use its calendar and address, unless a test says who may not
+    mayAll: (people: readonly string[]) => !people.some((p) => o.mayNot?.includes(p)),
     authorize(action: { perm: string | null; level: Level }, resource: ResourceRef): Decision {
       const ok = order.indexOf(action.level) <= order.indexOf("manage");
       return {
@@ -212,6 +228,8 @@ export function harness(o: { principal?: Principal; now?: number; captcha?: bool
     tasks,
     calendarEvents: events2,
     deletedEvents: deleted,
+    mails,
+    gates,
     state,
     advance(ms: number) {
       clock += ms;

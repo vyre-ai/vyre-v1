@@ -109,6 +109,8 @@ const serviceRow = t.obj({
   choice: t.opt(serviceChoice),
   site: t.opt(t.str({ description: "The app's own page, where its keys are found" })),
   builtin: t.bool(),
+  /** Not on Vyre's list: who published the live version (a person's id when a person did) */
+  addedBy: t.opt(t.str()),
   /** The host a key is tried against: the connector's first declared host */
   host: t.opt(t.str()),
   /** every host a key kept for it can be sent to: the check's, then each action's */
@@ -582,6 +584,8 @@ export default defineManifest({
           connectionId: id.connection,
           input: t.json(),
           dryRun: t.opt(t.bool()),
+          /** The hosts the connector declared when a person was asked: the Gate pins it into a held call, and the call is refused if the connector now declares other hosts. */
+          expectHosts: t.opt(t.arr(t.str())),
         },
         out: { output: t.json(), dryRun: t.bool() },
         on: ["connector", "/key"],
@@ -664,6 +668,7 @@ export default defineManifest({
       cli: "vyre connector export",
     }),
     write("connectors.remove", "Remove a connector and its connections", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { key: id.connector },
       out: { removed: t.bool() },
       on: ["connector", "/key"],
@@ -765,6 +770,7 @@ export default defineManifest({
       },
     ),
     write("connections.update", "Rename a connection or change its scopes", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { connectionId: id.connection, title: t.opt(t.str()), scopes: t.opt(t.arr(t.str())) },
       out: { connection: connectionRow },
       on: ["connection", "/connectionId"],
@@ -794,6 +800,7 @@ export default defineManifest({
       tool: "engineer",
     }),
     write("connections.resume", "The owner resumes a connection", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { connectionId: id.connection },
       out: { ok: t.bool() },
       on: ["connection", "/connectionId"],
@@ -802,6 +809,7 @@ export default defineManifest({
       tool: "engineer",
     }),
     write("connections.reconnect", "Start signing in again; returns the provider sign-in address when one is needed", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { connectionId: id.connection },
       out: { authUrl: t.opt(t.str()) },
       on: ["connection", "/connectionId"],
@@ -812,6 +820,7 @@ export default defineManifest({
       "connections.complete_auth",
       "Finish an OAuth sign-in from the callback: the state and the code, or the error the app sent back when the person declined. Only the person who started the sign-in can finish it",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { state: t.str(), code: t.opt(t.str()), error: t.opt(t.str()) },
         out: { connectionId: id.connection },
         level: "use",
@@ -866,6 +875,7 @@ export default defineManifest({
       },
     ),
     write("connections.delete", "Remove a connection; synced types bound to it pause", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { connectionId: id.connection },
       out: { deleted: t.bool() },
       on: ["connection", "/connectionId"],
@@ -916,6 +926,7 @@ export default defineManifest({
       "sync_types.create",
       "Bind a record type (new or existing) to a remote object with field directions, match rule and conflict rule",
       {
+        gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
         in: bindingIn,
         out: { syncedType: syncedTypeRow },
         perm: "connectors.manage",
@@ -930,6 +941,7 @@ export default defineManifest({
       "sync_types.update",
       "Change field directions, transforms, match, create-at-source, deletes, conflict rule or polling",
       {
+        gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
         in: {
           type: id.recordType,
           account: t.opt(t.str()),
@@ -1011,6 +1023,7 @@ export default defineManifest({
       tool: "records",
     }),
     write("sync_types.review_schema", "Accept or ignore remote schema changes; accepted ones go through schema.apply", {
+      gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
       in: { type: id.recordType, account: t.opt(t.str()), accept: t.arr(t.str()), ignore: t.arr(t.str()) },
       out: { accepted: t.int(), ignored: t.int() },
       on: ["record_type", "/type"],
@@ -1379,6 +1392,7 @@ export default defineManifest({
       "sync_specs.remove",
       "Stop syncing an app into Records and remove its connector and connection; keep its records as plain records, or remove them with their types (a copy waits in Trash for 30 days)",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { type: id.recordType, account: t.opt(t.str()), records: t.enm("keep", "remove") },
         out: { detached: t.arr(id.recordType), removed: t.arr(id.recordType) },
         on: ["record_type", "/type"],
@@ -1460,6 +1474,7 @@ export default defineManifest({
       tool: "records",
     }),
     write("connectors.outbox.retry", "Retry a failed push now", {
+      gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
       in: { outboxId },
       out: { ok: t.bool() },
       perm: "connectors.manage",
@@ -1477,11 +1492,7 @@ export default defineManifest({
       level: "use",
       idem: "key",
       emits: ["sync.pushed", "sync.push_failed"],
-      gate: {
-        act: "none",
-        reason:
-          "Consumer of an edit that already passed authorize; the person saw the dry-run preview and every push has an undo.",
-      },
+      gate: { act: "send" },
       errors: ["provider.rate_limited", "provider.auth_failed"],
     }),
   ],

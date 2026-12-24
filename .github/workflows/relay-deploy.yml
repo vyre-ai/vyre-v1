@@ -40,13 +40,15 @@ env:
 jobs:
   build:
     name: build, test and dry run (no credentials, nothing is changed)
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.sha }}
           fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
       - name: the sha is on an origin branch
         env:
           SHA: ${{ inputs.sha }}
@@ -78,13 +80,15 @@ jobs:
   deploy:
     name: deploy (waits for the deploy environment's reviewer)
     needs: build
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     environment: deploy
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.sha }}
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
       - uses: actions/download-artifact@v4
         with:
           name: shell-dist

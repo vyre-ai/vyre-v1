@@ -2,10 +2,11 @@
 
 import { engineHandlers } from "./engine.ts";
 import { nativeHandlers } from "./native.ts";
+import { databaseHandlers } from "./database-caps.ts";
 import { withReversals } from "../../../lib/reversal.ts";
 import { REVERSALS } from "./reversals.ts";
 
-const base = { ...engineHandlers, ...nativeHandlers };
+const base = { ...engineHandlers, ...nativeHandlers, ...databaseHandlers };
 /** A person putting back an earlier revision of a mounted file that an agent had changed teaches that agent (lib/reversal.ts, memory.corrections.record). */
 export const handlers = withReversals(base, REVERSALS);
 

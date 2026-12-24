@@ -1,0 +1,363 @@
+// The live map of the phone. The phone is a layout over the same data as the desktop, so each name takes the desktop's map for the same data (its capability and its input) and only
+// reshapes the answer. Running is the run surface's own map. A name with no map answers nothing on a live Space and is listed in GAPS.md; nothing here invents data.
+import { chatMenuMaps } from '../chatmenu/live.ts';
+import { ASK_FOR_LICENSE } from '../../../../lib/words/license-ask.ts';
+import { whoName } from "../../../../lib/who.ts";
+import type { CapMap } from '../../../../generated/types.ts';
+import type { LiveMap, LiveMaps, LiveCall } from '../provider/types.ts';
+import { maps as roomMaps, messageOf, threadOf } from '../room/live.ts';
+import type { Message, Thread as RoomThread, ThreadView } from '../room/queries.ts';
+import { maps as shellMaps } from '../shell/live.ts';
+import { CHECK_STEPS } from '../shell/home.ts';
+import { moneyOf } from '../shell/util.ts';
+import type { Ask, CatchUp as ShellCatchUp, Checklist, Hit, Project } from '../shell/types.ts';
+import { maps as runMaps } from '../run/live.ts';
+import { maps as goalMaps } from '../goal/live.ts';
+import { money } from '../money.ts';
+import type { Board as GBoard, GoalSnap, Piece as GPiece } from '../goal/queries.ts';
+import { maps as mailMaps } from '../mail/live.ts';
+import { newKey } from '../forum/outbox.ts';
+import type { MailOverview, Need as MNeed, TextsOverview } from '../mail/queries.ts';
+import { maps as huddleMaps } from '../huddle/live.ts';
+import type { Call } from '../huddle/queries.ts';
+import type { AskFull, Asks, Away, Board3, CatchUp, FindResult, BoardItem, Card, Home, LicenseLine, Huddle, Mail, MailNeed, Msg, Piece, ProjectState, Spent, Thread, ThreadRow, Threads, Usage } from './types.ts';
+
+type Rec = Record<string, unknown>;
+const rec = (v: unknown): Rec => (v && typeof v === 'object' ? (v as Rec) : {});
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const get = (m: LiveMaps, k: string): LiveMap => {
+  const x = m.get?.[k];
+  if (!x) throw new Error('no desktop map ' + k);
+  return x;
+};
+const act = (m: LiveMaps, k: string): LiveMap => {
+  const x = m.act?.[k];
+  if (!x) throw new Error('no desktop map ' + k);
+  return x;
+};
+/** The desktop's own output for the same name, run before the phone reshapes it. */
+const through = (m: LiveMap, raw: unknown, input: unknown, also?: unknown, call?: LiveCall): unknown => (m.out ? m.out(raw, input, also, call) : raw);
+
+const shellProjects = get(shellMaps, 'shell.projects');
+const shellAsks = get(shellMaps, 'shell.asks');
+const roomThreads = get(roomMaps, 'room.threads');
+const roomThread = get(roomMaps, 'room.thread');
+const roomBrief = get(roomMaps, 'room.brief');
+
+const cardOf = (p: Project): Card => ({ ...(p.traj ? { series: p.traj } : {}), ...(p.ask ? { ask: { id: p.ask.id, q: p.ask.text } } : {}), ...(moneyOf(p) ? { spend: moneyOf(p) } : {}), id: p.id, ...(p.projectId ? { projectId: p.projectId } : {}), n: p.title, ...(p.word ? { word: true, num: p.word } : { num: p.num }), of: p.of, st: p.trend, now: p.line, ...(p.draft ? { draft: true } : {}) });
+
+const licenseOf = (c: Checklist): LicenseLine | null => {
+  const i = c.items.find((x) => !x.done && (x.key === 'enter_license' || x.key === 'license_grace' || x.key === 'license_other'));
+  if (i) return { text: CHECK_STEPS[i.key]?.text || i.title, press: i.key !== 'license_other' };
+  // the license comes first; after it, nothing works without an AI account
+  const ai = c.items.find((x) => !x.done && x.key === 'connect_ai_account');
+  return ai ? { text: CHECK_STEPS[ai.key]!.text, press: true, to: 'ai' } : null;
+};
+
+/** What each kind of waiting task offers, and the server's own word for yes and no (modules/tasks ACT_KEYS). */
+const ANSWERS: Record<string, { ch: [string, string]; yes: string; no: string }> = {
+  approve: { ch: ['Allow', 'Deny'], yes: 'approve', no: 'reject' },
+  review: { ch: ['Looks good', 'Send back'], yes: 'approve', no: 'send_back' },
+  unblock: { ch: ['Done, continue', 'Can\'t do this'], yes: 'resolved', no: 'cannot' },
+};
+const answersOf = (kind: string) => ANSWERS[kind] ?? ANSWERS['approve']!;
+
+const askOf = (a: Ask, kind?: string): AskFull => ({
+  id: a.id,
+  ...(kind ? { kind } : {}),
+  by: '',
+  job: a.project,
+  jobN: '',
+  q: a.text,
+  evS: a.detail ?? '',
+  more: [],
+  reach: {},
+  ...(kind === 'answer'
+    ? { ch: [], reply: 'only' as const }
+    : { ch: (a.yes && a.no ? [a.yes.label, a.no.label] : answersOf(kind ?? '').ch).map((n): [string, string] => [n, '']), no: 1, reply: 'none' as const }),
+  done: 'Done.',
+  // as on a computer (asksOf): a request that must be read whole is opened, never answered here
+  ...(a.readIn && (a.readIn.threadId || a.kind !== 'answer') ? { ch: [], reply: 'none' as const, open: a.readIn.threadId ? { kind: 'chat' as const, id: a.readIn.threadId } : { kind: 'project' as const, id: a.project } } : {}),
+});
+
+const rowOf = (t: RoomThread): ThreadRow => ({ id: t.id, n: t.name, who: t.faces, ...(t.people ? { people: t.people } : {}), line: t.state, at: t.moved, st: t.status === 'done' ? 'done' : t.status === 'needs' ? 'needsYou' : 'active', q: t.question ?? '', asks: [], live: null, only: null });
+
+export const msgOf = (m: Message): Msg => {
+  if (m.k === 'm') return { k: 'm', by: m.by, at: '', t: m.text, ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { id: m.id, calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
+  if (m.k === 'fail') return { k: 'fail', t: m.text, ...(m.why ? { why: m.why } : {}), ...(m.ai ? { ai: true as const } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.ask ? { ask: m.ask, askName: m.askName ?? '' } : {}) };
+  if (m.k === 'note' || m.k === 'line') return { k: 'note', t: m.text, ...(m.k === 'line' && m.thread ? { to: m.thread } : {}) };
+  if (m.k === 'ask') return { k: 'ask', ask: m };
+  return { k: 'note', t: m.k === 'ref' ? m.text : '' };
+};
+
+/** A project's head and Overview, in words, from the goal's snapshot (the goal surface's own map). */
+const projectOf = (g: GoalSnap): ProjectState => {
+  const name = (k: string): string => whoName(k, (g.names ?? {})[k]);
+  const or = (xs: string[], none: string): string[] => (xs.length ? xs : [none]);
+  const budget = g.budget ? ` of ${money(g.budget)}` : '';
+  return {
+    id: g.id,
+    n: g.sentence,
+    lead: g.lead,
+    me: g.owner,
+    team: [...new Set([g.owner, g.lead, ...(g.team ?? []).map((t) => t.id)])],
+    overview: [
+      ['Progress', [(g.n > 0 ? `${g.got} of ${g.n} ${g.unit}`.trim() + `. ${g.pace}` : (g.objectives ?? []).map((o) => o.bold + o.rest).join(' ')).trim()]],
+      ['Running', or((g.now ?? []).map((x) => `${name(x.who)}: ${x.line}`), 'Nothing is running.')],
+      ['Waiting', or(g.waiting ?? [], 'Nothing is waiting.')],
+      ['Needs you', or(g.needs ?? [], 'Nothing needs you.')],
+    ],
+    ...(g.drafted && g.pause?.may ? { draft: true, leadName: name(g.lead), ...(g.budget ? { budget: money(g.budget) } : {}) } : {}),
+    ...(g.spent > 0 ? { spent: `${money(g.spent)}${budget}` } : {}),
+    ...(g.automated && g.automated.now > 0 ? { automated: `${g.automated.now}% automated, up from ${g.automated.before}% last week.` } : {}),
+  };
+};
+const pieceOf = (p: GPiece): Piece => ({ id: p.id, t: p.title, agent: p.agent, by: p.by, state: p.state, status: p.status, stand: p.stand, points: p.criteria.map((c): [string, string, 0 | 1] => [c.text, c.how, c.met ? 1 : 0]), owner: p.owner, ...(p.short ? { short: p.short } : {}), ...(p.rest ? { rest: p.rest } : {}) });
+const boardOf = (b: GBoard): Board3 => {
+  const f = (l: GBoard['facts'][number]): BoardItem => [l.id, l.by, l.at, l.text, l.ev, l.evId, l.evidence];
+  return { questions: b.questions.map(f), decisions: b.decisions.map(f), facts: b.facts.map(f) };
+};
+
+/** Mail or texts, from the mail surface's own overview. */
+const mailOf = (channel: 'mail' | 'texts', o: MailOverview | TextsOverview): Mail => ({
+  channel,
+  arrived: o.needs.length + o.answered.length + o.filed.length,
+  answered: o.answered.length,
+  filed: o.filed.length,
+  needs: o.needs.map((n: MNeed): MailNeed => ({ id: n.id, who: n.who, org: n.org, subj: n.subj, wait: n.wait, sum: n.sum, why: n.why, ...(n.amber ? { amber: true } : {}), ...(n.stuck ? { stuck: n.stuck } : {}), ...(n.held ? { held: n.held } : {}), thread: n.thread.map((m) => ({ from: m.from, t: m.t, txt: m.txt, ...(m.agent ? { agent: 1 } : {}) })), draft: n.draft, ...(n.chan ? { chan: n.chan } : {}), ...(n.send ? { send: n.send } : {}) })),
+  answers: o.answered,
+  lead: o.agent?.name ?? '',
+  ...(o.partial ? { partial: true } : {}),
+  account: 'from' in o ? o.from : '',
+});
+
+/** A call in the room, from the huddle surface's own snapshot. */
+const huddleOf = (id: string, c: Call): Huddle => ({
+  project: { id, n: c.project },
+  people: c.cast.map((m) => m.id),
+  lines: c.captions.map((l): [string, string, string | null] => [l.who, l.text, null]),
+  said: c.captions.length,
+  muted: c.muted,
+  ended: false,
+  changes: c.keeps.map((k) => ({ text: k.text, undone: false })),
+  agenda: [],
+});
+
+const mailAct = (k: string): LiveMap => {
+  const m = mailMaps.get?.[k] ?? mailMaps.act?.[k];
+  if (!m) throw new Error('no desktop map ' + k);
+  return m;
+};
+
+/** Find anything: the shell's search hits, grouped by what they are. */
+const KIND_WORDS: Record<string, [string, string]> = { project: ['Projects', 'Project'], agent: ['Agents', 'Agent'], person: ['People', 'Person'], place: ['Places', 'Place'] };
+const findOf = (q: string, hits: Hit[]): FindResult => {
+  const groups: FindResult['groups'] = [];
+  for (const k of ['project', 'agent', 'person', 'place']) {
+    const items = hits.filter((h) => h.kind === k).map((h) => ({ t: h.title, r: h.sub || KIND_WORDS[k]![1], open: h.open ?? { kind: k, id: h.id } }));
+    if (items.length) groups.push({ kind: KIND_WORDS[k]![0], items });
+  }
+  return { q, groups };
+};
+
+/** A no carries its reason; the server asks for one. */
+const reason = (i: unknown): string => str(rec(i)['note']).trim() || 'No reason given';
+
+const decide = (verdict: 'approve' | 'reject'): LiveMap => ({
+  cap: 'tasks.decide',
+  input: (i) => {
+    const v = rec(i)['no'] === true ? 'reject' : verdict;
+    return { taskId: str(rec(i)['id']), verdict: v, ...(v === 'reject' ? { reason: reason(i) } : {}) };
+  },
+  out: () => ({ ok: true, done: 'Done.' }),
+});
+
+export const maps: LiveMaps = {
+  get: {
+    ...chatMenuMaps.get,
+    // Home: one card per goal, from the shell's map. The counts and the question on a card have no single capability yet (GAPS.md).
+    'phone.home': {
+      ...shellProjects,
+      out: async (raw, i, also): Promise<Home> => ({ space: '', needs: 0, asksApart: true, messages: 0, cards: ((await through(shellProjects, raw, i, also)) as Project[]).map(cardOf), placeholder: 'Ask or start anything' }),
+    },
+    'phone.made': get(shellMaps, 'shell.faces'),
+    // the license line of Home: the same steps and words as the computer's (home.checklist)
+    'phone.license': {
+      ...get(shellMaps, 'shell.checklist'),
+      out: async (raw, i): Promise<LicenseLine | null> => licenseOf(await through(get(shellMaps, 'shell.checklist'), raw, i) as Checklist),
+    },
+    // the ask: what needs the person, from the shell's map (tasks.needs_you)
+    'phone.asks': {
+      ...shellAsks,
+      out: async (raw, i): Promise<Asks> => {
+        const kinds = new Map((Array.isArray(rec(raw)['items']) ? (rec(raw)['items'] as unknown[]) : []).map(rec).map((x) => [str(rec(x['task'])['id']), str(rec(x['task'])['kind'])] as const));
+        const asks = (await through(shellAsks, raw, i) as Ask[]).map((a) => askOf(a, kinds.get(a.id)));
+        return { asks, total: asks.length };
+      },
+    },
+    // an app asking to join stands with the questions; it is answered on the Allow page, where its number is typed
+    'phone.waiting': {
+      ...get(shellMaps, 'shell.waiting'),
+      out: async (raw, i) => {
+        const w = await through(get(shellMaps, 'shell.waiting'), raw, i) as { listening: boolean; asks: Ask[] };
+        return { listening: w.listening, asks: w.asks.map((a): AskFull => ({ ...askOf(a), ch: [], reply: 'none', open: { kind: 'link', id: a.link! } })) };
+      },
+    },
+    // threads and a thread: the room's own maps
+    'phone.threads': {
+      cap: roomThreads.cap,
+      // picked out of the Space's newest chats, so ask for as many as the server gives: the room's 40 hides most of a busy project
+      input: (i: unknown) => ({ ...(roomThreads.input!({ project: str(rec(i)['id']) }) as Record<string, unknown>), limit: 500 }),
+      out: async (raw, i, also, call): Promise<Threads> => {
+        const rows = (await through(roomThreads, raw, { project: str(rec(i)['id']) }, also, call) as RoomThread[]).map(rowOf);
+        const needs = rows.filter((r) => r.st === 'needsYou');
+        return { project: { id: str(rec(i)['id']), n: str(rec(i)['id']) }, threads: rows, ...(needs.length === 1 ? { straightTo: needs[0]!.id } : {}), ...(rec(raw)['next'] ? { more: true } : {}) };
+      },
+    },
+    'phone.brief': {
+      cap: roomBrief.cap,
+      input: (i: unknown) => roomBrief.input!({ thread: str(rec(i)['id']).split(':')[1] ?? '' }),
+      out: roomBrief.out!,
+    },
+    'phone.thread': {
+      cap: roomThread.cap,
+      ...(roomThread.input ? { input: (i: unknown) => roomThread.input!({ thread: str(rec(i)['id']).split(':')[1] ?? '' }) } : {}),
+      out: async (raw, i, also, call): Promise<Thread> => {
+        const [pid = '', tid = ''] = str(rec(i)['id']).split(':');
+        const v = await through(roomThread, raw, { thread: tid }, also, call) as ThreadView;
+        return { project: { id: pid, n: pid }, thread: { ...rowOf(v.thread), id: tid }, messages: v.messages.map(msgOf) };
+      },
+    },
+    // a project's own chats, asked for by project: the newest 100, not the Space's newest 40 filtered
+    // the chat's approval card reads its request with the room's own reads
+    'room.hold': get(roomMaps, 'room.hold'),
+    'room.hold.text': get(roomMaps, 'room.hold.text'),
+    'room.hold.key': get(roomMaps, 'room.hold.key'),
+    'room.hold.bind': get(roomMaps, 'room.hold.bind'),
+    'room.here': get(roomMaps, 'room.here'),
+    'room.may_add': get(roomMaps, 'room.may_add'),
+    'phone.goal': get(roomMaps, 'room.goal'),
+    'phone.pause': get(roomMaps, 'room.pause'),
+    'phone.record': get(roomMaps, 'room.record'),
+    'phone.channel': get(roomMaps, 'room.channel'),
+    'phone.projectThreads': {
+      cap: get(roomMaps, 'room.project.threads').cap,
+      input: (i) => get(roomMaps, 'room.project.threads').input!({ projectId: str(rec(i)['projectId']), tzOffsetMin: rec(i)['tzOffsetMin'] }),
+      out: async (raw, i): Promise<Threads> => {
+        const rows = (await through(get(roomMaps, 'room.project.threads'), raw, i) as RoomThread[]).map(rowOf);
+        const needs = rows.filter((r) => r.st === 'needsYou');
+        return { project: { id: str(rec(i)['id']), n: str(rec(i)['id']) }, threads: rows, ...(needs.length === 1 ? { straightTo: needs[0]!.id } : {}), ...(rows.length >= 100 ? { more: true } : {}) };
+      },
+    },
+    // a project's pages: the goal surface's own maps
+    'phone.project': { ...get(goalMaps, 'goal.snap'), out: async (raw, i, also, call) => projectOf(await through(get(goalMaps, 'goal.snap'), raw, i, also, call) as GoalSnap) },
+    'phone.plan': { ...get(goalMaps, 'goal.pieces'), out: async (raw, i, also, call) => (await through(get(goalMaps, 'goal.pieces'), raw, i, also, call) as GPiece[]).map(pieceOf) },
+    'phone.board': { ...get(goalMaps, 'goal.board'), out: async (raw, i, also, call) => boardOf(await through(get(goalMaps, 'goal.board'), raw, i, also, call) as GBoard) },
+    // mail and texts: the mail surface's own maps
+    'phone.mail': { ...get(mailMaps, 'mail.overview'), out: async (raw, i, also, call) => mailOf('mail', await through(get(mailMaps, 'mail.overview'), raw, i, also, call) as MailOverview) },
+    'phone.texts': { ...get(mailMaps, 'texts.overview'), out: async (raw, i) => mailOf('texts', await through(get(mailMaps, 'texts.overview'), raw, i) as TextsOverview) },
+    'phone.mailState': get(mailMaps, 'mail.state'),
+    // the huddle: the huddle surface's call snapshot
+    'phone.huddle': { ...get(huddleMaps, 'huddle.call'), out: async (raw, i) => huddleOf(str(rec(i)['id']), await through(get(huddleMaps, 'huddle.call'), raw, i) as Call) },
+    // what a project cost: the engine's own spend answer, micros to dollars, zero rows dropped
+    'phone.spent': {
+      cap: 'engine.spend.by_project',
+      input: (i) => ({ projectId: str(rec(i)['id']) }),
+      out: (raw, i): Spent => {
+        const o = raw as CapMap['engine.spend.by_project']['out'];
+        const usd = (m: number): string => `$${Math.round((m / 1e6) * 100) / 100}`;
+        // newer answers carry thread titles and what the shown threads leave out; older ones carry ids only
+        const other = (o as { otherMicros?: number }).otherMicros ?? 0;
+        const keep = <T extends { micros: number }>(xs: T[]): T[] => xs.filter((x) => x.micros > 0);
+        return { project: { id: str(rec(i)['id']), n: (o as { name?: string }).name || str(rec(i)['id']) }, total: o.totalMicros > 0 ? usd(o.totalMicros) : '', byTool: keep(o.byTool).map((x): [string, string] => [x.tool, usd(x.micros)]), byThread: [...keep(o.byThread).map((x): [string, string] => [(x as { title?: string }).title || x.threadId, usd(x.micros)]), ...(other > 0 ? ([['Other', usd(other)]] as Array<[string, string]>) : [])] };
+      },
+    },
+    // Usage's money: every project the person can see, summed and named, from the engine's own answer. Minutes are not counted by the product yet, so they are absent, not zero.
+    'phone.usage': {
+      cap: 'engine.spend.by_space',
+      input: () => ({}),
+      out: (raw): Usage => {
+        const o = raw as { totalMicros: number; byProject: Array<{ projectId: string; name: string; micros: number }>; noProjectMicros?: number };
+        const usd = (m: number): string => `$${Math.round((m / 1e6) * 100) / 100}`;
+        const by = o.byProject.filter((x) => x.micros > 0).sort((a, b) => b.micros - a.micros).map((x): [string, string] => [x.name || x.projectId, usd(x.micros)]);
+        const none = o.noProjectMicros ?? 0;
+        if (none > 0) by.push(['No project', usd(none)]);
+        return { ...(o.totalMicros > 0 ? { spent: usd(o.totalMicros), spentFor: 'this month' } : {}), spentBy: by, rows: [], give: [] };
+      },
+    },
+    // Away and the catch-up: the shell's own reads, each drawn when it answers
+    'phone.away': { ...get(shellMaps, 'shell.away.state'), out: async (raw, i): Promise<Away> => ({ away: ((await through(get(shellMaps, 'shell.away.state'), raw, i)) as { away: boolean }).away }) },
+    'phone.catchup': {
+      ...get(shellMaps, 'shell.catchup'),
+      out: async (raw, i): Promise<CatchUp | null> => {
+        const c = (await through(get(shellMaps, 'shell.catchup'), raw, i)) as ShellCatchUp | null;
+        if (!c) return null;
+        return { ...(c.id ? { id: c.id } : {}), needs: c.asks.slice(0, 3).map((a) => ({ id: a.id, t: a.text, urgent: false, l: a.detail ?? '' })), more: Math.max(0, c.asks.length - 3), done: c.did.map((d) => ({ id: d.id, t: d.text, undone: false })), changed: c.changed.map((x) => x.text) };
+      },
+    },
+    // Find anything: the shell's search
+    'phone.find': { ...get(shellMaps, 'shell.search'), out: async (raw, i, also, call) => findOf(str(rec(i)['q']), (await through(get(shellMaps, 'shell.search'), raw, i, also, call)) as Hit[]) },
+    // Running is the desktop board's own map
+    'run.board': get(runMaps, 'run.board'),
+    // words typed on Home start a chat with the Assistant, the way the computer's Home does
+    // who you are; the Spaces are the device's own (session.spaces, joined in screens.ts)
+    'phone.account': {
+      cap: 'identity.whoami',
+      also: { cap: 'notifications.away.get', input: () => ({}) },
+      out: (raw, _i, away) => ({ name: str(rec(raw)['name']), email: rec(raw)['emailVerified'] === false ? '' : str(rec(raw)['email']), spaces: [], away: rec(away)['away'] === true }),
+    },
+    'phone.accounts': get(shellMaps, 'shell.accounts'),
+    'phone.assistant': get(shellMaps, 'shell.assistant'),
+  },
+  act: {
+    ...chatMenuMaps.act,
+    'phone.assign': { ...act(goalMaps, 'goal.assign'), input: (i) => act(goalMaps, 'goal.assign').input!({ id: str(rec(i)['id']), piece: str(rec(i)['piece']), to: str(rec(i)['to']) }) },
+    'phone.boardAdd': { ...act(goalMaps, 'goal.board.add'), input: (i) => act(goalMaps, 'goal.board.add').input!({ id: str(rec(i)['id']), kind: str(rec(i)['kind']), text: str(rec(i)['text']) }) },
+    'phone.mailSend': { ...mailAct('mail.send'), input: (i, call) => mailAct('mail.send').input!({ ...rec(i), key: str(rec(i)['key']) || newKey() }, call) },
+    'phone.textSend': { ...mailAct('text.send'), input: (i, call) => mailAct('text.send').input!({ ...rec(i), key: str(rec(i)['key']) || newKey() }, call) },
+    'phone.mailUnsend': mailAct('mail.undo'),
+    // Undo of Leave it has no capability on a live Space (GAPS.md)
+    'phone.mailLeave': { ...mailAct('mail.discard'), input: (i) => { const m = mailAct('mail.discard'); const x = ({ id: str(rec(i)['id']), send: rec(i)['send'] }); return m.input ? m.input(x) : x; }, out: () => ({ ok: true }) },
+    'phone.clearAway': act(shellMaps, 'shell.away.clear'),
+    'phone.catchRead': { ...act(shellMaps, 'shell.catchup.seen'), input: (i) => act(shellMaps, 'shell.catchup.seen').input!({ id: str(rec(i)['id']) }), out: () => ({ ok: true }) },
+    // a held act or request is answered with tasks.act; only a work hand-in is decided with tasks.decide (the click picks by the ask's kind)
+    'room.answer': roomMaps.act!['room.answer']!,
+    'room.answer.question': roomMaps.act!['room.answer.question']!,
+    'room.plan.approve': roomMaps.act!['room.plan.approve']!,
+    'room.plan.reject': roomMaps.act!['room.plan.reject']!,
+    // a held act or request is answered with tasks.act
+    'phone.approve': {
+      cap: 'tasks.act',
+      input: (i) => {
+        const k = answersOf(str(rec(i)['kind']));
+        return { taskId: str(rec(i)['id']), ...(rec(i)['no'] === true ? { action: k.no, note: reason(i) } : { action: k.yes }) };
+      },
+      out: () => ({ ok: true, done: 'Done.' }),
+    },
+    // an answer in the person's own words to a question (the note is the answer)
+    'phone.reply': { cap: 'tasks.act', input: (i) => ({ taskId: str(rec(i)['id']), action: 'answer', note: str(rec(i)['text']) }), out: () => ({ ok: true, done: 'Sent.' }) },
+    'phone.decide': decide('approve'),
+    'phone.reject': { cap: 'tasks.act', input: (i) => ({ taskId: str(rec(i)['id']), action: answersOf(str(rec(i)['kind'])).no, note: reason(i) }), out: () => ({ ok: true, done: 'Done.' }) },
+    'phone.rejectWork': decide('reject'),
+    'phone.newThread': {
+      cap: act(roomMaps, 'room.thread.new').cap,
+      input: (i) => act(roomMaps, 'room.thread.new').input!(i),
+      out: async (raw) => ({ id: str(rec(await through(act(roomMaps, 'room.thread.new'), raw, {}))['thread']) }),
+    },
+    'phone.chatStart': act(shellMaps, 'shell.chat.start'),
+    'phone.chatMain': act(shellMaps, 'shell.chat.main'),
+    'room.agent.add': act(roomMaps, 'room.agent.add'),
+    'room.channel.agent.add': act(roomMaps, 'room.channel.agent.add'),
+    'phone.retry': get({ get: roomMaps.act! }, 'room.retry'),
+    'phone.goalStart': get({ get: roomMaps.act! }, 'room.goal.start'),
+    'phone.askLicense': { cap: 'chat.post', input: (i) => ({ threadId: (i as { thread: string }).thread, body: ASK_FOR_LICENSE, idempotencyKey: crypto.randomUUID() }), out: () => ({ ok: true }) },
+    'phone.say': {
+      cap: act(roomMaps, 'room.send').cap,
+      input: (i, call, client) => act(roomMaps, 'room.send').input!({ thread: str(rec(i)['thread']).split(':')[1] ?? '', text: str(rec(i)['text']), key: str(rec(i)['key']) }, call, client),
+      out: () => ({ ok: true }),
+    },
+  },
+};
+
+void threadOf;
+void messageOf;

@@ -20,10 +20,13 @@ import {
   rowKey,
 } from "./versions.ts";
 import { canonical, fillInput, shortHash } from "./fill.ts";
+import { runScript, SCRIPT_TOOL, scriptHolder } from "./script.ts";
+import type { ScriptHost } from "./script.ts";
 import { findsByPath, placeField, placeInput } from "./place.ts";
+import { chatFolder } from "./home.ts";
 import { parseProblem, rejectWords, unknownInputs } from "./reject.ts";
 import { fullSchema, shapeNote } from "./share.ts";
-import { askLevel, refusalFor, searchTools, TASK_BATON_TOOLS, toolsFor, reachesScope } from "./access.ts";
+import { askLevel, canSearch, refusalFor, searchTools, TASK_BATON_TOOLS, toolsFor, reachesScope } from "./access.ts";
 import type { AccessDeps } from "./access.ts";
 import type { LocalDecision } from "./local.ts";
 import type { HookFire, HookVerdict } from "./hooks.ts";
@@ -55,7 +58,8 @@ export type ToolOutcome =
   | { kind: "result"; result: ToolResult; traceId: string; parkOn?: { blockId: string } }
   | { kind: "error"; result: ToolResult; error: VyreError }
   /** Parked at the Gate: the turn shows turn.waiting {task} and resumes when it is approved or denied. */
-  | { kind: "held"; result: ToolResult; taskId: string; runId?: string; traceId: string };
+  /** `of`: the call that is really waiting, when the tool that answered is not it (a step of a script). */
+  | { kind: "held"; result: ToolResult; taskId: string; runId?: string; traceId: string; of?: { cap: string; input: unknown } };
 
 /** Tools of a turn that are not in the generated catalog: the MCP tools of a plugin or a connection. Each is called through one capability (def.cap), so access, the Gate and the audit apply as to any tool. */
 export interface DynamicTools {
@@ -97,6 +101,8 @@ export interface CallDeps extends AccessDeps {
   dynamic?: DynamicTools;
   hooks?: CallHooks;
   invoke: Invoke;
+  /** Where run_script runs. Unset: the engine's sandbox (scriptHolder); null: this caller may not run scripts. */
+  scripts?: ScriptHost | null;
   /** A routine (a run, not a chat) met a refusal its agent can never fix: say so once to the person it works for, as a Needs-you line. Best effort; never fails a call. */
   needsYou?(n: { agentId: string; tool: string; asker: string; code: string }): void;
   /** The asker's time zone, when known: a calendar, mail, inbox or task result then carries each time in it as well (lib/time-convert.ts withLocalTimes). */
@@ -114,6 +120,12 @@ export interface ToolSession {
   toolsFor(ctx: ToolCtx): ToolSet;
   /** `approval` is the Gate resume path's token for exactly this payload; nothing else may set it. */
   call(ctx: ToolCtx, name: string, input: unknown, opts?: { approval?: string }): Promise<ToolOutcome>;
+  /**
+   * Whether the asker of `ctx` may read what this call read, asked now, without making the call: the checks `call` makes before it runs anything (the tool offered, the level,
+   * the scope) and the pipeline's own decision (Invoke.decide: resolve and authorize, no handler, no audit row). No for anything that is not a read of the catalog, for a tool
+   * of a plugin or a connection (what it returns is decided outside, so only trying would tell), and for an invoke with no decide.
+   */
+  mayRead(ctx: ToolCtx, name: string, input: unknown): Promise<boolean>;
   search(ctx: ToolCtx, query: string): ToolDef[];
   /** Deferred tools found by tool_search in this thread. */
   loaded(threadId: string): ReadonlySet<string>;
@@ -227,11 +239,37 @@ export function createToolSession(deps: CallDeps): ToolSession {
     }
   };
 
+  async function mayRead(ctx: ToolCtx, name: string, input: unknown): Promise<boolean> {
+    const decide = deps.invoke.decide;
+    const t = deps.catalog.byName(name);
+    if (!decide || !t || t.effects !== "read") return false;
+    try {
+      const level = askLevel(deps, ctx.asker, ctx.thread);
+      if (refusalFor(deps, ctx, t, level) !== null || !reachesScope(t, ctx.thread, input)) return false;
+      const hidden = HIDDEN_FROM_MODEL[t.cap];
+      const given =
+        hidden && input !== null && typeof input === "object" && !Array.isArray(input)
+          ? Object.fromEntries(Object.entries(input as Record<string, unknown>).filter(([k]) => !hidden.includes(k)))
+          : input;
+      const body = fillInput(t, limited(t.cap, unstringified(t.inputSchema, given)), ctx).input;
+      return await decide(t.cap, body, {
+        space: ctx.space,
+        principal: { kind: "agent", id: ctx.agentId },
+        actingFor: ctx.asker,
+        thread: ctx.thread.threadId,
+        origin: "agent",
+        provider: ctx.provider,
+      } as CtxSeed);
+    } catch {
+      return false;
+    }
+  }
+
   async function call(
     ctx: ToolCtx,
     name: string,
     input: unknown,
-    opts: { approval?: string } = {},
+    opts: { approval?: string; inScript?: boolean } = {},
   ): Promise<ToolOutcome> {
     // a CLI engine's call comes through its long-lived MCP session with no turn of its own: the engine noted when this agent's turn began, so a read and a write of one turn meet the same memory
     if (ctx.turnStartedAt === undefined) {
@@ -252,7 +290,8 @@ export function createToolSession(deps: CallDeps): ToolSession {
     if (!reachesScope(t, ctx.thread, input)) return refused("ask_scope", ctx, t, traceId);
 
     // a tool is never called to see if it works, and never with placeholder content: refused before anything runs, so no card, hold, task or message reaches the chat
-    const placeholder = probeIn(input, "", ctx.said ?? "", fullSchema(t.name, t.inputSchema));
+    // a script is code, not a value: each call it makes is probed on its own
+    const placeholder = t.name === SCRIPT_TOOL ? null : probeIn(input, "", ctx.said ?? "", fullSchema(t.name, t.inputSchema));
     if (placeholder !== null)
       return fail("validation.bad_input", traceId, {
         message: PROBE_MESSAGE,
@@ -260,9 +299,12 @@ export function createToolSession(deps: CallDeps): ToolSession {
       });
 
     const isDynamic = !deps.catalog.byName(name);
+    // a script names its tools itself: listing only decides what a model is shown and grants nothing
     if (
       !isDynamic &&
+      !opts.inScript &&
       !deps.defaults.has(t.name) &&
+      canSearch(deps.catalog, ctx.rules) &&
       !(ctx.thread.scope?.type === "task" && TASK_BATON_TOOLS.has(t.name)) &&
       !loadedSet(ctx.thread.threadId).has(t.name)
     ) {
@@ -320,6 +362,33 @@ export function createToolSession(deps: CallDeps): ToolSession {
           },
         },
       };
+    }
+
+    if (t.name === SCRIPT_TOOL) {
+      const host = deps.scripts === undefined ? scriptHolder.host : deps.scripts;
+      if (!host)
+        return fail("validation.precondition_failed", traceId, {
+          message: "Scripts cannot run here.",
+          details: { tool: t.name, reason: "no_sandbox" },
+        });
+      return runScript(
+        {
+          host,
+          traceId,
+          call: async (tool, given, callId) => {
+            const rules = ctx.rulesNow ? await ctx.rulesNow() : ctx.rules;
+            const out = await call({ ...ctx, ...(rules ? { rules } : {}), callId }, tool, given, { inScript: true });
+            const cap = deps.catalog.byName(tool)?.cap;
+            return out.kind === "held" && cap ? { ...out, of: { cap, input: given } } : out;
+          },
+          isRead: (tool) => {
+            const d = deps.catalog.byName(tool);
+            return d !== undefined && d.effects === "read" && !d.gated && d.local === "none";
+          },
+        },
+        ctx,
+        input,
+      );
     }
 
     let localAsk = false;
@@ -421,7 +490,7 @@ export function createToolSession(deps: CallDeps): ToolSession {
           const { askFirst: _a, mustAsk: _m, askable: _k, ...readSeed } = seed;
           const look = versioned.peek(id, o);
           try {
-            const res = await deps.invoke(look.cap as CapName, look.input, readSeed);
+            const res = await deps.invoke(look.cap as CapName, look.input, { ...readSeed, ownLook: { cap: t.cap, input: given } });
             const n = res.status === "ok" ? versioned.now(res.output, ctx.turnStartedAt) : null;
             if (n) {
               if (versioned.kind === "file") {
@@ -475,29 +544,26 @@ export function createToolSession(deps: CallDeps): ToolSession {
         }
       }
     }
-    // where a model's first file or folder goes: the person's own files when it names none, a path or a folder name read as meant, a file found by its path (agent/src/tools/place.ts)
+    // where a new file or folder goes: the chat's or project's folder when it names none (agent/src/tools/home.ts), else the person's own files; a path or a folder name read as meant, a file found by its path (agent/src/tools/place.ts)
     if (!isDynamic && (placeField(t.cap) !== undefined || findsByPath(t.cap))) {
       const { askFirst: _a, mustAsk: _m, askable: _k, ...lookSeed } = seed;
       const parked = seed.askFirst === true || seed.mustAsk === true;
+      const look = async (cap: string, i: Record<string, unknown>): Promise<unknown> => {
+        // the two looks that can make something: a folder on the way, and a project's folder that is not there yet
+        const make = cap === "files.folder.create" || (cap === "projects.files_folder" && i["create"] !== false);
+        try {
+          const r = await deps.invoke(
+            cap as CapName,
+            make ? { ...i, idempotencyKey: `ag:pl:${ctx.turnId ?? "t"}:${shortHash(canonical(i))}` } : i,
+            make ? seed : lookSeed,
+          );
+          return r.status === "ok" ? r.output : null;
+        } catch {
+          return null; // not found, or not allowed: the caller says what to do
+        }
+      };
       try {
-        const placed = await placeInput(
-          t.cap,
-          given,
-          async (cap, i) => {
-            const make = cap === "files.folder.create";
-            try {
-              const r = await deps.invoke(
-                cap as CapName,
-                make ? { ...i, idempotencyKey: `ag:pl:${ctx.turnId ?? "t"}:${shortHash(canonical(i))}` } : i,
-                make ? seed : lookSeed,
-              );
-              return r.status === "ok" ? r.output : null;
-            } catch {
-              return null; // not found, or not allowed: the caller says what to do
-            }
-          },
-          !parked,
-        );
+        const placed = await placeInput(t.cap, given, look, !parked, (make) => chatFolder(ctx.thread.threadId, look, make));
         if (placed.said !== undefined)
           return fail("validation.not_found", traceId, { message: placed.said, details: { tool: t.name } });
         given = placed.input;
@@ -582,7 +648,7 @@ export function createToolSession(deps: CallDeps): ToolSession {
                 started: true,
                 runId: node.runId,
                 message:
-                  "It is still running in its tab and will go on. To wait for it without spending anything, use wait_for on the event run.node_ended with this runId; the answer then says how it ended. Read what it printed with terminal_read.",
+                  "It is still running in its tab and will go on. Nothing tells you when it ends. To wait without spending anything, call wait_for with on {event: run.node_ended, filter: {runId}} using this runId and a short note to yourself: you are woken once, with the exit and how long it took. To also stop at a line it prints, run it with untilLine and wait on {any: [run.node_ended, terminal.line_matched]} with the same runId filter. Read what it printed with terminal_read or terminal_log_read.",
               },
             },
           };
@@ -619,15 +685,16 @@ export function createToolSession(deps: CallDeps): ToolSession {
       }
       recordWork(ctx.turnId, workCardOf(t.cap, input, res.output));
       // the calendar and mail reads come back to a model as compact rows with a count and a size (compact.ts); the full answer is what the hooks and the work card see
-      const again = isDynamic ? null : repeats.check(ctx, t.name, t.cap, body, res.output);
-      const shaped = isDynamic || again ? null : shapeOutput(t.cap, res.output);
+      const again = isDynamic || opts.inScript ? null : repeats.check(ctx, t.name, t.cap, body, res.output);
+      const shaped = isDynamic || again || opts.inScript ? null : shapeOutput(t.cap, res.output);
       // times in the person's zone beside the ISO and epoch ones, for the tools that return times people schedule by
       const zone = TIMED.test(t.cap) ? deps.zoneOf?.(ctx) : undefined;
       const data = again ? repeatLine(t.name, again.bytes) : shaped ? shaped.data : res.output;
-      const content: { data: unknown; meta?: unknown; blocks?: string[]; next?: string } = {
+      const content: { data: unknown; meta?: unknown; blocks?: string[]; next?: string; notice?: string } = {
         data: zone ? withLocalTimes(data, zone) : data,
         ...(shaped ? { meta: shaped.meta } : {}),
       };
+      if (res.notice !== undefined) content.notice = res.notice;
       if (t.blocks.length > 0) content.blocks = t.blocks;
       // a list names the tool that reads one item, and that tool is listed from now on: no search to find it
       const reads = deps.nextHints === true ? nextReads(t.name) : [];
@@ -655,6 +722,18 @@ export function createToolSession(deps: CallDeps): ToolSession {
         ...(typeof asked === "string" ? { parkOn: { blockId: asked } } : {}),
       };
     } catch (e) {
+      // A command that needs a saved key asks for its yes from inside terminal.run: that is a held call like any other, with its card in the chat and the turn waiting on it.
+      const held = e instanceof HostError ? (e.error.details as { cap?: unknown; taskId?: unknown } | undefined) : undefined;
+      if (held?.cap === "terminal.key.allow" && typeof held.taskId === "string") {
+        recordWork(ctx.turnId, heldCard("terminal.key.allow", held.taskId, input));
+        return {
+          kind: "held",
+          taskId: held.taskId,
+          traceId,
+          of: { cap: "terminal.key.allow", input },
+          result: { ok: false, content: { held: true, taskId: held.taskId, message: "Waiting for approval. After a yes, run the same command again." } },
+        };
+      }
       // An agent that asks for a computer is refused for want of the grant; what it needs to hear is what it has, not that it lacks permission, and no person has anything to press.
       if (e instanceof HostError && e.error.code === "permission.no_grant" && t.cap === "computers.provision") {
         const error = makeError("permission.no_grant", traceId, {
@@ -710,6 +789,7 @@ export function createToolSession(deps: CallDeps): ToolSession {
   const api: ToolSession = {
     toolsFor: (ctx) => toolsFor(deps, ctx),
     call,
+    mayRead,
     search(ctx, query) {
       const found = searchTools(toolsFor(deps, ctx).searchable, query);
       const set = loadedSet(ctx.thread.threadId);

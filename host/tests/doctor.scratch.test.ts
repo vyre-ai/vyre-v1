@@ -1,5 +1,5 @@
 // Doctor says when the engine's scratch folder is on a shared folder (a Mac's folder in Docker's virtual machine), where a unix socket cannot be made private and every agent turn fails with
-// engine.mcp_unavailable (Meier, 1 Dec 2026). The mount table is read from /proc/self/mountinfo; the tests give it as text.
+// engine.mcp_unavailable (Larkin, 1 Dec 2026). The mount table is read from /proc/self/mountinfo; the tests give it as text.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mountOf, scratchFinding } from "../src/daemon/doctor.ts";

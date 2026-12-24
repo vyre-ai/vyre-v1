@@ -19,10 +19,12 @@ import {
   patchBlockInMessage,
   raise,
   threadBy,
+  together,
 } from "../projections.ts";
 import { messageAsMe } from "./floor.ts";
 import type { ChatCtx, Db, ThreadRec } from "../projections.ts";
-import { canSpeak, deliver } from "./post.ts";
+import { deliver } from "./post.ts";
+import { canSpeak } from "./may-read.ts";
 
 const SCHEMA = readFileSync(new URL("../migrations/0005_note_offer.sql", import.meta.url), "utf8")
   .split("\n")
@@ -126,15 +128,18 @@ export async function make(
     state: "offered",
     ...(input.messageId ? { messageId: input.messageId } : {}),
   };
-  const m = insertMessage(ctx, t.id, {
-    author: ctx.principal.id,
-    kind: ctx.principal.kind === "agent" ? "agent" : "text",
-    body: "",
-    blocks: [{ type: "note_offer", v: 1, id: blockId, data, state: "done", traceId: ctx.trace.traceId }],
+  const m = together(ctx, () => {
+    const m = insertMessage(ctx, t.id, {
+      author: ctx.principal.id,
+      kind: ctx.principal.kind === "agent" ? "agent" : "text",
+      body: "",
+      blocks: [{ type: "note_offer", v: 1, id: blockId, data, state: "done", traceId: ctx.trace.traceId }],
+    });
+    insertBlock(ctx, { id: blockId, thread: t.id, message: m.id, type: "note_offer", data });
+    ctx.db.run("UPDATE chat_block SET state = 'done' WHERE id = ?", blockId); // nothing waits on it: the turn goes on
+    deliver(ctx, t, m, [], { kind: ctx.principal.kind, id: ctx.principal.id }, { notify: false });
+    return m;
   });
-  insertBlock(ctx, { id: blockId, thread: t.id, message: m.id, type: "note_offer", data });
-  ctx.db.run("UPDATE chat_block SET state = 'done' WHERE id = ?", blockId); // nothing waits on it: the turn goes on
-  deliver(ctx, t, m, [], { kind: ctx.principal.kind, id: ctx.principal.id }, { notify: false });
   ctx.db.run(
     "INSERT INTO chat_note_offer (id, thread, person, topic, block, message, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     mintId("nof", now),

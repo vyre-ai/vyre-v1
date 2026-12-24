@@ -108,8 +108,12 @@ const messageRow = t.obj({
 });
 const messageDetail = t.obj({
   message: messageRow,
+  /** hidden copies, only on a message of ours that has not left yet: whoever can send it reads who gets it */
+  bcc: t.opt(t.arr(recipient)),
   text: t.opt(t.str()),
   html: t.opt(t.str()),
+  /** on a mail of ours that has not left yet: hand it back with Send */
+  stamp: t.opt(t.str()),
   attachments: t.arr(
     t.obj({ attachmentId: t.str(), name: t.str(), mime: t.str(), size: t.int(), fileId: t.opt(id.file) }),
   ),
@@ -167,6 +171,7 @@ const composed = {
   contactId: t.opt(id.record),
   draftId: t.opt(emlId),
 };
+const stamp = t.opt(t.str()); // the mark of a draft as it was read (mail.message.get): refused if it changed since
 const healthOut = { state: t.enm("healthy", "degraded", "down"), detail: t.opt(t.str()), latencyMs: t.opt(t.int()) };
 
 const manifest = defineManifest({
@@ -333,6 +338,10 @@ const manifest = defineManifest({
       subject: ["entity", "/messageId"],
       replay: "stub",
     }),
+    ev("message.send_cancelled", "A person undid a send that was still waiting", {
+      p: { messageId: emlId, mailboxId: id.mailbox, by: t.str() },
+      subject: ["entity", "/messageId"],
+    }),
     ev("message.suppressed", "A send was refused for a suppressed address or missing consent", {
       p: { channel: t.enm("email", "sms"), address: t.str(), reason: t.str() },
       subject: ["entity", "/address"],
@@ -419,6 +428,7 @@ const manifest = defineManifest({
       emits: ["mail.message_erased"],
       audit: "always",
       risk: "high",
+      errors: ["permission.on_hold"],
     }),
     // ---- mailboxes
     read(
@@ -542,6 +552,7 @@ const manifest = defineManifest({
       "mail.member_pause",
       "The connector stops a member's delegated mailbox, or starts it again; what is already in Vyre stays theirs",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { provider: t.enm("google", "microsoft"), address: email, paused: t.bool() },
         out: { changed: t.int() },
         perm: "connectors.manage",
@@ -553,6 +564,7 @@ const manifest = defineManifest({
       "mail.auto_connect_members",
       "Create Pending mail connections for every mapped member when delegation is set and auto-connect is on (one notice each)",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { provider: t.enm("google", "microsoft"), members: t.arr(t.obj({ userId: id.user, email })) },
         out: { created: t.int(), notified: t.int(), skipped: t.int() },
         perm: "connectors.manage",
@@ -625,6 +637,7 @@ const manifest = defineManifest({
       },
     ),
     write("mail.attachment.save", "Save an attachment into Files", {
+      gate: { act: "authority", scope: "access", when: "files.save_widens(input)" },
       in: { messageId: emlId, attachmentId: t.str(), folderId: t.opt(id.folder) },
       out: { fileId: id.file },
       tool: "inbox",
@@ -637,7 +650,7 @@ const manifest = defineManifest({
         senderId: t.opt(
           t.str({
             description:
-              "From comms.senders.list; for email the mailbox id (equal to mailboxId). Checked connected at send",
+              "From comms.senders.list; the mailbox id",
             examples: ["mbx_a1b2c3"],
           }),
         ),
@@ -653,18 +666,19 @@ const manifest = defineManifest({
       level: "use",
       tool: "inbox",
     }),
-    outward("mail.send", "Send an email (suppression, limits and the Gate apply)", {
+    outward("mail.send", "Send an email (limits, Gate apply)", {
       in: {
         mailboxId: id.mailbox,
         senderId: t.opt(
           t.str({
             description:
-              "From comms.senders.list; for email the mailbox id (equal to mailboxId). Checked connected at send",
+              "A sender from comms.senders.list (for email, the mailbox id)",
             examples: ["mbx_a1b2c3"],
           }),
         ),
         route: t.opt(t.enm("mailbox", "space_domain")),
         ...composed,
+        stamp,
         // a template names the subject and the body: send `templateKey` (with the document and record it is about, and any values) in place of subject and text
         subject: t.opt(t.str()),
         templateKey: t.opt(tplKey),
@@ -672,11 +686,20 @@ const manifest = defineManifest({
         recordId: t.opt(id.record),
         vars: t.opt(t.rec()),
         sendAt: t.opt(t.ts()),
+        holdFor: t.opt(
+          t.int({
+            minimum: 0,
+            maximum: 30,
+            description:
+              "Seconds held for undo",
+          }),
+        ),
         unsubscribe: t.opt(t.bool()), // carry an unsubscribe link and the List-Unsubscribe headers: every Automations email does
       },
       out: {
         messageId: t.opt(emlId),
         status: t.enm("queued", "sent", "held", "suppressed"),
+        holdUntil: t.opt(t.ts({ description: "When it leaves" })),
         taskId: t.opt(id.task),
         suppressed: t.arr(email),
         note: t.opt(
@@ -688,7 +711,7 @@ const manifest = defineManifest({
       on: ["mailbox", "/mailboxId"],
       level: "use",
       gate: "send",
-      emits: ["message.sent", "message.suppressed", "message.failed"],
+      emits: ["message.sent", "message.suppressed", "message.failed", "mail_draft.saved"],
       tool: "inbox",
       offline: "queue",
       cli: "vyre mail send",
@@ -710,6 +733,21 @@ const manifest = defineManifest({
         output: { messageId: "eml_a1b2c3", status: "queued", suppressed: [] },
       },
     }),
+    write(
+      "mail.send_cancel",
+      "Undo a send that is still waiting",
+      {
+        in: { messageId: emlId },
+        out: { messageId: emlId, status: t.enm("cancelled") },
+        emits: ["message.send_cancelled", "mail_draft.saved"],
+        // use, like mail.send: whoever could send it can reach the check that it was theirs (or that they manage the mailbox); the handler decides the rest
+        level: "use",
+        errors: ["validation.not_found", "permission.no_grant", "validation.precondition_failed"],
+        idem: "natural",
+        audit: "always",
+        offline: "online",
+      },
+    ),
     // DECISION: shared-inbox sends need comms.shared_send and agent sends need comms.agent_send; the handler checks the key
     // that matches the sender because a capability carries one permission field.
     outward(
@@ -721,7 +759,7 @@ const manifest = defineManifest({
           senderId: t.opt(
             t.str({
               description:
-                "From comms.senders.list; for email the mailbox id (equal to mailboxId). Checked connected at send",
+                "A sender from comms.senders.list (for email, the mailbox id)",
               examples: ["mbx_a1b2c3"],
             }),
           ),
@@ -735,10 +773,11 @@ const manifest = defineManifest({
         errors: ["provider.auth_failed", "provider.rate_limited"],
       },
     ),
-    write("mail.draft", "Create or update a draft (an agent's waits for a person)", {
-      in: { mailboxId: id.mailbox, ...composed, to: t.opt(t.arr(recipient)), subject: t.opt(t.str()) },
+    write("mail.draft", "Write or change a draft (agent's wait)", {
+      in: { mailboxId: id.mailbox, ...composed, to: t.opt(t.arr(recipient)), subject: t.opt(t.str()), stamp },
       out: {
         draftId: emlId,
+        stamp: t.opt(t.str()),
         gateLine: t.opt(t.str({ description: "Why a send of this draft will be held for approval" })),
       },
       on: ["mailbox", "/mailboxId"],
@@ -856,6 +895,7 @@ const manifest = defineManifest({
               "retry_scheduled",
               "retried",
               "gave_up",
+              "cancelled",
             ),
             at: t.ts(),
             label: t.str(),
@@ -1167,11 +1207,7 @@ const manifest = defineManifest({
         },
         out: { result: t.json() },
         tool: "inbox",
-        gate: {
-          act: "none",
-          reason:
-            "Routes to the setup capabilities, which keep their own permission, Gate and audit; mail.send holds the one that sends a test",
-        },
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         offline: "online",
         idem: "natural",
         errors: [

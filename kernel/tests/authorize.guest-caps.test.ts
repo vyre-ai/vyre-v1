@@ -321,3 +321,16 @@ test("standing is for as long as the grant lives: an expired Space grant leaves 
   now = 6_000;
   assert.equal(can(s, "usr_temp", stop, on), false, "when it has run out they are a guest again, with no change event");
 });
+
+test("a run about a chat is not the guest's because the chat is: only a run of their own is, and a member keeps what the grant gives", () => {
+  const s = world();
+  const see = (who: string, id: string): string => {
+    const d = authorize(s, { principal: who, action: { perm: null, level: "view" }, resource: { type: "run", id }, cap: "runs.get", now: NOW });
+    return d.effect === "allow" ? "allow" : d.reason;
+  };
+  s.putResource({ id: "run_team", type: "run", parent_id: "thr_main", label: 0, owner_id: "usr_member", holds: 0 });
+  s.putResource({ id: "run_own", type: "run", parent_id: "thr_main", label: 0, owner_id: "usr_reply", holds: 0 });
+  assert.deepEqual([see("usr_view", "run_team"), see("usr_reply", "run_team")], ["no_grant", "no_grant"]);
+  assert.equal(see("usr_reply", "run_own"), "allow");
+  assert.equal(see("usr_member", "run_team"), "allow");
+});

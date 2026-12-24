@@ -1,5 +1,9 @@
 // The life of a goal, shared by the capabilities, the consumers and the clock: its chat, root task, folder and grants; reading the source; check-ins; stuck; budget; the end.
 // Everything that touches another module goes through ctx.call and is best effort where the goal can carry on without it: the activity says what could not be done, and the clock tries again.
+import { tendBudget } from "./budget.ts";
+import { closeRetired } from "./cards.ts";
+import { quietFor } from "./quiet.ts";
+import { asOwner } from "../host.ts";
 import {
   DAY,
   ENDED,
@@ -11,6 +15,7 @@ import {
   addTask,
   addThread,
   afterQuiet,
+  allGoals,
   better,
   blockOf,
   checkinsRan,
@@ -22,7 +27,6 @@ import {
   getGoal,
   goalOfTask,
   heldWake,
-  inQuiet,
   label,
   note,
   money,
@@ -30,6 +34,7 @@ import {
   progressOf,
   putBlock,
   queueWake,
+  UNANSWERED_MS,
   reached,
   saveGoal,
   setStatus,
@@ -37,13 +42,17 @@ import {
   threadsOf,
   when,
   said,
+  wakeById,
   andList,
+  isOwner,
 } from "../projections.ts";
 import type { Block, Ended, Goal, GoalsCtx, Wake, Who } from "../projections.ts";
-import { readSource, sourceWords } from "../sources.ts";
+import { agreeNumber, readSource, sendsOut, sourceWords } from "../sources.ts";
 import { atToken, whoToken } from "../../../lib/words/time.ts";
-import { failureWhy, lower } from "../../../lib/words/failure.ts";
+import { AI_PAUSED, GOAL_BUDGET, failureWhy, lower } from "../../../lib/words/failure.ts";
 import type { Why } from "../../../lib/words/failure.ts";
+import { together } from "../../../lib/together.ts";
+import { saveCriteria, tokenOf } from "./criteria-store.ts";
 
 type Obj = Record<string, unknown>;
 const why = (e: unknown): string => {
@@ -84,6 +93,9 @@ export function taskCounts(ctx: Pick<GoalsCtx, "db">, goalId: string): { done: n
   const live = rows.filter((r) => r.state !== "canceled");
   return { done: live.filter((r) => r.state === "done").length, total: live.length };
 }
+/** A piece that is still to do: criteria are written before the work, so they are the planner's only until it starts. */
+export const NOT_STARTED: ReadonlySet<string> = new Set(["todo", "backlog"]);
+
 export function planTasks(
   ctx: Pick<GoalsCtx, "db">,
   goalId: string,
@@ -229,9 +241,42 @@ export async function seat(ctx: GoalsCtx, g: Goal): Promise<Seat[]> {
   return results;
 }
 
+/** Every task a goal makes is filed in the goal's project, so only people who may see the project find it. The server is in no project, so it reads the project as the goal's owner. No project to file it in means no task, and the goal's activity says so. */
+export async function goalTask(
+  ctx: GoalsCtx,
+  g: Goal,
+  input: Record<string, unknown>,
+): Promise<{ task?: { id?: string } } | undefined> {
+  let recordId: string | undefined;
+  if (g.projectId) {
+    recordId = (
+      await tryCall<{ project?: { recordId?: string } }>(asOwner(ctx, g), "projects.get", { projectId: g.projectId })
+    )?.project?.recordId;
+    if (!recordId) {
+      noteOnce(ctx, g.id, "error", `Vyre could not find the project to put this in, so it was not made: ${String(input["title"])}`);
+      return undefined;
+    }
+  }
+  const full = recordId ? { ...input, recordId } : input;
+  if (!ctx.call) return undefined;
+  try {
+    return (await ctx.call("tasks.create", full)) as { task?: { id?: string } };
+  } catch (e) {
+    if (reasonOf(e) !== "may_have_taken_effect") return undefined;
+    // Vyre stopped while this very task was being made, and its key is spent: find it, else make it now. Without this it would never be asked
+    const mine = await tryCall<{ tasks?: Array<{ id: string; title?: string; state?: string; workingNotes?: Record<string, string> }> }>(asOwner(ctx, g), "tasks.list", {
+      scope: "mine",
+      kinds: [input["kind"]],
+    });
+    const made = mine?.tasks?.find((t) => t.title === input["title"] && t.workingNotes?.["goal.id"] === g.id && t.state !== "done" && t.state !== "canceled");
+    return made ? { task: made } : tryCall(ctx, "tasks.create", { ...full, idempotencyKey: `${String(input["idempotencyKey"])}:again` });
+  }
+}
+const reasonOf = (e: unknown): unknown => (e as { body?: { error?: { details?: { reason?: unknown } } } } | null)?.body?.error?.details?.reason;
+
 export async function ensureRoot(ctx: GoalsCtx, g: Goal): Promise<string | undefined> {
   if (g.rootTaskId) return g.rootTaskId;
-  const r = await tryCall<{ task?: { id?: string } }>(ctx, "tasks.create", {
+  const r = await goalTask(ctx, g, {
     kind: "work",
     title: g.title,
     summary: g.finish.line,
@@ -248,7 +293,7 @@ export async function ensureRoot(ctx: GoalsCtx, g: Goal): Promise<string | undef
     idempotencyKey: `goal-root:${g.id}`,
   });
   if (!r?.task?.id) {
-    note(ctx, g.id, "error", "Vyre could not make the plan's task list yet. It tries again at the next check-in.");
+    noteOnce(ctx, g.id, "error", "Vyre could not make the plan's task list yet. It tries again at the next check-in.");
     return undefined;
   }
   g.rootTaskId = r.task.id;
@@ -271,19 +316,29 @@ async function childFolder(ctx: GoalsCtx, parentId: string, name: string, key: s
   });
   return made?.folder?.folderId;
 }
-/** The goal's folder: <Project>/Goals/<title>, or Goals/<title> under the owner's own files. Subfolders are made only when first used. */
+/** A trouble that is met again at every look is written down once a day, whatever else happened in between. */
+export function noteOnce(ctx: GoalsCtx, goalId: string, kind: string, text: string): void {
+  const said = ctx.db.all(
+    "SELECT 1 AS x FROM goals_activity WHERE goal_id = ? AND text = ? AND at > ? LIMIT 1",
+    goalId,
+    text,
+    ctx.now() - DAY,
+  );
+  if (said.length === 0) note(ctx, goalId, kind, text);
+}
+/** The goal's folder: <Project>/Goals/<title>, or Goals/<title> under the owner's own files when it has no project. Subfolders are made only when first used. */
 export async function ensureFolder(ctx: GoalsCtx, g: Goal, sub?: (typeof SUBS)[number]): Promise<string | undefined> {
+  const as = asOwner(ctx, g);
   if (!g.folderId) {
-    let parent: string | undefined;
-    if (g.projectId)
-      parent = (await tryCall<{ project?: { folderId?: string } }>(ctx, "projects.get", { projectId: g.projectId }))
-        ?.project?.folderId;
-    if (!parent)
-      parent = (
-        await tryCall<{ roots?: Array<{ key: string; folderId?: string }> }>(ctx, "files.tree", {})
-      )?.roots?.find((r) => r.key === "personal")?.folderId;
+    // a project that cannot be opened is never answered with somebody's own files: the server tries again as the owner
+    const parent = g.projectId
+      ? (await tryCall<{ project?: { folderId?: string } }>(as, "projects.get", { projectId: g.projectId }))?.project
+          ?.folderId
+      : (
+          await tryCall<{ roots?: Array<{ key: string; folderId?: string }> }>(as, "files.tree", {})
+        )?.roots?.find((r) => r.key === "personal")?.folderId;
     if (!parent) {
-      note(
+      noteOnce(
         ctx,
         g.id,
         "error",
@@ -291,30 +346,39 @@ export async function ensureFolder(ctx: GoalsCtx, g: Goal, sub?: (typeof SUBS)[n
       );
       return undefined;
     }
-    const goals = await childFolder(ctx, parent, "Goals", `goal-folder-root:${parent}`);
+    const goals = await childFolder(as, parent, "Goals", `goal-folder-root:${parent}`);
     if (!goals) return undefined;
-    const id = await childFolder(ctx, goals, g.title.replace(/[/\\]/g, "-").slice(0, 120), `goal-folder:${g.id}`);
+    const id = await childFolder(as, goals, g.title.replace(/[/\\]/g, "-").slice(0, 120), `goal-folder:${g.id}`);
     if (!id) return undefined;
     g.folderId = id;
     note(ctx, g.id, "folder", "Made the goal's folder in Files.", id);
     await shareFolder(ctx, g);
   }
   if (!sub) return g.folderId;
-  return childFolder(ctx, g.folderId, sub, `goal-folder:${g.id}:${sub}`);
+  return childFolder(as, g.folderId, sub, `goal-folder:${g.id}:${sub}`);
 }
 /** Access follows the goal: the owner manages, the lead and helpers edit. One source tag per goal, so a helper who leaves loses exactly what the goal gave. */
-export async function shareFolder(ctx: GoalsCtx, g: Goal): Promise<void> {
+export async function shareFolder(by: GoalsCtx, g: Goal): Promise<void> {
   if (!g.folderId) return;
+  const ctx = asOwner(by, g);
   const resource = { type: "folder", id: g.folderId };
   const source = `goal:${g.id}`;
-  await tryCall(ctx, "access.unshare", { resource, source });
   const subjects: Array<{ kind: string; id: string; level: string }> = [
     { kind: "person", id: g.owner, level: "manage" },
     { kind: "agent", id: g.leadAgentId, level: "edit" },
   ];
   for (const h of g.helpers)
     if (!subjects.some((s) => s.id === h.id)) subjects.push({ kind: h.kind, id: h.id, level: "edit" });
-  for (const s of subjects)
+  // who keeps the same access is left alone: taking it away and giving it back would ask about somebody who is in already
+  const had = (await tryCall<{ grants?: Array<{ id: string; subject: { kind: string; id: string }; level: string }> }>(ctx, "access.grants.list", { resource, source, limit: 500 }))?.grants;
+  const kept = new Set<string>();
+  if (had === undefined) await tryCall(ctx, "access.unshare", { resource, source });
+  for (const old of had ?? []) {
+    const same = subjects.some((s) => s.kind === old.subject.kind && s.id === old.subject.id && s.level === old.level);
+    if (same && !kept.has(old.subject.id)) kept.add(old.subject.id);
+    else await tryCall(ctx, "access.unshare", { grantId: old.id });
+  }
+  for (const s of subjects.filter((x) => !kept.has(x.id)))
     await tryCall(ctx, "access.share", {
       resource,
       subject: { kind: s.kind, id: s.id },
@@ -452,9 +516,9 @@ export async function checkin(ctx: GoalsCtx, g: Goal): Promise<void> {
   if (g.flatCheckins >= g.stuckAfter && g.status !== "stuck" && !held)
     await stuck(ctx, g, stuckReason(ctx, g), ["Change the plan", "Extend the deadline"]);
   queueWake(ctx, g, "checkin", undefined, `checkin:${g.id}:${g.checkins}`);
-  // a held wake-up that is waiting for a person is asked once at each check-in, never every minute; one waiting for a limit to lift waits for it
+  // a held wake-up that is waiting for a person is asked once at each check-in, never every minute; one that knows when its limit lifts waits for that
   const b = blockOf(ctx.db, g.id);
-  if (b && b.cause !== "limit") resumeBlock(ctx, g);
+  if (b && b.until === undefined) resumeBlock(ctx, g);
 }
 export function stuckReason(ctx: GoalsCtx, g: Goal): string {
   const parts: string[] = [];
@@ -470,23 +534,7 @@ export function stuckReason(ctx: GoalsCtx, g: Goal): string {
 /** Stuck: the status says why, and the owner hears once (one Unblock task in Needs you, held until their quiet hours end). */
 export async function stuck(ctx: GoalsCtx, g: Goal, reason: string, options: string[]): Promise<void> {
   setStatus(ctx, g, "stuck", reason);
-  if (!g.stuckTaskId) {
-    const r = await tryCall<{ task?: { id?: string } }>(ctx, "tasks.create", {
-      kind: "unblock",
-      title: `Stuck: ${g.title}`,
-      summary: `${reason}${options.length ? `\nOptions: ${options.map((o, i) => `${i + 1}. ${o}`).join(" ")}` : ""}`,
-      assigned: { kind: "person", id: g.owner },
-      source: { kind: "goal", id: g.id }, // what the task is about: the sidebar shows a waiting goal once, by this id
-      notes: { "goal.id": g.id, "goal.title": g.title },
-      idempotencyKey: `goal-stuck:${g.id}:${g.checkins}:${g.version}`,
-    });
-    if (r?.task?.id) {
-      g.stuckTaskId = r.task.id;
-      addTask(ctx.db, g.id, r.task.id, "notice");
-      const until = afterQuiet(ctx.now(), g);
-      if (until > ctx.now()) await tryCall(ctx, "tasks.snooze", { taskId: r.task.id, until });
-    }
-  }
+  if (!g.stuckTaskId) await askStuck(ctx, g, reason, options);
   await post(ctx, g, `Stuck: ${reason}`, `stuck:${g.checkins}:${g.version}`, {
     kind: "stuck",
     summary: reason,
@@ -494,6 +542,23 @@ export async function stuck(ctx: GoalsCtx, g: Goal, reason: string, options: str
     value: g.value,
     target: g.finish.target,
   });
+}
+/** The owner's card for a stuck goal. */
+async function askStuck(ctx: GoalsCtx, g: Goal, reason: string, options: string[]): Promise<void> {
+  const r = await goalTask(ctx, g, {
+    kind: "unblock",
+    title: `Stuck: ${g.title}`,
+    summary: `${reason}${options.length ? `\nOptions: ${options.map((o, i) => `${i + 1}. ${o}`).join(" ")}` : ""}`,
+    assigned: { kind: "person", id: g.owner },
+    source: { kind: "goal", id: g.id }, // what the task is about: the sidebar shows a waiting goal once, by this id
+    notes: { "goal.id": g.id, "goal.title": g.title },
+    idempotencyKey: `goal-stuck:${g.id}:${g.checkins}:${g.version}`,
+  });
+  if (!r?.task?.id) return;
+  g.stuckTaskId = r.task.id;
+  addTask(ctx.db, g.id, r.task.id, "notice");
+  const until = await quietFor(ctx, g, g.owner);
+  if (until !== undefined) await tryCall(ctx, "tasks.snooze", { taskId: r.task.id, until });
 }
 export async function unstick(ctx: GoalsCtx, g: Goal, why: string): Promise<void> {
   setStatus(ctx, g, waits(ctx, g.id).length > 0 ? "waiting" : "active");
@@ -528,7 +593,7 @@ export function addWait(
       ctx,
       g.id,
       "waiting",
-      `${whoToken(g.leadAgentId)} asked ${whoToken(g.owner)}: ${t.title}${/[?.!]$/.test(t.title) ? "" : "?"}`,
+      `${whoToken(g.leadAgentId)} asked ${whoToken(g.owner)}: ${t.title}${/[?.!]$/.test(t.title) ? "" : t.kind === "unblock" ? "." : "?"}`,
       t.id,
     );
     if (g.status === "active" || g.status === "planning") setStatus(ctx, g, "waiting", t.title);
@@ -555,37 +620,6 @@ export function dropWait(ctx: GoalsCtx, g: Goal, taskId: string, how: string): b
 
 // ---- budget ----
 
-export async function spend(ctx: GoalsCtx, g: Goal, micros: number, turns: number): Promise<void> {
-  g.spentMicros += Math.max(0, micros);
-  g.turns += Math.max(0, turns);
-  const b = g.budget;
-  const used = Math.max(b.spendMicros ? g.spentMicros / b.spendMicros : 0, b.turns ? g.turns / b.turns : 0);
-  if (used >= 1 && LIVE.has(g.status)) {
-    setStatus(ctx, g, "paused", `The budget is used: ${budgetLine(g)}.`);
-    await syncGrants(ctx, g);
-    if (!g.budgetTaskId) {
-      const r = await tryCall<{ task?: { id?: string } }>(ctx, "tasks.create", {
-        kind: "unblock",
-        title: `Budget used: ${g.title}`,
-        summary: `${budgetLine(g)}. The goal is paused. Raise the budget to go on, or stop it.`,
-        assigned: { kind: "person", id: g.owner },
-        notes: { "goal.id": g.id, "goal.title": g.title },
-        idempotencyKey: `goal-budget:${g.id}:${g.version}`,
-      });
-      if (r?.task?.id) {
-        g.budgetTaskId = r.task.id;
-        const until = afterQuiet(ctx.now(), g);
-        if (until > ctx.now()) await tryCall(ctx, "tasks.snooze", { taskId: r.task.id, until });
-      }
-    }
-    await post(ctx, g, `Paused: the budget is used (${budgetLine(g)}). Raise it to go on.`, `budget-full:${g.version}`);
-  } else if (used >= 0.8 && !g.budgetWarned) {
-    g.budgetWarned = true;
-    emit(ctx, g, "goal.budget_warned", { spentMicros: g.spentMicros, turns: g.turns, budget: g.budget });
-    note(ctx, g.id, "budget", `80% of the budget is used: ${budgetLine(g)}.`);
-    await post(ctx, g, `80% of the budget is used: ${budgetLine(g)}.`, `budget-80:${g.version}`);
-  }
-}
 export function budgetLine(g: Goal): string {
   const parts: string[] = [];
   parts.push(g.budget.spendMicros ? `${money(g.spentMicros)} of ${money(g.budget.spendMicros)}` : money(g.spentMicros));
@@ -664,6 +698,7 @@ async function endGoalOnce(ctx: GoalsCtx, g: Goal, outcome: Ended, extra?: strin
     if (id) await tryCall(ctx, "tasks.withdraw", { taskId: id, note: "The goal ended." });
   delete g.stuckTaskId;
   delete g.budgetTaskId;
+  await closeRetired(ctx, g, "The goal ended.");
   if (outcome === "stopped")
     for (const t of planTasks(ctx, g.id))
       if (t.state !== "done" && t.state !== "canceled")
@@ -707,6 +742,10 @@ async function endGoalOnce(ctx: GoalsCtx, g: Goal, outcome: Ended, extra?: strin
 /** Start a goal: its chat, its root task, its folder, the first reading, the plan it came with, its grants (only on the owner's press), and the first wake-up. */
 export async function startGoal(ctx: GoalsCtx, g: Goal, opts: { press: boolean; plan?: PlanChild[] }): Promise<void> {
   const now = ctx.now();
+  // the owner starting it agrees to what it counts; an agent starting it because they asked lends its own access, not theirs (host.ts)
+  // a connected app or an outside tool is agreed to only by choosing it (caps.ts), never by pressing Start on somebody else's draft
+  if (!sendsOut(g.finish.source)) g.sourceBy = isOwner(ctx, g) ? g.owner : ctx.principal.id;
+  await agreeNumber(ctx, g);
   await ensureThread(ctx, g);
   setStatus(ctx, g, "planning");
   emit(ctx, g, "goal.started", { by: ctx.principal.id });
@@ -795,8 +834,20 @@ export async function addPlan(
   for (const c of made) {
     const src = children.find((x) => x.key === c.key);
     if (goalOfTask(ctx.db, c.taskId)?.goalId && goalOfTask(ctx.db, c.taskId)?.goalId !== g.id) continue;
+    // a piece the plan already holds keeps its state, and once its work has started its criteria are the owner's: planning again writes neither
+    const before = planTasks(ctx, g.id).find((t) => t.taskId === c.taskId);
+    const started = before !== undefined && !NOT_STARTED.has(before.state);
     addTask(ctx.db, g.id, c.taskId, "plan");
-    setTaskState(ctx, c.taskId, "todo", src?.title, c.shortKey);
+    if (!started && src?.doneMeans?.length)
+      saveCriteria(
+        ctx,
+        g.id,
+        c.taskId,
+        src.doneMeans.map((text) => ({ text })),
+        tokenOf(ctx),
+        true,
+      );
+    setTaskState(ctx, c.taskId, before?.state ?? "todo", src?.title, c.shortKey);
     if (c.created)
       note(
         ctx,
@@ -830,6 +881,7 @@ async function tickOnce(ctx: GoalsCtx, id: string): Promise<void> {
   const g = getGoal(ctx.db, id);
   if (!g) return;
   const now = ctx.now();
+  await closeRetired(ctx, g, "The goal has moved on since this was asked.");
   if ((LIVE.has(g.status) || g.status === "paused") && now >= g.deadline) {
     await readNow(ctx, g, "deadline");
     if (LIVE.has(g.status) || g.status === "paused") await endGoal(ctx, g, reached(g) ? "done" : "missed");
@@ -838,12 +890,15 @@ async function tickOnce(ctx: GoalsCtx, id: string): Promise<void> {
     if (!g.threadId) await ensureThread(ctx, g);
     if (!g.rootTaskId) await ensureRoot(ctx, g);
     if (!g.folderId) await ensureFolder(ctx, g);
-    if (g.nextCheckinAt !== undefined && now >= g.nextCheckinAt && !inQuiet(now, g)) await checkin(ctx, g);
+    if (g.nextCheckinAt !== undefined && now >= g.nextCheckinAt) await checkin(ctx, g);
     else if (g.pollAt === undefined || now >= g.pollAt) await readNow(ctx, g, "poll");
     if (g.nextCheckinAt === undefined && LIVE.has(g.status)) g.nextCheckinAt = nextCheckin(g, now);
     await retryUnanswered(ctx, g);
     await tendBlock(ctx, g);
+    // the goal has another owner since it got stuck: they have no card yet
+    if (g.status === "stuck" && !g.stuckTaskId) await askStuck(ctx, g, g.statusReason ?? "The goal needs you to go on.", []);
   }
+  if (g.status === "paused") await tendBudget(ctx, g);
   dispatch(ctx, g);
   saveGoal(ctx, g);
 }
@@ -854,12 +909,16 @@ async function retryUnanswered(ctx: GoalsCtx, g: Goal): Promise<void> {
   for (const r of ctx.db.all(
     "SELECT id, attempt, sent_at FROM goals_wake WHERE goal_id = ? AND state IN ('sent', 'claimed') AND sent_at < ?",
     g.id,
-    now - 45 * 60_000,
+    now - UNANSWERED_MS,
   ) as Obj[]) {
     const id = String(r["id"]);
-    // the engine holds this goal's turn (its Vault is locked): the wake-up waits with the block, it is not asked again and the goal is not called stuck
-    if (blockOf(ctx.db, g.id)) {
-      ctx.db.run("UPDATE goals_wake SET state = 'waiting', due_at = ? WHERE id = ?", Number.MAX_SAFE_INTEGER, id);
+    // a later wake-up of this goal (the next day's check-in, made while this one was cut off) covers it: two would be two reports
+    if (coveredByLater(ctx, g, id)) continue;
+    // a held goal's wake-up that got no answer goes back to waiting. A limit that lifted is no longer why; any other cause (a locked Vault) stays the reason. The goal is not called stuck
+    const b = blockOf(ctx.db, g.id);
+    const w = b && wakeById(ctx.db, id);
+    if (b && w) {
+      await hold(ctx, g, w, b.cause === "limit" ? "" : b.code, undefined);
       continue;
     }
     if (Number(r["attempt"]) < 2) {
@@ -880,10 +939,28 @@ async function retryUnanswered(ctx: GoalsCtx, g: Goal): Promise<void> {
   }
 }
 
+/** Folds an unanswered wake-up into a later open one of the same goal, and says whether there was one. */
+function coveredByLater(ctx: GoalsCtx, g: Goal, id: string): boolean {
+  const old = wakeById(ctx.db, id);
+  const later = ctx.db.all(
+    "SELECT id FROM goals_wake WHERE goal_id = ? AND id <> ? AND state IN ('pending', 'sent', 'claimed', 'waiting') AND created_at > (SELECT created_at FROM goals_wake WHERE id = ?) ORDER BY created_at DESC LIMIT 1",
+    g.id,
+    id,
+    id,
+  )[0] as { id: string } | undefined;
+  const w = later && wakeById(ctx.db, later.id);
+  if (!old || !w) return false;
+  ctx.db.run("UPDATE goals_wake SET reason = ? WHERE id = ?", [...new Set([...old.reason.split(","), ...w.reason.split(",")])].join(","), w.id);
+  ctx.db.run("UPDATE goals_wake SET state = 'dropped' WHERE id = ?", id);
+  return true;
+}
+
 // ---- a check-in that cannot run: wait, say so once, go on when the cause clears ----
 
 /** Waits before a passing trouble is tried again: after the first failure, the second, the third. The fourth failure is held. */
 export const BACKOFF_MS: readonly number[] = [MINUTE, 5 * MINUTE, 20 * MINUTE];
+/** The wait before a check-in asks again for its turn at a budget that running steps hold. */
+export const BUSY_MS = 30_000;
 export const MAX_TRIES = BACKOFF_MS.length + 1;
 /** A usage limit that never said when it lifts is looked at again after this; a limit that keeps coming back stops being waited for by the clock after this many resumes (the next check-in asks once). */
 const LIMIT_GUESS_MS = HOUR;
@@ -902,10 +979,12 @@ const minutes = (ms: number): string => {
 function heldWords(why: Why, b: Pick<Block, "until">, at: (t: number) => string): { what: string; fix: string } {
   if (why.cause === "limit") {
     const lifts =
-      b.until !== undefined ? `It resets ${at(b.until - LIMIT_PAD_MS)}.` : "It has not said when it resets.";
+      b.until !== undefined
+        ? `It resets ${at(b.until - LIMIT_PAD_MS)}. The check-in runs then.`
+        : "The next check-in tries again.";
     return {
       what: why.what,
-      fix: `${lifts} The check-in runs then. To go on sooner, let the agent use another AI account.`,
+      fix: `${lifts} To go on sooner, let the agent use another AI account.`,
     };
   }
   if (why.fix !== "")
@@ -915,7 +994,7 @@ function heldWords(why: Why, b: Pick<Block, "until">, at: (t: number) => string)
     };
   return {
     what: why.what,
-    fix: "It kept failing, so check-ins wait. Ask the agent in the goal chat what is wrong, or give the goal another lead agent.",
+    fix: `${b.until !== undefined ? `It is tried again ${at(b.until)}.` : "It kept failing, so check-ins wait. The next check-in tries again."} Ask the agent in the goal chat what is wrong, or give the goal another lead agent.`,
   };
 }
 const plainAt =
@@ -933,19 +1012,27 @@ async function leadName(ctx: GoalsCtx, g: Goal): Promise<string> {
 }
 
 /** A few words for a row: a passing trouble that kept coming back reads "Server kept failing". */
-const shortOf = (why: Why): string =>
-  why.cause === "transient" || (why.cause === "other" && why.fix === "") ? "Server kept failing" : why.short;
+const shortOf = (code: string, why: Why): string =>
+  code === ""
+    ? "No check-in came"
+    : why.cause === "transient" || (why.cause === "other" && why.fix === "")
+      ? "Server kept failing"
+      : why.short;
 
 /** What a held goal shows on its row and its page: the cause in plain words, the one thing to do, and when it goes on by itself. */
-export function blockedOut(g: Goal, b: Block, held: boolean): Record<string, unknown> | undefined {
+export function blockedOut(g: Goal, block: Block, held: boolean, now: number): Record<string, unknown> | undefined {
   if (!held) return undefined;
+  // a time that has passed is never shown: the clock asks again on its next look
+  const shown = (block.until ?? 0) - (block.cause === "limit" ? LIMIT_PAD_MS : 0);
+  const { until, ...untimed } = block;
+  const b: Block = shown > now && until !== undefined ? block : untimed;
   const why = failureWhy(b.code);
   const w = heldWords(why, b, plainAt(g));
   return clean({
     cause: why.cause,
     what: w.what,
     fix: w.fix,
-    short: shortOf(why),
+    short: shortOf(b.code, why),
     since: b.since,
     until: b.until,
     missed: b.missed,
@@ -959,10 +1046,20 @@ export async function hold(ctx: GoalsCtx, g: Goal, w: Wake, code: string, resets
   const why = failureWhy(code);
   const old = blockOf(ctx.db, g.id);
   const resumes = old?.resumes ?? 0;
+  // the limit lifted and the check-in still did not come: what the owner was told is no longer true, so it is taken back
+  const lifted = old?.cause === "limit" && why.cause !== "limit";
+  // another reason now: the card names the old one and asks for something that no longer helps
+  const other = !lifted && old?.taskId !== undefined && shortOf(old.code, failureWhy(old.code)) !== shortOf(code, why);
+  // the first miss after that is tried again in an hour and is quiet; the next one is told, and asked at each check-in
+  const again = lifted && !holdsAtOnce(why);
   const until =
     why.cause === "limit" && resumes < LIMIT_RESUMES
       ? (resetsAt !== undefined && resetsAt > now ? resetsAt : now + LIMIT_GUESS_MS) + LIMIT_PAD_MS
-      : undefined;
+      : again
+        ? now + HOUR
+        : old?.wakeId === w.id && old.code === code && old.until !== undefined && old.until > now
+          ? old.until // read again after a stop: what was decided for this wake-up stands
+          : undefined;
   const b: Block = clean({
     goalId: g.id,
     wakeId: w.id,
@@ -973,47 +1070,74 @@ export async function hold(ctx: GoalsCtx, g: Goal, w: Wake, code: string, resets
     until,
     resumes,
     missed: old?.missed ?? (w.reason.split(",").includes("checkin") ? 1 : 0),
+    // a card that no longer says what is true keeps its place here without a time told: tellOwner takes it back, also when Vyre stops before it does
     taskId: old?.taskId,
-    toldAt: old?.toldAt,
+    toldAt: lifted || other ? undefined : old?.toldAt,
   }) as Block;
   putBlock(ctx.db, b);
   // The owner is told before the wake-up reads as held: whoever sees the row "waiting" (the goal's page, a test, the clock) finds the Needs-you item already there, never a held goal nobody was told about.
   const plain = heldWords(why, b, plainAt(g));
   await tellOwner(ctx, g, b, plain);
-  ctx.db.run(
-    "UPDATE goals_wake SET state = 'waiting', due_at = ?, reason = CASE WHEN (',' || reason || ',') LIKE '%,retry,%' THEN reason ELSE reason || ',retry' END WHERE id = ?",
-    until ?? Number.MAX_SAFE_INTEGER,
-    w.id,
-  );
   const lead = whoToken(g.leadAgentId);
   const words = heldWords(why, b, atToken);
-  // the row keeps the code for an admin; the sentence never has it
-  note(ctx, g.id, "wake", `${lead} could not check in: ${lower(words.what)} ${words.fix}`, w.id, {
-    code,
-    wakeId: w.id,
-    attempt: w.attempt,
-    ...(until !== undefined ? { until } : {}),
+  together(ctx, () => {
+    ctx.db.run(
+      "UPDATE goals_wake SET state = 'waiting', due_at = ?, reason = CASE WHEN (',' || reason || ',') LIKE '%,retry,%' THEN reason ELSE reason || ',retry' END WHERE id = ?",
+      until ?? Number.MAX_SAFE_INTEGER,
+      w.id,
+    );
+    // the row keeps the code for an admin; the sentence never has it
+    note(ctx, g.id, "wake", `${lead} could not check in: ${lower(words.what)} ${words.fix}`, w.id, {
+      code,
+      wakeId: w.id,
+      attempt: w.attempt,
+      ...(until !== undefined ? { until } : {}),
+    });
+    if (LIVE.has(g.status) && !(g.status === "waiting" && waits(ctx, g.id).length > 0))
+      setStatus(ctx, g, "waiting", `Not being worked: ${lower(plain.what)} ${plain.fix}`);
+    saveGoal(ctx, g);
   });
-  if (LIVE.has(g.status) && !(g.status === "waiting" && waits(ctx, g.id).length > 0))
-    setStatus(ctx, g, "waiting", `Not being worked: ${lower(plain.what)} ${plain.fix}`);
 }
 
 /** The owner hears once per hold, in the place Needs you already holds (an unblock item, which also reaches them as a notification when they have those on). */
-async function tellOwner(ctx: GoalsCtx, g: Goal, b: Block, words: { what: string; fix: string }): Promise<void> {
-  if (b.toldAt !== undefined && b.taskId !== undefined) return;
+async function tellOwner(ctx: GoalsCtx, g: Goal, held: Block, words: { what: string; fix: string }): Promise<void> {
+  if (held.toldAt !== undefined && held.taskId !== undefined) return;
+  const { taskId: old, toldAt: _told, ...b } = held;
+  if (old !== undefined) {
+    // the card names another reason, or asks somebody who no longer owns the goal
+    await tryCall(ctx, "tasks.withdraw", { taskId: old, note: "This is not what the goal waits for any more." });
+    putBlock(ctx.db, b);
+  }
+  if (b.until !== undefined && b.cause !== "limit") return; // the first miss after a limit: tried again by itself, nothing for the owner to do yet
+  if (b.code === AI_PAUSED) return; // an admin did this on purpose and only an admin lifts it: the goal says so on its own page, and nobody is asked
+  // the budget card asks this person already: one question, not two
+  if (b.code === GOAL_BUDGET && allGoals(ctx.db, "project_id = ? AND owner = ?", g.projectId, g.owner).some((x) => !ENDED.has(x.status) && typeof x.budget.spendMicros === "number"))
+    return;
   const name = await leadName(ctx, g);
-  const r = await tryCall<{ task?: { id?: string } }>(ctx, "tasks.create", {
+  // one hold can need a second card (another reason, another owner, or Done pressed and still stuck): the number of cards made so far tells them apart, and a repeat after a stop still finds the same one
+  const made = ctx.db.all("SELECT task_id FROM goals_task WHERE goal_id = ? AND role IN ('notice', 'retired')", g.id).length;
+  const r = await goalTask(ctx, g, {
     kind: "unblock",
-    title: `${shortOf(failureWhy(b.code))}: check-ins paused on ${g.title}`,
+    title: `${shortOf(b.code, failureWhy(b.code))}: check-ins paused on ${g.title}`,
     summary: `${name} could not check in on ${g.title}: ${lower(words.what)} ${words.fix}`,
     assigned: { kind: "person", id: g.owner },
     notes: { "goal.id": g.id, "goal.title": g.title },
-    idempotencyKey: `goal-block:${g.id}:${b.since}`,
+    idempotencyKey: `goal-block:${g.id}:${b.since}:${b.resumes}:${made}`,
   });
-  if (r?.task?.id) {
-    addTask(ctx.db, g.id, r.task.id, "notice");
-    putBlock(ctx.db, { ...b, taskId: r.task.id, toldAt: ctx.now() });
-  }
+  const taskId = r?.task?.id;
+  if (taskId)
+    together(ctx, () => {
+      addTask(ctx.db, g.id, taskId, "notice");
+      putBlock(ctx.db, { ...b, taskId, toldAt: ctx.now() });
+    });
+}
+
+/** The goal has another owner: what was asked of the old one is taken back, and the clock's next look asks the new one. Called with the save of the goal. */
+export function askNewOwner(ctx: GoalsCtx, g: Goal): void {
+  const b = blockOf(ctx.db, g.id);
+  if (b?.taskId === undefined) return;
+  delete b.toldAt;
+  putBlock(ctx.db, b);
 }
 
 /** The held wake-up asked again: now, with what went by said in its brief. The block stays until a check-in actually arrives (the cause may still be there). */
@@ -1039,6 +1163,9 @@ export function resumeBlock(ctx: GoalsCtx, g: Goal): boolean {
     b.cause === "limit" ? 1 : 0,
     g.id,
   );
+  // what the goal said while it waited (a reset time, an hour) is over
+  if (g.status === "waiting" && waits(ctx, g.id).length === 0)
+    setStatus(ctx, g, "waiting", "The lead agent is asked to check in again.");
   return true;
 }
 

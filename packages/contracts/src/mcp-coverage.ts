@@ -199,14 +199,18 @@ const HEALTH: readonly string[] = [
 ];
 
 const SYSTEM_CALLS: readonly string[] = [
+  "access.company_holds",
   "access.exceptions.lapse",
   "access.join_share",
   "access.projection_health",
   "agents.assistant_of",
   "agents.config.may_save",
+  "agents.exists",
+  "agents.line",
   "agents.memory_key.get",
   "agents.outside.connect",
   "agents.outside.enqueue",
+  "agents.outside.give_back",
   "agents.outside.seen",
   "agents.outside.usable",
   "agents.routine.fire",
@@ -247,6 +251,14 @@ const SYSTEM_CALLS: readonly string[] = [
   "engine.placement.decide",
   "engine.queue.peek",
   "engine.resume_paused",
+  "engine.checkpoint.get",
+  "engine.spend.record_tool",
+  "engine.spend.used",
+  "engine.spend.limit",
+  "engine.spend.charge",
+  "engine.spend.ask_raise",
+  "engine.spend.limits_of",
+  "engine.spend.agent_gate",
   "engine.step_turn",
   "engine.subagent.stop",
   "engine.turn.append",
@@ -277,9 +289,11 @@ const SYSTEM_CALLS: readonly string[] = [
   "github.session_env",
   "github.token",
   "goals.go",
+  "goals.key_back",
   "goals.wake_claim",
   "governance.jobs.tick",
   "governance.tombstones.reapply",
+  "access.client_link",
   "home.write_digest",
   "hooks.fire",
   "inbox.link_message",
@@ -316,6 +330,7 @@ const SYSTEM_CALLS: readonly string[] = [
   "notifications.digest.collect",
   "plugins.files",
   "previews.render",
+  "portal.file_open",
   "projects.shared_view",
   "records.update_many",
   "runs.finish",
@@ -409,7 +424,9 @@ const CREDENTIAL_CALLS: readonly string[] = [
   "mcp.oauth.decline",
   "mcp.oauth.replayed",
   "mcp.oauth.request",
+  "mcp.oauth.waiting",
   "mcp.session.mint",
+  "mcp.setup.note",
   "mcp.setup.set",
   "members.accept",
   "members.join_link.preview",
@@ -429,6 +446,9 @@ const CREDENTIAL_CALLS: readonly string[] = [
 ];
 
 const GATE_CALLS: readonly string[] = [
+  "gate.agent_lines.set",
+  "gate.keys.list",
+  "gate.keys.release",
   "gate.allow.remove",
   "gate.allow.set",
   "gate.deny",
@@ -438,12 +458,19 @@ const GATE_CALLS: readonly string[] = [
   "gate.grants.goal",
   "gate.grants.set",
   "gate.grants.take",
+  "gate.holds.chat",
   "gate.holds.revise",
+  "gate.left.add",
+  "gate.left.clear",
+  "gate.left.done",
+  "gate.left.list",
   "gate.park",
   "gate.release",
   "gate.result.take",
   "gate.taint.mark",
+  "gate.text.outside",
   "hooks.allow_always",
+  "hooks.allow_keep",
   "hooks.allow_once",
   "hooks.allow_remove",
   "hooks.ask_admin",
@@ -582,27 +609,56 @@ const COMPUTER_CALLS: readonly string[] = [
 ];
 
 /** First match wins; a rule names why a capability has no MCP tool. A capability in MCP_TOOLS has none. */
+const LICENSE_PEOPLE =
+  "The Space's license is the owner's own business with Vyre, shown and changed in Settings by a person. An agent that activated or installed one would be changing what the Space may run, so there is no tool for it; the state is in the notice every person sees.";
+
+const CHAT_PAGE = "The engine gives an agent this page when it would otherwise forget; a person copies it from the chat.";
+
+const DATABASE_SETUP =
+  "Connecting or disconnecting a database is an admin's own step, with an address from the Vault; without a person's yes the Gate holds it for an agent. Agents read and change what is inside with the mounts_database tools.";
+
+const OWN_MODEL =
+  "A person's own choice of the model their account pays for with one agent. Only the person makes it; an agent is refused.";
+
 export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
+  [
+    /^terminal\.key\.allow$/,
+    "terminal.run asks this itself when a command of an agent needs a saved key that no rule covers: the person says yes on the card, and the agent has nothing to call",
+  ],
+  [
+    /^numbers\.(approve|dismiss|mine|type)$/,
+    "a person's own press: approving or turning down what a number means, setting their own meaning, typing a figure in",
+  ],
+  [/^tv\./, "What the company's TV shows is set by an admin's own press on screen; an agent tool comes with changing slides by typing"],
+  [/^dashboard\./, "The Dashboard page is laid out by a person on screen: their draft is private to them and publishing is their own press"],
   [exact(HEALTH), SYSTEM],
   [/\.receive_(webhook|push|inbound|notification)$|\.hook$/, SYSTEM],
   [exact(SYSTEM_CALLS), SYSTEM],
   [exact(CREDENTIAL_CALLS), CREDENTIAL],
   [/^gate\.links\.known$/, SYSTEM],
+  [/^watchdog\./, "The rules are a person's: an agent has no say in what watches it"],
+  [/^forum\.file$/, "An agent sees the name of a file on a post; it can not open the file"],
+  [/^vault\.(handle\.check|key_used|watch_run|key_expiry\.sweep)$/, SYSTEM], // the terminal asks it before a command runs, so a refusal records no use; not something a model calls
   [exact(GATE_CALLS), GATE],
-  [/^automations\.key_hosts\.pending|^access\.automation_senders$/, PRESS],
+  // the acting tools (chrome_click and the rest) call these after the browser side has said what the act is; an agent never calls them by name, so the tools stay the only way in (modules/computers/handlers/tools/guard.ts)
+  [/^computers\.chrome\.held$/, "A read for the side panel (the open held cards in a person's own Chrome); not a tool of its own: an agent has chrome_status for its own."],
+  [/^(terminal\.workspace_list|computers\.agent_tabs)$/, "The one list of what agents have open is a person's view; an agent has terminal_list and terminal_job_list for its own."],
+  [/^computers\.act\.apply$/, "Done by the acting browser and screen tools after the act is judged; not a tool of its own."],
+  [/^automations\.key_hosts\.pending|^access\.(automation_senders|tv_lists)$/, PRESS],
   [/^notes\.(label|image)$/, NOTES],
   [
-    /^(chat\.agent_dm\.mute|memory\.chat_learning\.get|connectors\.check_key|plugins\.connections\.policy_set|backup\.restore|runs\.purge|goals\.number\.set|browser\.cards\.post|chat\.round\.discuss|chat\.question\.withdraw|memory\.learning\.today|settings\.public_of|conflicts\.assist|plugins\.hooks\.list|plugins\.connections\.policy)$/,
+    /^(engine\.spend\.by_(project|space)|chat\.agent_dm\.mute|memory\.chat_learning\.get|connectors\.check_key|plugins\.connections\.policy_set|backup\.restore|runs\.purge|goals\.number\.set|browser\.cards\.post|chat\.round\.discuss|chat\.question\.withdraw|memory\.learning\.today|settings\.public_of|conflicts\.assist|plugins\.hooks\.list|plugins\.connections\.policy|threads\.list_with_state|threads\.given_to|threads\.start|threads\.continue_from|threads\.read_summary|spaces\.mine|members\.list)$/,
     LOW,
   ],
   [exact(PROVIDER_CALLS), PROVIDER],
   [exact(PUBLIC_CALLS), PUBLIC],
   [/^records\.reveal$/, SEALED],
   [/^browser\.chrome\.act$|^conflicts\.(log_binary|propose)$/, PRESS],
+  [/^mail\.send_cancel$/, PRESS], // Undo is the sender's press on the card that shows the send waiting
   [exact(COMPUTER_CALLS), COMPUTER],
   // classified 20 Nov 2026 (rc.43 integration), each from what the code does: the server's own calls, a person's card, app plumbing, and the calls an agent already reaches through a grouped tool
   [
-    /^access\.folder_narrow$|^runs\.node\.(beat|claim|reclaim|event|label|move|start)$|^runs\.message\.(seen|take)$/,
+    /^access\.(folder_narrow|reach_grant)$|^runs\.node\.(beat|claim|reclaim|event|label|move|start)$|^runs\.message\.(seen|take)$/,
     SYSTEM_ONLY,
   ],
   [/^documents\.signing$/, DOC_SIGNING],
@@ -613,6 +669,7 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^computers\.browser\.my_sign_ins$/, SIGN_INS],
   [/^automations\.fire$/, FIRE],
   [/^agents\.snapshot\.take$/, SNAPSHOT],
+  [/^license\.(status|activate|install)$/, LICENSE_PEOPLE],
   [
     /^runs\.(tree\.(get|find)|node\.(get|find|compare|control|rerun|save_as_agent)|events\.list|message\.(list|send)|activity\.list|board\.(list|put|answer)|budget\.set)$/,
     VIA_RUNS_OPS,
@@ -624,6 +681,9 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^journeys\.to_pipeline$/, JOURNEY_UPGRADE],
   [/^journeys\.migration_state$/, JOURNEY_BANNER],
   [/^journeys\.stage_since$/, JOURNEY_BOARD],
+  [/^engine\.my_model\.(get|set)$/, OWN_MODEL],
+  [/^chat\.transcript\.brief$/, CHAT_PAGE],
+  [/^mounts\.database_(add|remove)$/, DATABASE_SETUP],
   [/^tasks\.(still_answer|still_needed)$/, PRESS],
   [/^tasks\.changes$/, APP],
   [/^tasks\.done_when$/, VIA_TASKS_UPDATE],
@@ -633,6 +693,7 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
     VIA_MAIL_CONFIGURE,
   ],
   [/^mail\.delivery\.trail$/, VIA_MAIL_DELIVERY],
+  [/^huddles\.(heard|read_reply)$/, "Done by the person's own screen: what their microphone heard, and reading a reply to them. An agent speaks with huddles.say."],
   [/^mail\.delivery\.retry$/, HOST_RETRY],
   [/^schema\.set_mergeable$/, VIA_SCHEMA_APPLY],
   [

@@ -27,11 +27,11 @@ test("two accounts become one: the kept password and recovery code work in B, B'
   try {
     const bSpace = await spaceOf(b);
     for (const who of [
-      { kept: "imran", other: "imran.northwind", proveBy: "password" as const },
+      { kept: "ilian", other: "ilian.northwind", proveBy: "password" as const },
       { kept: "lee", other: "lee.b", proveBy: "code" as const },
     ]) {
-      const KEPT_CODE = who.kept === "imran" ? "KEPT-2KQX-7HMT-W4PD" : "LEEK-2KQX-7HMT-W4PD",
-        OTHER_CODE = who.kept === "imran" ? "OTHR-2KQX-7HMT-W4PD" : "LEEO-2KQX-7HMT-W4PD";
+      const KEPT_CODE = who.kept === "ilian" ? "KEPT-2KQX-7HMT-W4PD" : "LEEK-2KQX-7HMT-W4PD",
+        OTHER_CODE = who.kept === "ilian" ? "OTHR-2KQX-7HMT-W4PD" : "LEEO-2KQX-7HMT-W4PD";
       const kept = await joinWithNew(a, who.kept, KEPT_CODE);
       const other = await joinWithNew(b, who.other, OTHER_CODE);
       // B holds data under B's own key: a Mine item, sealed with the key the device handed over at B's door

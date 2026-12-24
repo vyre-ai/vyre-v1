@@ -26,7 +26,7 @@ Harness change for the run: `VYRE_BRANCH_PREFIX` env (default `packet`) sets the
 | P-L9e_01 | UI (Files list) | 1570, 762 | red, red | 43 | 0/6 | send back | files-list.test.tsx fails; no screenshots |
 | P-L9f_01 | UI (Automations) | 1581, 1107 | red, red | 49 | 0/5 | send back | Trigger "chips" markup may break the no-pill rule; path problem; no screenshots |
 
-Every worker commit is authored by Irfad Imtiaz alone. No attribution lines, no em dashes, no files outside the owned lists (the harness enforces the last one).
+Every worker commit is authored by Ivan Ivers alone. No attribution lines, no em dashes, no files outside the owned lists (the harness enforces the last one).
 
 ## Numbers
 

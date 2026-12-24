@@ -14,6 +14,8 @@ Area: server. Risk: high. Applies to: space.
 
 ## Capabilities that need it
 
+- license.activate
+- license.install
 - updates.apply
 - updates.channel_set
 - updates.check

@@ -46,6 +46,8 @@ export interface Reach {
     steps: readonly Step[],
     seed?: Record<string, ToolOut>,
     agent?: string,
+    /** run the turn in this chat instead of a new one with the agent */
+    inThread?: string,
   ): Promise<Record<string, ToolOut>>;
   assistant(who: Who): string;
   /** a Personal Space: one person and no one else to look */
@@ -210,12 +212,13 @@ export async function bootReach(): Promise<Reach> {
         }
       );
     },
-    async chain(who, steps, seed, agent) {
+    async chain(who, steps, seed, agent, inThread) {
       const id = uniq("job");
       const job: Pending = { steps: steps.filter((s) => s.tool !== ""), out: { ...(seed ?? {}) } };
       pending.set(id, job);
-      const thread = (await must(who, "chat.start", { kind: "chat", agentIds: [agent ?? assistants.get(who)!] })).thread
-        .threadId as string;
+      const thread =
+        inThread ??
+        ((await must(who, "chat.start", { kind: "chat", agentIds: [agent ?? assistants.get(who)!] })).thread.threadId as string);
       await must(who, "chat.post", {
         threadId: thread,
         body: `REACH-ACT ${id}`,

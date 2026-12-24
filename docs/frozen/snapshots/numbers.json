@@ -1,0 +1,21 @@
+{
+  "module": "numbers",
+  "capabilities": {
+    "numbers.approve@1": "ce86b728404b68ef11afa65fa3e7714a3bfc48aad416a105aae278dccf337b87",
+    "numbers.dismiss@1": "6604479c9289b327cb107a8d86d2c0b44d368404ca4a627ce639349167ef536c",
+    "numbers.get@1": "f06a11f7619836ae15f5b2eedd06a5d906e46c426bbd3797afe51bc7a3a08e32",
+    "numbers.list@1": "51d8d6fbf6eaceee647545fde17e90c330d080a8a8ac388086136bc7a535eb44",
+    "numbers.mine@1": "0394d8d27bb96d440db616b490d2a96047c770a523c93c7e8c8114d3b7add9be",
+    "numbers.suggest@1": "1395064e23ff15449df2c926f4459b13ebc09cb937b5cfc94492cb9b32a3eb86",
+    "numbers.things@1": "90c89e7f36c8bc6f0ed07f437d932ce7a14c989c03ce151d73b50cf854c42257",
+    "numbers.type@1": "db9aedb3c7f0cfc92f98e1c5769b7bf596a09ce286380ead0d09d02212fcdab4",
+    "numbers.value@1": "80d31fe38a3f085bf58f5c97d669210098969abc16fdf9b1832a98eb9d00c62a"
+  },
+  "events": {
+    "numbers.approved": "e9561aa772dcdfbe5bac5af9d59a524a03a1f06f351b8c12873a818943fa5470",
+    "numbers.dismissed": "98137556f9b1c867cd25e2e3e5fb788eb733e25bd3377ddeec998e20b1682802",
+    "numbers.review_due": "dbd95ab25e96ad0ebe4cb7ca4909702ad8a35cc10ea28267458653988d9f1af9",
+    "numbers.suggested": "657c087d5ca982f8b65c997a4d450d1dda3e19826cc1adda9d5f57387f8b7893",
+    "numbers.typed": "a90bf11d3d08bbc951576ffcf3ca96daa51c07d302c9fc2cc4f7f91d26aff7cf"
+  }
+}

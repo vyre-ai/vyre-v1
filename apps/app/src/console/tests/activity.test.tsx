@@ -151,3 +151,25 @@ test("a run still going offers Stop which calls runs.stop", async () => {
     restore();
   }
 });
+
+test("work in private chats is one short line with Stop, and the section is gone when there is none", async () => {
+  const none = await page();
+  try {
+    assert.ok(!find(none.root, "activity-private"));
+  } finally {
+    none.restore();
+  }
+  rows["runs.activity.list"] = {
+    rows: [],
+    inPrivateChats: [{ runId: "run_9", agentId: "agt_9", agentName: "Numa", startedAt: dataWith({}, {}).clock().now - 7_200_000, usdMicros: 1_230_000 }],
+  };
+  const { root, calls, restore } = await page();
+  try {
+    assert.match(textOf(find(root, "activity-private")!), /In private chats.*Numa.*2 h ago · \$1\.23.*Stop/s);
+    await press(find(root, "private-stop-run_9"));
+    assert.deepEqual(calls, [{ cap: "runs.node.control", input: { runId: "run_9", action: "stop" } }]);
+  } finally {
+    delete rows["runs.activity.list"];
+    restore();
+  }
+});

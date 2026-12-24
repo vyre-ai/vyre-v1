@@ -5,8 +5,13 @@
 //   config.get / config.validate / limits.get              what the next run will see, what a text would change, and the limits after the Space caps
 //   snapshot.take / versions / restore_version             the files a run uses, and rolling back
 // A broken agent.toml never stops an agent: the last good configuration stays in agents_agent.config and is what every read here returns.
+import { accountPick } from "../../../lib/account-pick.ts";
+import { capped, lineFor } from "../maker-line.ts";
+import { SPEECH_VOICES } from "../../../lib/speech.ts";
 import { loopYield } from "../../../lib/loop-budget.ts";
 import { erasedRow } from "./erase.ts";
+import { copiedLimits, unknownTool } from "../tool-names.ts";
+import { clearHalfMade, oneAtATime } from "./half-made.ts";
 import {
   AGENT_MD_DEFAULT,
   isAgentMdV1,
@@ -14,7 +19,6 @@ import {
   agentFor,
   agentView,
   allows,
-  governs,
   isPrivateAgent,
   seesSetup,
   withoutSetup,
@@ -74,14 +78,17 @@ import type {
   VersionOut,
 } from "../projections.ts";
 import { isOutside, outsideFace, outsideName } from "./outside.ts";
+import { dropAsksOf } from "../routine-handed.ts";
+import { followLeft, leaveBehind } from "../left-behind.ts";
+import { LESSONS_HEADING, cleanTeam, faceFor, unlikeAnyOther } from "./team.ts";
 import { isAdmin } from "./connections.ts";
 import { readTemplate, templateVersion } from "./routines.ts";
 import { isHostService } from "../../../lib/trust.ts";
+import { OWNER_LEFT } from "../../../lib/agent-home.ts";
+import { vyreErrorOf } from "../../../packages/contracts/src/errors.ts";
 
 type Row = Record<string, unknown>;
 const by = (ctx: AgentsCtx): string => ctx.actingFor ?? ctx.principal.id;
-/** Why an agent stopped when the person who owned it is no longer here. */
-export const OWNER_LEFT = "The owner left this Space";
 
 // ---- reads ---------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -166,6 +173,13 @@ export async function get(ctx: AgentsCtx, input: { agentId: string }) {
   return { agent: agentFor(ctx, visible(ctx, input.agentId), ctx.now()) };
 }
 
+/** For the server's spend meters only: who made whom, and each one's money limit. */
+export async function line(ctx: AgentsCtx, input: { agentId: string }) {
+  ensure(ctx.db);
+  if (!isHostService(ctx.principal)) raise(ctx, "permission.no_grant", "Only the server asks this.", { reason: "server_only" });
+  return { line: lineFor(ctx.db, input.agentId) };
+}
+
 /** The keys that pay for an agent's memory upkeep and its chat fallbacks. The server reads them for the nightly job, which runs as itself and sees no agents; a person needs to be able to see the agent. */
 export async function memoryKeyGet(ctx: AgentsCtx, input: { agentId: string }) {
   ensure(ctx.db);
@@ -190,6 +204,15 @@ export async function assistantOf(ctx: AgentsCtx, input: { personId: string }) {
     (x) => x.ownerId === input.personId && isAssistant(x) && teammateOf(x) === undefined,
   );
   return a ? { agentId: a.id } : {};
+}
+
+/** Whether an id is an agent the whole company holds (any other answers as one that never was), and nothing else about it: for a screen that sees no agents and must not pass on other words as if they named one. */
+export async function exists(ctx: AgentsCtx, input: { agentId: string }) {
+  ensure(ctx.db);
+  const a = agentBy(ctx.db, input.agentId);
+  if (a === null || isPrivateAgent(a)) return { exists: false };
+  const got = (await ctx.call?.("access.company_holds", { agentId: a.id })) as { holds?: boolean } | undefined;
+  return { exists: got?.holds === true };
 }
 
 export async function status(ctx: AgentsCtx, input: { agentId: string }) {
@@ -253,7 +276,7 @@ export async function summary(ctx: AgentsCtx, input: { agentId: string }) {
       askerOf(ctx),
     ) as Row[]
   ).map((r) => String(r["channelId"]));
-  const limit = a.config.limits.dayCostMicros;
+  const limit = capped(ctx.db, a).config.limits.dayCostMicros;
   return {
     chatsThisWeek: (threads.threads ?? []).filter(
       (t) => t.createdAt >= now - 7 * 86_400_000 && (t.agents ?? []).some((x) => x.agentId === a.id),
@@ -352,6 +375,7 @@ type CreateInput = {
   name: string;
   role?: string;
   face?: string;
+  team?: string;
   model?: string;
   ownerId?: string;
   computer?: boolean;
@@ -376,7 +400,7 @@ export async function connectOutside(ctx: AgentsCtx, input: { clientName: string
   ensure(ctx.db);
   const made = await make(
     ctx,
-    { name: await outsideName(ctx, input.clientName), role: "Runs outside Vyre", face: outsideFace(ctx) },
+    { name: await outsideName(ctx, input.clientName), role: "Runs outside Vyre", face: unlikeAnyOther(ctx.db, () => outsideFace(ctx)) },
     "agent",
     "outside",
   );
@@ -384,7 +408,10 @@ export async function connectOutside(ctx: AgentsCtx, input: { clientName: string
   return { agentId: agent.agentId, name: agent.name };
 }
 
-async function make(ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runtime: AgentRuntime = "vyre") {
+const make = (ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runtime: AgentRuntime = "vyre") =>
+  oneAtATime(ctx, input.name.trim().replace(/\s+/g, " "), () => makeOne(ctx, input, kind, runtime));
+
+async function makeOne(ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runtime: AgentRuntime) {
   ensure(ctx.db);
   const name = input.name.trim().replace(/\s+/g, " ");
   if (name === "" || name.length > MAX_NAME || NAME_BAD.test(name) || name.startsWith("."))
@@ -399,18 +426,27 @@ async function make(ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runtime
     raise(ctx, "validation.duplicate", "An agent with that name already exists.", { name });
   if (input.projectId !== undefined && input.threadId !== undefined)
     raise(ctx, "validation.bad_input", "An agent belongs to a project or to a chat, not both.");
+  // a teammate is born inside its project, so the project must be one the maker can open (closed and missing are answered alike)
+  if (input.projectId !== undefined) await call(ctx, "projects.get", { projectId: input.projectId });
   // an agent made for a chat: the chat must be one the maker can open (threads.get answers not found for one they cannot)
   if (input.threadId !== undefined) await call(ctx, "threads.get", { threadId: input.threadId });
+  const team = cleanTeam(ctx, input.team);
   const owner = input.ownerId ?? askerOf(ctx);
   if (!owner.startsWith("usr_"))
     raise(ctx, "validation.bad_input", "An agent's owner is a person.", { ownerId: owner });
+  // no authorize means no answer: refuse
+  const managesAccess = (): boolean =>
+    ctx.authorize?.({ perm: "access.manage", level: "manage" }, { type: "space", id: ctx.space }).effect === "allow";
+  // only an admin shares with everyone, in person: anybody else who asks for it is told so here, before anything is made, and never gets an agent that is quietly their own
+  if (input.sharing === "everyone" && (ctx.principal.kind !== "person" || !managesAccess()))
+    raise(
+      ctx,
+      "permission.role_lacks_permission",
+      "Only an admin can share with everyone. Make it for yourself, then share it with the people who need it.",
+      { reason: "everyone_needs_admin" },
+    );
   // naming someone else as the owner hands them an agent and grants on its folder: that is for whoever manages access (owner and admin, permission access.manage), not for any member
-  if (
-    owner !== askerOf(ctx) &&
-    (!ctx.authorize ||
-      ctx.authorize({ perm: "access.manage", level: "manage" }, { type: "space", id: ctx.space }).effect !== "allow")
-  ) {
-    // no authorize means no answer: refuse
+  if (owner !== askerOf(ctx) && !managesAccess()) {
     raise(ctx, "permission.no_grant", "Only an owner or an admin can make someone else the owner of an agent.", {
       ownerId: owner,
     });
@@ -419,7 +455,14 @@ async function make(ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runtime
     for (const [k, v] of Object.entries(input.limits))
       if (!LIMIT_KEYS.includes(k as keyof Limits) || typeof v !== "number" || v < 0)
         raise(ctx, "validation.bad_input", `${k} is not a limit, or is not a number of zero or more.`);
-  const config = newConfig({ name, role: input.role, model: input.model, tools: input.tools, limits: input.limits });
+  // limits copied from finished work may hold names Vyre does not know: those are left out and said, where a person's own typing is refused
+  const copied = input.copiedTools === true && input.tools ? copiedLimits(input.tools) : undefined;
+  if (copied?.nothingLeft)
+    raise(ctx, "validation.precondition_failed", "That work has no tool that can be copied, so it cannot be saved as an agent.", { reason: "no_known_tools" });
+  const tools = copied?.tools ?? input.tools;
+  const odd = unknownTool([...(tools?.allowed ?? []), ...(tools?.denied ?? [])]);
+  if (odd) raise(ctx, "validation.bad_input", odd);
+  const config = newConfig({ name, role: input.role, model: input.model, tools, limits: input.limits });
   const checked = checkToml(tomlFor(writeConfig({}, config)), { self: name });
   if (!checked.ok)
     raise(ctx, "validation.bad_input", checked.errors[0]?.message ?? "That configuration does not pass.");
@@ -444,6 +487,7 @@ async function make(ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runtime
       ? `${baseMd.slice(0, at)}${section}${baseMd.slice(at)}`
       : `${baseMd.trimEnd()}\n\n${section.trimEnd()}\n`;
   })();
+  await clearHalfMade(ctx, await agentsRoot(ctx), name);
   const tree = await createTree(ctx, id, name, tomlText, agentMd);
   const rec: AgentRec = {
     id,
@@ -452,7 +496,10 @@ async function make(ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runtime
     runtime,
     ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
     ...(input.threadId !== undefined ? { threadId: input.threadId } : {}),
-    face: input.face?.trim() || slug(name),
+    ...(ctx.principal.kind === "agent" ? { madeBy: ctx.principal.id } : {}),
+    // the Assistant keeps its one fixed mark; anyone else gets a face no other agent has, in their team colour
+    face: input.face?.trim() || (kind === "assistant" ? slug(name) : faceFor(ctx.db, name, team)),
+    ...(team !== undefined ? { team } : {}),
     ownerId: owner,
     folderId: tree.folderId,
     tomlFileId: tree.tomlFileId,
@@ -468,6 +515,8 @@ async function make(ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runtime
     updatedAt: now,
   };
   insertAgent(ctx.db, rec);
+  ctx.db.run("UPDATE agents_agent SET accountPick = ?, workPick = ? WHERE id = ?", accountPick(ctx, config.accountKey), accountPick(ctx, config.workKey), id);
+  if (team !== undefined) ctx.db.run("UPDATE agents_agent SET team = ? WHERE id = ?", team, id);
   const priv = isPrivateAgent(rec);
   // An agent a person makes in the open Space is the team's: the birth carries the sharing and the gateway writes the one Everyone use grant with it. Never an Assistant or an outside agent (its person's),
   // a teammate or a chat's agent (the project's and the chat's own rules reach them), one an agent made for its person, or one made with `sharing: "me"`; a Personal Space has no team to share with.
@@ -491,7 +540,7 @@ async function make(ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runtime
     // a project's teammate is born under the project in access (a chat's agent keeps the Space: its chat decides who asks it)
     ...(kind === "teammate" && input.projectId?.startsWith("prj_") ? { projectId: input.projectId } : {}),
   });
-  // access names a private agent as its person to everyone else ("Imran Ibarra (Agent)"); this is what tells it
+  // access names a private agent as its person to everyone else ("Ilian Ibarra (Agent)"); this is what tells it
   if (priv) {
     ctx.emit("agent.privacy_set", id, {
       agentId: id,
@@ -502,7 +551,7 @@ async function make(ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runtime
     setMeta(ctx.db, `privacy:${id}`, "1");
     if (isAssistant(rec)) setMeta(ctx.db, `assistant:${id}`, "1");
   }
-  return { agent: agentView(rec, now) };
+  return { agent: agentView(rec, now), ...(copied?.leftOut.length ? { leftOut: copied.leftOut } : {}) };
 }
 
 // ---- update ------------------------------------------------------------------------------------------------------------------------------------------------
@@ -516,6 +565,18 @@ async function renameFolder(ctx: AgentsCtx, a: AgentRec, name: string): Promise<
     if (codeOf(e) === "validation.duplicate")
       raise(ctx, "validation.bad_input", "A folder with that name already exists.", { name });
     throw e;
+  }
+}
+
+/** The agent.toml files Vyre itself is writing the tool names of the new way, only while that save runs: the one save of an agent's settings the server makes on its own. */
+const renaming = new Set<string>();
+export async function saveRenamedToml(ctx: AgentsCtx, a: AgentRec, text: string, reason: string): Promise<{ versionId: string; n: number }> {
+  const fileId = a.tomlFileId!;
+  renaming.add(fileId);
+  try {
+    return await saveToml(ctx, a, text, reason);
+  } finally {
+    renaming.delete(fileId);
   }
 }
 
@@ -558,16 +619,24 @@ export async function update(ctx: AgentsCtx, input: { agentId: string; patch: Re
   if (nameKey(newName) !== nameKey(a.name) && agentByName(ctx.db, newName))
     raise(ctx, "validation.bad_input", "An agent with that name already exists.", { name: newName });
   const text = tomlFor(res.doc);
-  const checked = checkToml(text, { self: newName });
+  const checked = checkToml(text, { self: newName, held: a.config.toolsDenied, before: a.tomlText });
   if (!checked.ok) raise(ctx, "validation.bad_input", checked.errors[0]?.message ?? "That does not pass.");
-  const fileFields = res.fields.filter((f) => f !== "face");
+  if (res.voice !== undefined) {
+    const chosen = allAgents(ctx.db).filter((x) => x.id !== a.id && x.voice !== undefined);
+    const holder = chosen.find((x) => x.voice === res.voice);
+    if (holder && new Set(chosen.map((x) => x.voice)).size < SPEECH_VOICES.length)
+      // an agent the asker cannot see is not named
+      raise(ctx, "validation.bad_input", `${canSee(ctx, holder) ? holder.name : "Another agent"} already has that voice. Pick another one.`, { reason: "voice_taken" });
+  }
+  const fileFields = res.fields.filter((f) => f !== "face" && f !== "voice");
   let versionId: string | undefined;
   if (fileFields.length > 0 && text !== a.tomlText) {
     if (res.fields.includes("name")) await renameFolder(ctx, a, newName);
     versionId = (await saveToml(ctx, a, text, `Changed ${fileFields.join(", ")}`)).versionId;
   }
   const now = ctx.now();
-  storeConfig(ctx.db, a.id, { name: newName, text, config: res.config, versionId, at: now });
+  storeConfig(ctx.db, a.id, { name: newName, text, config: res.config, versionId, at: now, picker: ctx });
+  if (res.voice !== undefined) ctx.db.run("UPDATE agents_agent SET voice = ?, updatedAt = ? WHERE id = ?", res.voice || null, now, a.id);
   if (res.face !== undefined)
     ctx.db.run("UPDATE agents_agent SET face = ?, updatedAt = ? WHERE id = ?", res.face, now, a.id);
   ctx.emit("agent.config_changed", a.id, {
@@ -608,8 +677,7 @@ export async function roleLineSet(ctx: AgentsCtx, input: { agentId: string; desc
   return { agent: agentOut(agentBy(ctx.db, a.id)!, ctx.now()), undoVersionId: undo.versionId };
 }
 
-/** Under this heading in AGENT.md: what the person taught the agent by correcting it, made an instruction. */
-export const LESSONS_HEADING = "## Lessons from corrections";
+export { LESSONS_HEADING };
 const MAX_LESSON_LINE = 240;
 
 /** "Make it an instruction": a lesson (or any one-line rule) is added to the agent's AGENT.md as a bullet under its own heading, as a new version with an inline Undo. Same rule as the role line: Edit on the agent. */
@@ -701,10 +769,7 @@ export async function retire(ctx: AgentsCtx, a: AgentRec, who: string): Promise<
 }
 
 export async function remove(ctx: AgentsCtx, input: { agentId: string }) {
-  // an owner or admin removes someone's outside agent from Console (mcp.connected.remove), without it ever being listed for them
-  ensure(ctx.db);
-  const found = agentBy(ctx.db, input.agentId);
-  const a = found && governs(ctx, found) ? found : visible(ctx, input.agentId);
+  const a = visible(ctx, input.agentId);
   // every person has one assistant for as long as they are here; it ends with them (onPersonLeft), never by a press or by an agent
   if (isAssistant(a))
     raise(
@@ -722,7 +787,14 @@ export async function setOwner(ctx: AgentsCtx, input: { agentId: string; ownerId
   const a = visible(ctx, input.agentId);
   if (!input.ownerId.startsWith("usr_"))
     raise(ctx, "validation.bad_input", "An agent's owner is a person.", { ownerId: input.ownerId });
-  if (input.ownerId === a.ownerId) return { agent: agentOut(a, ctx.now()) };
+  // a person naming the owner of a helper takes it over: from then on it has the settings that person sets, not its maker's
+  const takeOver = (): void => {
+    if (ctx.principal.kind === "person") ctx.db.run("UPDATE agents_agent SET madeBy = NULL WHERE id = ?", a.id);
+  };
+  if (input.ownerId === a.ownerId) {
+    takeOver();
+    return { agent: agentOut(agentBy(ctx.db, a.id)!, ctx.now()) };
+  }
   // it acts for the person who pressed Allow, on that person's machine: it cannot change hands
   if (isOutside(a))
     raise(ctx, "validation.precondition_failed", "An outside agent stays with the person who connected it.", {
@@ -774,6 +846,7 @@ export async function setOwner(ctx: AgentsCtx, input: { agentId: string; ownerId
         });
       } // the original failure is still the one raised
     }
+    if (vyreErrorOf(e)?.code === "permission.no_grant") throw e;
     raise(ctx, "internal.unexpected", "The agent could not be handed over, so nothing changed. Try again.", {
       cause: e instanceof Error ? e.message.slice(0, 120) : "error",
     });
@@ -814,6 +887,7 @@ export async function setOwner(ctx: AgentsCtx, input: { agentId: string; ownerId
     ); // due now: Needs you shows it today
   }
   ctx.emit("agent.owner_changed", a.id, { agentId: a.id, from, to: input.ownerId, by: by(ctx) });
+  takeOver();
   return { agent: agentOut(agentBy(ctx.db, a.id)!, now) };
 }
 
@@ -856,7 +930,7 @@ export async function currentToml(
   const names = (await tolerant<{ agents?: Array<{ name: string }> }>(ctx, "agents.list", {}, {})).agents?.map(
     (x) => x.name,
   );
-  const checked = checkToml(text, { ...(names ? { agentNames: names } : {}), self: a.name });
+  const checked = checkToml(text, { ...(names ? { agentNames: names } : {}), self: a.name, held: a.config.toolsDenied, before: a.tomlText });
   if (checked.ok && checked.config) return { config: checked.config, text };
   const first = checked.errors[0];
   return { config: a.config, text: a.tomlText, error: first ?? { message: "agent.toml does not pass." } };
@@ -891,7 +965,7 @@ export async function configValidate(ctx: AgentsCtx, input: { agentId: string; t
   const names = (await tolerant<{ agents?: Array<{ name: string }> }>(ctx, "agents.list", {}, {})).agents?.map(
     (x) => x.name,
   );
-  const checked = checkToml(input.toml, { ...(names ? { agentNames: names } : {}), self: a.name });
+  const checked = checkToml(input.toml, { ...(names ? { agentNames: names } : {}), self: a.name, held: a.config.toolsDenied, before: a.tomlText });
   return {
     ok: checked.ok,
     errors: [...checked.errors, ...checked.warnings].map((p) => ({
@@ -919,7 +993,7 @@ export async function configMaySave(ctx: AgentsCtx, input: { fileId: string }) {
   const why = settingsRefusal(ctx, a);
   // which agent the file belongs to is said only to someone who may see that agent
   const agentId = canSee(ctx, a) ? a.id : null;
-  if (why === null) return { agentId, allowed: true };
+  if (why === null || (isHostService(ctx.principal) && renaming.has(input.fileId))) return { agentId, allowed: true };
   return {
     agentId,
     allowed: false,
@@ -963,7 +1037,7 @@ export async function limitsGet(ctx: AgentsCtx, input: { agentId: string }) {
   const source: Record<string, "agent" | "person" | "space"> = {};
   for (const k of LIMIT_KEYS) {
     const candidates: Array<[number, "agent" | "person" | "space"]> = [];
-    const own = a.config.limits[k];
+    const own = capped(ctx.db, a).config.limits[k];
     if (own !== undefined) candidates.push([own, "agent"]);
     const p = capFor(person, k);
     if (p !== undefined) candidates.push([p, "person"]);
@@ -1071,7 +1145,7 @@ export async function restoreVersion(ctx: AgentsCtx, input: { agentId: string; v
   if (file === "agent.toml") {
     // An old version that would not pass today is not brought back: the last good configuration keeps running.
     nextText = await textOf(ctx, fileId, input.versionId);
-    const checked = checkToml(nextText, { self: a.name });
+    const checked = checkToml(nextText, { self: a.name, held: a.config.toolsDenied, before: a.tomlText });
     if (!checked.ok || !checked.config)
       raise(
         ctx,
@@ -1128,9 +1202,107 @@ export function changedFields(a: AgentConfig, b: AgentConfig): string[] {
   return out.length > 0 ? out : ["agent.toml"];
 }
 
+/** "claude-opus-4-5" reads as "Opus 4.5"; a name that is not that shape is shown as it is. */
+const modelWords = (id: string): string | undefined => {
+  const m = /^claude-([a-z]+)-(\d+(?:-\d+)*)$/.exec(id);
+  if (m) return `${m[1]![0]!.toUpperCase()}${m[1]!.slice(1)} ${m[2]!.replace(/-/g, ".")}`;
+  return /^(gpt|gemini|grok|o\d)[a-z0-9.-]{0,12}$/.test(id) ? id : undefined;
+};
+/** Text a synced file chose is never copied into a sentence a person reads before saving: only a shape this code knows is shown, anything else is said without its text. */
+/** The toolsets of generated/tool-index.json: a tool is named on the card only if it is one of these or the running config already has it. */
+const KNOWN_TOOLSETS: readonly string[] = ["engineer", "meta", "agents", "sites", "chats", "automations", "computer", "inbox", "files", "records", "memory", "tasks", "vault", "terminal"];
+const NAME_SHAPE = /^[\p{L}\p{N} '’.-]{1,40}$/u;
+const cap = (w: string): string => (w === "" ? w : `${w[0]!.toUpperCase()}${w.slice(1)}`);
+const money = (micros: number): string => {
+  const d = micros / 1_000_000;
+  return "$" + (Number.isInteger(d) ? String(d) : d.toFixed(2));
+};
+const listWords = (xs: string[]): string =>
+  xs.length === 1 ? xs[0]! : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+const LIMIT_WORDS: Readonly<Record<string, [string, (n: number) => string]>> = {
+  runCostMicros: ["limit a run", money],
+  dayCostMicros: ["daily limit", money],
+  monthCostMicros: ["monthly limit", money],
+  turnsPerDay: ["turns a day", String],
+  minutesPerRun: ["minutes a run", String],
+  tokensPerDay: ["tokens a day", String],
+};
+
+/**
+ * What a text that arrived by a sync or a mount would change, in plain words and in a fixed order, from a diff against the config that is running: the field and its new value, a tool by its name,
+ * and for a Vault key only that there is one (never its name, which a person sees on the file, and never a secret). Used on the card that asks the person to review it.
+ */
+export function describeArrival(a: AgentConfig, b: AgentConfig, knownAgents: readonly string[] = []): string[] {
+  const out: string[] = [];
+  const same = (x: unknown, y: unknown): boolean => JSON.stringify(x) === JSON.stringify(y);
+  const added = (x: string[] | undefined, y: string[] | undefined): string[] => (y ?? []).filter((v) => !(x ?? []).includes(v));
+  if (a.name !== b.name) out.push(NAME_SHAPE.test(b.name) ? `name to ${b.name}` : "a new name");
+  if (a.description !== b.description) out.push(b.description ? "changes the role line" : "clears the role line");
+  if (a.model !== b.model)
+    out.push(
+      b.model
+        ? modelWords(b.model)
+          ? `model to ${modelWords(b.model)}`
+          : "a model that is not on the list"
+        : "model back to the default",
+    );
+  if (a.fallbackModel !== b.fallbackModel)
+    out.push(
+      b.fallbackModel
+        ? modelWords(b.fallbackModel)
+          ? `fallback model to ${modelWords(b.fallbackModel)}`
+          : "a fallback model that is not on the list"
+        : "drops the fallback model",
+    );
+  if (a.accountPolicy !== b.accountPolicy || a.accountKey !== b.accountKey) out.push("a different account pays for it");
+  if (!same(a.accountFallback ?? [], b.accountFallback ?? [])) out.push("changes the fallback accounts");
+  if (a.memoryKey !== b.memoryKey) out.push("a different account pays for memory");
+  if (a.workKey !== b.workKey) out.push("a different account for its own work");
+  const knownTool = (t: string): boolean => KNOWN_TOOLSETS.includes(t) || a.toolsAllowed.includes(t) || a.toolsDenied.includes(t);
+  const tools = (xs: string[]): { known: string[]; unknown: number } => ({ known: xs.filter(knownTool).map(cap), unknown: xs.filter((t) => !knownTool(t)).length });
+  const say = (verb: string, xs: string[]): void => {
+    const t = tools(xs);
+    for (const k of t.known) out.push(`${verb} ${k}`);
+    if (t.unknown > 0) out.push(t.unknown === 1 ? `${verb} a tool it does not know` : `${verb} ${t.unknown} tools it does not know`);
+  };
+  say("adds", added(a.toolsAllowed, b.toolsAllowed));
+  say("removes", added(b.toolsAllowed, a.toolsAllowed));
+  if (added(a.toolsDenied, b.toolsDenied).length > 0) say("blocks", added(a.toolsDenied, b.toolsDenied));
+  if (added(b.toolsDenied, a.toolsDenied).length > 0) say("stops blocking", added(b.toolsDenied, a.toolsDenied));
+  const newKeys = added(a.vaultKeys, b.vaultKeys).length;
+  const goneKeys = added(b.vaultKeys, a.vaultKeys).length;
+  if (newKeys > 0) out.push(newKeys === 1 ? "a new Vault key" : `${newKeys} new Vault keys`);
+  if (goneKeys > 0) out.push(goneKeys === 1 ? "drops a Vault key" : `drops ${goneKeys} Vault keys`);
+  for (const [k, [words, show]] of Object.entries(LIMIT_WORDS)) {
+    const x = (a.limits as Record<string, number | undefined>)[k];
+    const y = (b.limits as Record<string, number | undefined>)[k];
+    if (x !== y) out.push(y === undefined ? `removes the ${words} limit` : Number.isFinite(y) ? `${words} to ${show(y)}` : `a ${words} that is not a number`);
+  }
+  const agentsIn = (xs: string[]): string => {
+    const known = xs.filter((n) => knownAgents.includes(n) && NAME_SHAPE.test(n));
+    const other = xs.length - known.length;
+    return listWords([...known, ...(other > 0 ? [other === 1 ? "another agent" : `${other} other agents`] : [])]);
+  };
+  if (added(a.handoffs, b.handoffs).length > 0) out.push(`can hand work to ${agentsIn(added(a.handoffs, b.handoffs))}`);
+  if (added(b.handoffs, a.handoffs).length > 0) out.push(`no longer hands work to ${agentsIn(added(b.handoffs, a.handoffs))}`);
+  if (a.captureMode !== b.captureMode) out.push(`memory capture to ${b.captureMode}`);
+  return out;
+}
+
+/** The changes as one clause, at most about 300 characters: what does not fit is counted ("and 3 more"). */
+export function arrivalClause(items: readonly string[], max = 300): string {
+  let text = "";
+  for (let i = 0; i < items.length; i++) {
+    const next = text === "" ? items[i]! : `${text}, ${items[i]}`;
+    if (next.length > max && text !== "") return `${text}, and ${items.length - i} more`;
+    text = next.length > max ? `${next.slice(0, max - 1)}…` : next;
+  }
+  return text;
+}
+
 // ---- what the engine and Files tell this module --------------------------------------------------------------------------------------------------------
 
-/** "Imran" becomes "Imran’s", "James" becomes "James’": the typographic apostrophe, and a name that ends in s takes no second s. */
+/** "Ilian" becomes "Ilian’s", "James" becomes "James’": the typographic apostrophe, and a name that ends in s takes no second s. */
 // the one possessive every Assistant name uses (lib/words/agent-name, 12 Nov)
 import { possessive } from "../../../lib/words/agent-name.ts";
 export { possessive };
@@ -1205,7 +1377,7 @@ async function renameFollowing(
 }
 
 /**
- * Boot: Spaces made before the possessive rule hold assistants called "Imran Assistant". One whose name still exactly equals that old default is renamed to "Imran’s Assistant" through the normal update
+ * Boot: Spaces made before the possessive rule hold assistants called "Ilian Assistant". One whose name still exactly equals that old default is renamed to "Ilian’s Assistant" through the normal update
  * (the agent.toml, the folder and the display name follow). Runs once at start; after the rename nothing matches.
  */
 export async function renameOldAssistants(ctx: AgentsCtx): Promise<string[]> {
@@ -1277,7 +1449,7 @@ export async function onPersonCreated(ctx: AgentsCtx, event: PrincipalEvent): Pr
   if (have) return [have.id];
   const names = assistantNames(person, event.payload.name);
   // After the three names, numbered ones: a folder under Agents/ can outlive its agent (a removed member's assistant folder waits for an approval to be deleted), and its name is then taken in Files
-  // though no agent has it. The assistant takes the next name that is free in both, rather than failing and being skipped for good (Meier, 30 Nov: five tries, then no assistant).
+  // though no agent has it. The assistant takes the next name that is free in both, rather than failing and being skipped for good (Larkin, 30 Nov: five tries, then no assistant).
   const base = names[names.length - 1] as string;
   const candidates = [...names, ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${base} ${n}`)];
   let tried = 0;
@@ -1339,7 +1511,7 @@ export interface PersonLeftEvent {
 
 /**
  * A person was removed from the Space or left it (member.removed, at least once). Their assistant goes with them, even when they owned nothing else and the removal wizard had nothing to do for agents.
- * Anything of theirs still running here was not handed on, which is what leaving by themselves does: their agents pause with the reason shown, and their routines stop, so nothing acts for someone who is gone.
+ * Their team agents were handed on before this (by the admin who removed them, or to the Space's owner when they left by themselves). One still theirs here could not be: it pauses with the reason shown, and their routines stop, so nothing acts for someone who is gone.
  */
 export async function onPersonLeft(ctx: AgentsCtx, event: PersonLeftEvent): Promise<string[]> {
   ensure(ctx.db);
@@ -1353,6 +1525,7 @@ export async function onPersonLeft(ctx: AgentsCtx, event: PersonLeftEvent): Prom
       touched.push(a.id);
       continue;
     }
+    leaveBehind(ctx, a);
     if (a.paused) continue;
     ctx.db.run(
       "UPDATE agents_agent SET paused = 1, pausedReason = ?, pausedBy = ?, pausedAt = ?, updatedAt = ? WHERE id = ?",
@@ -1366,7 +1539,21 @@ export async function onPersonLeft(ctx: AgentsCtx, event: PersonLeftEvent): Prom
     touched.push(a.id);
   }
   ctx.db.run("UPDATE agents_routine SET enabled = 0, updatedAt = ? WHERE ownerId = ? AND enabled = 1", now, person);
+  await dropAsksOf(ctx, person);
+  await followLeft(ctx);
   return touched;
+}
+
+/** Somebody's outside app was removed (mcp.client_removed, at least once): its agent goes to Trash. An admin who does it in Console can not open that agent, so it ends here and not through agents.delete. */
+export async function onClientRemoved(
+  ctx: AgentsCtx,
+  event: { payload: { agentId?: string; by?: string } },
+): Promise<string[]> {
+  ensure(ctx.db);
+  const a = event.payload.agentId === undefined ? null : agentBy(ctx.db, event.payload.agentId);
+  if (!a || !isOutside(a)) return [];
+  await retire(ctx, a, event.payload.by ?? a.ownerId);
+  return [a.id];
 }
 
 export interface FileVersionEvent {
@@ -1407,7 +1594,20 @@ export async function onFileVersion(ctx: AgentsCtx, event: FileVersionEvent): Pr
   if (newest !== undefined && newest.versionId !== versionId) return [a.id];
   const text = await textOf(ctx, fileId, versionId);
   if (text === a.tomlText) return [a.id];
-  const checked = checkToml(text, { self: a.name });
+  // Settings arrive here from a person, or from an agent whose own change Files let through (agents.config.may_save and the policy-file guard). A version that came any other way (a sync, a mount, a
+  // host service) is not what a person approved: it waits, the last good version keeps running, and the person is told to review it. Saving or restoring that version themselves is the approval.
+  if (!/^(usr|agt)_/.test(who)) {
+    const parsed = checkToml(text, { self: a.name, held: a.config.toolsDenied, before: a.tomlText });
+    const what =
+      parsed.ok && parsed.config
+        ? describeArrival(a.config, parsed.config, allAgents(ctx.db).map((x) => x.name))
+        : ["the file does not pass"];
+    const message = `New settings arrived for ${a.name}, review them${what.length > 0 ? `: ${arrivalClause(what)}` : ""}.`;
+    ctx.db.run("UPDATE agents_agent SET configError = ?, updatedAt = ? WHERE id = ?", JSON.stringify({ message }), ctx.now(), a.id);
+    ctx.emit("agent.config_error", a.id, { agentId: a.id, message });
+    return [a.id];
+  }
+  const checked = checkToml(text, { self: a.name, held: a.config.toolsDenied, before: a.tomlText });
   if (!checked.ok || !checked.config) {
     const first = checked.errors[0] ?? { message: "agent.toml does not pass." };
     ctx.db.run(

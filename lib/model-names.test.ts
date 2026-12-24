@@ -17,9 +17,19 @@ test("a model reads as a person says it, never as the vendor's slug", () => {
     assert.doesNotMatch(modelName(slug), /claude|opus-|fable-|glm-|deepseek-/i, slug);
 });
 
+test("two different models never read the same, and a date stamp is not a name", () => {
+  assert.equal(modelName("gpt-4o"), "GPT-4o");
+  assert.equal(modelName("gpt-4o-mini"), "GPT-4o Mini");
+  assert.equal(modelName("gpt-5-pro"), "GPT-5 Pro");
+  assert.equal(modelName("gpt-5.1-codex-max"), "GPT-5.1 Codex Max");
+  assert.equal(modelName("glm-4.5v"), "GLM 4.5v");
+  assert.equal(modelName("claude-sonnet-4-20250514"), "Sonnet 4");
+  assert.equal(modelName("gpt-5-2025-08-07"), "GPT-5");
+});
+
 test("an account reads as its name: no engine, no handle underscores", () => {
   assert.equal(accountName("claude-code · Maya_Claude"), "Maya Claude");
-  assert.equal(accountName("OpenAI · imran@northwind.example"), "imran@northwind.example");
+  assert.equal(accountName("OpenAI · ilian@northwind.example"), "ilian@northwind.example");
   assert.equal(accountName("#Space_OCG"), "Space OCG");
   assert.equal(accountName("OpenCode Go · Space"), "Space");
   assert.equal(accountName(undefined), "");

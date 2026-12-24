@@ -117,7 +117,7 @@ export async function shootExtension(scheme: "light" | "dark", skin: "paper" | "
     await new Promise((x) => setTimeout(x, 300));
     const name = (piece: string, size: string) => `chrome-${piece}-${skin}-${size}`;
     for (const [size, vp] of Object.entries(SIZES)) {
-      await page.setViewportSize(vp);
+      await r.resize(page, vp);
       // the agent at work, then a send held
       await page.goto(srv.url + "/");
       const tabId = await r.worker.evaluate(
@@ -138,7 +138,6 @@ export async function shootExtension(scheme: "light" | "dark", skin: "paper" | "
       await new Promise((x) => setTimeout(x, 300));
       await r.shot(page, name("agent-waiting", size));
       // Take over and Stopped leave their own bars, with Give back and Resume
-      await press(page, "button", "Take over").catch(() => undefined);
       await call("chrome_stop");
       await call("chrome_resume");
       await call("chrome_snapshot");

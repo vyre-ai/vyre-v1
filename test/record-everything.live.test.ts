@@ -13,6 +13,7 @@ import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../host/src/daemon/daemon.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import { loadEverything } from "../apps/app/src/places/records/recordpane/everything.ts";
+import { mailArrives } from "./mail-arrives-kit.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -110,7 +111,7 @@ test("everything live: the owner sees the comment, task, private chat and shared
       })
     ).mailbox;
     const ingest = (mailboxId: string, to: string, subject: string, n: number) =>
-      olivia("mail.ingest", {
+      mailArrives(d, () => olivia("mail.ingest", {
         source: "imap",
         mailboxId,
         providerId: `p${n}`,
@@ -121,7 +122,7 @@ test("everything live: the owner sees the comment, task, private chat and shared
         subject,
         text: "Hello",
         receivedAt: Date.now(),
-      });
+      }));
     assert.equal((await ingest(shared.id, "hello@acme.test", "Friday works", 1)).linked, "sure");
     await ingest(private_.id, "olivia-private@acme.test", "Private: my fee", 2);
     await d.hooks?.pump?.();

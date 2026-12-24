@@ -12,8 +12,7 @@ import type { CmdKData } from "./controller.ts";
 import type { AskAnswer, CmdAction, Hit, HitKind } from "./model.ts";
 import { requestChannelSheet } from "../../places/chats/channels/request.ts";
 import { requestSignPicker } from "../../places/files/sign/pick.ts";
-import { chatStartInput, lastPick, realAssistant, startFailure } from "../../places/chats/landing/model.ts";
-import type { StartChoice } from "../../places/chats/landing/model.ts";
+import { chatStartInput, realAssistant, startFailure } from "../../places/chats/landing/model.ts";
 import { resolveSpaceLink } from "../reach/space-link.ts";
 import { firstWords, holdPending } from "../../places/chats/landing/pending.ts";
 import { offered } from "../session/private-agents.ts";
@@ -354,8 +353,6 @@ export function createGateSearch(d: GateSearchDeps): CmdKData {
     if (own) nav.go(own.place, own.hash === "" ? undefined : own.hash);
     else nav.go(placeOfHit(hit), hashOfHit(hit));
   };
-  // the model this person picked last is read when the new tab opens, so the key press that starts a chat waits for nothing (the first screen reads it when it mounts, the same way)
-  let pick: StartChoice | null = null;
   const frozen = new Map<string, Record<string, unknown>>();
   const callOf = rt.call as (cap: string, input: unknown) => Promise<unknown>;
   return {
@@ -369,12 +366,7 @@ export function createGateSearch(d: GateSearchDeps): CmdKData {
       rt.open({ ...target, ...(into === undefined ? {} : { into }) } as never);
       return true;
     },
-    warm: () => {
-      void lastPick(callOf).then((p) => {
-        if (p !== null) pick = p;
-      });
-    },
-    // Enter on typed words in the new tab: a chat with those words, started as the first screen's composer starts one (the same input, the Assistant, the model last picked), in this tab. His words and the tab's name are on screen
+    // Enter on typed words in the new tab: a chat with those words, started as the first screen's composer starts one (the same input, the Assistant, on its own model), in this tab. His words and the tab's name are on screen
     // from the key press (the page draws them; the tab is named here), and the tab opens on the chat when it exists.
     startChat: ({ key, text, title: given }) => {
       const title = given ?? firstWords(text);
@@ -382,7 +374,7 @@ export function createGateSearch(d: GateSearchDeps): CmdKData {
       const from = d.activeTab?.();
       d.retitle?.(title);
       const sent = (async (): Promise<void> => {
-        // the input is made once, at the first attempt, and kept under its key: a Retry sends exactly that (the model pick may have loaded since, and the same key must never meet other input)
+        // the input is made once, at the first attempt, and kept under its key: a Retry sends exactly that (the same key must never meet other input)
         let input = frozen.get(key);
         if (input === undefined) {
           const assistantId = await realAssistant(rt.assistant.id, (cap, i) => callOf(cap, i));
@@ -390,7 +382,7 @@ export function createGateSearch(d: GateSearchDeps): CmdKData {
           input = chatStartInput(
             {
               picked: [{ id: rt.assistant.id, name: rt.assistant.name, kind: "assistant" }],
-              choice: pick ?? {},
+              choice: {},
               text,
               title,
               hasFiles: false,

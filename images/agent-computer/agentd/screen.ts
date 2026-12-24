@@ -131,6 +131,13 @@ export function screenTools(
           await input.call({ op: "scroll", dx: Number(args["dx"] ?? 0), dy: Number(args["dy"] ?? 0) });
           return { ok: true };
         }
+        // Which program is at a point, or has the keyboard when no point is given: what the host asks before it decides what a click or a Return on the screen is. It does nothing to the screen.
+        case "screen_app": {
+          const hasPoint = typeof args["x"] === "number" && typeof args["y"] === "number";
+          const p = await input.call(hasPoint ? { op: "app", ...at(args["x"], args["y"]) } : { op: "app" });
+          const cls = p.app ?? "";
+          return { app: cls, title: p.title ?? "", browser: /^(chrom|google-chrome|chromium)/i.test(cls) };
+        }
         case "screen_wait": {
           await sleep(int(args["ms"], "ms", 60_000));
           return { ok: true };

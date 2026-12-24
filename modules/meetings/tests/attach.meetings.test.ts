@@ -709,3 +709,39 @@ test("a provider id too long for an idempotency key makes a short, stable key: t
   assert.notEqual(m.meetingKey("teams", `${long}x`), keys[0]);
   assert.equal(m.meetingKey("zoom", ZOOM_ID), `meeting:zoom:${ZOOM_ID}`, "a short id keeps the key it always had");
 });
+
+const planned = (provider: string, key: string) => ({
+  title: "Review",
+  startsAt: START,
+  endsAt: START + HOUR,
+  attendees: [PATA],
+  provider,
+  idempotencyKey: key,
+});
+
+test("schedule: Teams with no Microsoft calendar is refused before anything is planned, and offers a huddle", async () => {
+  const h = harness();
+  await assert.rejects(m.schedule(h.ctx, planned("teams", "k-teams")), (e: unknown) => {
+    const said = JSON.stringify(e) + String((e as Error).message);
+    return /No Microsoft calendar is connected/.test(said) && /Vyre huddle/.test(said);
+  });
+  assert.equal(h.calls("calendar.create_event").length, 0);
+});
+
+test("schedule: Meet goes on the Google calendar, not on the local one that comes first", async () => {
+  const h = harness();
+  h.script("calendar.list_calendars", () => ({
+    calendars: [
+      { id: "cld_local1", title: "Mine", color: "#4f6bed", provider: "local", ownerId: "usr_maya0001", personal: true, state: "syncing" },
+      { id: "cld_goog01", title: "Work", color: "#4f6bed", provider: "google", ownerId: "usr_maya0001", personal: false, state: "syncing" },
+    ],
+  }));
+  await m.schedule(h.ctx, planned("meet", "k-meet"));
+  assert.equal(h.calls("calendar.create_event")[0]?.input.calendarId, "cld_goog01");
+});
+
+test("schedule: the invitation for a Zoom meeting carries its link", async () => {
+  const h = harness();
+  await m.schedule(h.ctx, planned("zoom", "k-zoom"));
+  assert.equal(h.calls("calendar.create_event")[0]?.input.location, JOIN);
+});

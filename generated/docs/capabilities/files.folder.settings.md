@@ -11,7 +11,7 @@ Change Review changes, sensitivity label or the working-folder flags of a folder
 | Grant level | manage |
 | Risk | medium |
 | Resource | folder (/folderId) |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

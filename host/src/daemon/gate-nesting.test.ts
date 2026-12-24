@@ -55,3 +55,67 @@ test("the host's own scheduled retry passes without a question; the host calling
   assert.deepEqual(await hook.applies(send, {}, seed({ principal: { kind: "agent", id: "agt_a" } })), { act: "send" });
   assert.deepEqual(asked, ["mail.delivery.retry", "mail.send"]);
 });
+
+test("the inner hook still marks a chat before outside words come in, and its failure is passed on (kernel law 6)", async () => {
+  const read = { name: "mail.message.get" } as unknown as CapabilityDef;
+  const wrapped = withGateNesting({
+    ...inner,
+    beforeOutside: async (c) => {
+      throw new Error(`not marked: ${c.name}`);
+    },
+  });
+  await assert.rejects(async () => wrapped.beforeOutside!(read, {}, seed({})), /not marked: mail\.message\.get/);
+});
+
+// Making or changing a webhook is where the yes is given (held for an agent). The host then delivers each event by itself, from its consumer (origin hook) and its retry schedule. Held there, no delivery ever left.
+const delivery = { name: "webhooks.send_delivery", gate: { act: "send" } } as unknown as CapabilityDef;
+const host = { kind: "service", id: "svc_host" } as const;
+
+test("the host's own webhook delivery and its scheduled retry are not asked again", async () => {
+  for (const origin of ["hook", "schedule"] as const) {
+    asked.length = 0;
+    assert.equal(await hook.applies(delivery, {}, seed({ principal: host, preAuth: true, origin })), null);
+    assert.deepEqual(asked, []);
+  }
+});
+
+test("the host carrying someone's request or a step, is still the Gate's question", async () => {
+  for (const o of [
+    { principal: host, origin: "hook" },
+    { principal: host, preAuth: true, origin: "gate" },
+    { principal: host, preAuth: true, origin: "hook", forwarded: true },
+    { principal: host, preAuth: true, origin: "hook", step: { automationId: "aut_a" } },
+  ] as unknown as Partial<CtxSeed>[]) {
+    asked.length = 0;
+    assert.deepEqual(await hook.applies(delivery, {}, seed(o)), { act: "send" }, JSON.stringify(o));
+    assert.deepEqual(asked, ["webhooks.send_delivery"]);
+  }
+});
+
+test("the delivery exception covers the delivery and nothing else, and nobody but the server is even asked about a delivery", async () => {
+  asked.length = 0;
+  const same = seed({ principal: host, preAuth: true, origin: "hook" });
+  assert.deepEqual(await hook.applies(send, {}, same), { act: "send" });
+  assert.deepEqual(asked, ["mail.send"]);
+  asked.length = 0;
+  for (const principal of [{ kind: "person", id: "usr_a" }, { kind: "agent", id: "agt_a" }] as const) {
+    await assert.rejects(
+      async () => hook.applies(delivery, {}, seed({ principal })),
+      (e) => e instanceof HostError && e.error.code === "permission.no_grant",
+    );
+  }
+  assert.deepEqual(asked, [], "no hold, so no approval task");
+});
+
+// The retry calls mail.send inside it. That send is covered only if the Gate says the retry was settled; left out, the send was held and a soft bounce was never retried.
+test("the host's own scheduled retry settles its act, so the send inside it is not held; nothing else gains that", async () => {
+  const gate = withGateNesting({ ...inner, whenApplied: () => false });
+  const input = { messageId: "eml_a" };
+  assert.equal(gate.whenApplied!(input), false, "not before the Gate was asked");
+  await gate.applies(retry, input, seed({ principal: host, preAuth: true, origin: "schedule" }));
+  assert.equal(gate.whenApplied!(input), true);
+  assert.equal(gate.whenApplied!({ messageId: "eml_a" }), false, "another call with the same words");
+  const byHand = { messageId: "eml_b" };
+  await gate.applies(retry, byHand, seed({ principal: host, preAuth: true, origin: "gate" }));
+  assert.equal(gate.whenApplied!(byHand), false);
+});

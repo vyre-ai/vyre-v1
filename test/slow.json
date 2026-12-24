@@ -1,4 +1,7 @@
 [
+  {"file":"test/step-budget.daemon.live.test.ts","capSec":90,"owner":"b0-yardstick","reason":"a booted daemon must carry the budget door on its engine host (a missing wire stops the daemon); a daemon boot is over the 30 s fast cap on a loaded runner"},
+  {"file":"test/goal-viewer.live.test.ts","capSec":90,"owner":"b0-yardstick","reason":"a view-only project guest is refused posting in a goal chat: a booted daemon with a project, a goal and a guest, and the goal's kickoff turn waited out (about 8 s idle, over the 30 s cap on a loaded runner)"},
+  {"file":"test/step-budget.turn.live.test.ts","capSec":90,"owner":"b0-yardstick","reason":"the budget door through a booted daemon: two daemons boot, each with a real engine turn against a stand-in vendor (10 s idle, over the 30 s fast cap on a loaded runner)"},
   {"file":"test/ownerwalk.polish.live.test.ts","capSec":120,"owner":"f-ownerwalk","reason":"the owner walk fixes in the real app: a claimed daemon, the production export in Chromium, six steps each with a picture in light and dark (about 100 s on a busy box)"},
   {"file":"test/routines.fire.live.test.ts","capSec":120,"owner":"l-routinefix","reason":"a routine every minute must fire on the real scheduler: it waits for the next minute boundary and one tick (up to about 70 s)"},
   {"file":"test/crm.journey1.live.test.ts","capSec":120,"owner":"crm-records","reason":"CRM to Records as a person lives it (Personal first hour and later): a booted daemon, a fake CRM over HTTP, an agent stand-in in chat, and the production export in Chromium","heavy":true},

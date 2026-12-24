@@ -58,7 +58,7 @@ type Member = {
 };
 
 test("the asker reads the whole subagent row; another member of the channel reads that helpers ran, and nothing they said", async () => {
-  // a group chat: the owner's chat with the agent, with Bilal added
+  // a group chat: the owner's chat with the agent, with Boris added
   const threadId = (await h.owner.call("chat.start", { kind: "chat", agentIds: [h.agentId] })).thread
     .threadId as string;
   await h.owner.call("threads.members.add", { threadId, personId: b.personId });

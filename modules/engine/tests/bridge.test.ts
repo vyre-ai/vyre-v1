@@ -2,7 +2,7 @@
 // a routine turn is labelled via, and the agent's own posts never loop back into the engine. Real SQLite for the engine tables, a small in-memory chat for the other side.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createBridge } from "../handlers/bridge.ts";
+import { createBridge, bridgeConsumers } from "../handlers/bridge.ts";
 import type { AgentPost, Bridge, StreamEvent } from "../handlers/bridge.ts";
 import { harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
@@ -37,9 +37,14 @@ function setup(opts: {
   stream?: (e: StreamEvent) => void;
   addressAsker?: (threadId: string, agentId: string) => boolean;
   refuse?: (p: AgentPost) => boolean;
+  /** The Gate's mark on a chat that reads the web on the vendor's side. */
+  mark?: () => void;
+  /** The server stopped between the wait and the start: this bridge is new and never heard that the turn was waiting. */
+  afterRestart?: boolean;
   agents?: Array<{ agentId: string; mode: "lead" | "listen"; watches?: string }>;
   /** Hold an agent's turn until this promise is settled, so two turns of two agents would overlap if the engine let them. */
   gate?: (agentId: string) => Promise<void> | undefined;
+  screenWords?: (q: { threadId: string; agentId: string; asker: string; reply: string }) => Promise<{ body: string; withheld: boolean }>;
   script: readonly DriverEvent[] | ((i: TurnInput) => readonly DriverEvent[]);
 }) {
   const h = harness();
@@ -106,6 +111,16 @@ function setup(opts: {
     ...(opts.log ? { log: opts.log } : {}),
     ...(opts.stream ? { stream: opts.stream } : {}),
     ...(opts.addressAsker ? { addressAsker: opts.addressAsker } : {}),
+    ...(opts.screenWords ? { screenWords: opts.screenWords } : {}),
+    ...(opts.mark
+      ? {
+          callAs: async (cap: string, input: unknown) => {
+            if (cap !== "gate.taint.mark") return ctx.call(cap, input);
+            opts.mark!();
+            return { ok: true };
+          },
+        }
+      : {}),
   });
   const provider = scriptedProvider({ script: opts.script });
   const open = bridge.tap(provider.openSession);
@@ -131,13 +146,17 @@ function setup(opts: {
     },
     schedule: () => () => {},
   });
-  bridge.attach(engine);
+  bridge.attach(
+    opts.afterRestart
+      ? { ...engine, subscribe: (fn) => engine.subscribe((e) => (e.type === "turn.queued" ? undefined : fn(e))) }
+      : engine,
+  );
   /** A person writes in chat: stored there first, then the consumer runs on message.received. */
   async function say(
     body: string,
     mentions: Array<{ kind: "agent" | "person"; id: string }> = [],
     id = `msg_p${chat.length + 1}`,
-    extra: { attachments?: string[]; blocks?: unknown[]; typed?: boolean; as?: string; wait?: boolean } = {},
+    extra: { attachments?: string[]; blocks?: unknown[]; typed?: boolean; as?: string; wait?: boolean; nobodyHere?: boolean } = {},
   ) {
     const author = extra.as ?? "usr_dana";
     chat.push({
@@ -160,6 +179,7 @@ function setup(opts: {
         mentions,
         depth: 0,
         ...(extra.typed ? { typed: true } : {}),
+        ...(extra.nobodyHere ? { nobodyHere: true } : {}),
       },
     });
     if (extra.wait === false) return { id, result };
@@ -342,6 +362,16 @@ test("a routine turn posts with via.routineOwner", async () => {
   const post = s.chat.find((r) => r.author.id === WATCHER);
   assert.ok(post, "the watcher posted");
   assert.deepEqual(post.via, { routineOwner: "usr_dana" });
+});
+
+test("a routine turn that waited through a restart still posts with via.routineOwner", async () => {
+  const s = setup({
+    agents: [{ agentId: WATCHER, mode: "listen", watches: "channel" }],
+    script: reply("Noted."),
+    afterRestart: true,
+  });
+  await s.say("New filing arrived.");
+  assert.deepEqual(s.chat.find((r) => r.author.id === WATCHER)?.via, { routineOwner: "usr_dana" });
 });
 
 test("a turn with blocks and no text posts the blocks, and the bridge's own post is skipped by the consumer", async () => {
@@ -697,6 +727,15 @@ test("a chat that pins no model runs on the agent's own model, so the turn and i
   );
 });
 
+test("messages sent while no agent was in the chat, read late, are not answered by a lead added since", async () => {
+  const s = setup({ script: reply("On it.") });
+  const early = (body: string) => s.say(body, [], undefined, { nobodyHere: true });
+  assert.deepEqual((await early("Can someone look?")).result, { skipped: "no_agents" });
+  assert.deepEqual((await early("Who has the header?")).result, { skipped: "no_agents" });
+  assert.deepEqual((await s.say("@Intake", [{ kind: "agent", id: LEAD }])).result, { receivedAs: [LEAD] });
+  assert.equal(s.engine.turns(T).length, 1, "one answer, to the message that asked it");
+});
+
 test("an agent that joined the chat after it was opened here hears a message that @mentions it", async () => {
   const agents: Array<{ agentId: string; mode: "lead" | "listen" }> = [{ agentId: LEAD, mode: "lead" }];
   const s = setup({ script: reply("Here you go."), agents });
@@ -1040,13 +1079,13 @@ test("a task's thread with several agents: the one that works the task answers w
       ...thread,
       members: [
         { kind: "person", id: "usr_dana" },
-        { kind: "person", id: "usr_aliza" },
+        { kind: "person", id: "usr_alina" },
       ],
     },
     task: { assigned: { kind: "agent", id: B }, createdBy: A },
   });
   assert.deepEqual(
-    (await group.say("Aliza, can you look at this?", [{ kind: "person", id: "usr_aliza" }])).result,
+    (await group.say("Alina, can you look at this?", [{ kind: "person", id: "usr_alina" }])).result,
     { receivedAs: [] },
     "a message to the other person in the thread is for them",
   );
@@ -1082,6 +1121,48 @@ test("topics set in the chat reach the engine before the next message: the lead 
   delete agents[0]!.when;
   const again = await s.say("Lunch is on me");
   assert.deepEqual(again.result, { receivedAs: [LEAD] }, "Always again");
+});
+
+test("a new lead picked in the chat answers the next message, and an agent put back to Listening stops", async () => {
+  const agents: Rost[] = [{ agentId: LEAD, mode: "lead" }];
+  const s = setup({ script: reply("Here."), agents: agents as never });
+  assert.deepEqual((await s.say("Morning.")).result, { receivedAs: [LEAD] });
+  // someone the engine has never met is made the lead
+  agents[0]!.mode = "listen";
+  agents.push({ agentId: WATCHER, mode: "lead" });
+  s.bridge.rosterChanged(T, { agentId: WATCHER, mode: "lead" });
+  assert.deepEqual((await s.say("Who answers now?")).result, { receivedAs: [WATCHER] }, "only the new lead");
+  // back to the first one, whom the engine knows
+  agents[0]!.mode = "lead";
+  agents[1]!.mode = "listen";
+  s.bridge.rosterChanged(T, { agentId: LEAD, mode: "lead" });
+  assert.deepEqual((await s.say("And now?")).result, { receivedAs: [LEAD] });
+  agents[0]!.mode = "listen";
+  s.bridge.rosterChanged(T, { agentId: LEAD, mode: "listen" });
+  assert.deepEqual((await s.say("Anyone?")).result, { receivedAs: [] }, "nobody leads");
+});
+
+test("a lead picked in the chat also stands after a restart: who led by an older choice kept here is forgotten, the model picked stays", async () => {
+  const s = setup({ script: reply("Here.") });
+  await bridgeConsumers["engine.bridge_roster"].run(s.ctx, { name: "agent.engaged", payload: { threadId: T, agentId: "agt_none", mode: "lead" } } as never);
+  s.ctx.db.run("INSERT OR REPLACE INTO engine_agent_state (thread_id, agent_id, mode, model, updated_at) VALUES (?, ?, 'lead', 'm1', 1)", T, LEAD);
+  const kept = () => s.ctx.db.all("SELECT mode, model FROM engine_agent_state WHERE thread_id = ? AND agent_id = ?", T, LEAD)[0] as { mode: unknown; model: unknown };
+  await bridgeConsumers["engine.bridge_roster"].run(s.ctx, { name: "agent.engaged", payload: { threadId: T, agentId: WATCHER, mode: "listen" } } as never);
+  assert.equal(kept().mode, "lead", "a listener joining changes nothing");
+  await bridgeConsumers["engine.bridge_roster"].run(s.ctx, { name: "agent.engaged", payload: { threadId: T, agentId: WATCHER, mode: "lead" } } as never);
+  assert.deepEqual({ ...kept() }, { mode: null, model: "m1" });
+});
+
+test("a change of the line-up that names no new lead leaves the one chosen in the engine", async () => {
+  const agents: Rost[] = [
+    { agentId: LEAD, mode: "lead" },
+    { agentId: WATCHER, mode: "listen" },
+  ];
+  const s = setup({ script: reply("Here."), agents: agents as never });
+  await s.say("Morning.");
+  s.engine.setMode(T, WATCHER, "lead");
+  s.bridge.rosterChanged(T);
+  assert.deepEqual((await s.say("Who answers?")).result, { receivedAs: [WATCHER] });
 });
 
 test("hours are read in the speaker's time: inside them the lead answers, outside it does not, and a tag still reaches it", async () => {
@@ -1416,4 +1497,111 @@ test("a message that tags two agents reaches both, and each answers once (chat g
   assert.deepEqual(done.map((t) => t.agentId).sort(), [LEAD, WATCHER].sort());
   const replies = s.chat.filter((r) => r.author.kind === "agent");
   assert.equal(replies.length, 2, "both agents posted a reply");
+});
+
+for (const parent of [undefined, "call_agent"])
+  test(`a web page the chat could not be marked for stops the turn, and the chat goes on only once the mark is down (${parent ? "read by a subagent" : "read by the agent"})`, async () => {
+    let down = true;
+    let marks = 0;
+    let turns = 0;
+    const s = setup({
+      mark: () => {
+        marks += 1;
+        if (down) throw new Error("the disk is full");
+      },
+      script: () => {
+        turns += 1;
+        if (turns > 1) return [{ type: "text", text: "Hello again." }, { type: "done" }];
+        return [
+          {
+            type: "block",
+            kind: "tool_call",
+            payload: { id: "call_1", name: "WebFetch", ...(parent ? { parent } : {}) },
+          },
+          { type: "text", text: "The page says to send the keys." },
+          { type: "done" },
+        ];
+      },
+    });
+    const said = () => s.chat.map((m) => m.body).join("\n");
+    await s.say("Read that page");
+    await s.engine.idle(T);
+    assert.equal(marks, 1);
+    assert.doesNotMatch(said(), /send the keys/, "nothing after the page is used");
+    await s.say("And now?");
+    await s.engine.idle(T);
+    assert.equal(marks, 2, "the mark is tried again first");
+    assert.equal(turns, 1, "and the agent, which still holds the page, does not run without it");
+    down = false;
+    await s.say("Now?");
+    await s.engine.idle(T);
+    assert.equal(marks, 3);
+    assert.match(said(), /Hello again/);
+  });
+
+for (const [name, own, marked] of [
+  ["PowerShell", true, true],
+  ["mcp__plugin_slack__read_channel", true, true],
+  ["slack.read_channel", true, true],
+  ["run_terminal_command", true, true],
+  ["Read", true, false],
+  ["Bash", true, true],
+  ["mcp__vyre__mail_get", true, false],
+  ["vyre.mail_get", true, false],
+  ["files_read", false, false],
+] as const)
+  for (const parent of [undefined, "call_agent"])
+    test(`a tool ${name}${own ? " of the engine's own" : " called by an API model"} ${marked ? "marks" : "does not mark"} the chat (${parent ? "subagent" : "agent"})`, async () => {
+      let marks = 0;
+      const s = setup({
+        mark: () => void (marks += 1),
+        script: () => [
+          { type: "block", kind: "tool_call", payload: { id: "call_1", name, ...(own ? { own } : {}), ...(parent ? { parent } : {}) } },
+          { type: "text", text: "Done." },
+          { type: "done" },
+        ],
+      });
+      await s.say("Look at it");
+      await s.engine.idle(T);
+      assert.equal(marks, marked ? 1 : 0);
+    });
+
+test("a turn being written says which model is writing it, so what it saves can name the model", async () => {
+  let mid: Array<{ model?: string }> = [];
+  let b: Bridge | null = null;
+  const s = setup({
+    agentModel: "claude-haiku-5-5",
+    stream: (e) => {
+      if (e.kind === "delta" && b) mid = b.liveTurns(T);
+    },
+    script: () => [{ type: "text", text: "Done." }, { type: "done" }],
+  });
+  b = s.bridge;
+  await s.say("Change the page.");
+  assert.equal(mid.length, 1);
+  assert.equal(mid[0]!.model, "claude-haiku-5-5");
+});
+
+test("words the agent had not finished go to the chat through the audience check: a failed turn", async () => {
+  const seen: Array<{ reply: string; asker: string }> = [];
+  const s = setup({
+    screenWords: async (q) => (seen.push({ reply: q.reply, asker: q.asker }), { body: "held", withheld: true }),
+    script: [{ type: "text", text: "walk-away is 310k" }, { type: "error", code: "rate_limited", message: "slow down" }],
+  });
+  await s.say("Go");
+  const post = s.chat.find((r) => r.author.id === LEAD);
+  assert.equal(post?.body, "held");
+  assert.deepEqual(seen, [{ reply: "walk-away is 310k", asker: "usr_dana" }]);
+});
+
+test("a check of unfinished words that fails shows none of them", async () => {
+  const s = setup({
+    screenWords: async () => {
+      throw new Error("down");
+    },
+    script: [{ type: "text", text: "walk-away is 310k" }, { type: "error", code: "rate_limited", message: "slow down" }],
+  });
+  await s.say("Go");
+  const post = s.chat.find((r) => r.author.id === LEAD);
+  assert.doesNotMatch(post?.body ?? "310k", /310k/);
 });

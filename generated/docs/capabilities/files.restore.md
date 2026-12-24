@@ -11,7 +11,7 @@ Bring a file back from Trash
 | Grant level | edit |
 | Risk | medium |
 | Resource | file (/fileId) |
-| Gate | none |
+| Gate | authority (access) when files.restore_asks(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
@@ -65,6 +65,7 @@ type Out = {
 - internal.unexpected
 - permission.above_clearance
 - permission.no_grant
+- permission.on_hold
 - permission.role_lacks_permission
 - validation.bad_input
 - validation.not_found

@@ -34,6 +34,7 @@ test("a Claude Code turn with no model named is recorded on the model the engine
     openSession: script.openSession,
     now: () => 1_760_000_000_000,
     async call(cap, input, as) {
+      if (cap === "engine.spend.agent_gate") return {}; // no limit is used up
       if (cap === "engine.account.resolve")
         return { accountRef: "#Dana_Claude", payer: "usr_dana", reason: "starter", allowed: true };
       if (cap === "engine.accounts.list")
@@ -52,7 +53,7 @@ test("a Claude Code turn with no model named is recorded on the model the engine
         };
       if (cap === "engine.turn.record" || cap === "engine.turn.record_usage")
         return (handlers as Record<string, (c: unknown, i: unknown) => unknown>)[cap]!(
-          { ...h.ctx, principal: { kind: "person", id: as ?? "usr_dana" } },
+          { ...h.server, principal: { kind: "person", id: as ?? "usr_dana" } },
           input,
         );
       if (cap === "threads.get") return { thread: THREADS[0] };

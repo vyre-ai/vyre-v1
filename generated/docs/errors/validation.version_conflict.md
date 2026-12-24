@@ -6,6 +6,7 @@ HTTP 409. Retryable: yes.
 
 ## Raised by
 
+- automations.confirm_mine
 - automations.draft.save
 - automations.make_live
 - automations.proposal.accept
@@ -14,6 +15,7 @@ HTTP 409. Retryable: yes.
 - dropbox.files.create_folder
 - dropbox.files.delete
 - dropbox.files.upload
+- files.review
 - files.save
 - files.write
 - goals.update

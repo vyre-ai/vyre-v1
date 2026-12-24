@@ -1,6 +1,6 @@
 // The owner's rc.20 bug (Beam Free): a model the engine says is not there. On a booted Team server with the member-key kit, a session that refuses one model the way Claude Code words it:
 //   the turn runs again at once on another model, with no error card and one quiet line that names both models and no id or CLI advice
-//   the refused model leaves her list, and her last pick is the model that answered, so a new chat does not fail again
+//   the refused model leaves her list, and her last pick is the model that answered; a new chat is on the agent's own model, so it does not fail again
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -48,23 +48,23 @@ test(
       await setSpaceKey(d, d.token, stub);
       const agentId = (await ok(d, d.token, "agents.create", { name: "Spark", role: "You help the team." })).agent
         .agentId as string;
-      const rubab = await join(d, "rubab");
-      assert.equal((await door(d, rubab.token, "unlock", rubab.personKey)).status, 204);
-      await connectClaude(d, rubab.token, "Rubab_Claude");
+      const rhoda = await join(d, "rhoda");
+      assert.equal((await door(d, rhoda.token, "unlock", rhoda.personKey)).status, 204);
+      await connectClaude(d, rhoda.token, "Rhoda_Claude");
 
-      const threadId = (await ok(d, rubab.token, "chat.start", { kind: "chat", agentIds: [agentId] })).thread
+      const threadId = (await ok(d, rhoda.token, "chat.start", { kind: "chat", agentIds: [agentId] })).thread
         .threadId as string;
-      await ok(d, rubab.token, "engine.set_model", {
+      await ok(d, rhoda.token, "engine.set_model", {
         threadId,
         agentId,
         model: "beam-free",
         provider: "claude-code",
         idempotencyKey: "mg-1",
       });
-      await ok(d, rubab.token, "chat.post", { threadId, body: "Hey!!!", mentions: [{ kind: "agent", id: agentId }] });
+      await ok(d, rhoda.token, "chat.post", { threadId, body: "Hey!!!", mentions: [{ kind: "agent", id: agentId }] });
       const seen = async () => {
         await d.hooks?.pump?.();
-        const ms = ((await api(d, rubab.token, "chat.messages.list", { threadId })).data.messages ?? []) as Array<{
+        const ms = ((await api(d, rhoda.token, "chat.messages.list", { threadId })).data.messages ?? []) as Array<{
           author?: { kind?: string };
           body?: string;
           blocks?: Array<{ type?: string; data?: { state?: string; text?: string; code?: string } }>;
@@ -94,31 +94,19 @@ test(
       assert.match(String(got.notes[0]), /^Beam Free isn't available on this account, so this reply used .+\.$/);
       assert.doesNotMatch(String(got.notes[0]), /--model|—|engine\./);
 
-      // the refused model is off her list, and a new chat starts on the model that answered
-      const list = (await ok(d, rubab.token, "engine.models.list", {})).models as Array<{ model: string }>;
+      // the refused model is off her list, her last pick is the model that answered, and a new chat is on the agent's own
+      const list = (await ok(d, rhoda.token, "engine.models.list", {})).models as Array<{ model: string }>;
       assert.equal(
         list.some((m) => m.model === "beam-free"),
         false,
       );
-      const picked = (await ok(d, rubab.token, "engine.usage.get", { threadId, agentId })).model as string;
+      const picked = (await ok(d, rhoda.token, "engine.usage.get", { threadId, agentId })).model as string;
       assert.notEqual(picked, "beam-free");
-      const next = (await ok(d, rubab.token, "chat.start", { kind: "chat", agentIds: [agentId] })).thread
+      const next = (await ok(d, rhoda.token, "chat.start", { kind: "chat", agentIds: [agentId] })).thread
         .threadId as string;
-      assert.equal(
-        await waitFor(
-          async () => {
-            await d.hooks?.pump?.();
-            return (
-              ((await ok(d, rubab.token, "engine.usage.get", { threadId: next, agentId })).model as
-                | string
-                | undefined) ?? null
-            );
-          },
-          20_000,
-          () => hostLog(d),
-        ),
-        picked,
-      );
+      await d.hooks?.pump?.();
+      assert.equal((await ok(d, rhoda.token, "engine.last_pick.get", {})).model, picked);
+      assert.equal((await ok(d, rhoda.token, "engine.usage.get", { threadId: next, agentId })).model, undefined);
     } finally {
       await d.stop();
       await stub.close();

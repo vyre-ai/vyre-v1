@@ -40,6 +40,8 @@ export interface Deliberate {
   why: string[];
   now: unknown;
 }
+const LEAP_DAY =
+  "a routine set for 29 February gets its next leap day; it looked one year ahead, answered null, and such a routine could not be saved";
 export const D = (now: unknown, ...why: string[]): Deliberate => ({ now, why });
 
 /** cron_zone rows, by "cron | zone | after". The new answer is the hand-worked one. */
@@ -71,9 +73,11 @@ export const CRON_AGENTS: Record<string, Deliberate> = {
 
 /**
  * The same rows through the routines functions (agents/projections.ts parseCron and nextRun): they keep the old reading of what a routine could always hold (numbers only, 7 is Sunday wherever it stands,
- * a "*" in a list is not "any day", one year ahead), so nothing a routine could already say changes meaning and nothing is listed. The clock itself reads those differently, which CRON_AGENTS names.
+ * a "*" in a list is not "any day", so nothing a routine could already say changes meaning. One thing is listed: 29 February is found years ahead. The clock itself reads those differently, which CRON_AGENTS names.
  */
-export const CRON_AGENTS_WRAPPED: Record<string, Deliberate> = {};
+export const CRON_AGENTS_WRAPPED: Record<string, Deliberate> = {
+  "0 0 29 2 * | 2026-03-01T12:00:00Z": D(utc("2028-02-29T00:00:00Z"), LEAP_DAY), // the recorded answer is null: it looked one year ahead
+};
 
 /** cron_walk rows: the fires of 2026 in the clock = today's, less `missing`, plus `extra`. */
 export const WALKS: Record<string, { extra: string[]; missing: string[]; why: string[] }> = {

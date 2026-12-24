@@ -1,0 +1,1 @@
+- A yes to an automation step that asks before it posts in a chat now posts the message. Before, the yes was refused and the question stayed on the list.

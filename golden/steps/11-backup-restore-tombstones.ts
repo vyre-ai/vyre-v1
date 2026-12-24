@@ -189,7 +189,10 @@ export async function runRestore(live: readonly string[]): Promise<{ events: Obs
       ["the daemon restarts on the same data directory and applies the staged restore"],
     );
     // The restore replaced the log with the backup's, so the events of this flow before the restart are the ones read just before it; the tombstone replay runs on its own trace at the restart.
-    const reapplied = (await s.events(false)).filter((e) => e.type === "tombstones.reapplied");
+    // after a restart that failed there is no server to read from: the trail says which step broke, and why
+    const reapplied = trail.failures.length
+      ? []
+      : (await s.events(false)).filter((e) => e.type === "tombstones.reapplied");
     return { events: [...before, ...reapplied], trail };
   } finally {
     await s.stop();

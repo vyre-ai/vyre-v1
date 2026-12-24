@@ -1,0 +1,1 @@
+- Files: when an agent moves or copies a file or a folder to a place where more people can open it, it now waits for your yes also when those people get in through a record or a project. The question names the file and who could open it there.

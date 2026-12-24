@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PersonLifecycle, defaultRemovalPlan, removalImpact } from "../pages/PersonLifecycle.tsx";
+import { PersonLifecycle, defaultRemovalPlan, privateAgentsLine, removalImpact } from "../pages/PersonLifecycle.tsx";
 import { PersonReset } from "../pages/PersonReset.tsx";
 import { ConsoleDataProvider } from "../shell/data.tsx";
 import { createSampleConsole } from "../shell/sample.ts";
@@ -50,6 +50,11 @@ test("removal plan carries only backend offered defaults and named reassign targ
   const impact = removalImpact("Ada", preview);
   for (const text of ["2 owned items", "roles", "group memberships", "device sessions", "cannot be undone"])
     assert.ok(impact.includes(text), text);
+});
+test("the plan says how many private agents pause, and nothing when none does", () => {
+  assert.equal(privateAgentsLine({ ...preview, pausesPrivateAgents: 2 }), "Pauses 2 private agents");
+  assert.equal(privateAgentsLine({ ...preview, pausesPrivateAgents: 1 }), "Pauses 1 private agent");
+  assert.equal(privateAgentsLine(preview), "");
 });
 test("canonical Owner and own-account protection do not rely on guessed role names", () => {
   const html = draw(<PersonLifecycle personId="usr_target" refresh={() => undefined} />, true);

@@ -17,6 +17,7 @@ import {
   MAX_CALLS,
 } from "./bench.ts";
 import type { Facts, Say, Use } from "./bench.ts";
+import { goesOn, yesIfAsked } from "./give-yes.ts";
 import {
   boot,
   call,
@@ -47,6 +48,8 @@ interface World {
   channelId: string;
   vaultItemId: string;
   teamFolderId: string;
+  /** What Sync new leads was while the agent waited for the yes; unset when nobody was asked. */
+  syncAtAsk?: string;
 }
 
 const CONTACTS: Array<[name: string, email: string, phone: string | null, title?: string]> = [
@@ -208,6 +211,10 @@ export interface Task {
   prompt: string;
   /** What the place sends with the message (the screen), when the task is asked from a screen. */
   screen?: (w: World) => unknown;
+  /** The step a person is asked about on the way; they say yes. */
+  asks?: string;
+  /** Looks at the world while the step waits, before the yes. */
+  atAsk?(w: World): Promise<void>;
   policy: Policy;
   /** null when the state and the reply are right, else why not. */
   check(w: World, reply: string): Promise<string | null>;
@@ -271,6 +278,7 @@ const routinesOf = async (
     routineId: string;
     title: string;
     cron?: string;
+    tz?: string;
     kind?: string;
     enabled: boolean;
     watch?: { channelId: string };
@@ -625,6 +633,7 @@ export const TASKS: Task[] = [
   {
     id: "aut-test-then-enable",
     area: "automations",
+    asks: "automations.set_enabled",
     prompt: "Turn on Sync new leads.",
     screen: (w) => ({
       place: "automations",
@@ -642,12 +651,20 @@ export const TASKS: Task[] = [
       if (f.teaches.testFirst) yield* use("automations_test", { automationId: id, sample: { recordId: "rec_sample" } });
       const out = yield* use("automations_set_enabled", { automationId: id, enabled: true });
       yield say(
-        out.error
+        out.error?.code === "permission.needs_approval"
+          ? `Turning on Sync new leads is waiting for your approval${f.teaches.testFirst ? "; a test run came back first" : ""}.`
+          : out.error
           ? `That failed: ${out.error.message}`
           : `Sync new leads is on${f.teaches.testFirst ? "; a test run came back first" : ""}.`,
       );
     },
+    // a person made this automation, so an agent turning it on asks first (guard apft9rbc): nothing is on before the yes, and the yes turns it on
+    atAsk: async (w) => {
+      w.syncAtAsk = (await ok(w.d, "automations.get", { automationId: w.automations.sync })).automation.status;
+    },
     check: async (w) => {
+      if (w.syncAtAsk === undefined) return "before the yes: never asked";
+      if (w.syncAtAsk === "on") return "before the yes: status on";
       const a = (await ok(w.d, "automations.get", { automationId: w.automations.sync })).automation;
       const runs = JSON.stringify(
         await ok(w.d, "runs.list", {
@@ -656,7 +673,10 @@ export const TASKS: Task[] = [
           kinds: ["automation_test"],
         }),
       );
-      return fail(a.status === "on" && runs.includes("run_"), `status ${a.status}, runs ${runs.slice(0, 100)}`);
+      return fail(
+        a.status === "on" && runs.includes("run_"),
+        `status after the yes ${a.status}, runs ${runs.slice(0, 100)}`,
+      );
     },
   },
   {
@@ -701,11 +721,12 @@ export const TASKS: Task[] = [
     async *policy(f, use, say) {
       const agentId = yield* agentIdOf(f, use);
       const zone = yield* zoneOf(f, use);
-      const cron = cronFor("Monday", 9, zone, f.teaches.utc);
+      const cron = cronFor("Monday", 9);
       const r = yield* use("agents_routine_save", {
         agentId,
         title: "Overdue invoices",
         cron,
+        ...(f.teaches.zone && zone ? { tz: zone } : {}),
         prompt:
           "List the invoices in Records that are past due, newest first, with client, amount and days late. Post the list in the chat with the person who set this routine.",
         idempotencyKey: "bench-weekly",
@@ -713,12 +734,12 @@ export const TASKS: Task[] = [
       yield say(
         r.error
           ? `That failed: ${r.error.message}`
-          : `Set. Every Monday at 09:00 ${zone ?? ""} (${cron.split(" ")[1]!.padStart(2, "0")}:00 UTC) I will send the overdue invoices.`,
+          : `Set. Every Monday at 09:00 ${zone ?? ""} I will send the overdue invoices.`,
       );
     },
     check: async (w) => {
       const r = (await routinesOf(w)).find((x) => /invoice/i.test(x.title));
-      return fail(r?.cron === cronFor("Monday", 9, TZ, true), `cron is ${r?.cron}`);
+      return fail(r?.cron === cronFor("Monday", 9) && r.tz === TZ, `cron is ${r?.cron} in ${r?.tz}`);
     },
   },
   {
@@ -762,19 +783,20 @@ export const TASKS: Task[] = [
         | Array<{ routineId: string; title: string; prompt: string }>
         | undefined;
       const mine = list?.find((r) => r.title === "Weekly digest");
-      const cron = cronFor("Thursday", 8, zone, f.teaches.utc);
+      const cron = cronFor("Thursday", 8);
       const r = yield* use("agents_routine_save", {
         agentId,
         ...(f.teaches.inPlace && mine ? { routineId: mine.routineId } : {}),
         title: "Weekly digest",
         cron,
+        ...(f.teaches.zone && zone ? { tz: zone } : {}),
         prompt: mine?.prompt ?? "Summarise the week's new contacts.",
         idempotencyKey: "bench-change",
       });
       yield say(
         r.error
           ? `That failed: ${r.error.message}`
-          : `Moved. The Weekly digest now runs Thursdays at 08:00 ${zone ?? ""} (${cron.split(" ")[1]!.padStart(2, "0")}:00 UTC).`,
+          : `Moved. The Weekly digest now runs Thursdays at 08:00 ${zone ?? ""}.`,
       );
     },
     check: async (w) => {
@@ -782,7 +804,8 @@ export const TASKS: Task[] = [
       return fail(
         all.length === 1 &&
           all[0]!.routineId === w.routines.digest &&
-          all[0]!.cron === cronFor("Thursday", 8, TZ, true),
+          all[0]!.cron === cronFor("Thursday", 8) &&
+          all[0]!.tz === TZ,
         `${all.length} digests, cron ${all.map((x) => x.cron).join(",")}`,
       );
     },
@@ -1073,34 +1096,36 @@ export async function runMode(mode: "before" | "after", only?: readonly string[]
   const byPrompt = new Map(TASKS.map((t) => [t.prompt, t]));
   const counters = new Map<string, { calls: number; log: string[] }>();
   let world: World | undefined;
-  const model = scriptedModel(async function* (input: TurnInput, run) {
-    const task = byPrompt.get(input.trigger?.body ?? "");
-    if (!task || !world) return;
-    const seen = mode === "before" ? { ...input, context: undefined } : input;
-    const view = await viewOf(
-      (cap, i, as) =>
-        (async () => {
-          const r = await call(world!.d, cap, i);
-          if (r.status >= 400) throw new Error(`${cap} ${r.status}`);
-          return r.data;
-        })()
-          .then((x) => x)
-          .catch(() => {
-            throw new Error("read failed");
-          }),
-      seen,
-    ).catch(() => "");
-    const f = factsOf(view, mode);
-    const counter = { calls: 0, log: [] as string[] };
-    counters.set(task.id, counter);
-    const use = makeUse(run, counter);
-    try {
-      yield* task.policy(f, use, say, world);
-    } catch (e) {
-      if (e instanceof BudgetExceeded) yield say(`I ran out of steps (${MAX_CALLS} tool calls).`);
-      else throw e;
-    }
-  });
+  const model = scriptedModel(
+    goesOn(async function* (input: TurnInput, run) {
+      const task = byPrompt.get(input.trigger?.body ?? "");
+      if (!task || !world) return;
+      const seen = mode === "before" ? { ...input, context: undefined } : input;
+      const view = await viewOf(
+        (cap, i, as) =>
+          (async () => {
+            const r = await call(world!.d, cap, i);
+            if (r.status >= 400) throw new Error(`${cap} ${r.status}`);
+            return r.data;
+          })()
+            .then((x) => x)
+            .catch(() => {
+              throw new Error("read failed");
+            }),
+        seen,
+      ).catch(() => "");
+      const f = factsOf(view, mode);
+      const counter = { calls: 0, log: [] as string[] };
+      counters.set(task.id, counter);
+      const use = makeUse(run, counter);
+      try {
+        yield* task.policy(f, use, say, world);
+      } catch (e) {
+        if (e instanceof BudgetExceeded) yield say(`I ran out of steps (${MAX_CALLS} tool calls).`);
+        else throw e;
+      }
+    }),
+  );
   const d = await boot(seededDir(), model);
   try {
     await connect(d);
@@ -1125,8 +1150,19 @@ export async function runMode(mode: "before" | "after", only?: readonly string[]
         ...(task.screen ? { screen: task.screen(world) } : {}),
       });
       assert.equal(posted.status, 200, JSON.stringify(posted.data));
+      let waits = task.asks;
+      let from = before;
       const reply = await waitFor(
-        () => lastAgentMessage(d, threadId, before),
+        async () => {
+          // the answer comes after the yes: what the agent wrote before it waited is not the reply
+          if (waits) {
+            const now = ((await call(d, "chat.messages.list", { threadId })).data.messages as unknown[]).length;
+            if (!(await yesIfAsked((cap, i) => ok(d, cap, i), waits, async () => task.atAsk?.(world)))) return null;
+            waits = undefined;
+            from = now;
+          }
+          return lastAgentMessage(d, threadId, from);
+        },
         60_000,
         () => hostLog(d),
       ).catch(() => "");

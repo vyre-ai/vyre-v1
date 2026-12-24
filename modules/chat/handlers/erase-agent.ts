@@ -4,9 +4,11 @@
 // Also here: an agent that comes back from Trash comes back into the chats it was taken out of (A: restore brings every one of those back as it was).
 import { eraseWhere, tryAll, tryRun } from "../../../lib/erase-agent.ts";
 import type { EraseInput, Footprint } from "../../../lib/erase-agent.ts";
+import { heldAmong, refuseHeld } from "../../../packages/contracts/src/legal-hold.ts";
 import { ensure } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
-import { threadErase } from "./purge.ts";
+import { threadHoldItem } from "./holds.ts";
+import { family, threadErase } from "./purge.ts";
 
 type Row = Record<string, unknown>;
 const TRASHED = `CREATE TABLE IF NOT EXISTS chat_agent_trashed ("agentId" TEXT NOT NULL, "thread" TEXT NOT NULL, "at" INTEGER NOT NULL, PRIMARY KEY ("agentId", "thread"))`;
@@ -50,7 +52,8 @@ export function onAgentRestored(ctx: ChatCtx, event: { payload: { agentId?: stri
         ctx.db.run(`DELETE FROM chat_message__fm WHERE id = ?`, String(m["id"]));
         ctx.db.run(`DELETE FROM chat_message WHERE id = ?`, String(m["id"]));
       }
-      ctx.emit("agent.engaged", th, { threadId: th, agentId: agent, by: agent });
+      const [seat] = ctx.db.all(`SELECT "mode" FROM chat_thread_agent WHERE "thread" = ? AND "agentId" = ?`, th, agent) as Row[];
+      ctx.emit("agent.engaged", th, { threadId: th, agentId: agent, mode: String(seat?.["mode"]), by: agent });
       back.push(th);
     }
   }
@@ -89,6 +92,8 @@ function chatsOf(ctx: ChatCtx, agentId: string): { own: string[]; shared: string
 export async function eraseAgent(ctx: ChatCtx, i: EraseInput): Promise<Footprint> {
   ensure(ctx.db);
   const { own, shared } = chatsOf(ctx, i.agentId);
+  // its own chats go whole, and in a shared one its private words go: a hold on any of them stops all of it
+  const items = [...own, ...shared].flatMap((th) => family(ctx, th)).map((id) => threadHoldItem(ctx, id));
   if (i.dry) {
     const people = new Set<string>();
     for (const th of own)
@@ -98,8 +103,9 @@ export async function eraseAgent(ctx: ChatCtx, i: EraseInput): Promise<Footprint
         th,
       ))
         if (String(r["principal"]).startsWith("usr_")) people.add(String(r["principal"]));
-    return { chats: own.length, sharedChats: shared.length, threadIds: own, chatPeople: [...people] };
+    return { chats: own.length, sharedChats: shared.length, threadIds: own, chatPeople: [...people], held: (await heldAmong(ctx, items)).held.size > 0 };
   }
+  await refuseHeld(ctx, items, "agent");
   for (const th of own) await threadErase(ctx, { threadId: th, idempotencyKey: `agent-erase:${i.agentId}:${th}` });
   // shared: the messages stay, what was private behind them goes
   for (const th of shared) {
@@ -119,6 +125,7 @@ export async function eraseAgent(ctx: ChatCtx, i: EraseInput): Promise<Footprint
     ["chat_agent_dm", "teammate"],
     ["chat_agent_dm_mute", "teammate"],
     ["chat_agent_trashed", "agentId"],
+    ["chat_agent_main", "agentId"],
   ]);
   return { chats: own.length, sharedChats: shared.length };
 }

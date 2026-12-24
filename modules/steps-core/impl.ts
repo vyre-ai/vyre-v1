@@ -67,8 +67,12 @@ export const hostCalls = {
         automation?: string;
         trigger?: string;
         defHash?: string;
+        byPerson?: boolean;
+        unkept?: boolean;
         strict?: boolean;
         depth?: number;
+        chosenBy?: { agentId?: string; person?: string; threadId?: string; reads?: { type: string; id: string | null; person: string }[] };
+        wrote?: { agentId?: string; person?: string; threadId?: string; reads?: { type: string; id: string | null; person: string }[] };
         ai?: { keyId?: string; backupKeyId?: string };
       };
     },

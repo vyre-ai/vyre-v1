@@ -1,0 +1,14 @@
+/* Who a pasted AI key is for, and the switch on a saved one. */
+.v2 .v-who{display:flex;flex-direction:column;gap:6px;width:100%;margin-top:8px;text-align:left}
+.v2 .v-who-pick{display:flex;flex-wrap:wrap;gap:8px}
+.v2 .v-who-b{min-height:36px;padding:0 14px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line2);font-size:var(--fs-14);color:var(--ink2)}
+.v2 .v-who-b:hover{background:var(--hover)}
+.v2 .v-who-b.on{box-shadow:inset 0 0 0 2px var(--act);color:var(--ink);font-weight:600}
+.v2 .v-who-note{margin:0;font-size:var(--fs-14);color:var(--ink2);text-align:left}
+.v2 .v-who-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;font-size:var(--fs-14)}
+.v2 .v-who-sw{width:38px;height:22px;border-radius:11px;background:var(--track);position:relative;flex:none}
+.v2 .v-who-sw i{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--act-ink);box-shadow:0 1px 2px var(--line2);transition:transform .15s}
+.v2 .v-who-sw.on{background:var(--act)}
+.v2 .v-who-sw.on i{transform:translateX(16px)}
+.v2[data-theme="dark"] .v-who-sw.on i{background:var(--main)}
+.v2 .v-who-b:focus-visible,.v2 .v-who-sw:focus-visible{outline:2px solid var(--act);outline-offset:2px}

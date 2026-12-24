@@ -1,0 +1,203 @@
+// Every piece of data the room reads and every action it takes. Text in these shapes comes from outside: the view sets it as text only.
+
+import type { Replies } from "./replies.ts";
+import type { PauseState } from "../pause.ts";
+
+export type ThreadStatus = "needs" | "active" | "done";
+
+export interface Person {
+  id: string;
+  name: string;
+  /** a #rrggbb colour for the face; anything else is ignored */
+  color?: string;
+  agent: boolean;
+  /** somebody else's own agent, or one you may not use: named where it wrote, never offered */
+  closed?: boolean;
+}
+
+export interface Thread {
+  id: string;
+  name: string;
+  status: ThreadStatus;
+  /** one line of state, written by code: "Waiting for your OK", "Otto is writing 6 creatives", "Done yesterday" */
+  state: string;
+  /** the open question, for a thread that needs you */
+  question?: string;
+  /** who is at work in it */
+  faces: string[];
+  /** the people in a chat that has no agent in it: with one besides you, the chat is named for them */
+  people?: string[];
+  /** when it last moved: "2 min", "yesterday" */
+  moved: string;
+  /** when it last moved and when it ended, in ms since the epoch. When given, the room writes `moved` and the "Done ..." state from them with the host clock. */
+  movedTs?: number;
+  closedTs?: number;
+  /** how many messages the person has not read in it; the room draws "Since you were here" before the first of them */
+  unread?: number;
+  /** the project's main chat: always there, listed first */
+  main?: boolean;
+  /** who leads it */
+  lead?: string;
+  /** when it was started, ms: a thread nobody started from a message stands under the last one said before it */
+  startedTs?: number;
+  /** the message it was started from, so it shows right under it */
+  from?: { thread: string; message: string };
+  /** an agent is at work in it now */
+  working?: boolean;
+}
+
+export interface ProjectInfo {
+  id: string;
+  name: string;
+  /** the id of its main chat, when it has one */
+  main: string | null;
+  lead: string;
+  /** the agents on it */
+  team: string[];
+  /** how many files are in its folder; null when not known */
+  files: number | null;
+  /** the folder its files are in, when it is known: what Files opens */
+  folderId?: string;
+}
+
+export interface RoomHead {
+  project: { id: string; name: string; short: string };
+  faces: string[];
+  /** "3 of 10 demos booked" */
+  number?: string;
+  /** one word or two: "on pace", "needs you" */
+  state?: string;
+  trend?: number[];
+  thread: { id: string; name: string };
+  /** a chat that belongs to no project: the head is its name alone, with no thread menu */
+  solo?: boolean;
+}
+
+export type Block =
+  | { kind: "file"; name: string; meta: string; id?: string }
+  | { kind: "table"; title: string; head: string[]; rows: string[][] }
+  | { kind: "email"; title: string; subject: string; body: string[] }
+  | { kind: "pictures"; title: string; items: { label: string; src?: string }[] }
+  | { kind: "held"; title: string; what: string; until: string };
+
+export interface Item {
+  id: string;
+  /** the day this item belongs to, as said to a person: "Yesterday", "Today". The day marker is drawn before the first item of each day. */
+  day: string;
+  at: string;
+  /** when it happened, in ms since the epoch. When given, the room writes `day` and `at` from it in the Space's time zone. */
+  ts?: number;
+}
+
+export type Message =
+  | (Item & { k: "m"; by: string; text: string; blocks?: Block[]; /** the drafted goal this message is about: it opens it, where Start is */ goal?: string; seenBy?: string[]; /** the answers in the thread under it */ replies?: Replies; /** the agents this message calls by name */ calls?: string[]; /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean })
+  | (Item & { k: "note"; by?: string; text: string; facts: { why: string; used: string; allowedBy: string; checked: string } })
+  | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] } })
+  | (Item & { k: "ref"; text: string; thread: string })
+  /** a quiet line: a handover, subagents, or "Moved here from ..." (it opens the other thread when it names one) */
+  | (Item & { k: "line"; text: string; thread?: string })
+  /** a turn that ended without a reply: what happened in plain words, why, and the turn to try again when it can be */
+  | (Item & { k: "fail"; text: string; why?: string; turn?: string; fix?: string; ask?: string; askName?: string; ai?: true });
+
+export interface ThreadView {
+  thread: Thread;
+  messages: Message[];
+  /** the id of the first item that is new since the person was last here */
+  since?: string;
+  /** the live line: an agent is working */
+  live?: { by: string; text: string };
+}
+
+export interface Composer {
+  lead: string;
+  /** the colleague the box writes to, in a chat between two people */
+  to?: string;
+  models: { id: string; name: string }[];
+  accounts: { id: string; name: string; sub: string }[];
+  model: string;
+  account: string;
+}
+
+export interface Queries {
+  /** whether the project runs or is paused (pause.ts); null where there is nothing to pause */
+  "room.pause": { in: { project: string }; out: PauseState | null };
+  "room.head": { in: { project: string; thread: string }; out: RoomHead };
+  "room.threads": { in: { project: string }; out: Thread[] };
+  /** the project behind a window's id, and what hangs off it (project-data.ts) */
+  "room.goal": { in: { id: string }; out: { projectId?: string; lead?: string } | null };
+  "room.record": { in: { projectId: string }; out: { name: string; channelId?: string; folderId?: string; lead?: string } | null };
+  "room.here": { in: { thread: string }; out: { agents: string[]; channel?: string } | null };
+  "room.may_add": { in: { channel: string; me: string }; out: boolean | null };
+  "room.channel": { in: { channelId: string }; out: { thread: string; lead?: string } | null };
+  "room.team": { in: { projectId: string }; out: string[] | null };
+  "room.filecount": { in: { folderId: string }; out: number | null };
+  "room.project.threads": { in: { projectId: string; tzOffsetMin: number }; out: Thread[] };
+  "room.thread": { in: { thread: string }; out: ThreadView };
+  /** the one page of this chat, to paste elsewhere */
+  "room.brief": { in: { thread: string }; out: string };
+  "room.composer": { in: { project: string }; out: Composer };
+  "room.people": { in: { project: string }; out: Person[] };
+  "room.last": { in: { project: string }; out: string | null };
+  /** what a held approval asks, from its task: the question and what happens; null when not available */
+  "room.hold": { in: { task: string }; out: RawHold | null };
+  /** the current text of a file a held edit would change, to show the lines that change; null when not available */
+  "room.hold.text": { in: { fileId: string }; out: string | null };
+  /** the key a held test read would send and to which host, as the server resolves them; null when not available */
+  "room.hold.key": { in: { input: unknown }; out: KeyRead | null };
+  /** the keys a held connector binding would use and every host it would send them to; null when not available */
+  "room.hold.bind": { in: { input: unknown }; out: KeyBind | null };
+  /** the turns being written in a thread now: who, and what it is on (may be empty; the room writes "Otto is writing: ..."); null when not available */
+  "room.live": { in: { thread: string }; out: { by: string; text: string }[] | null };
+}
+
+export interface Actions {
+  "room.goal.start": { in: { id: string }; out: { ok: boolean } };
+  "room.pause": { in: { project: string }; out: { ok: boolean } };
+  "room.resume": { in: { project: string }; out: { ok: boolean } };
+  "room.send": { in: { files?: File[]; thread: string; text: string; key: string; model?: string; account?: string }; out: { ok: boolean } };
+  "room.stop": { in: { thread: string }; out: { ok: boolean } };
+  "room.answer.question": { in: { thread: string; block: string; keys: string[]; text?: string }; out: { ok: boolean } };
+  "room.plan.approve": { in: { thread: string; plan: string }; out: { ok: boolean } };
+  "room.plan.reject": { in: { thread: string; plan: string }; out: { ok: boolean } };
+  "room.answer": { in: { thread: string; ask: string; answer: "yes" | "no"; digest?: string }; out: { ok: boolean } };
+  "room.thread.new": { in: { project: string; lead?: string }; out: { thread: string } };
+  "room.thread.fork": { in: { thread: string; message: string }; out: { thread: string } };
+  /** the same in a project: the new thread is one of the project's threads */
+  "room.thread.continue": { in: { thread: string; message: string }; out: { thread: string } };
+  "room.lead": { in: { thread: string; agent: string }; out: { ok: boolean } };
+  /** the agent leads the project, where nobody did */
+  "room.project.lead": { in: { project: string; agent: string }; out: { ok: boolean } };
+  /** asks an agent, by name, to answer one message */
+  "room.ask": { in: { thread: string; message: string; agent: string; name: string; me: string }; out: { ok: boolean } };
+  "room.seen": { in: { thread: string }; out: { ok: boolean } };
+  "room.retry": { in: { thread: string; turn: string }; out: { ok: boolean } };
+}
+
+/** A held approval as its task says it: the title and summary, and the blocks the Gate wrote (the held capability, its input, the message in a person's words). */
+export interface RawHold {
+  title: string;
+  /** the request is already decided (allowed, denied or called off): there is nothing left to ask */
+  closed?: boolean;
+  summary?: string;
+  blocks: { type: string; data: unknown }[];
+  /** the mark of the words as read now; sent back with Allow, so the server refuses anything else */
+  digest?: string;
+}
+
+/** What the server says a held test read of a Vault key would send: the item and the host. */
+export interface KeyRead {
+  found: boolean;
+  itemId?: string;
+  handle?: string;
+  name?: string;
+  host?: string;
+}
+/** What a held binding of keys to a connector would send, and to which hosts. */
+export interface KeyBind {
+  found: boolean;
+  items: { itemId: string; handle: string; name: string }[];
+  hosts: string[];
+}
+
+/** An agent's question in a chat: its choices, and whether words of one's own are taken. */
+export interface Question { block: string; mode: "single" | "multi" | "free"; options: { key: string; label: string }[]; other: boolean }

@@ -3,9 +3,9 @@
   "capabilities": {
     "dropbox.account.list@1": "310a070953d98b37b11f0ad1ea28d04b91437fa3d6a720f7b2d5d8a9d5d617b3",
     "dropbox.account.remove@1": "63d5044196d7c8370bedc8d9a3ecc580ae2e8cadab9675dad7d7dc95db962a74",
-    "dropbox.app.set@1": "3ea35c3ac8167170275855e92ba4108fc717fd4c3f6996d3244e75f294185eb9",
+    "dropbox.app.set@1": "9270c92d85836143cd9d5de608ae6db286505eec8673aa7390d77c729e1951cb",
     "dropbox.app.status@1": "2fa56e7d6fe3c21ab440bc7a98719e86a56e9d4b4723cfc8289a1a0e52f54f1e",
-    "dropbox.connect.complete@1": "190680dcf0ed6f940500aeda30d6089303c0f98963eaf9c9e68795e74052ff71",
+    "dropbox.connect.complete@1": "6ef5a3912b485c919f29ffeaf81aaad7f478f33aa822e9743b59f499cf08d1d9",
     "dropbox.connect.start@1": "a00c878f7452d18b3970c54a45226b5b4202647d2e5b3401ae833682478eb1a3",
     "dropbox.files.create_folder@1": "1d5cfafc0f5e508758b750a0fd1cdab02bb50632ca867fe145666e8994871805",
     "dropbox.files.delete@1": "3946efa1845bba2bbec5d7bc59665725040fc17d3797e56850409184579e64f0",

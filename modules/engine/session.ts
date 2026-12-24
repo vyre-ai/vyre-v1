@@ -2,6 +2,9 @@
 // opener from them. A CLI engine (Claude Code, Codex, Grok) runs as a local process with the key filled into its environment and reaches Vyre over the loopback MCP endpoint, where the
 // agent's tools run through the invoke pipeline. An API-key driver gets the agent's role as its system prompt and no tools yet: running its tools needs the engine's tool runner (callTool),
 // which is a separate packet; until then a chat on an API key answers in words only.
+import { stopFirst } from "./ai-pause.ts";
+import type { StopNow } from "./ai-pause.ts";
+import { intoChat } from "./into-chat.ts";
 import { githubEnv, redactTree, withGithub } from "./github-session.ts";
 import type { GitProxyPort } from "./github-session.ts";
 import { LaunchError, createLocalLauncher } from "../../agent/src/drivers/cli/launcher.ts";
@@ -15,6 +18,8 @@ import {
   ruleFromEnv,
 } from "../../sandbox/src/index.ts";
 import type { AccessAsked, EgressEvent, EgressRule, EngineAccess } from "../../sandbox/src/index.ts";
+import { EdgeError, createSecretEdge, writeEdgeTrust } from "../../sandbox/src/egress-secrets.ts";
+import type { SecretEdge } from "../../sandbox/src/egress-secrets.ts";
 import os from "node:os";
 import { openMcpBridge, openWslMcpBridge } from "./mcp-bridge.ts";
 import { cliSandboxCode, enginePath, wallEgress, wallEgressOfRule } from "./sandbox-default.ts";
@@ -30,6 +35,9 @@ import { syncNativeSkills } from "./skills-native.ts";
 import type { SandboxPlan } from "./sandbox.ts";
 import type { ApiTools } from "../../agent/src/drivers/open/api-tools.ts";
 import type { SystemBlock } from "../../agent/src/drivers/api/types.ts";
+import { recordByWork, stepReserve } from "./step-reserve.ts";
+import { isLocalBase } from "./turn-cost.ts";
+import type { Door } from "./step-reserve.ts";
 import { createSessionOpener } from "../../agent/src/drivers/open/index.ts";
 import type { McpPort, SessionOpener } from "../../agent/src/drivers/open/index.ts";
 import type { ValueSource, VaultRunDeps } from "../../agent/src/vault-use/index.ts";
@@ -40,6 +48,7 @@ import { GUIDE_FILES, memoryGuide } from "../../lib/memory-guide.ts";
 import fs from "node:fs";
 import path from "node:path";
 import type { SessionSpec, TurnInput } from "../../agent/src/turn-engine/types.ts";
+import type { SessionStore } from "../../agent/src/engine/store.ts";
 import type { CliDriverDeps } from "../../agent/src/drivers/cli/driver.ts";
 
 /** What every engine process gets from the daemon's environment: the launcher's short list, with a PATH that finds the CLIs an app started from the Finder would not see. */
@@ -80,14 +89,24 @@ export interface EngineSessionPorts {
     filled: string;
     files: Readonly<Record<string, string | null>>;
   }): Promise<unknown>;
+  /** The budget door for a model step (K9, host/src/seams/engine-session.ts): holds a ceiling for the chat and is settled with the step's real cost. Absent: steps are not reserved. */
+  stepBudget?: Door<unknown> & { line(hit: unknown): string; code?(hit: unknown): string | undefined };
+  /** The host's DNS lookup, so a keyless local server given by name can be told from a remote one (turn-cost.ts resolveLocalBase). Absent: a name is a key. */
+  resolveHost?(host: string): Promise<string[]>;
+  /** A key use held for approval was approved: keep what the Gate ran for the turn that waits (host/src/seams/engine-session.ts). */
+  approveUse?(taskId: string, output: unknown): boolean;
 }
 
 export interface OpenerHost {
+  /** Asked before each request of an API session: "Pause all AI" (ai-pause.ts). A command-line engine is asked by the wrapper around the opener. */
+  stop?: StopNow;
   /** The host's side of the background work a CLI engine leaves running after its turn (modules/engine/background.ts). */
   background?: NonNullable<CliDriverDeps["background"]>;
   session: EngineSessionPorts;
   /** Call a capability for a person; used for the agent's role. */
-  call(cap: string, input: unknown, as?: string): Promise<unknown>;
+  call(cap: string, input: unknown, as?: string, into?: string): Promise<unknown>;
+  /** Where a part that failed without stopping the turn is noted. */
+  log?(msg: string, attrs?: Record<string, unknown>): void;
   /** The Space's git address (github-session.ts): with a token of its own for the session a CLI engine's process pushes and fetches through the Space, never holding a GitHub token. Absent: no process does. */
   gitProxy?: GitProxyPort;
   /** Where and how a CLI engine is sandboxed (the host decides). Without it a CLI turn fails with sandbox.unavailable: the engine never runs unwrapped. */
@@ -132,6 +151,8 @@ export interface OpenerHost {
       sessionId: string | null,
     ): void;
     keep(threadId: string): string;
+    /** Where an API key session keeps its own log between turns and restarts (agent/src/engine/store.ts). Absent: it is built from the chat every turn, as before. */
+    log?: SessionStore;
   };
 }
 
@@ -149,8 +170,9 @@ const MEMORY_RULES =
 export const GIT_RULE =
   "You have no GitHub token. git push and git fetch work through Vyre; a push to the default branch waits for the person's OK in Vyre, so wait for it and do not retry in a loop. Open pull requests, comment and merge with Vyre's GitHub tool, not gh or the API.";
 
-export function roleBlocks(call: OpenerHost["call"]): (spec: SessionSpec, input?: TurnInput) => Promise<SystemBlock[]> {
+export function roleBlocks(host: OpenerHost["call"]): (spec: SessionSpec, input?: TurnInput) => Promise<SystemBlock[]> {
   return async (spec, input) => {
+    const call = intoChat(host, spec.threadId);
     const memory: ContextSection[] = [
       { id: "memory", stable: true, text: `${MEMORY_RULES} ${PROBE_RULE} ${PEOPLE_RULE} ${GIT_RULE}` },
     ];
@@ -182,7 +204,7 @@ export function roleBlocks(call: OpenerHost["call"]): (spec: SessionSpec, input?
       blocks.push({ text, stable: true }, ...memory.map((m) => ({ text: m.text, stable: true })));
     }
     const recalled = input?.recall ? recallText(input.recall) : "";
-    if (recalled !== "") blocks.push({ text: recalled, stable: false });
+    if (recalled !== "") blocks.push({ text: recalled, stable: false, data: true });
     return blocks;
   };
 }
@@ -244,7 +266,7 @@ export async function prepareWorkFolder(
   const dir = workFolder(dataDir, spec.asker, spec.threadId, spec.agent.id);
   const crew = await crewWorkspaceOf(call, spec);
   if (crew) await ensureWorkspace(dataDir, spec.asker, spec.threadId, spec.agent.id, crew);
-  await writeMemoryGuide(call, dir, spec, crew !== null, keep);
+  await writeMemoryGuide(intoChat(call, spec.threadId), dir, spec, crew !== null, keep);
 }
 
 type CrewWorkspace = { repo: string; base: string; branch: string; name: string };
@@ -340,11 +362,13 @@ export async function spawnCli(
   argv: readonly string[],
   o: { wrapOf?: typeof sandboxWrap; onEgress?: EgressWatch } = {},
 ): Promise<CliProcess> {
-  const { signinBack, ...launch } = spec;
+  const { signinBack, edge: edgeKeys, ...launch } = spec;
   const { [RULE_ENV]: ruleText, [ACCESS_ENV]: accessText, ...rest } = launch.env;
   const rule = ruleFromEnv(ruleText);
   const asked = accessFromEnv(accessText);
-  const { env, files } = takeCredentialFiles(rest);
+  const taken = takeCredentialFiles(rest);
+  const env: Record<string, string> = { ...taken.env };
+  const { files } = taken;
   let placed: Placed | undefined;
   if (files !== undefined) {
     if (launch.cwd === undefined)
@@ -359,12 +383,51 @@ export async function spawnCli(
     }
   }
   let wall: { close(): Promise<void> } | undefined;
+  // Keys at the network edge (K4): the process gets a placeholder in the environment, the value goes to this turn's own proxy, and the proxy's authority is put in the work folder for the process to trust.
+  // Without a wall of its own to hold them (a plan that has none, or no work folder) the start is refused: the value is never put in the environment instead.
+  let edge: SecretEdge | undefined;
+  let trustDir: string | undefined;
+  const dropEdge = (): void => {
+    edge?.close();
+    if (trustDir) fs.rmSync(trustDir, { recursive: true, force: true });
+  };
   try {
+    if (edgeKeys !== undefined && edgeKeys.length > 0) {
+      if (!planned.openWall || launch.cwd === undefined)
+        throw new LaunchError(
+          "engine.account_unavailable",
+          "This computer cannot give an engine its key at the network edge, so the key was not given to it.",
+        );
+      const here = workOf(planned.dataDir, launch.cwd);
+      edge = createSecretEdge({
+        ...(here?.threadId ? { threadId: here.threadId } : {}),
+        ...(here?.person ? { asker: here.person } : {}),
+      });
+      try {
+        for (const k of edgeKeys)
+          env[k.env] = edge.attach({
+            itemId: k.itemId,
+            value: k.value,
+            hosts: k.hosts,
+            ...(k.paths ? { paths: k.paths } : {}),
+            ...(k.methods ? { methods: k.methods } : {}),
+            ...(k.places ? { places: k.places } : {}),
+            ...(k.ref ? { ref: k.ref } : {}),
+          });
+      } catch (e) {
+        throw new LaunchError(
+          "engine.account_unavailable",
+          e instanceof EdgeError ? e.message : "The saved key could not be used safely right now, so the command did not run.",
+        );
+      }
+      trustDir = fs.mkdtempSync(path.join(launch.cwd, ".vyre-edge-"));
+      Object.assign(env, writeEdgeTrust(trustDir, edge));
+    }
     let plan = planned;
     if (planned.openWall) {
       const where = workOf(planned.dataDir, launch.cwd);
       const watch = o.onEgress && where ? egressSampler(where, o.onEgress) : undefined;
-      const opened = await planned.openWall(rule ? wallEgressOfRule(rule) : wallEgress(), watch);
+      const opened = await planned.openWall(rule ? wallEgressOfRule(rule) : wallEgress(), watch, edge);
       wall = opened;
       plan = { ...planned, sandbox: opened.sandbox };
     }
@@ -390,6 +453,7 @@ export async function spawnCli(
       const w = wall;
       const end = (): void => {
         void w.close().catch(() => undefined);
+        dropEdge();
       };
       void proc.exited.then(end, end);
     }
@@ -397,6 +461,7 @@ export async function spawnCli(
   } catch (e) {
     placed?.release();
     await wall?.close().catch(() => undefined);
+    dropEdge();
     throw e;
   }
 }
@@ -551,11 +616,14 @@ export function buildNodeOpener(h: OpenerHost, launcher: Launcher): SessionOpene
         }
       : launcher;
   return createSessionOpener({
+    // a person's own computer holds a free local server to the same rule: its calls are refused any address that is not private
+    freeAccount: (a) => a?.keyless === true && isLocalBase(a.base, h.now?.()),
     source: h.session.source,
     reportMiss: h.session.reportMiss,
     mcp: h.session.mcp,
     ...(h.own ? { own: h.own } : {}),
     ...(h.apiFetch ? { fetch: h.apiFetch } : {}),
+    ...(h.stop ? { api: { reserve: () => stopFirst(h.stop!) } } : {}),
     launcher: ruled,
     where: "device",
     placement: "device",
@@ -568,9 +636,20 @@ export function buildNodeOpener(h: OpenerHost, launcher: Launcher): SessionOpene
           ],
           tools: [],
         };
-      return h.apiTools ? h.apiTools.context(spec, input) : { system: await system(spec, input), tools: [] };
+      return withCeiling(h, spec, h.apiTools ? h.apiTools.context(spec, input) : { system: await system(spec, input), tools: [] });
     },
   });
+}
+
+/** The ceiling on one turn that applies to this chat (handlers/checkpoint.ts), read for the loop: a person's rule for the project or the Space, else the default. A failed read leaves the default. */
+async function withCeiling<T extends object>(h: Pick<OpenerHost, "call">, spec: SessionSpec, ctx: T | Promise<T>): Promise<T & { ceiling?: { steps: number; tokens: number; off: boolean } }> {
+  const c = await ctx;
+  try {
+    const r = (await h.call("engine.checkpoint.get", { threadId: spec.threadId, model: spec.agent.model ?? "" }, spec.asker)) as { steps: number; tokens: number; off: boolean };
+    return { ...c, ceiling: { steps: r.steps, tokens: r.tokens, off: r.off } };
+  } catch {
+    return c;
+  }
 }
 
 /** An engine that is not installed says so by name; the sandbox's own "execvp failed" says nothing a person can act on. Throws before anything is filled or started. */
@@ -648,13 +727,42 @@ export function buildOpener(h: OpenerHost): SessionOpener {
     driver: spec.account?.driver ?? "",
     ...(spec.tools === "none" ? { tools: "none" as const } : {}),
   });
+  const budget = h.session.stepBudget;
   const opener = createSessionOpener({
+    freeAccount: (a) => a?.keyless === true && isLocalBase(a.base, h.now?.()),
     source: h.session.source,
     reportMiss: h.session.reportMiss,
     mcp: h.session.mcp,
+    // this opener starts engines itself (spawnCli), whose wall holds a key at the edge; the opener of a turn on another computer (buildNodeOpener) does not, and keeps the environment
+    keysAtEdge: true,
     ...(save ? { saveSignin: save } : {}),
     ...(h.own ? { own: h.own } : {}),
     ...(h.apiFetch ? { fetch: h.apiFetch } : {}),
+    ...(h.sessions?.log || budget || h.stop
+      ? {
+          api: {
+            ...(h.sessions?.log ? { store: h.sessions.log } : {}),
+            // every step of an API session holds its ceiling at the budget door and is recorded as its own row (K9)
+            ...(budget || h.stop
+              ? {
+                  reserve: (spec: SessionSpec) => {
+                    const stop = h.stop ?? (() => null);
+                    if (!budget) return stopFirst(stop);
+                    const account = spec.account as { kind?: string; driver?: string; provider?: string; keyless?: boolean; base?: string; itemId?: string } | undefined;
+                    return stopFirst(stop, stepReserve(budget, {
+                      account,
+                      ...(h.now ? { now: h.now } : {}),
+                      ...(h.session.resolveHost ? { resolve: (host: string) => h.session.resolveHost!(host) } : {}),
+                      line: (hit) => budget.line(hit),
+                      code: (hit) => budget.code?.(hit),
+                      record: recordByWork(h.call, { ...(spec.agent.model ? { model: spec.agent.model } : {}), ...(account?.itemId ? { itemId: account.itemId } : {}) }),
+                    }));
+                  },
+                }
+              : {}),
+          },
+        }
+      : {}),
     launcher: {
       spawn: async (spec) => {
         const swap = spec.argv[0] !== undefined ? h.cliCommand?.[spec.argv[0]] : undefined;
@@ -720,7 +828,9 @@ export function buildOpener(h: OpenerHost): SessionOpener {
           nativePlugins: async (spec: SessionSpec, driver: "claude_code" | "codex") => {
             const work = workFolder(dataDir, spec.asker, spec.threadId, spec.agent.id);
             if (h.skillsNative !== false && spec.tools !== "none")
-              await syncNativeSkills({ call: h.call }, driver, spec.agent.id, spec.asker, work).catch(() => undefined);
+              await syncNativeSkills({ call: h.call }, driver, spec.agent.id, spec.asker, work, spec.threadId).catch((e: unknown) =>
+                h.log?.("the agent's skills could not be written for the engine", { error: e instanceof Error ? e.message : String(e) }),
+              );
             return h.pluginsNative !== false
               ? nativePlugins({ call: h.call }, driver, spec.agent.id, spec.asker, work)
               : null;
@@ -765,7 +875,7 @@ export function buildOpener(h: OpenerHost): SessionOpener {
           ],
           tools: [],
         };
-      return h.apiTools ? h.apiTools.context(spec, input) : { system: await system(spec, input), tools: [] };
+      return withCeiling(h, spec, h.apiTools ? h.apiTools.context(spec, input) : { system: await system(spec, input), tools: [] });
     },
   });
   // shutdown: the sessions end (their processes are killed and waited for), then the sign-ins their CLIs refreshed are saved before the daemon closes its databases

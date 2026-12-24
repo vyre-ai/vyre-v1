@@ -579,3 +579,34 @@ test("Auto never lands on a hidden model: the account's default model skips what
   assert.equal(r.accountRef, OPEN);
   assert.equal(r.modelFallback?.to, "glm-5", "not the refused first model");
 });
+
+test("a check of the models while all AI is paused says nothing about them: Not checked, one request, and no model is kept as working", async () => {
+  resetLiveModels();
+  resetProbes();
+  bindCompleter(async () => ({ text: "ok", tokensIn: 1, tokensOut: 1 }));
+  try {
+    const h = harness();
+    let asked = 0;
+    const ctx: EngineCtx = {
+      ...h.ctx,
+      call: async (cap: string, input: unknown) => {
+        if (cap === "providers.list") return { providers: [OPENCODE] };
+        if (cap === "providers.test") return { ok: true, models: ["beam-free", "glm-5.3", "glm-5"] };
+        if (cap === "engine.complete") {
+          asked++;
+          throw Object.assign(new Error("AI is paused in this Space."), {
+            error: { code: "permission.limit", message: "AI is paused in this Space.", details: { reason: "spend_paused" } },
+          });
+        }
+        return h.ctx.call(cap, input);
+      },
+    };
+    await modelsList(ctx, { refresh: true });
+    await Promise.all(probing(["#Dana_Opencode"]));
+    assert.equal(asked, 1);
+    assert.equal(confirmedFor(ctx.db, "#Dana_Opencode", ctx.now()).size, 0);
+  } finally {
+    bindCompleter(null);
+    resetProbes();
+  }
+});

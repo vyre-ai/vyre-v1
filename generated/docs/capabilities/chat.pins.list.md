@@ -56,6 +56,7 @@ type Out = {
         routineOwner: string;
       };
       paidBy?: string;
+      filledBy?: string;
       depth: number;
       attachments: Array<string>;
       reactions: Array<{
@@ -115,6 +116,7 @@ type Out = {
         "depth": 1,
         "editedAt": 1760000000000,
         "enc": 1,
+        "filledBy": "agt_a1b2c3",
         "kind": "text",
         "mentions": [
           {

@@ -406,6 +406,7 @@ const manifest = defineManifest({
       "calendar.connect_provider",
       "Put a member's Google or Microsoft calendar in Calendar, owned by them and read as their account; connected false (an excluded member) removes it",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: {
           provider: t.enm("google", "microsoft"),
           ownerId: id.user,

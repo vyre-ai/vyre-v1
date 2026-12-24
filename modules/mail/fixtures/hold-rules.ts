@@ -15,12 +15,13 @@ export const HOLD_WHENS: ReadonlySet<string> = new Set([
   "sites.run_gate(input)",
   "sites.run_update_gate(input)",
   "mail.smtp_override(input)",
-  "mail.is_provider_setting(input.key)",
+  "settings.agent_changes_held(input)",
   "mail.non_sync_actor(input)",
   "vault.key_host_unapproved(input)",
   "sites.deploy_gate(input)",
   "gate.by_actor(input)",
   "gate.vault_share_by_actor(input)",
+  "access.share_gives(input)",
   "changesets.agent_or_push(input)",
 ]);
 /** A gate with a known holding condition, or a Gate on every call (any act but "none"). */

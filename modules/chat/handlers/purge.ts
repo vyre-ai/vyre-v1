@@ -2,8 +2,10 @@
 // and the field clocks of each, and the inline threads under it. A channel goes with its main thread and every thread that names it. A private chat's per-turn audit rows go too when that table exists.
 // DECISION: attachments in a message are Files files the people own; they are not deleted here (governance finds files on its own). The search index follows the events.
 // DECISION: the age purge deletes canonical transcript rows and messages (with their blocks) older than the cutoff, in threads not listed in skipThreadIds (governance passes held threads), oldest first. The thread row and its title stay.
+import { heldAmong, refuseHeld } from "../../../packages/contracts/src/legal-hold.ts";
 import { ensure } from "../projections.ts";
 import { deletedBefore, forgetDeleted } from "./archive-state.ts";
+import { threadHoldItem } from "./holds.ts";
 import { ownedIn, trashOwned } from "./owned.ts";
 import { forgetMentions } from "./pace.ts";
 import type { ChatCtx } from "../projections.ts";
@@ -22,7 +24,7 @@ function ifTable<T>(run: () => T, otherwise: T): T {
 }
 
 /** The thread, and the inline threads under it, deepest first. */
-function family(ctx: ChatCtx, root: string): string[] {
+export function family(ctx: ChatCtx, root: string): string[] {
   const out: string[] = [];
   const walk = (id: string): void => {
     for (const c of ctx.db.all(`SELECT id FROM chat_thread WHERE "parentThreadId" = ?`, id) as Row[])
@@ -54,6 +56,7 @@ function dropThread(ctx: ChatCtx, id: string): void {
     "chat_private_turn",
     "chat_private",
     "chat_screen",
+    "chat_agent_main",
   ])
     ifTable(() => ctx.db.run(`DELETE FROM ${t} WHERE thread = ?`, id), { changes: 0 });
   ctx.db.run(`DELETE FROM chat_thread__fm WHERE id = ?`, id);
@@ -94,6 +97,12 @@ async function dropTranscriptFile(ctx: ChatCtx, threadId: string): Promise<void>
 
 export async function threadErase(ctx: ChatCtx, input: { threadId: string; idempotencyKey: string }) {
   ensure(ctx.db);
+  await refuseHeld(ctx, family(ctx, input.threadId).map((id) => threadHoldItem(ctx, id)), "chat");
+  return dropFamily(ctx, input);
+}
+
+/** The erase itself, without asking about holds: for a thread chat made a moment ago and takes back (continue-seated.ts), and for callers that asked already. */
+export async function dropFamily(ctx: ChatCtx, input: { threadId: string }) {
   if ((ctx.db.all(`SELECT id FROM chat_thread WHERE id = ?`, input.threadId) as Row[]).length === 0)
     return { erased: false };
   const ids = family(ctx, input.threadId);
@@ -107,16 +116,20 @@ export async function threadErase(ctx: ChatCtx, input: { threadId: string; idemp
   return { erased: true };
 }
 
+/** Every thread of a channel, with the threads under each. */
+export function channelThreads(ctx: ChatCtx, channelId: string): string[] {
+  const main = ctx.db.all(`SELECT "mainThread" AS id FROM chat_channel WHERE id = ?`, channelId) as Row[];
+  const direct = ctx.db.all(`SELECT id FROM chat_thread WHERE "channelId" = ?`, channelId) as Row[];
+  const roots = new Set([...main, ...direct].filter((t) => t["id"]).map((t) => String(t["id"])));
+  return [...new Set([...roots].flatMap((r) => family(ctx, r)))];
+}
+
 export async function channelErase(ctx: ChatCtx, input: { channelId: string; idempotencyKey: string }) {
   ensure(ctx.db);
   const ch = (ctx.db.all(`SELECT * FROM chat_channel WHERE id = ?`, input.channelId) as Row[])[0];
   if (!ch) return { erased: false };
-  const roots = new Set<string>();
-  if (ch["mainThread"]) roots.add(String(ch["mainThread"]));
-  for (const t of ctx.db.all(`SELECT id FROM chat_thread WHERE "channelId" = ?`, input.channelId) as Row[])
-    roots.add(String(t["id"]));
-  const seen = new Set<string>();
-  for (const r of roots) for (const id of family(ctx, r)) seen.add(id);
+  const seen = new Set(channelThreads(ctx, input.channelId));
+  await refuseHeld(ctx, [{ id: input.channelId }, ...[...seen].map((id) => threadHoldItem(ctx, id))], "channel");
   const made = ownedIn(ctx, [...seen]); // agents the channel made for itself: gone with it
   for (const id of seen) await dropTranscriptFile(ctx, id);
   for (const id of seen) dropThread(ctx, id);
@@ -135,9 +148,15 @@ export async function transcriptPurge(
   ensure(ctx.db);
   const limit = input.limit ?? DEFAULT_LIMIT;
   const skip = new Set(input.skipThreadIds ?? []);
+  // what is on legal hold stays, whoever asks: its words, and the whole chat when a thread under it is held
+  const all = (ctx.db.all(`SELECT id FROM chat_thread`) as Row[]).map((t) => threadHoldItem(ctx, String(t["id"])));
+  const { held } = await heldAmong(ctx, all);
+  for (const id of held) skip.add(id);
+  const keepChats = new Set(skip);
+  for (const t of all) if (family(ctx, t.id).some((id) => held.has(id))) keepChats.add(t.id);
   // chats a person deleted (hidden, kept for Undo and the audit trail) go for good once they are older than the cutoff: the one retention purge, no second path
   let erasedChats = 0;
-  for (const id of deletedBefore(ctx, input.before, skip, limit)) {
+  for (const id of deletedBefore(ctx, input.before, keepChats, limit)) {
     const ids = family(ctx, id);
     for (const t of ids) await dropTranscriptFile(ctx, t);
     for (const t of ids) dropThread(ctx, t);

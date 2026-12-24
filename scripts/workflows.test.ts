@@ -283,6 +283,27 @@ test("the macOS desktop release path verifies, mounts, installs and exercises th
   );
 });
 
+test("a desktop job installs the lockfile tree before it runs Vyre's tests, unless they import only Node's own modules", () => {
+  const root = path.join(dir, "../..");
+  const alone = (file: string) =>
+    [...fs.readFileSync(path.join(root, file), "utf8").matchAll(/(?:from |import\(|import )"([^"]+)"/g)].every((m) =>
+      m[1].startsWith("node:"),
+    );
+  const install = /npm ci --no-audit --no-fund/;
+  const checked: string[] = [];
+  for (const j of wf("desktop").jobs) {
+    const first = j.text.search(/node --test /);
+    if (first < 0) continue;
+    const runs = j.text.split("\n").filter((l) => /node --test /.test(l) && !/^\s*#/.test(l));
+    const files = runs.join(" ").match(/[\w./-]+\.test\.(?:ts|mjs)\b/g) ?? [];
+    if (files.length > 0 && files.every(alone)) continue;
+    checked.push(j.name);
+    const at = j.text.search(install);
+    assert.ok(at >= 0 && at < first, `desktop.yml: job ${j.name} runs tests before npm ci`);
+  }
+  for (const n of ["sandbox-windows", "winfix-windows", "parity-windows"]) assert.ok(checked.includes(n), n);
+});
+
 test("no npm install, docker pull or curl outside prewarm", () => {
   const bad = /\b(npm (ci|install|i)\b|docker pull|curl )/;
   for (const w of all)
@@ -307,10 +328,11 @@ test("no npm install, docker pull or curl outside prewarm", () => {
           /npm install --prefix "\$cli" --no-audit --no-fund @anthropic-ai\/claude-code@2\.1\.312 @openai\/codex@0\.166\.0\s*$/.test(
             l,
           ));
-      // The Windows proofs (l-winparity): the parity job installs the lockfile tree, and the winfix job installs one pinned ssh2 into a runner temp folder for its SSH server, in those jobs only.
+      // The Windows proofs (l-winparity): the parity, sandbox and winfix jobs install the lockfile tree, and the winfix job also installs one pinned ssh2 into a runner temp folder for its SSH server, in those jobs only.
       const winProof = (l: string) =>
         w.file === "desktop.yml" &&
-        ((j.name === "parity-windows" && /npm ci --no-audit --no-fund/.test(l)) ||
+        ((["parity-windows", "sandbox-windows", "winfix-windows"].includes(j.name) &&
+          /npm ci --no-audit --no-fund/.test(l)) ||
           (j.name === "winfix-windows" &&
             /npm install --silent --no-audit --no-fund --prefix "\$env:RUNNER_TEMP\\ssh2" ssh2@1\.16\.0$/.test(
               l.trim(),
@@ -354,19 +376,42 @@ test("check, main and release run their shards through the one run-shard action:
     assert.match(t, /ci-select\.ts/);
   }
   assert.doesNotMatch(wf("release").text, /--max \d/, "release uses the same shard plan as check: no --max");
-  // The org is out of GitHub Actions minutes (25 Oct): a hosted job dies with 0 steps, so none of the three workflows may name a GitHub-hosted runner, in a runs-on or in the matrix choice.
-  // One job is the exception, by design: release.yml's `publish` runs on a GitHub-hosted runner since 11 Nov (the repo has been public since 25 Oct, so hosted minutes are free, and kits and desktop already run
-  // hosted). Its self-hosted runner pulled the release artifacts at 85 KB/s and timed out three releases in a row. Every other job of the three still must not name one.
-  for (const n of ["check", "main", "release"]) {
-    const t =
-      n === "release"
-        ? wf(n)
-            .jobs.filter((j) => j.name !== "publish")
-            .map((j) => j.text)
-            .join("\n")
-        : wf(n).text;
-    assert.doesNotMatch(t, /runs-on:[^\n]*\b(?:ubuntu|windows|macos)-/i, `${n}.yml names a GitHub-hosted runner`);
-    assert.doesNotMatch(t, /'hosted'|"hosted"/, `${n}.yml picks a hosted runner from the matrix`);
+});
+
+// Our own runners were deleted (15 Dec 2026), so a job that names one waits forever. The repo is public, so GitHub's machines are free. Only these still name a machine of our own: the signing job
+// (docs/release/runbook.md step 4), the speed measurements (a shared machine can not be trusted with a time limit) and the runner prewarm; all but signing start by hand only.
+const OWN_MACHINE = ["perf-affected.yml:perf", "perf.yml:shards", "prewarm.yml:prewarm", "release.yml:sign", "shots.yml:perf", "spike.yml:s13-kernel", "spike.yml:s13-embedder"];
+const code = (t: string) => t.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+
+test("every job runs on a GitHub machine, but for signing and the speed jobs, and none of those starts on a clock", () => {
+  const own: string[] = [];
+  for (const w of all) for (const j of w.jobs) if (/^ {4}runs-on:[^\n]*(self-hosted|fromJSON)/m.test(j.text)) own.push(`${w.file}:${j.name}`);
+  assert.deepEqual(own.filter((n) => !OWN_MACHINE.includes(n)), []);
+  for (const n of own.filter((x) => x !== "release.yml:sign" && x !== "shots.yml:perf")) {
+    const text = code(all.find((w) => w.file === n.split(":")[0])!.text);
+    assert.doesNotMatch(text.slice(0, text.indexOf("\njobs:")), /^ {2}(schedule|push|merge_group|pull_request):/m, `${n} would start by itself and wait for a machine that is not there`);
+  }
+  assert.match(wf("shots").jobs.find((j) => j.name === "perf")!.text, /^ {4}if: .*inputs\.perf == 'true'.*\[perf\]/m, "the speed run of shots is asked for, never automatic");
+});
+
+// GitHub's machine has an older node on its path than the code needs (our own had 24).
+test("a job on a GitHub machine that runs node sets up node 24 first", () => {
+  const bad: string[] = [];
+  for (const w of all)
+    for (const j of w.jobs) {
+      if (!/^ {4}runs-on: ubuntu-latest$/m.test(j.text) || /^ {4}container:/m.test(j.text)) continue;
+      const c = code(j.text);
+      const first = /(?<![\w./-])(node|npm|npx) [\w"$./-]|tools\/gen\/check\.sh/.exec(c);
+      if (first && !/actions\/setup-node|actions\/deps|actions\/run-shard/.test(c.slice(0, first.index))) bad.push(`${w.file}:${j.name}`);
+    }
+  assert.deepEqual(bad, []);
+});
+
+test("release: the jobs that build two-platform images make room and set up the builder first", () => {
+  for (const name of ["agent-images", "package"]) {
+    const t = wf("release").jobs.find((j) => j.name === name)!.text;
+    const order = ["Free disk space", "docker/setup-qemu-action@", "docker/setup-buildx-action@", "node scripts/release/cli.ts stage-chrome"].map((x) => t.indexOf(x));
+    assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!)), `${name}: ${order.join(", ")}`);
   }
 });
 
@@ -703,4 +748,75 @@ test("release: publish runs hosted, holds no signing key, fetches its artifacts 
   // the budget job reads the API in pages and falls back to the guard's own clock
   const b = rel.jobs.find((j) => j.name === "budget-tag")!;
   assert.match(b.text, /--fallback-start "\$\{\{ needs\.guard\.outputs\.started \}\}"/);
+});
+
+test("release: nothing is built without Vyre's license key and address, and both builds that check a license are stamped and checked", () => {
+  const rel = wf("release");
+  const job = (n: string) => rel.jobs.find((j) => j.name === n)!;
+  const code = (t: string) => t.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+  // the first job stops the release
+  assert.match(code(job("guard").text), /license-stamp\.ts --inputs/);
+  for (const v of ["VYRE_LICENSE_PUBKEY", "VYRE_LICENSE_URL", "VYRE_LICENSE_PUBKEY_FINGERPRINT"]) assert.ok(job("guard").text.includes(`${v}: \${{ vars.${v} }}`), v);
+  // the server image: stamped before the bake, and the pushed image is read back
+  const pk = code(job("package").text);
+  const stamp = pk.indexOf("license-stamp.ts kernel/src/license/build.ts");
+  assert.ok(stamp >= 0 && stamp < pk.indexOf("buildx bake"), "stamped before the image is built");
+  assert.match(pk, /docker run [^\n]*\/opt\/vyre\/kernel\/src\/license\/build\.ts/);
+  assert.match(pk, /license-stamp\.ts --check built-license\.ts/);
+  // the desktop app carries its own copy of the server
+  assert.match(job("desktop").text, /license_pubkey: \${{ needs\.guard\.outputs\.license_pubkey }}/);
+  assert.match(job("desktop").text, /license_url: \${{ needs\.guard\.outputs\.license_url }}/);
+  const desk = wf("desktop").jobs.find((j) => j.name === "desktop")!.text;
+  assert.match(desk, /VYRE_LICENSE_REQUIRED: \${{ startsWith\(github\.ref, 'refs\/tags\/v'\) && '1' \|\| '' }}/);
+  assert.match(desk, /license-stamp\.ts --check apps\/desktop\/src-tauri\/runtime\/kernel\/src\/license\/build\.ts/);
+});
+
+// A new image or package that carries the server must be stamped too, or it runs without ever asking for a code.
+test("release: every copy of the server that ships carries the same stamp", () => {
+  const root = path.resolve(dir, "../..");
+  // site-builders copy a customer's own site and hold no Vyre code
+  const dockerfiles = fs.readdirSync(path.join(root, "images"), { withFileTypes: true })
+    .filter((d) => d.isDirectory() && d.name !== "site-builders")
+    .flatMap((d) => fs.readdirSync(path.join(root, "images", d.name)).filter((f) => /^Dockerfile(\.(?!dockerignore)\w+)?$/.test(f)).map((f) => `images/${d.name}/${f}`));
+  const carriesServer = dockerfiles.filter((f) =>
+    fs.readFileSync(path.join(root, f), "utf8").split("\n").some((l) => /^COPY\s/.test(l) && /\s(\.|\.\/|kernel\S*|host\S*)\s+\S+$/.test(l)),
+  );
+  assert.deepEqual(carriesServer, ["images/vyred/Dockerfile"], "a second image with the server needs its own stamp step and check, then a line here");
+  const tauri = JSON.parse(fs.readFileSync(path.join(root, "apps/desktop/src-tauri/tauri.conf.json"), "utf8"));
+  assert.ok(tauri.bundle.resources.includes("runtime/**/*"), "the desktop app's copy is the one the desktop job checks");
+  // both are stamped from the one pair the first job read
+  const rel = wf("release");
+  const pk = rel.jobs.find((j) => j.name === "package")!.text;
+  const desk = rel.jobs.find((j) => j.name === "desktop")!.text;
+  for (const [out, env] of [["license_pubkey", "VYRE_LICENSE_PUBKEY"], ["license_url", "VYRE_LICENSE_URL"]] as const) {
+    assert.ok(pk.includes(`${env}: \${{ needs.guard.outputs.${out} }}`), `server image: ${env}`);
+    assert.ok(desk.includes(`${out}: \${{ needs.guard.outputs.${out} }}`), `desktop app: ${out}`);
+  }
+});
+
+test("release: a practice run is red when the live gate did not pass, since its signing does not wait for it", () => {
+  const job = wf("release").jobs.find((j) => j.name === "practice-live");
+  assert.ok(job, "release.yml job practice-live");
+  assert.deepEqual(job.needs, ["guard", "live"]);
+  assert.match(job.text, /^ {4}if: always\(\) && needs\.guard\.outputs\.dryrun == 'true'$/m);
+  assert.match(job.text, /test "\$\{\{ needs\.live\.result \}\}" = success/);
+});
+
+test("a GitHub-hosted shard brings its own browser and the one old release tag a test unpacks", () => {
+  const action = fs.readFileSync(path.join(dir, "../actions/run-shard/action.yml"), "utf8");
+  const step = (name: RegExp): string => action.split(/\n(?=    - )/).find((s) => name.test(s)) ?? "";
+  const browser = step(/name: Chromium of playwright-core/);
+  assert.match(browser, /if: runner\.environment == 'github-hosted'\n/, "every hosted job, not only the perf one");
+  assert.match(browser, /playwright-core install chromium\n/);
+  assert.match(browser, /CHROME_BIN=.*GITHUB_ENV/, "the hosted image points CHROME_BIN at its own Google Chrome, which loads no unpacked extension");
+  const tag = step(/name: The released tag/);
+  assert.match(tag, /contains\(inputs\.files, 'test\/automations\.rc28\.live'\)/);
+  assert.match(tag, /git fetch --no-tags --depth=1 origin .*refs\/tags\/v1\.0\.0-rc\.28/);
+});
+
+test("a shard that holds a sent-declared test has the TypeScript it reads screens with", () => {
+  const action = fs.readFileSync(path.join(dir, "../actions/run-shard/action.yml"), "utf8");
+  const step = action.split(/\n(?=    - )/).find((s) => /name: TypeScript of tools\/gen/.test(s)) ?? "";
+  assert.match(step, /contains\(inputs\.files, .sent-declared.\)/);
+  assert.match(step, /tools\/gen\/node_modules\/typescript.*npm install/s);
 });

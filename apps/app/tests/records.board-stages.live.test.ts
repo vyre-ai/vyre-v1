@@ -26,7 +26,7 @@ const stagesOf40 = (): { key: string; title: string }[] => {
   for (let i = 1; out.length < 40; i++) out.push({ key: `queue_${i}`, title: `Queue ${i}` });
   return out;
 };
-const PEOPLE = ["Imran Ibarra", "Andrea Lindahl", "Northwind intake", "Northwind portal", "Imran Ibarra Jr"];
+const PEOPLE = ["Ilian Ibarra", "Andrea Lindahl", "Northwind intake", "Northwind portal", "Ilian Ibarra Jr"];
 
 test("a board draws only its chosen stages, in order, and keeps a changed choice across a reload", async (t) => {
   const dist = process.env["VYRE_APP_DIST"];

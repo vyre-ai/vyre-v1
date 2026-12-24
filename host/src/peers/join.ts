@@ -17,6 +17,8 @@ const MOVED_ASIDE = [
   "trees",
   "peer.token",
   "logs/claim-link.txt",
+  // the license state is sealed under this computer's own seal.key, which the join replaces: it goes aside with the key it was sealed under, and the computer makes a fresh license key at its next start
+  "license.json",
 ];
 
 export interface AppliedJoin {

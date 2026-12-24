@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
 import { KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
+import { giveYes, goesOn } from "./support/give-yes.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
 const SECRET = "fth_made_FAKEsecretVALUE0123456789abcdef"; // secret-scan: fake
@@ -25,29 +26,31 @@ const as =
 
 test("an agent makes a shared folder and a key for its person and uses it; what it makes in Mine is usable in her turns only", async () => {
   const made = { folderId: "" };
-  const model = scriptedModel(async function* (input, run) {
-    const ask = input.trigger?.body ?? "";
-    if (/make the key folder/.test(ask)) {
-      yield* run("tool_search", { query: "vault folders create" });
-      yield* run("tool_search", { query: "vault item put" });
-      const f = yield* run("vault_folders_create", { name: "Fathom keys", scope: "shared", idempotencyKey: "am-f" });
-      const fid = (f.content as { data?: { folder?: { id?: string } } } | null)?.data?.folder?.id ?? "";
-      if (!f.ok || !fid)
-        return yield { type: "text", text: `FAILED folder ${JSON.stringify(f.content).slice(0, 300)}` };
-      made.folderId = fid;
-      const p = yield* run("vault_item_put", {
-        folderId: fid,
-        name: "Fathom",
-        kind: "api_key",
-        fields: [{ key: "api_key", value: SECRET, secret: true }],
-        idempotencyKey: "am-i",
-      });
-      if (!p.ok) return yield { type: "text", text: `FAILED put ${JSON.stringify(p.content).slice(0, 300)}` };
-      const found = yield* run("tool_search", { query: "vault use" });
-      const u = found.ok ? yield* run("vault_use", { item: "Fathom", purpose: "Read the meetings" }) : found;
-      yield { type: "text", text: u.ok ? "USED fine" : `FAILED use ${JSON.stringify(u.content).slice(0, 300)}` };
-    }
-  });
+  const model = scriptedModel(
+    goesOn(async function* (input, run) {
+      const ask = input.trigger?.body ?? "";
+      if (/make the key folder/.test(ask)) {
+        yield* run("tool_search", { query: "vault folders create" });
+        yield* run("tool_search", { query: "vault item put" });
+        const f = yield* run("vault_folders_create", { name: "Fathom keys", scope: "shared", idempotencyKey: "am-f" });
+        const fid = (f.content as { data?: { folder?: { id?: string } } } | null)?.data?.folder?.id ?? "";
+        if (!f.ok || !fid)
+          return yield { type: "text", text: `FAILED folder ${JSON.stringify(f.content).slice(0, 300)}` };
+        made.folderId = fid;
+        const p = yield* run("vault_item_put", {
+          folderId: fid,
+          name: "Fathom",
+          kind: "api_key",
+          fields: [{ key: "api_key", value: SECRET, secret: true }],
+          idempotencyKey: "am-i",
+        });
+        if (!p.ok) return yield { type: "text", text: `FAILED put ${JSON.stringify(p.content).slice(0, 300)}` };
+        const found = yield* run("tool_search", { query: "vault use" });
+        const u = found.ok ? yield* run("vault_use", { item: "Fathom", purpose: "Read the meetings" }) : found;
+        yield { type: "text", text: u.ok ? "USED fine" : `FAILED use ${JSON.stringify(u.content).slice(0, 300)}` };
+      }
+    }),
+  );
   const realFetch = globalThis.fetch;
   globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) =>
     String(url) === "https://api.anthropic.com/v1/models"
@@ -128,6 +131,12 @@ test("an agent makes a shared folder and a key for its person and uses it; what 
 
     // Maker, working for Mia, makes a shared folder and a key and uses it, with nothing but its own call
     const t1 = await chat("usr_mia", maker, "make the key folder", "am1");
+    // a key others can use too is put there with her yes
+    await giveYes(
+      async (cap, input) => (await api("usr_mia", cap, input)).data,
+      "vault.item.put",
+      async () => d.hooks?.pump?.(),
+    );
     const said = await wait("usr_mia", t1);
     assert.match(said.body ?? "", /^USED/, said.body ?? "");
     const folder = (await api("usr_mia", "vault.folders.list", { scope: "shared" })).data.folders.find(

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { countErrors, judge, inCi } from "./typecheck-ratchet.ts";
+import { countErrors, judge, inCi, missingNames } from "./typecheck-ratchet.ts";
 
 const SCRIPT = fileURLToPath(new URL("./typecheck-ratchet.ts", import.meta.url));
 
@@ -18,6 +18,18 @@ test("errors are counted per line, module-not-found ones are not", () => {
     "  continuation line",
   ].join("\n");
   assert.equal(countErrors(out), 2);
+});
+
+test("a name, an export or a file that does not exist is listed, a missing package or an ordinary type error is not", () => {
+  const out = [
+    "a.ts(1,1): error TS2304: Cannot find name 'needComputer'.",
+    "a.ts(2,1): error TS2552: Cannot find name 'x'. Did you mean 'y'?",
+    "a.ts(3,1): error TS2305: Module './b.ts' has no exported member 'c'.",
+    "a.ts(4,1): error TS2307: Cannot find module './gone.ts' or its corresponding type declarations.",
+    "a.ts(5,1): error TS2307: Cannot find module 'left-pad' or its corresponding type declarations.",
+    "a.ts(6,1): error TS2322: x",
+  ];
+  assert.deepEqual(missingNames(out.join("\n")), out.slice(0, 4));
 });
 
 test("more errors than the baseline fail; fewer pass and offer the lower count", () => {
@@ -126,6 +138,24 @@ test("V5: a compiler killed by a signal, one that exits failing with no error li
     assert.equal(
       JSON.parse(fs.readFileSync(path.join(s.dir, "scripts/typecheck-baseline.server.json"), "utf8")).count,
       10,
+    );
+  } finally {
+    fs.rmSync(s.dir, { recursive: true, force: true });
+  }
+});
+
+test("one missing name fails the ratchet however far the count is under the baseline, and --update does not let it in", () => {
+  const out = `${lines(94)}\\na.ts(1,1): error TS2304: Cannot find name 'needComputer'.`;
+  const s = standIn(`process.stdout.write("${out}\\n"); process.exit(2);`, 100);
+  try {
+    for (const args of [[], ["--update"]]) {
+      const r = s.run(args);
+      assert.equal(r.status, 1, `${args}: ${r.stdout}${r.stderr}`);
+      assert.match(String(r.stdout), /needComputer/);
+    }
+    assert.equal(
+      JSON.parse(fs.readFileSync(path.join(s.dir, "scripts/typecheck-baseline.server.json"), "utf8")).count,
+      100,
     );
   } finally {
     fs.rmSync(s.dir, { recursive: true, force: true });

@@ -20,6 +20,9 @@ export interface WhatsNew {
 
 const isWhatsNewHeading = (l: string): boolean => /^#{1,6}\s+what['’]s new\s*$/i.test(l.trim());
 
+/** A release may write its own card: when this fragment is there, its What's new lines are the whole card and the other fragments' are left out. */
+export const RELEASE_WHATS_NEW = "release-whats-new.md";
+
 /** A fragment's lines, split into changelog entries and What's new lines (without their "- "). */
 export function splitFragment(text: string): { entries: string[]; whatsNew: string[] } {
   const entries: string[] = [];
@@ -70,7 +73,8 @@ export function assemble(root: string, order: (file: string) => number = () => 0
     if (p.entries.length === 0 && p.whatsNew.length === 0)
       throw new Error(`${p.f} has no "- " line: its entry would be lost`);
   const lines = parts.flatMap((p) => p.entries);
-  const whatsNew = parts.flatMap((p) => p.whatsNew);
+  const own = parts.find((p) => path.basename(p.f) === RELEASE_WHATS_NEW);
+  const whatsNew = own ? own.whatsNew : parts.flatMap((p) => p.whatsNew);
   const problems = whatsNewProblems(whatsNew);
   if (problems.length > 0) throw new Error(`changelog.d What's new: ${problems.join("; ")}`);
   const file = path.join(root, "changelog.md");

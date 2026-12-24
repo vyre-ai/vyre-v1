@@ -110,12 +110,12 @@ test("the Space key in plain words: covered with its models, failing, none with 
     "This Space's AI key (Team) works for you for the models below.",
   );
   assert.match(
-    spaceAiWords({ set: true, name: "OpenCode Go", state: "failing" }, "Imran Ibarra (owner)").line,
-    /Ask Imran Ibarra \(owner\) to check it/,
+    spaceAiWords({ set: true, name: "OpenCode Go", state: "failing" }, "Ilian Ibarra (owner)").line,
+    /Ask Ilian Ibarra \(owner\) to check it/,
   );
-  const none = spaceAiWords({ set: false }, "Imran Ibarra (owner)");
+  const none = spaceAiWords({ set: false }, "Ilian Ibarra (owner)");
   assert.equal(none.covered, false);
-  assert.equal(none.line, "Ask Imran Ibarra (owner) to add one in Console, or connect your own account.");
+  assert.equal(none.line, "Ask Ilian Ibarra (owner) to add one in Console, or connect your own account.");
   assert.match(spaceAiWords({ set: false }, null).line, /Ask the Space owner or an admin/);
   assert.match(spaceAiWords({ set: false, mayManage: true }, null).line, /Add one in Console/);
   assert.match(spaceAiWords("error", null).line, /connect your own account/);
@@ -127,9 +127,9 @@ test("who can add a Space key: the owner by name and role, then an admin, never 
   const people = [
     { id: "usr_me", kind: "person", name: "Dana", status: "active", roles: ["rol_owner"] },
     { id: "usr_a", kind: "person", name: "Sam", status: "active", roles: ["admin"] },
-    { id: "usr_o", kind: "person", name: "Imran Ibarra", status: "active", roles: ["Owner"] },
+    { id: "usr_o", kind: "person", name: "Ilian Ibarra", status: "active", roles: ["Owner"] },
   ];
-  assert.equal(adminOf(people, "usr_me"), "Imran Ibarra (owner)");
+  assert.equal(adminOf(people, "usr_me"), "Ilian Ibarra (owner)");
   assert.equal(adminOf(people.slice(0, 2), "usr_me"), "Sam (admin)");
   assert.equal(adminOf([], "usr_me"), null);
   const read = await readSpaceAi(
@@ -137,11 +137,26 @@ test("who can add a Space key: the owner by name and role, then an admin, never 
       if (cap === "access.principals.list") throw new Error("no");
       return { set: false };
     },
-    { fallbackAdmin: "Imran Ibarra" },
+    { fallbackAdmin: "Ilian Ibarra" },
   );
   assert.deepEqual(
     read,
-    { key: { set: false }, admin: "Imran Ibarra" },
+    { key: { set: false }, admin: "Ilian Ibarra", own: 0 },
     "a people list a member cannot read falls back to the inviter",
   );
+});
+
+test("the Space key line says what the agents may spend a month, from the Space's budget, and leaves it out with no budget or none read", async () => {
+  const key = { set: true, name: "OpenAI", state: "ok" as const, models: ["gpt-6.1-sol"] };
+  assert.match(spaceAiWords({ ...key, budgetDollars: 100 }, null).line, /Your agents can spend up to \$100 a month on the Space key\. Change it\.$/);
+  assert.match(spaceAiWords({ ...key, budgetDollars: 2500 }, null).line, /up to \$2,500 a month/);
+  assert.doesNotMatch(spaceAiWords({ ...key, budgetDollars: 0 }, null).line, /spend up to/, "0 is no budget: nothing to say");
+  assert.doesNotMatch(spaceAiWords(key, null).line, /spend up to/);
+  const read = await readSpaceAi(async (cap) => (cap === "settings.get" ? { row: { value: 100 } } : cap === "providers.space_key.get" ? key : { principals: [] }));
+  assert.equal((read.key as { budgetDollars?: number }).budgetDollars, 100);
+  const refused = await readSpaceAi(async (cap) => {
+    if (cap === "settings.get") throw new Error("no");
+    return cap === "providers.space_key.get" ? key : { principals: [] };
+  });
+  assert.equal((refused.key as { budgetDollars?: number }).budgetDollars, undefined, "a refused read leaves the line out");
 });

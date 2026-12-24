@@ -34,7 +34,7 @@ test("a restart behind an open app: the key comes back silently; a relaunch lock
         fields: [{ key: "api_key", value: SECRET, secret: true }],
       })
     ).item.id as string;
-    assert.equal((await call(d, "vault.item.reveal", { itemId, field: "api_key" })).status, 200);
+    assert.equal((await call(d, "vault.item.reveal", { itemId, fields: ["api_key"] })).status, 200);
   } finally {
     await stop(d);
   }
@@ -44,12 +44,12 @@ test("a restart behind an open app: the key comes back silently; a relaunch lock
   try {
     assert.equal(await keyHeldOnOwnNode(d.url, d.token), false, "the restarted daemon starts locked");
     assert.equal(
-      (await call(d, "vault.item.reveal", { itemId, field: "api_key" })).status,
+      (await call(d, "vault.item.reveal", { itemId, fields: ["api_key"] })).status,
       401,
       "locked until the key is handed back",
     );
     assert.equal(await rehandKey(d.url, d.token), true, "the app hands the key back by itself");
-    const again = await call(d, "vault.item.reveal", { itemId, field: "api_key" });
+    const again = await call(d, "vault.item.reveal", { itemId, fields: ["api_key"] });
     assert.equal(again.status, 200, "the old item opens: no reconnect, no password");
   } finally {
     await stop(d);
@@ -68,7 +68,7 @@ test("a restart behind an open app: the key comes back silently; a relaunch lock
     // the one password entry: the key it opens is handed over, and the items from before the update open
     assert.equal(await holdKeyOnOwnNode(d.url, d.token, KEY), true);
     assert.equal(
-      (await call(d, "vault.item.reveal", { itemId, field: "api_key" })).status,
+      (await call(d, "vault.item.reveal", { itemId, fields: ["api_key"] })).status,
       200,
       "the old item opens after the one entry",
     );

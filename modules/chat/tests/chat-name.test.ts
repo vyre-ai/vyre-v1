@@ -13,7 +13,7 @@ import {
 } from "../../../lib/chat-name.ts";
 
 const names: Record<string, string> = {
-  usr_aliza: "Aliza",
+  usr_alina: "Alina",
   usr_omar: "Omar Haddad",
   agt_dex: "Dex",
   agt_mira: "Mira",
@@ -23,8 +23,8 @@ const names: Record<string, string> = {
 const nameOf = (id: string): string => names[id] ?? id;
 
 test("rule 2: a direct message is named after the person, whatever its stored title says", () => {
-  assert.equal(chatName({ kind: "chat", agents: [], people: ["usr_aliza"] }, nameOf), "Aliza");
-  assert.equal(chatName({ kind: "chat", title: "Heyy", agents: [], people: ["usr_aliza"] }, nameOf), "Aliza");
+  assert.equal(chatName({ kind: "chat", agents: [], people: ["usr_alina"] }, nameOf), "Alina");
+  assert.equal(chatName({ kind: "chat", title: "Heyy", agents: [], people: ["usr_alina"] }, nameOf), "Alina");
 });
 
 test("rule 3: any other chat is named by its title; until it has one, by the others in it", () => {
@@ -34,18 +34,18 @@ test("rule 3: any other chat is named by its title; until it has one, by the oth
   );
   for (const placeholder of ["", "New chat", "Chat", undefined])
     assert.equal(chatName({ kind: "chat", title: placeholder, agents: ["agt_dex"], people: [] }, nameOf), "Dex");
-  assert.equal(chatName({ kind: "chat", agents: ["agt_dex"], people: ["usr_aliza"] }, nameOf), "Dex and Aliza");
+  assert.equal(chatName({ kind: "chat", agents: ["agt_dex"], people: ["usr_alina"] }, nameOf), "Dex and Alina");
   assert.equal(
-    chatName({ kind: "chat", agents: ["agt_dex", "agt_mira"], people: ["usr_aliza"] }, nameOf),
-    "Dex, Mira and Aliza",
+    chatName({ kind: "chat", agents: ["agt_dex", "agt_mira"], people: ["usr_alina"] }, nameOf),
+    "Dex, Mira and Alina",
   );
   assert.equal(
-    chatName({ kind: "chat", agents: ["agt_dex", "agt_mira"], people: ["usr_aliza", "usr_x", "usr_y"] }, nameOf),
-    "Dex, Mira, Aliza and 2 more",
+    chatName({ kind: "chat", agents: ["agt_dex", "agt_mira"], people: ["usr_alina", "usr_x", "usr_y"] }, nameOf),
+    "Dex, Mira, Alina and 2 more",
   );
   assert.equal(chatName({ kind: "chat", agents: [], people: [] }, nameOf), "Chat");
   assert.equal(
-    chatName({ kind: "channel", title: "launch", agents: [], people: ["usr_aliza"] }, nameOf),
+    chatName({ kind: "channel", title: "launch", agents: [], people: ["usr_alina"] }, nameOf),
     "launch",
     "a channel with one other person is not a direct message",
   );

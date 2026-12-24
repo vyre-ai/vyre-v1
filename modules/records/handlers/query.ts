@@ -523,16 +523,20 @@ function ensureSearch(tx: Tx, type: string): boolean {
   const haveTable =
     tx.get("SELECT 1 AS x FROM sqlite_master WHERE name = ? AND sql LIKE '%prefix%'", fts) !== undefined;
   const staleTable = !haveTable && tx.get("SELECT 1 AS x FROM sqlite_master WHERE name = ?", fts) !== undefined;
-  const haveTrig = tx.get("SELECT 1 AS x FROM sqlite_master WHERE type = 'trigger' AND name = ?", trig) !== undefined;
+  // The delete trigger is made last and is what is looked for: an index from before it existed, or a build that stopped half way, is made again from the rows.
+  const haveTrig = tx.get("SELECT 1 AS x FROM sqlite_master WHERE type = 'trigger' AND name = ?", `${fts}_ad`) !== undefined;
   if (haveTable && haveTrig) return true;
   try {
     if (staleTable || haveTable) tx.exec(`DROP TABLE IF EXISTS "${fts}"`);
     tx.exec(`CREATE VIRTUAL TABLE "${fts}" USING fts5(body, prefix='1 2 3 4')`);
+    // A deleted row's words leave the index itself, not only the search results.
+    tx.exec(`INSERT INTO "${fts}" ("${fts}", rank) VALUES ('secure-delete', 1)`);
   } catch {
     return false;
   }
   tx.exec(`DROP TRIGGER IF EXISTS "${trig}"`);
   tx.exec(`DROP TRIGGER IF EXISTS "${fts}_au"`);
+  tx.exec(`DROP TRIGGER IF EXISTS "${fts}_ad"`);
   tx.exec(`INSERT INTO "${fts}" (rowid, body) SELECT rowid, ${BODY(`rt_${type}`)} FROM rt_${type}`);
   tx.exec(`CREATE TRIGGER "${fts}_au" AFTER UPDATE OF data ON rt_${type} BEGIN
     DELETE FROM "${fts}" WHERE rowid = old.rowid;
@@ -540,6 +544,10 @@ function ensureSearch(tx: Tx, type: string): boolean {
   END`);
   tx.exec(`CREATE TRIGGER "${trig}" AFTER INSERT ON rt_${type} BEGIN
     INSERT INTO "${fts}" (rowid, body) VALUES (new.rowid, ${BODY("new")});
+  END`);
+  // SQLite gives the newest row's number out again after a delete, so words left behind would block the next new row.
+  tx.exec(`CREATE TRIGGER "${fts}_ad" AFTER DELETE ON rt_${type} BEGIN
+    DELETE FROM "${fts}" WHERE rowid = old.rowid;
   END`);
   return true;
 }

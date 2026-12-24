@@ -460,6 +460,10 @@ export function whoAnswers(text: string, ctx: WhoContext): WhoAnswer {
         ? []
         : [{ id: ctx.lead, ...(ctx.leadName ? { name: ctx.leadName } : {}), mode: "lead" as const }]),
       ...(ctx.listening ?? []).filter((n) => n !== ctx.lead).map((id) => ({ id, mode: "listen" as const })),
+      // the box does not know everyone in the chat, so whoever is named is shown as answering; who is really there is for the engine and the chat screen to say
+      ...agentNames
+        .filter((n) => n !== ctx.lead && !(ctx.listening ?? []).includes(n))
+        .map((id) => ({ id, mode: "listen" as const })),
     ],
   };
   const message: RouteMessage = {
@@ -884,7 +888,7 @@ const KIND_LOOK: Record<string, { icon: string; tint: string }> = {
   Channel: { icon: I.channel, tint: "#8b7cf6" },
 };
 const lookOf = (kind: string): { icon: string; tint: string } => KIND_LOOK[kind] ?? { icon: I.hash, tint: "#7e7c77" };
-const MODE_ICON: Record<ChatMode, string> = { ask: I.lock, auto: I.bolt, plan: I.plan };
+const MODE_ICON: Record<ChatMode, string> = { ask: I.lock, auto: I.bolt, plan: I.plan, never: I.onward };
 
 function anchorOf(e: unknown): { x: number; y: number } {
   const ev = e as {

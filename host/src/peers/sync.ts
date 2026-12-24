@@ -428,6 +428,8 @@ export function createPeerSync(d: PeerSyncDeps): PeerSync {
       if (n.startsWith("..") || n.startsWith("/") || n.includes("\0")) continue;
       const to = path.join(d.root, "blobs", n);
       if (fs.existsSync(to)) continue;
+      // it was here and is not any more: deleted after this round looked for deletions. Fetching it would undo that; the next round writes its tombstone (settleBlobs)
+      if (h0?.all("SELECT 1 FROM network_peer_blob_seen WHERE path = ?", n).length) continue;
       fs.mkdirSync(path.dirname(to), { recursive: true });
       const tmp = `${to}.peer-part`;
       const fd = fs.openSync(tmp, "w", 0o600);

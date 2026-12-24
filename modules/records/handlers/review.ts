@@ -139,6 +139,8 @@ const TABLES = [
     type TEXT NOT NULL, id TEXT NOT NULL, field TEXT NOT NULL, kind TEXT NOT NULL, actor TEXT NOT NULL, at INTEGER NOT NULL, link TEXT,
     state TEXT NOT NULL, note TEXT, reviewer TEXT, reviewed_at INTEGER, PRIMARY KEY (type, id, field)
   )`,
+  // every time a form wrote a row, never replaced: the value's source row holds only the latest, and the history needs them all
+  "CREATE TABLE IF NOT EXISTS records_form_visits (type TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (type, id, at))",
   "CREATE INDEX IF NOT EXISTS records_value_sources_state ON records_value_sources (type, state, at)",
   "CREATE TABLE IF NOT EXISTS records_row_meta (type TEXT NOT NULL, id TEXT NOT NULL, owner TEXT, label INTEGER NOT NULL DEFAULT 0, holds INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (type, id))",
   "CREATE TABLE IF NOT EXISTS records_field_history (type TEXT NOT NULL, id TEXT NOT NULL, field TEXT NOT NULL, value TEXT, hlc TEXT NOT NULL, actor TEXT NOT NULL, seq INTEGER NOT NULL, reason TEXT NOT NULL)",
@@ -252,7 +254,8 @@ function kindOfActor(actor: string): SourceKind {
   if (actor.startsWith("aut_") || actor.startsWith("automation")) return "automation";
   if (actor.startsWith("syn") || actor.startsWith("sync")) return "sync";
   if (actor.startsWith("imp") || actor.startsWith("import")) return "import";
-  if (actor.startsWith("frm") || actor.startsWith("form") || actor.startsWith("link")) return "form";
+  // a public form writes under the visitor\u0027s own code
+  if (actor.startsWith("frm") || actor.startsWith("form") || actor.startsWith("link") || actor.startsWith("act_anon") || actor.startsWith("anon")) return "form";
   return "person";
 }
 
@@ -266,6 +269,7 @@ interface SourceDb {
   link: string | null;
   state: ValueSource["state"];
   note: string | null;
+  reviewed_at: number | null;
 }
 const sourceOf = (r: SourceDb): ValueSource => ({
   kind: r.kind,
@@ -274,6 +278,26 @@ const sourceOf = (r: SourceDb): ValueSource => ({
   state: r.state,
   ...(r.link ? { link: r.link } : {}),
 });
+
+/**
+ * A form was sent in. The write itself is made by the host, so the values it just wrote are kept as coming from a form:
+ * without this a stranger\u0027s words read as ours.
+ */
+export function fromForm(tx: Tx, p: Record<string, unknown>): void {
+  ensureReviewTables(tx);
+  const type = p["type"],
+    recordId = p["recordId"];
+  if (typeof type !== "string" || !/^[a-z][a-z0-9_]*$/.test(type) || typeof recordId !== "string") return;
+  const written = tx
+    .all<{ field: string; hlc: string; actor: string }>(`SELECT field, hlc, actor FROM "rt_${type}__fm" WHERE id = ?`, recordId)
+    .map((r) => ({ field: r.field, actor: r.actor, at: parseHlc(r.hlc)?.ms ?? 0 }))
+    .filter((r) => r.actor.startsWith("svc_"));
+  const last = Math.max(0, ...written.map((r) => r.at));
+  for (const r of written.filter((w) => w.at >= last - 10_000)) {
+    tx.run("INSERT OR IGNORE INTO records_form_visits (type, id, at) VALUES (?, ?, ?)", type, recordId, r.at);
+    propose(tx, { type, recordId, field: r.field, source: { kind: "form", actor: "form", at: r.at } });
+  }
+}
 
 /** Fold a `record.value_proposed` event (the consumer in impl.ts calls this once per event). */
 export function propose(tx: Tx, p: Record<string, unknown>, now: () => number = Date.now): void {
@@ -481,9 +505,8 @@ export function createReviewHandlers(deps: RvDeps): ReviewHandlers {
           input.recordId,
           input.field,
         );
-        if (row) return { source: sourceOf(row) };
-        // No proposal on record: whoever the field clock names wrote it, and it counts.
-        let actor = "unknown";
+        // Whoever the field clock names wrote it last, and it counts.
+        let writer: string | undefined;
         let at = rec.updated_at;
         try {
           const c = tx.get<{ hlc: string; actor: string }>(
@@ -492,12 +515,16 @@ export function createReviewHandlers(deps: RvDeps): ReviewHandlers {
             input.field,
           );
           if (c) {
-            actor = c.actor;
+            writer = c.actor;
             at = parseHlc(c.hlc)?.ms ?? at;
           }
         } catch {
           /* no clock table yet */
         }
+        // The newest writer wins. A proposal stands until someone else writes after it (and after its review, which may put the value back).
+        if (row && (writer === undefined || writer === row.actor || at <= Math.max(row.at, row.reviewed_at ?? 0)))
+          return { source: sourceOf(row) };
+        const actor = writer ?? "unknown";
         return { source: { kind: kindOfActor(actor), actor, at, state: "counted" } };
       }),
 

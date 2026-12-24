@@ -457,6 +457,7 @@ function Body({ rt }: { rt: ShellRuntime }): ReactElement {
                 // choosing a row must not close the view the row just opened (a Journey is a view over the body); only the head's Home and the other views close it
                 onView={(next) => (next === "automations" ? setViewRaw(next) : setView(next))}
                 onHome={goHome}
+                atHome={view === "automations" && !openId && !overlayNow}
               />
             )}
             <View style={s.main}>
@@ -490,7 +491,7 @@ function PhoneList({ view, onView }: { view: StudioView; onView(next: StudioView
   return (
     <View style={s.phoneList} testID="automations-phone-list">
       {/* the same head as the sidebar's: what needs you, and the way to make the first automation (a phone with none had no next step) */}
-      <ListHead onHome={() => onView("automations")} />
+      <ListHead atHome onHome={() => onView("automations")} />
       <TextInput
         value={q}
         onChangeText={setQ}

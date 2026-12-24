@@ -5,6 +5,8 @@ import type { Handlers } from './handlers.ts';
 
 /** Served while the module is a stub and no example answer is wanted: every capability fails with a typed error carrying the trace id. */
 export const handlers: Handlers<HandlerCtx> = {
+  "computers.act.apply": async (ctx) => { throw new VyreErr(notImplemented("computers.act.apply", ctx.trace)); },
+  "computers.agent_tabs": async (ctx) => { throw new VyreErr(notImplemented("computers.agent_tabs", ctx.trace)); },
   "computers.browser.ask_signin": async (ctx) => { throw new VyreErr(notImplemented("computers.browser.ask_signin", ctx.trace)); },
   "computers.browser.give_back": async (ctx) => { throw new VyreErr(notImplemented("computers.browser.give_back", ctx.trace)); },
   "computers.browser.my_sign_ins": async (ctx) => { throw new VyreErr(notImplemented("computers.browser.my_sign_ins", ctx.trace)); },
@@ -25,7 +27,9 @@ export const handlers: Handlers<HandlerCtx> = {
   "computers.chrome.click": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.click", ctx.trace)); },
   "computers.chrome.console": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.console", ctx.trace)); },
   "computers.chrome.eval": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.eval", ctx.trace)); },
+  "computers.chrome.eval_net": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.eval_net", ctx.trace)); },
   "computers.chrome.fill": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.fill", ctx.trace)); },
+  "computers.chrome.held": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.held", ctx.trace)); },
   "computers.chrome.inspect": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.inspect", ctx.trace)); },
   "computers.chrome.net": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.net", ctx.trace)); },
   "computers.chrome.open": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.open", ctx.trace)); },
@@ -35,6 +39,8 @@ export const handlers: Handlers<HandlerCtx> = {
   "computers.chrome.screenshot": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.screenshot", ctx.trace)); },
   "computers.chrome.search": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.search", ctx.trace)); },
   "computers.chrome.send": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.send", ctx.trace)); },
+  "computers.chrome.send_delete": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.send_delete", ctx.trace)); },
+  "computers.chrome.send_pay": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.send_pay", ctx.trace)); },
   "computers.chrome.snapshot": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.snapshot", ctx.trace)); },
   "computers.chrome.sources": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.sources", ctx.trace)); },
   "computers.chrome.state": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.state", ctx.trace)); },

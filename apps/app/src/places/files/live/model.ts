@@ -155,7 +155,7 @@ export function summaryLine(rows: readonly LiveRow[]): string {
 
 /**
  * Who each mounted folder is shared with, read through access.shares_of. A folder the person may not read the shares of (an admin looking at a mount of someone else's) answers permission.no_grant, and
- * that never changes by asking again: the folder is remembered in `refused` and not asked about again for as long as the page lives (rc.45, Meier: 54 refusals in 17 minutes, one per mount per read).
+ * that never changes by asking again: the folder is remembered in `refused` and not asked about again for as long as the page lives (rc.45, Larkin: 54 refusals in 17 minutes, one per mount per read).
  * `null` for a folder whose shares are unknown, as before.
  */
 export async function readShares(

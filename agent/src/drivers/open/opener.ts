@@ -79,10 +79,12 @@ export interface SessionOpenerDeps {
   /** A device keeps a few sessions per driver; the host a few per person. Default "host". */
   placement?: PoolOptions["placement"];
   fetch?: Fetch;
+  /** True when the account is counted as free because it is a keyless server on this computer or its network (modules/engine/turn-cost.ts isPlan): its calls are then refused any address that is not private. */
+  freeAccount?(account: { keyless?: boolean; base?: string } | undefined): boolean;
   /** True when the person is on their own computer (loopback and private addresses allowed for a local or custom endpoint). Default: never. */
   own?(person: string): boolean;
   clock?: Clock;
-  api?: Pick<ApiDriverDeps, "summarize" | "retry" | "idleMs" | "maxSteps" | "random">;
+  api?: Pick<ApiDriverDeps, "summarize" | "retry" | "idleMs" | "random" | "store" | "reserve">;
   cli?: Pick<
     CliDriverDeps,
     | "system"
@@ -101,6 +103,8 @@ export interface SessionOpenerDeps {
   onUsed?(e: { spec: OpenerSpec; used: readonly Used[] }): void;
   /** Sign-in files a CLI refreshed during a turn, saved back to their Vault item by the host (fill-launcher.ts). Omitted: not saved. */
   saveSignin?: FillLauncherDeps["saveSignin"];
+  /** Keys reach a CLI engine at the sandbox's network edge, never in its environment (fill-launcher.ts keysAtEdge). Set only when `launcher` honours `spec.edge`. */
+  keysAtEdge?: boolean;
 }
 
 export interface SessionOpener {
@@ -131,6 +135,7 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
     asker: s.asker,
     where,
     traceId: s.traceId ?? s.turnId ?? s.threadId,
+    ...(s.threadId ? { threadId: s.threadId } : {}),
   });
   const used =
     (spec: OpenerSpec) =>
@@ -208,6 +213,7 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
         who: whoOf(spec),
         env: { [cred.env]: cred.handle, ...(native?.secrets ?? {}) },
         onUsed: used(spec),
+        ...(d.keysAtEdge ? { keysAtEdge: true } : {}),
         ...(d.saveSignin ? { saveSignin: d.saveSignin } : {}),
       });
       const driver = createCliDriver(CLI_ADAPTERS[id], {
@@ -229,7 +235,7 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
       // An address a person typed (local, custom) is reached only through the network guard (lib/net-guard.ts); a test that hands in its own fetch bypasses it.
       const guarded =
         (id === "local" || id === "custom") && !d.fetch
-          ? { fetch: createGuardedFetch({ own: d.own?.(spec.asker) ?? false }) as Fetch }
+          ? { fetch: createGuardedFetch({ own: d.own?.(spec.asker) ?? false, requirePrivate: () => d.freeAccount?.(spec.account) ?? false }) as Fetch }
           : d.fetch
             ? { fetch: d.fetch }
             : {};
@@ -274,6 +280,7 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
       who: { agentId: "model-list", asker, where, traceId: "0".repeat(32) },
       env: { [cred.env]: cred.handle },
       onUsed: used(spec),
+      ...(d.keysAtEdge ? { keysAtEdge: true } : {}),
       ...(d.saveSignin ? { saveSignin: d.saveSignin } : {}),
     });
     const cwd = d.cli?.workFolder?.(spec) ?? null;
@@ -298,7 +305,7 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
         accountRef: s.account.ref,
         model: s.agent.model ?? "",
         sandboxId: null,
-        mcpProfile: `${s.agent.id}|${s.asker}${s.tools === "none" ? "|none" : ""}${s.mode !== undefined ? `|mode:${s.mode}` : ""}${s.agent.effort !== undefined ? `|effort:${s.agent.effort}` : ""}`,
+        mcpProfile: `${s.agent.id}|${s.asker}${s.tools === "none" ? "|none" : ""}${s.mode !== undefined ? `|mode:${s.mode}` : ""}${s.agent.effort !== undefined ? `|effort:${s.agent.effort}` : ""}${s.builtinsOff?.length ? `|off:${s.builtinsOff.join(",")}` : ""}`,
       },
       threadId: s.threadId,
       person: s.asker,

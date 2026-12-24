@@ -62,7 +62,10 @@ test(
 
       // ---- a file
       const tree = await c(d, "files.tree", {});
-      const root = (tree.data.roots as Array<{ folderId?: string }>).find((r) => r.folderId)?.folderId;
+      // where everybody may read: what Bob read here stays with his chat, and he writes on a task others can open further down
+      const root = (tree.data.roots as Array<{ key: string; folderId?: string }>).find(
+        (r) => r.key === "shared_knowledge",
+      )?.folderId;
       const folder = (await c(d, "files.folder.create", { parentId: root, name: "Shared" })).data.folder.folderId;
       await share("folder", folder);
       const f = (await c(d, "files.create", { folderId: folder, name: "n.txt", content: { text: "start" } })).data.file

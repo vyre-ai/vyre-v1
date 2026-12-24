@@ -65,6 +65,7 @@ type Out = {
       threadId: string;
       channelId?: string;
     };
+    errorCode?: string;
   };
 };
 ```
@@ -95,6 +96,7 @@ type Out = {
       "costMicros": 1,
       "definitionVersion": 1,
       "endedAt": 1760000000000,
+      "errorCode": "example",
       "id": "run_a1b2c3",
       "keyUsed": "example",
       "kind": "automation",

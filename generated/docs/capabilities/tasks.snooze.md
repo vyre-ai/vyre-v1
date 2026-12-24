@@ -11,7 +11,7 @@ Snooze an open task until a time; null clears the snooze
 | Grant level | use |
 | Risk | medium |
 | Resource | task (/taskId) |
-| Gate | none |
+| Gate | authority (rules) when tasks.puts_off(input) |
 | Idempotency | natural |
 | Offline | queue |
 | Audit | none |
@@ -39,6 +39,8 @@ type Out = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -147,6 +149,7 @@ type Out = {
         "code": "hand",
         "why": "example"
       },
+      "askThreadId": "example",
       "assigned": {
         "id": "usr_a1b2c3",
         "kind": "person"
@@ -164,6 +167,7 @@ type Out = {
       "dependsOn": [
         "tsk_a1b2c3"
       ],
+      "digest": "example",
       "doneWhen": {
         "key": "example",
         "kind": "vault_item"

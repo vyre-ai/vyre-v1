@@ -1,6 +1,6 @@
 # hooks.allow_always
 
-Always allow: from now on this hook lets the same kind of act (the one its newest stop in this chat was about) go by, in its own scope, and keeps guarding the rest. A person presses it, where they may change the hook
+Always allow: from now on this hook lets the act on the stop line you name go by, for everyone that line names, and keeps guarding the rest. Only for an email, a text, a link, a file or one exact command that the line shows in full. A person presses it, where they may change the hook
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@ Always allow: from now on this hook lets the same kind of act (the one its newes
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | none |
 | Offline | online |
 | Audit | always |

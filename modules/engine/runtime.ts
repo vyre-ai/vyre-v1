@@ -1,6 +1,10 @@
 // The engine runtime on a booted daemon (P-L2_23): built the first time a handler or the periodic job runs with the module's database, bound so the control handlers reach it, and told
 // to recover the threads a dead host left mid-turn. Everything it needs from outside arrives through `EngineHostSeam` (host/src/seams/engine.ts): a way to call capabilities as a
 // person, and the opener of real sessions. The turn engine itself stays in agent/src/turn-engine and knows nothing about modules.
+import { sayLicense } from "./license-line.ts";
+import { OWNER_LEFT } from "../../lib/agent-home.ts";
+import { withToolLimits } from "./tool-limits.ts";
+import { sqlReplyOutbox } from "./reply-outbox.ts";
 import { checkpointTurn, pointWanted } from "./checkpoints.ts";
 import { turnMayStart } from "./rewind-gate.ts";
 import path from "node:path";
@@ -20,17 +24,24 @@ import type {
 import { open } from "./handlers/control.ts";
 import { PROVIDER_DEFAULT_WORDS } from "./handlers/extra/config.ts";
 import { BRIDGE_PREFIX, bindBridge, createBridge } from "./handlers/bridge.ts";
+import { shellReachesInternet } from "./shell-internet.ts";
 import { screenAnswer, settleAnswer } from "./answer-audience.ts";
 import { ANSWER_HELD } from "../../agent/src/turn-engine/engine.ts";
 import { clearReads } from "../../host/src/seams/answer-reads.ts";
 import { createCrewWatcher } from "./crew-watch.ts";
 import { createNodeMirror } from "./node-mirror.ts";
+import { firstTryOf } from "./first-try.ts";
+import { dropStopCards, raiseBrakeAsk, unaskedStops } from "./handlers/brake-ask.ts";
+import { raiseCheckpointAsk, rememberAsk } from "./handlers/checkpoint.ts";
+import { dueAgain } from "./key-back.ts";
+import { bindHeldNotes } from "./held-notes.ts";
+import { bindScriptHost } from "./script-host.ts";
 import { activeSubNodes } from "./sub-nodes.ts";
 import { createSpendGate, holdOff } from "./spend-hold.ts";
 import { bindSubagentGate } from "../../agent/src/tools/hooks.ts";
 import { nameTag, nodeNoteBody } from "../../lib/helper-result.ts";
 import { UNNAMED_AGENT, agentDisplay } from "./agent-names.ts";
-import { createBackground } from "./background.ts";
+import { createBackground, helpersWake } from "./background.ts";
 import { backgroundLine } from "./own-subagents.ts";
 import type { StreamEvent } from "./handlers/bridge.ts";
 import type { Invoke } from "../../host/src/invoke.ts";
@@ -39,14 +50,21 @@ import { recordToolUse, topTools } from "./tool-use.ts";
 import { buildNodeOpener, buildOpener, roleBlocks } from "./session.ts";
 import { remoteLauncher, routed, waitsForComputer } from "./node-turns.ts";
 import { bindRelay } from "./relay.ts";
-import { finishRoutineRun } from "./handlers/routine-run.ts";
+import { finishRoutineRun, routineRunOf, settleRoutineRuns } from "./handlers/routine-run.ts";
 import { withHeldNotes } from "./held-notes.ts";
 import { DEVICE_WAIT_LINE, DEVICE_WAIT_STEP, SLEPT_WAIT_LINE } from "./device-turns.ts";
 import type { NodeRelay } from "./node-turns.ts";
 import { withRecall } from "./recall.ts";
+import { teamKnows } from "./team-knows.ts";
 import { withAudienceReset } from "./audience-reset.ts";
 import { withChatSettings } from "./chat-settings.ts";
 import { withSpaceKeyTurns } from "./space-key-turns.ts";
+import { withSpaceRule } from "./space-rule.ts";
+import { pauseStop, withStop } from "./ai-pause.ts";
+import type { StopNow } from "./ai-pause.ts";
+import { pausedState } from "./handlers/spend.ts";
+import { withAgentLimit } from "./agent-limit.ts";
+import { readRule } from "./handlers/extra/config.ts";
 import { createLimitSwitch } from "./switch-on-limit.ts";
 import { createModelSwitch } from "./model-switch.ts";
 import { afterChatTurn } from "./first-model.ts";
@@ -63,11 +81,21 @@ import { createRoller } from "./rollover.ts";
 import { forgetPlacement, placementOf } from "./placement-cache.ts";
 import { noModelWords } from "./model-fallback.ts";
 import { linkReply } from "./handlers/extra/reply-info.ts";
-import { costOf } from "./turn-cost.ts";
+import { costOf, isPlan, resolveLocalBase, unlistedMicros } from "./turn-cost.ts";
 import { workFolder } from "./sandbox.ts";
 import { createCompactor, withCompaction } from "./compact.ts";
 import type { Compactor } from "./compact.ts";
-import { keepEvery, keepsSession, resumeId, saveResumeId } from "./cli-sessions.ts";
+import {
+  generationOf,
+  keepEvery,
+  keepsSession,
+  logStore,
+  onConversationErased,
+  onMessageChanged,
+  onThreadReload,
+  resumeId,
+  saveResumeId,
+} from "./cli-sessions.ts";
 import { recordAccountLimits } from "./handlers/usage.ts";
 import { chaptersAfterTurn } from "./chapters-after.ts";
 import { learnAfterTurn, titleAfterTurn } from "./learn.ts";
@@ -116,8 +144,14 @@ import type { Db, EngineCtx } from "./projections.ts";
 export interface EngineHostSeam {
   /** 'host:<space>' for the lease. */
   holder: string;
+  /** True when this host has the license rule (host/src/seams/engine.ts sets it). */
+  licensed?: boolean;
   /** Call a capability. `as` is the person it runs for (the asker, the payer); omitted is the host's own service principal. */
-  call(cap: string, input: unknown, as?: string): Promise<unknown>;
+  call(cap: string, input: unknown, as?: string, into?: string): Promise<unknown>;
+  /** The sensitivity label access keeps for a chat (host/src/seams/chat-label.ts); undefined when none was set. */
+  chatLabel?(threadId: string): string | undefined;
+  /** Somebody in this chat who may use this agent that sits in it (host/src/seams/agent-beside.ts); undefined when there is nobody left. */
+  agentPersonIn?(threadId: string, agentId: string): string | undefined;
   /** The real session opener. A daemon passes the host's `session` ports instead and the module builds it; a test passes a scripted one here. */
   openSession?: OpenSession;
   /** Told the API tool set when it is built (a measurement hands a real driver the engine's own tool context). */
@@ -168,6 +202,10 @@ export interface EngineHostSeam {
     action: { perm: string | null; level: "view" | "use" | "edit" | "manage" },
     resource: { type: string; id: string | null },
   ): boolean;
+  /** May every one of these people read this chat or channel, by the chat's own rule? Absent: nobody is known to. */
+  readsChat?(people: readonly string[], chat: { type: string; id: string | null }): boolean;
+  /** Every active person of the company, for the same check. Absent: a chat the whole company reads counts as closed. */
+  everyone?(): readonly string[];
   /** The skills the turn context indexes and loads a focus skill from. Default: the skills module's loader (skills.list and skills.load as the asker), with the built-ins on disk when it cannot answer. */
   skills?: import("./context.ts").SkillsPort;
   /** Live turn events (text as it is written, the end, the message it became) for the host to put on the live socket. */
@@ -201,9 +239,11 @@ interface ResolveOut {
   allowed: boolean;
   itemId?: string;
   fellBack?: boolean;
+  needsYes?: boolean;
   via?: ResolvedAccount["via"];
   cappedFrom?: string;
-  modelFallback?: { from: string; to?: string };
+  modelFallback?: { from: string; to?: string; why?: "full" };
+  useModel?: string;
 }
 
 /** The provider a driver belongs to, for the session spec; the CLI engines run their vendor's models. */
@@ -318,6 +358,10 @@ export function sandboxPlan(): Promise<SandboxPlan> {
   return Promise.reject(new Error("no sandbox is set up on this computer"));
 }
 
+/** The resolver's refusal says which rule stops it, in a sentence of its own about this Space; anything else reads as the usual words. */
+const ownWords = (m: unknown): string =>
+  typeof m === "string" && m.startsWith("This Space") ? m : PROVIDER_DEFAULT_WORDS;
+
 export async function resolveOne(
   h: Pick<EngineHostSeam, "call" | "log">,
   q: AccountQuery,
@@ -334,13 +378,16 @@ export async function resolveOne(
         ...(q.stepKey ? { stepKey: q.stepKey } : {}),
         ...(q.unavailable?.length ? { unavailable: [...q.unavailable] } : {}),
         ...(q.kind ? { kind: q.kind } : {}),
+        ...(q.mayAsk ? { mayAsk: true } : {}),
       },
       q.askerId,
     )
     .catch((e: unknown) => {
       const err = (e as { error?: { code?: unknown; details?: { reason?: unknown } } } | null)?.error;
       if (err?.code === "permission.provider_label" && err.details?.reason === "policy_model")
-        throw Object.assign(new Error(PROVIDER_DEFAULT_WORDS), { code: "engine.policy_model" });
+        throw Object.assign(new Error(ownWords((err as { message?: unknown }).message)), {
+          code: "engine.policy_model",
+        });
       throw e;
     })) as ResolveOut;
   if (res.why === "no_model")
@@ -382,6 +429,7 @@ export async function resolveOne(
     ...(row.mine ? {} : { shared: true }),
     ...(res.itemId ? { itemId: res.itemId } : {}),
     ...(res.fellBack ? { fellBack: true } : {}),
+    ...(res.needsYes ? { needsYes: true } : {}),
     ...(res.via ? { via: res.via } : {}),
     ...(res.cappedFrom ? { cappedFrom: res.cappedFrom } : {}),
     ...(row.base ? { base: row.base } : {}),
@@ -389,16 +437,28 @@ export async function resolveOne(
     ...(row.spaceKey ? { spaceKey: true } : {}),
     ...(res.modelFallback ? { modelFallback: res.modelFallback } : {}),
     ...(res.model ? { model: res.model } : {}),
+    ...(res.useModel ? { useModel: res.useModel } : {}),
   };
 }
 
 /** An account whose engine can run on this computer: the pick, or another account of the person when the pick's program is not installed (runnable-account.ts). */
-function runnableAccount(h: EngineHostSeam): (q: AccountQuery) => Promise<ResolvedAccount | null> {
+function runnableAccount(
+  h: EngineHostSeam,
+  db: Db,
+  placement: (threadId: string, agentId: string, asker: string) => Promise<string | undefined>,
+): (q: AccountQuery) => Promise<ResolvedAccount | null> {
   // On a Space server a person's own account pays only while the server holds their key (locked-account.ts); the next account answers otherwise, said in the chat.
   const resolve = skipLocked({
     resolve: (q) => resolveOne(h, q),
     ...(h.keyHeld ? { held: h.keyHeld } : {}),
-    onDevice: async (q) => (await placementNow(q.threadId, q.agentId, q.askerId)) === "device",
+    asked: (q, ref) =>
+      db.all(
+        "SELECT 1 AS x FROM engine_unblock WHERE thread_id = ? AND agent_id = ? AND paid_ref = ?",
+        q.threadId,
+        q.agentId,
+        ref,
+      ).length > 0,
+    onDevice: async (q) => (await placement(q.threadId, q.agentId, q.askerId)) === "device",
     ...(h.postAs ? { postAs: h.postAs } : {}),
     ...(h.log ? { log: h.log } : {}),
   });
@@ -434,6 +494,7 @@ async function unblock(h: EngineHostSeam, db: Db, info: NoAccountInfo): Promise<
       title: NO_ACCOUNT_TITLE,
       summary: "So your agent can answer.",
       assigned: { kind: "person", id: info.asker },
+      notes: { "person.only": "1" },
       source: { kind: "chat", id: info.threadId },
       idempotencyKey: key,
     },
@@ -458,13 +519,16 @@ async function unblock(h: EngineHostSeam, db: Db, info: NoAccountInfo): Promise<
 export async function closeNoAccountTasks(db: Db): Promise<string[]> {
   const h = host;
   if (!h) return [];
-  const listed = (await h.call("tasks.list", {
-    scope: "all",
-    kinds: ["unblock"],
-    states: ["todo", "doing"],
-    limit: 200,
-  })) as { tasks?: Array<{ id: string; title: string; assigned?: { kind?: string; id?: string } }> };
-  const mine = (listed.tasks ?? []).filter(
+  type Open = { id: string; title: string; assigned?: { kind?: string; id?: string } };
+  const open: Open[] = [];
+  let cursor: string | undefined;
+  do {
+    const ask = { scope: "all", kinds: ["unblock"], states: ["todo", "doing"], limit: 200, ...(cursor ? { cursor } : {}) };
+    const page = (await h.call("tasks.list", ask)) as { tasks?: Open[]; next?: string };
+    open.push(...(page.tasks ?? []));
+    cursor = page.next;
+  } while (cursor);
+  const mine = open.filter(
     (t) => NO_ACCOUNT_TITLES.has(t.title) && t.assigned?.kind === "person" && typeof t.assigned.id === "string",
   );
   const usable = new Map<string, boolean>();
@@ -507,8 +571,13 @@ async function askToPay(h: EngineHostSeam, db: Db, q: AccountQuery, to: Resolved
     {
       kind: "unblock",
       title: `Use ${name}?`,
-      summary: `The account this chat runs on is out for now. ${name} could answer, and it bills for what it uses. Mark this done to let it, for this chat.`,
-      assigned: { kind: "person", id: q.askerId },
+      summary: to.needsYes
+        ? `${name} is your paid key, and you have not chosen it for this. It bills for what it uses. Mark this done to let it answer, for this chat.`
+        : h.keyHeld && !h.keyHeld(to.payer)
+          ? `Your sign-ins are closed on this server. ${name} could answer, and it bills for what it uses. Mark this done to let it, for this chat, or sign in again and your own account answers.`
+          : `The account this chat runs on is out for now. ${name} could answer, and it bills for what it uses. Mark this done to let it, for this chat.`,
+      assigned: { kind: "person", id: to.payer },
+      notes: { "person.only": "1" },
       source: { kind: "chat", id: q.threadId },
       idempotencyKey: `paid-fallback:${q.threadId}:${q.agentId}:${to.ref}`,
     },
@@ -521,26 +590,30 @@ async function askToPay(h: EngineHostSeam, db: Db, q: AccountQuery, to: Resolved
       taskId,
       q.threadId,
       q.agentId,
-      q.askerId,
+      to.payer,
       (h.now ?? Date.now)(),
       to.ref,
     );
 }
 
 /** The turn's usage against the spend limits, at what it really cost (turn-cost.ts): a sign-in is in its plan (0), an API key turn is the provider's price or the list price, an unknown price is 0. */
-export function costMicrosOf(turn: Readonly<TurnRow>, account: ResolvedAccount | null): number {
+export function costMicrosOf(turn: Readonly<TurnRow>, account: ResolvedAccount | null, local = false): number {
   const i = turn.info;
-  return (
-    costOf({
-      model: turn.model ?? "",
-      tokensIn: turn.tokensIn,
-      tokensOut: turn.tokensOut,
-      ...(account ? { driver: account.driver, provider: account.provider, accountKind: account.kind } : {}),
-      ...(i?.cacheReadTokens !== undefined ? { cacheReadTokens: i.cacheReadTokens } : {}),
-      ...(i?.cacheWriteTokens !== undefined ? { cacheWriteTokens: i.cacheWriteTokens } : {}),
-      ...(i?.costUsd !== undefined ? { costUsd: i.costUsd } : {}),
-    }).micros ?? 0
-  );
+  // a plan, a flat plan (OpenCode Go) or a keyless local server is not money, whatever the Details estimate for it
+  if (isPlan(account ?? undefined) || local) return 0;
+  const priced = costOf({
+    model: turn.model ?? "",
+    tokensIn: turn.tokensIn,
+    tokensOut: turn.tokensOut,
+    ...(account ? { driver: account.driver, provider: account.provider, accountKind: account.kind } : {}),
+    ...(i?.cacheReadTokens !== undefined ? { cacheReadTokens: i.cacheReadTokens } : {}),
+    ...(i?.cacheWriteTokens !== undefined ? { cacheWriteTokens: i.cacheWriteTokens } : {}),
+    ...(i?.costUsd !== undefined ? { costUsd: i.costUsd } : {}),
+    ...(turn.startedAt ? { at: turn.startedAt } : {}),
+  }).micros;
+  if (priced !== undefined) return priced;
+  // no price and no reported cost: a plan, a flat plan or a local server costs nothing, but anything else (an unlisted model on a key, an account whose kind is not known) is the provider's dearest listed price on the usage
+  return unlistedMicros(account?.provider, turn.tokensIn, turn.tokensOut);
 }
 
 /** What a turn whose model nothing named ran on: the engine's own default, said so, never "unknown". */
@@ -555,13 +628,20 @@ function defaultModelLabel(a: ResolvedAccount | null): string {
 
 async function meter(h: EngineHostSeam, turn: Readonly<TurnRow>, account: ResolvedAccount | null): Promise<void> {
   if (turn.tokensIn + turn.tokensOut === 0) return;
+  // a keyless server given by name: free only if it answers with private addresses
+  const local =
+    account?.keyless === true &&
+    (await resolveLocalBase(account.base, {
+      now: h.now?.(),
+      ...(h.session?.resolveHost ? { resolve: (n: string) => h.session!.resolveHost!(n) } : {}),
+    }));
   await h.call(
     "engine.turn.record_usage",
     {
       turnId: turn.id,
       tokensIn: turn.tokensIn,
       tokensOut: turn.tokensOut,
-      costMicros: costMicrosOf(turn, account),
+      costMicros: costMicrosOf(turn, account, local),
       model: turn.model ?? defaultModelLabel(account),
       ...(account?.itemId ? { itemId: account.itemId } : {}),
     },
@@ -573,6 +653,8 @@ async function meter(h: EngineHostSeam, turn: Readonly<TurnRow>, account: Resolv
 export interface CompleteIn {
   /** The request runs on the person's own computer (their chats run there): the opener starts its engine process there. */ onDevice?: boolean;
   account: ResolvedAccount;
+  /** The chats whose words are in the prompt (space-rule.ts). Left out: refused under a label rule. */
+  chats?: readonly string[] | undefined;
   system?: string;
   prompt: string;
   model?: string;
@@ -597,7 +679,7 @@ export const bindCompleter = (c: typeof completer): void => {
 /** The room digest's one request: the account is one the asker can run on, and the request runs as them (their key is taken from their Vault for it). */
 async function digestComplete(
   call: (cap: string, input: unknown, as?: string) => Promise<unknown>,
-  i: { asker: string; accountRef: string; model?: string; system: string; prompt: string },
+  i: { asker: string; accountRef: string; model?: string; system: string; prompt: string; chats: readonly string[] },
 ): Promise<{ text: string }> {
   const run = completer;
   if (!run) throw new Error("The engine is not running on this host.");
@@ -630,6 +712,7 @@ async function digestComplete(
   const out = await run({
     account,
     prompt: i.prompt,
+    chats: i.chats,
     system: i.system,
     agentId: "room-digest",
     ...(i.model ? { model: i.model } : {}),
@@ -657,6 +740,7 @@ async function oneShot(openSession: OpenSession, i: CompleteIn, now: () => numbe
     turnId: `trn_${n.toString(36)}`,
     traceId: "0".repeat(32),
     account: i.account,
+    ...(i.chats ? { chats: i.chats } : {}),
     tools: "none",
     lean: true,
     ...(i.onDevice ? { onDevice: true } : {}),
@@ -687,7 +771,7 @@ async function oneShot(openSession: OpenSession, i: CompleteIn, now: () => numbe
       else if (ev.type === "usage") {
         tokensIn += ev.inputTokens;
         tokensOut += ev.outputTokens;
-      } else if (ev.type === "error") throw new Error(`${ev.code}: ${ev.message}`);
+      } else if (ev.type === "error") throw Object.assign(new Error(`${ev.code}: ${ev.message}`), { code: ev.code });
       else if (ev.type === "done") break;
     }
   } finally {
@@ -826,6 +910,8 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       if (keepsSession(k)) saveResumeId(ctx.db, k, id, now0());
     },
     keep: (threadId: string) => keepEvery(ctx.db, threadId),
+    // an API key session's own log, so it goes on after a restart (agent/src/engine/store.ts)
+    log: logStore(ctx.db, now0),
   };
   // the Space's internet setting, read as each engine process starts, and where the process went (the turn's details, and the audit log for a refusal)
   const egress = {
@@ -854,9 +940,12 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       (threadId, agentId, reason) => void endCliTurn?.(threadId, agentId, reason),
     ),
   );
+  // "Pause all AI", read from the saved row each time, so it holds from the moment it is pressed
+  const stop: StopNow = () => pauseStop(pausedState(ctx));
   const opener = host.openSession
     ? null
     : buildOpener({
+        stop,
         background,
         sessions,
         egress,
@@ -866,6 +955,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         ...(apiTools ? { apiTools } : {}),
         session: host.session as EngineSessionPorts,
         call: h.call,
+        ...(h.log ? { log: h.log } : {}),
         ...(host.sandbox ? { sandbox: host.sandbox } : {}),
         ...(host.cli?.command ? { cliCommand: host.cli.command } : {}),
         ...(cliProbeOf(host) ? { cliProbe: cliProbeOf(host) as NodeCliProbe } : {}),
@@ -896,6 +986,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
   const nodeOpeners = new Map<string, ReturnType<typeof buildNodeOpener>>();
   // a test's stand-in network for the API drivers (engineCli.apiFetch) reaches a turn on one of the person's servers too, as it does a turn on the Space; absent, the real network
   const openerHost = {
+    stop,
     ...(h.own ? { own: h.own } : {}),
     ...(apiTools ? { apiTools } : {}),
     ...(host.cli?.apiFetch ? { apiFetch: host.cli.apiFetch } : {}),
@@ -965,7 +1056,19 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       }),
     );
   };
-  const openSession =
+  // what the team knows, read as the agent in its chat so it gets no more than everyone in that chat may read; without the door there is no lookup
+  const teamLookup = teamKnows(async (cap, input, who) => {
+    if (!h.invoke || !h.space) return {};
+    const r = await h.invoke(cap, input, {
+      space: h.space,
+      principal: { kind: "agent", id: who.agentId },
+      actingFor: who.asker,
+      origin: "engine",
+      thread: who.threadId,
+    });
+    return r.status === "ok" ? r.output : {};
+  }, async (agentId, asker) => ((await h.call("agents.get", { agentId }, asker)) as { agent: { toolsAllowed?: string[]; toolsDenied?: string[] } }).agent);
+  const bareOpen =
     host.session && h.nodes && !host.openSession
       ? routed(baseOpen, {
           call: h.call,
@@ -997,6 +1100,15 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
             }),
         })
       : baseOpen;
+  // the Space's AI rule, at the last moment, wrapped once around the one opener: a chat, a background job, a step and a summary all pass it
+  const openSession = withSpaceRule(withStop(withAgentLimit(bareOpen, h.call), stop), {
+    rule: () => readRule(ctx.db as never),
+    // a host that cannot read labels refuses under a label rule, never lets the chat through
+    labelOf: async (threadId) => {
+      if (!h.chatLabel) throw new Error("this host cannot read chat labels");
+      return h.chatLabel(threadId);
+    },
+  });
   // a Claude Code or Codex chat gets the agent's skills in its own work folder (person/thread/agent) before every turn, so one added mid-chat reaches a running engine (the opener wrote them as it started)
   const skillsDir = host.sandbox?.dataDir ?? host.dataDir;
   const nativeSkills = (o: OpenSession): OpenSession =>
@@ -1059,8 +1171,10 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
           ...(h.log ? { log: h.log } : {}),
         })
       : o;
+  let stopping = false; // from here a turn whose session ends was cut by the stop, not finished (turn-engine stopping)
   closeOpener = opener
     ? async () => {
+        stopping = true;
         await opener.close();
         await Promise.all([...nodeOpeners.values()].map((o) => o.close()));
       }
@@ -1089,10 +1203,22 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         });
       }
     };
+    const audienceDeps = () => ({
+      call: h.call,
+      mayAll: h.mayAll!,
+      ...(h.readsChat ? { readsChat: h.readsChat } : {}),
+      ...(h.everyone ? { everyone: h.everyone } : {}),
+      ...(h.postAs ? { postAs: (agentId: string, post: unknown) => h.postAs!(agentId, post as never) } : {}),
+      newId: () => BRIDGE_PREFIX + mintEngineId("b", now()).slice(2),
+    });
     const bridge = h.postAs
       ? createBridge({
+          ...(h.mayAll ? { screenWords: (q) => screenAnswer(audienceDeps(), { ...q, keep: true }) } : {}),
           postAs: h.postAs,
+          ruleLine: (threadId, body) => h.call("chat.rule_line", { threadId, body }),
+          licenseLine: (threadId, at) => sayLicense(h.call, threadId, at),
           now,
+          outbox: sqlReplyOutbox(ctx.db, now),
           stream: (e) => {
             if (e.kind === "final" && e.messageId) linkPosted(e);
             // what a subagent said and used is for its record only: it never reaches the live view
@@ -1105,10 +1231,21 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
           },
           ...(h.log ? { log: { warn: h.log } } : {}),
           callAs: (cap, input, person) => h.call(cap, input, person),
+          shellOnline: (turn) =>
+            shellReachesInternet(
+              {
+                rule: () => spaceRule(h.call),
+                sandbox: async () => (await sandboxPlan()).sandbox.kind,
+                placement: async (q) => (await h.call("engine.placement.decide", { threadId: q.threadId, agentId: q.agentId, kind: "message" }, q.asker)) as { placement?: string; nodeId?: string },
+              },
+              turn,
+            ),
         })
       : null;
     // The turn context is built as the asker before each turn (modules/engine/context.ts); what the agent waits on is read off the engine once it exists.
     let running: TurnEngine | null = null;
+    // whose key was away while their work waited (key-back.ts)
+    const closed = new Set<string>();
     // a chat whose window is nearly full starts a fresh session at the end of a turn (rollover.ts); the account a turn ran on is told at its end (onTurnEnd below)
     const roller = createRoller({
       db: ctx.db,
@@ -1147,9 +1284,10 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         })(),
       ],
     });
+    const asking = runnableAccount(h, ctx.db, placementNow);
     const limitSwitch = createLimitSwitch({
       call: h.call,
-      accountFor: runnableAccount(h),
+      accountFor: (q) => asking({ ...q, mayAsk: true }),
       now,
       ...(h.postAs ? { postAs: h.postAs } : {}),
       ...(h.log ? { log: h.log } : {}),
@@ -1179,18 +1317,27 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
     const modelSwitch = createModelSwitch({
       call: h.call,
       db: ctx.db,
-      accountFor: runnableAccount(h),
+      accountFor: runnableAccount(h, ctx.db, placementNow),
       now,
       ...(h.postAs ? { postAs: h.postAs } : {}),
       ...(h.log ? { log: h.log } : {}),
     });
     // every turn is also a node of the Run tree (node-mirror.ts); it never holds a turn up
-    const mirror = createNodeMirror({ call: h.call, nameOf, ...(h.log ? { log: h.log } : {}) });
+    const mirror = createNodeMirror({
+      call: h.call,
+      nameOf,
+      runOf: (threadId, qseq) => routineRunOf(ctx, threadId, qseq),
+      firstTry: (turnId) => firstTryOf(ctx.db, turnId),
+      ...(h.log ? { log: h.log } : {}),
+    });
     mirrorRef = mirror;
     const engine = createTurnEngine({
+      // the same thing asked over and over with nobody writing is slowed, then stopped and said (agent/src/turn-engine/brake.ts)
+      brake: "on",
       hooks: hooksPort,
       holder: `${h.holder}:${mintId("b").slice(2)}`,
       family: h.holder,
+      stopping: () => stopping,
       // a checkpoint of the agent's work folder as each CLI turn starts, for Rewind (checkpoints.ts)
       ...(h.dataDir
         ? {
@@ -1242,7 +1389,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
                   withCompaction(
                     withTranscript(
                       withRecall(
-                        withAudienceReset(bridge ? bridge.tap(openSession) : openSession, {
+                        withAudienceReset(withToolLimits(bridge ? bridge.tap(openSession) : openSession, h.call), {
                           db: ctx.db,
                           call: h.call,
                           now,
@@ -1250,6 +1397,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
                           ...(h.log ? { log: h.log } : {}),
                         }),
                         h.call,
+                        teamLookup,
                       ),
                       h.call,
                       now,
@@ -1273,9 +1421,10 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         ),
       ),
       now,
-      queue: sqlQueue(ctx.db),
+      queue: sqlQueue(ctx.db, now),
       leases: sqlLeases(ctx.db),
       messages: sqlMessages(ctx.db, now),
+      ...(ctx.db.batch ? { atomic: ctx.db.batch } : {}),
       waits: sqlWaits(ctx.db),
       journal: sqlJournal(ctx.db, now),
       onUsage: (turn) => void mirror.usage(turn),
@@ -1331,6 +1480,12 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
           }
         }
       },
+      generationOf: (threadId, agentId) => generationOf(ctx.db, { threadId, agentId }),
+      // a turn parked at its ceiling: one question to the person it runs for, whose answer lets it go on (handlers/checkpoint.ts)
+      onCheckpoint: async (turn) => {
+        const name = (await nameOf(turn.agentId).catch(() => undefined)) ?? "The agent"; // standard-ok: best effort by design: what failed is already handled, the comment says how
+        await raiseCheckpointAsk(h.call, turn, name, mirror.nodeFor(turn.id), (a) => rememberAsk(ctx.db, a, now()));
+      },
       onTurnEnd: (turn, account) => {
         if (account && turn.model) {
           try {
@@ -1356,15 +1511,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
               asker: string;
               reply: string;
             }) => {
-              const s = await screenAnswer(
-                {
-                  call: h.call,
-                  mayAll: h.mayAll!,
-                  ...(h.postAs ? { postAs: (agentId, post) => h.postAs!(agentId, post as never) } : {}),
-                  newId: () => BRIDGE_PREFIX + mintEngineId("b", now()).slice(2),
-                },
-                q,
-              ).catch((e: unknown) => {
+              const s = await screenAnswer(audienceDeps(), q).catch((e: unknown) => {
                 settleAnswer(q.turnId, { body: ANSWER_HELD, withheld: true });
                 throw e;
               });
@@ -1396,14 +1543,18 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         : {}),
     });
     running = engine;
-    wakeAgent = (threadId, agentId, asker) => {
-      engine.wake(threadId, agentId, { from: asker });
-    };
+    wakeAgent = helpersWake(engine);
     // A turn parked because the person's Vault is locked runs once when this host holds their key (the Unlock a person presses lands here): one look at the keys every few seconds, no turn is started to find out.
     if (h.keyOpen ?? h.keyHeld) {
       const held = (h.keyOpen ?? h.keyHeld)!;
       const timer = setInterval(() => {
         for (const p of engine.parkedLocked()) if (held(p.asker)) engine.resumeLocked(p.asker);
+        // signing in also starts what waits for a full plan or for a yes to a paid key, without waiting for its hour
+        const back = dueAgain(ctx.db, held, closed, ctx.now());
+        if (!back.length) return;
+        const failed = (e: unknown): void => void h.log?.("waiting work could not start after a sign-in", { error: e instanceof Error ? e.message : String(e) });
+        void wakeHeld(ctx, engine, ctx.now()).catch(failed);
+        for (const personId of back) void h.call("goals.key_back", { personId }).catch(failed);
       }, 5_000);
       timer.unref?.();
       closeUnlockWatch?.();
@@ -1453,6 +1604,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
               code: ev.code,
               ...(ev.message ? { message: ev.message.slice(0, 500) } : {}),
               ...(ev.resetsAt !== undefined ? { resetsAt: ev.resetsAt } : {}),
+              ...(ev.waits !== undefined ? { waits: ev.waits } : {}),
             }
           : {}),
         // why a cancelled turn was stopped travels to the kernel event, so its readers can tell a person's Stop from a daemon stopping (reason closing): the terminal interrupts only the first
@@ -1462,7 +1614,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       };
       if (phase === "completed" || phase === "failed" || phase === "cancelled") holdOff(turn.threadId, turn.agentId);
       void mirror.turn(turn, phase, {
-        ...(ev.type === "turn.failed" ? { code: ev.code, message: ev.message } : {}),
+        ...(ev.type === "turn.failed" ? { code: ev.code, message: ev.message, waits: ev.waits } : {}),
         ...(ev.type === "turn.cancelled" && typeof ev.reason === "string" ? { reason: ev.reason } : {}),
         ...(ev.type === "turn.waiting" && "taskId" in ev
           ? { taskId: ev.taskId, ...(ev.runId ? { runId: ev.runId } : {}), ...(ev.tool ? { tool: ev.tool } : {}) }
@@ -1501,6 +1653,12 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         }
       }
     });
+    // one question to the person a stopped wake was for (handlers/brake-ask.ts)
+    const sayStopped = (stop: Parameters<typeof raiseBrakeAsk>[1]): void =>
+      void (async () => {
+        const name = (await nameOf(stop.agentId).catch(() => undefined)) ?? "The agent"; // standard-ok: best effort by design: the question still goes out, without the name
+        await raiseBrakeAsk(h.call, stop, name, (a) => rememberAsk(ctx.db, a, now()));
+      })().catch((e: unknown) => h.log?.("a stopped agent was not told to anyone", { threadId: stop.threadId, error: e instanceof Error ? e.message : String(e) }));
     engine.subscribe((ev) => {
       if (ev.type === "agent.handoff" && ev.to === "device") {
         if (waitingFor.has(ev.threadId)) return;
@@ -1516,6 +1674,19 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
             { state: "device_wait", text: DEVICE_WAIT_LINE, threadId: ev.threadId },
           );
         return;
+      }
+      if (ev.type === "wake.braked") {
+        h.log?.(ev.applied ? "a repeated wake-up was held back" : "a repeated wake-up would have been held back", { ...ev });
+        // stopped, and the first stopped one: the person it was for reads it once (handlers/brake-ask.ts)
+        if (ev.applied && ev.first) sayStopped({ ...ev, times: ev.times! });
+        return;
+      }
+      if (ev.type === "turn.started") {
+        const turn = engine.turns().find((t) => t.id === ev.turnId);
+        if (turn)
+          void dropStopCards(h.call, ctx.db, turn.threadId, turn.agentId, turn.qseq).catch((e: unknown) =>
+            h.log?.("an old stop card was not taken back", { threadId: turn.threadId, error: e instanceof Error ? e.message : String(e) }),
+          );
       }
       if (ev.type === "routine.folded") {
         // the run's row is written right after wake() returns, and the fold can be said before that: finish it on a later turn of the loop, and once more if the row was not there yet
@@ -1624,6 +1795,8 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
               phase: "cancelled",
               qseq: ev.qseq ?? 0,
               asker: ev.asker,
+              ...(ev.reason ? { reason: ev.reason } : {}),
+              ...(ev.stoppedBy ? { stoppedBy: ev.stoppedBy } : {}),
             },
             ev.asker,
           )
@@ -1642,6 +1815,12 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         (ev.type === "turn.waiting" && ev.reason === "approval")
       )
         report(ev.turnId, ev);
+      // a goal check-in refused because the sign-in was closed is not a queued message: its person is remembered here, so their sign-in starts it
+      if (ev.type === "turn.failed" && ev.code === "paid_fallback") {
+        const who = engine.turns().find((t) => t.id === ev.turnId)?.asker;
+        const held = h.keyOpen ?? h.keyHeld;
+        if (who && held && !held(who)) closed.add(who);
+      }
       // a sign-in the turn found missing or refused: the account reads "Sign in again" in Settings (the person's own subscription account only; the Vault decides)
       if (
         ev.type === "turn.failed" &&
@@ -1667,7 +1846,22 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
             }),
           );
       }
-      if (ev.type === "turn.completed" || ev.type === "turn.failed" || ev.type === "turn.cancelled") {
+      // an agent's answer was saved, and its work is over with it: the routine run it was for ends now. After this save, so what is read is what stays.
+      if (ev.type === "message.received" && ev.authorId.startsWith("agt_"))
+        setImmediate(() => {
+          void settleRoutineRuns(ctx, { call: h.call, ...(h.log ? { log: h.log } : {}) }, ev.threadId).catch((err) =>
+            h.log?.("a routine run was not finished", {
+              threadId: ev.threadId,
+              error: err instanceof Error ? err.message : String(err),
+            }),
+          );
+        });
+      // work that waits for a full AI plan is not over: its routine run and its task end with the try that ends it
+      if (
+        ev.type === "turn.completed" ||
+        (ev.type === "turn.failed" && ev.waits === undefined) ||
+        ev.type === "turn.cancelled"
+      ) {
         // a routine's run ends with the turn it woke (handlers/routine-run.ts)
         void finishRoutineRun(
           ctx,
@@ -1708,6 +1902,13 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
     h.extend?.(engine);
     completer = (i) => oneShot(openSession, i, now);
     dropWarm = opener ? (threadId: string) => opener.pool.drop(threadId) : null;
+    // an edit, a delete, an erased chat or a purge closes the warm engine processes of that chat: a program must not go on with words that were taken back
+    bindHeldNotes(ctx.db, now);
+    bindScriptHost({ dataDir: () => h.sandbox?.dataDir ?? h.dataDir, plan: sandboxPlan }, now);
+    onConversationErased(opener ? (threadId: string) => void opener.pool.drop(threadId) : null);
+    // and the open chat forgets the words in its own memory: the next turn reads the chat as it now is
+    onMessageChanged((threadId, messageId, body) => engine.forgetMessage(threadId, messageId, body));
+    onThreadReload((threadId) => engine.reloadMessages(threadId));
     compactor = createCompactor({
       db: ctx.db,
       call: h.call,
@@ -1723,8 +1924,16 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
     bindOpener(opener);
     bindStepOpen(openSession);
     bindBridge(bridge);
+    // the answers a dead host had not posted yet go first, so they stand in the chat before what is picked up again
+    bridge?.resend();
     // threads with work a dead host left: queued or running rows with no live lease
     await recoverStale(ctx, engine, ["queued", "running", "stopping"]);
+    // a host that died in the moment of a stop never asked
+    for (const stop of unaskedStops(ctx.db)) sayStopped(stop);
+    // the routine runs whose turn was over, and which the dead host did not say so to
+    void settleRoutineRuns(ctx, { call: h.call, ...(h.log ? { log: h.log } : {}) }).catch((e) =>
+      h.log?.("routine runs could not be settled after a restart", { error: e instanceof Error ? e.message : String(e) }),
+    );
     void closeNoAccountTasks(ctx.db).catch((e) =>
       h.log?.("the no-account sweep failed", { error: e instanceof Error ? e.message : String(e) }),
     );
@@ -1748,11 +1957,14 @@ export async function recoverStale(
   ctx: Pick<EngineCtx, "db">,
   engine: TurnEngine,
   states: readonly string[] = ["running", "stopping"],
+  /** only this chat: a second try for work that waits too long (handoffs.ts) */
+  onlyThread?: string,
 ): Promise<void> {
   const marks = states.map(() => "?").join(", ");
   const stale = ctx.db.all(
-    `SELECT thread_id, MIN(from_principal) AS person FROM engine_thread_queue WHERE state IN (${marks}) GROUP BY thread_id`,
+    `SELECT thread_id, MIN(from_principal) AS person FROM engine_thread_queue WHERE state IN (${marks})${onlyThread === undefined ? "" : " AND thread_id = ?"} GROUP BY thread_id`,
     ...states,
+    ...(onlyThread === undefined ? [] : [onlyThread]),
   ) as Array<{ thread_id: string; person: string }>;
   for (const r of stale) {
     let person: string | undefined = r.person;
@@ -1795,6 +2007,29 @@ export async function recoverStale(
   }
 }
 
+/** Start the work whose wait for a full AI plan is over. A chat this server does not have open yet is opened first. */
+export async function wakeHeld(ctx: Pick<EngineCtx, "db">, engine: TurnEngine, now: number): Promise<string[]> {
+  const due = ctx.db.all(
+    "SELECT DISTINCT thread_id FROM engine_thread_queue WHERE state = 'queued' AND held_until IS NOT NULL AND held_until <= ? ORDER BY held_until LIMIT 200",
+    now,
+  ) as Array<{ thread_id: string }>;
+  const started: string[] = [];
+  for (const { thread_id: threadId } of due) {
+    await recoverStale(ctx, engine, ["queued"], threadId);
+    try {
+      engine.kick(threadId);
+      started.push(threadId);
+    } catch (e) {
+      // the chat could not be opened: the next look tries again, and the hand-off sweep tells a person when it stays so
+      host?.log?.("work whose wait is over could not start yet", {
+        threadId,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+  return started;
+}
+
 /** Who a job of the host reads a thread as. A private chat answers only to its people, so the host asks as the person the work was for, else the person whose turn ran there last. */
 function asPerson(
   db: Db,
@@ -1831,11 +2066,16 @@ export async function openFor(ctx: EngineCtx, taskId: string): Promise<void> {
 }
 
 /** The record a queue row's turn has, else a new id for one: recover() needs one id to say everything about a lost turn under. */
-export function lostTurnId(db: Db, row: { threadId: string; qseq: number }, mint: () => string): string {
+export function lostTurnId(
+  db: Db,
+  row: { threadId: string; qseq: number; turnId?: string },
+  mint: () => string,
+): string {
+  if (row.turnId !== undefined) return row.turnId;
   ensureExtra(db);
   const r = (
     db.all(
-      "SELECT turn_id FROM engine_turns WHERE thread_id = ? AND qseq = ? ORDER BY started_at DESC LIMIT 1",
+      "SELECT turn_id FROM engine_turns WHERE thread_id = ? AND COALESCE(row_qseq, qseq) = ? ORDER BY started_at DESC LIMIT 1",
       row.threadId,
       row.qseq,
     ) as Array<{ turn_id: string }>
@@ -1851,9 +2091,17 @@ async function admission(
   h: EngineHostSeam,
   q: { threadId: string; agentId: string; asker: string },
 ): Promise<{ code: string; message: string } | null> {
-  let status: { status?: string; reason?: string };
+  type Status = { status?: string; reason?: string };
+  const statusFor = async (person: string): Promise<Status> =>
+    (await h.call("agents.status", { agentId: q.agentId }, person)) as Status;
+  let status: Status;
   try {
-    status = (await h.call("agents.status", { agentId: q.agentId }, q.asker)) as { status?: string; reason?: string };
+    status = await statusFor(q.asker).catch((e: unknown) => {
+      // somebody's own agent, brought into a chat with others: to them it is not there, and in that chat it answers them while a person who may use it is still in it. That person is asked how it is
+      const there = (e as { error?: { code?: string } } | null)?.error?.code === "validation.not_found" ? h.agentPersonIn?.(q.threadId, q.agentId) : undefined;
+      if (there === undefined || there === q.asker) throw e;
+      return statusFor(there);
+    });
   } catch (e) {
     const code = String((e as { error?: { code?: string } } | null)?.error?.code ?? "");
     if (code === "validation.not_found") return { code: "agent_gone", message: "That agent is not here any more." };
@@ -1870,13 +2118,17 @@ async function admission(
       message: "Vyre could not check this agent just now, so the turn did not run. Send the message again in a moment.",
     };
   }
+  if (status.status === "paused" && status.reason === OWNER_LEFT)
+    return { code: "agent_owner_left", message: "This agent is paused, the person it belonged to has left." };
   return status.status === "paused"
     ? { code: "agent_paused", message: status.reason ?? "This agent is paused." }
     : null;
 }
 
+type MovedBy = { id: string; kind: string; actingFor?: string };
+
 /** The person answered an Unblock (the task is done): wake the agent that had no account, in the same thread. */
-export async function wakeAfterUnblock(ctx: EngineCtx, taskId: string): Promise<boolean> {
+export async function wakeAfterUnblock(ctx: EngineCtx, taskId: string, by?: MovedBy): Promise<boolean> {
   const row = (
     ctx.db.all("SELECT thread_id, agent_id, asker, paid_ref FROM engine_unblock WHERE task_id = ?", taskId) as Array<{
       thread_id: string;
@@ -1891,7 +2143,9 @@ export async function wakeAfterUnblock(ctx: EngineCtx, taskId: string): Promise<
   const engine = await ensureRuntime(ctx);
   if (!engine) keepForRestart(ctx);
   ctx.db.run("DELETE FROM engine_unblock WHERE task_id = ?", taskId);
-  if (row.paid_ref)
+  // a yes to pay is the key owner's own press: not another person's, and not an agent's in their name
+  const theirs = by?.kind === "person" && by.id === asker && (by.actingFor === undefined || by.actingFor === asker);
+  if (row.paid_ref && theirs)
     ctx.db.run(
       "INSERT OR REPLACE INTO engine_paid_ok (thread_id, agent_id, ref, by_person, at) VALUES (?, ?, ?, ?, ?)",
       row.thread_id,
@@ -1902,7 +2156,9 @@ export async function wakeAfterUnblock(ctx: EngineCtx, taskId: string): Promise<
     );
   if (!engine) return false;
   await open(ctx, row.thread_id, asPerson(ctx.db, row.thread_id, asker));
-  engine.wake(row.thread_id, row.agent_id);
+  // a yes to a paid key starts what waited for it, each once; with nothing waiting the agent is woken to carry on
+  if (!row.paid_ref || engine.releaseHeld(row.thread_id, { agentId: row.agent_id }) === 0)
+    engine.wake(row.thread_id, row.agent_id, { about: `unblock:${taskId}` });
   return true;
 }
 

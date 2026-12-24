@@ -18,12 +18,12 @@
   "search": "ok+finds"
  },
  "invite, owner not in it": {
-  "read.get": "validation.not_found",
-  "read.messages": "validation.not_found",
-  "post": "validation.not_found",
-  "reply.open": "validation.not_found",
-  "reply.get": "validation.not_found",
-  "reply.post": "validation.not_found",
+  "read.get": "permission.not_found",
+  "read.messages": "permission.not_found",
+  "post": "permission.not_found",
+  "reply.open": "permission.not_found",
+  "reply.get": "permission.not_found",
+  "reply.post": "permission.not_found",
   "search": "ok"
  }
 }

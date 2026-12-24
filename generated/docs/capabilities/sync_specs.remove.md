@@ -11,7 +11,7 @@ Stop syncing an app into Records and remove its connector and connection; keep i
 | Grant level | edit |
 | Risk | medium |
 | Resource | record_type (/type) |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

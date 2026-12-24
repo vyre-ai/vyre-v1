@@ -28,6 +28,8 @@ export function stubs(ctx: CallCtx) {
       automation_senders: call("access.automation_senders"),
       check: call("access.check"),
       clears: call("access.clears"),
+      client_link: call("access.client_link"),
+      company_holds: call("access.company_holds"),
       connector_builder: {
         grant: call("access.connector_builder.grant"),
         status: call("access.connector_builder.status"),
@@ -77,6 +79,7 @@ export function stubs(ctx: CallCtx) {
       propose_change: call("access.propose_change"),
       provider_check: call("access.provider_check"),
       reach: call("access.reach"),
+      reach_grant: call("access.reach_grant"),
       record_marks: call("access.record_marks"),
       request: call("access.request"),
       requests: {
@@ -104,6 +107,7 @@ export function stubs(ctx: CallCtx) {
       },
       share: call("access.share"),
       shares_of: call("access.shares_of"),
+      tv_lists: call("access.tv_lists"),
       unshare: call("access.unshare"),
       view_as: call("access.view_as"),
     },
@@ -124,17 +128,22 @@ export function stubs(ctx: CallCtx) {
       delete: call("agents.delete"),
       delete_for_good: call("agents.delete_for_good"),
       delete_preview: call("agents.delete_preview"),
+      draft: call("agents.draft"),
       erased: call("agents.erased"),
+      exists: call("agents.exists"),
       get: call("agents.get"),
       guide: {
         get: call("agents.guide.get"),
       },
       instruction: {
         append: call("agents.instruction.append"),
+        list: call("agents.instruction.list"),
+        remove: call("agents.instruction.remove"),
       },
       limits: {
         get: call("agents.limits.get"),
       },
+      line: call("agents.line"),
       list: call("agents.list"),
       memory_key: {
         get: call("agents.memory_key.get"),
@@ -143,6 +152,7 @@ export function stubs(ctx: CallCtx) {
       outside: {
         connect: call("agents.outside.connect"),
         enqueue: call("agents.outside.enqueue"),
+        give_back: call("agents.outside.give_back"),
         seen: call("agents.outside.seen"),
         usable: call("agents.outside.usable"),
       },
@@ -180,6 +190,9 @@ export function stubs(ctx: CallCtx) {
         list: call("agents.suggestions.list"),
       },
       summary: call("agents.summary"),
+      team: {
+        set: call("agents.team.set"),
+      },
       template: {
         apply: call("agents.template.apply"),
         get: call("agents.template.get"),
@@ -218,6 +231,7 @@ export function stubs(ctx: CallCtx) {
       },
       analytics: call("automations.analytics"),
       code_reach: call("automations.code_reach"),
+      confirm_mine: call("automations.confirm_mine"),
       connect_options: call("automations.connect_options"),
       connector_card: call("automations.connector_card"),
       connector_levels: call("automations.connector_levels"),
@@ -508,6 +522,7 @@ export function stubs(ctx: CallCtx) {
         decide: call("chat.round.decide"),
         discuss: call("chat.round.discuss"),
       },
+      rule_line: call("chat.rule_line"),
       screen: {
         get: call("chat.screen.get"),
       },
@@ -518,6 +533,7 @@ export function stubs(ctx: CallCtx) {
       title_make: call("chat.title_make"),
       transcript: {
         append: call("chat.transcript.append"),
+        brief: call("chat.transcript.brief"),
         get: call("chat.transcript.get"),
         purge: call("chat.transcript.purge"),
         read: call("chat.transcript.read"),
@@ -526,6 +542,7 @@ export function stubs(ctx: CallCtx) {
         summary: call("chat.transcript.summary"),
       },
       unpin: call("chat.unpin"),
+      waiting_line: call("chat.waiting_line"),
     },
     chats: {
       presence: call("chats.presence"),
@@ -571,6 +588,10 @@ export function stubs(ctx: CallCtx) {
       sweep: call("company.sweep"),
     },
     computers: {
+      act: {
+        apply: call("computers.act.apply"),
+      },
+      agent_tabs: call("computers.agent_tabs"),
       browser: {
         ask_signin: call("computers.browser.ask_signin"),
         give_back: call("computers.browser.give_back"),
@@ -594,7 +615,9 @@ export function stubs(ctx: CallCtx) {
         click: call("computers.chrome.click"),
         console: call("computers.chrome.console"),
         eval: call("computers.chrome.eval"),
+        eval_net: call("computers.chrome.eval_net"),
         fill: call("computers.chrome.fill"),
+        held: call("computers.chrome.held"),
         inspect: call("computers.chrome.inspect"),
         net: call("computers.chrome.net"),
         open: call("computers.chrome.open"),
@@ -604,6 +627,8 @@ export function stubs(ctx: CallCtx) {
         screenshot: call("computers.chrome.screenshot"),
         search: call("computers.chrome.search"),
         send: call("computers.chrome.send"),
+        send_delete: call("computers.chrome.send_delete"),
+        send_pay: call("computers.chrome.send_pay"),
         snapshot: call("computers.chrome.snapshot"),
         sources: call("computers.chrome.sources"),
         state: call("computers.chrome.state"),
@@ -762,6 +787,12 @@ export function stubs(ctx: CallCtx) {
         remove: call("contacts.suppression.remove"),
       },
     },
+    dashboard: {
+      discard: call("dashboard.discard"),
+      get: call("dashboard.get"),
+      publish: call("dashboard.publish"),
+      save: call("dashboard.save"),
+    },
     devices: {
       epoch: call("devices.epoch"),
       epoch_bump: call("devices.epoch_bump"),
@@ -872,6 +903,10 @@ export function stubs(ctx: CallCtx) {
       accounts: {
         list: call("engine.accounts.list"),
       },
+      checkpoint: {
+        get: call("engine.checkpoint.get"),
+        set: call("engine.checkpoint.set"),
+      },
       compact: call("engine.compact"),
       complete: call("engine.complete"),
       crew: {
@@ -935,6 +970,10 @@ export function stubs(ctx: CallCtx) {
       },
       models_catalog: call("engine.models_catalog"),
       my_ai: call("engine.my_ai"),
+      my_model: {
+        get: call("engine.my_model.get"),
+        set: call("engine.my_model.set"),
+      },
       now: call("engine.now"),
       pause: call("engine.pause"),
       placement: {
@@ -983,13 +1022,22 @@ export function stubs(ctx: CallCtx) {
       set_mode: call("engine.set_mode"),
       set_model: call("engine.set_model"),
       spend: {
+        agent_gate: call("engine.spend.agent_gate"),
+        ask_raise: call("engine.spend.ask_raise"),
+        by_project: call("engine.spend.by_project"),
+        by_space: call("engine.spend.by_space"),
         caps: {
           set: call("engine.spend.caps.set"),
         },
+        charge: call("engine.spend.charge"),
         get: call("engine.spend.get"),
+        limit: call("engine.spend.limit"),
+        limits_of: call("engine.spend.limits_of"),
         pause_all: call("engine.spend.pause_all"),
         raise: call("engine.spend.raise"),
+        record_tool: call("engine.spend.record_tool"),
         resume_all: call("engine.spend.resume_all"),
+        used: call("engine.spend.used"),
       },
       step_turn: call("engine.step_turn"),
       stop: call("engine.stop"),
@@ -1116,7 +1164,6 @@ export function stubs(ctx: CallCtx) {
       revoke_external: call("files.revoke_external"),
       save: call("files.save"),
       share: call("files.share"),
-      share_external: call("files.share_external"),
       shared_with_me: call("files.shared_with_me"),
       star: call("files.star"),
       trash: {
@@ -1165,9 +1212,22 @@ export function stubs(ctx: CallCtx) {
       unpublish: call("forms.unpublish"),
       update: call("forms.update"),
     },
+    forum: {
+      feed: call("forum.feed"),
+      file: call("forum.file"),
+      get: call("forum.get"),
+      post: call("forum.post"),
+      react: call("forum.react"),
+      reply: call("forum.reply"),
+      take_skill: call("forum.take_skill"),
+    },
     gate: {
       acts: {
         list: call("gate.acts.list"),
+      },
+      agent_lines: {
+        get: call("gate.agent_lines.get"),
+        set: call("gate.agent_lines.set"),
       },
       allow: {
         list: call("gate.allow.list"),
@@ -1185,9 +1245,20 @@ export function stubs(ctx: CallCtx) {
         take: call("gate.grants.take"),
       },
       holds: {
+        chat: call("gate.holds.chat"),
         get: call("gate.holds.get"),
         list: call("gate.holds.list"),
         revise: call("gate.holds.revise"),
+      },
+      keys: {
+        list: call("gate.keys.list"),
+        release: call("gate.keys.release"),
+      },
+      left: {
+        add: call("gate.left.add"),
+        clear: call("gate.left.clear"),
+        done: call("gate.left.done"),
+        list: call("gate.left.list"),
       },
       links: {
         known: call("gate.links.known"),
@@ -1203,6 +1274,9 @@ export function stubs(ctx: CallCtx) {
       },
       taint: {
         mark: call("gate.taint.mark"),
+      },
+      text: {
+        outside: call("gate.text.outside"),
       },
     },
     git: {
@@ -1292,7 +1366,12 @@ export function stubs(ctx: CallCtx) {
     goals: {
       activity: call("goals.activity"),
       ask: call("goals.ask"),
+      board: {
+        add: call("goals.board.add"),
+        list: call("goals.board.list"),
+      },
       brief: call("goals.brief"),
+      budget_card: call("goals.budget_card"),
       checklist: {
         tick: call("goals.checklist.tick"),
       },
@@ -1300,19 +1379,27 @@ export function stubs(ctx: CallCtx) {
       confirm: call("goals.confirm"),
       count: call("goals.count"),
       create: call("goals.create"),
+      criteria: {
+        check: call("goals.criteria.check"),
+        set: call("goals.criteria.set"),
+      },
       extend: call("goals.extend"),
       finish: call("goals.finish"),
       folder: call("goals.folder"),
       get: call("goals.get"),
       go: call("goals.go"),
+      key_back: call("goals.key_back"),
       list: call("goals.list"),
       mark_stuck: call("goals.mark_stuck"),
       number: {
         set: call("goals.number.set"),
       },
       pause: call("goals.pause"),
+      pending_raise: call("goals.pending_raise"),
       plan: call("goals.plan"),
       progress: call("goals.progress"),
+      project_budgets: call("goals.project_budgets"),
+      quiet_until: call("goals.quiet_until"),
       report: call("goals.report"),
       resume: call("goals.resume"),
       search_past: call("goals.search_past"),
@@ -1480,10 +1567,12 @@ export function stubs(ctx: CallCtx) {
       dismiss_checklist: call("home.dismiss_checklist"),
       mark_digest_seen: call("home.mark_digest_seen"),
       routines_today: call("home.routines_today"),
+      undo_item: call("home.undo_item"),
       write_digest: call("home.write_digest"),
     },
     hooks: {
       allow_always: call("hooks.allow_always"),
+      allow_keep: call("hooks.allow_keep"),
       allow_once: call("hooks.allow_once"),
       allow_remove: call("hooks.allow_remove"),
       ask_admin: call("hooks.ask_admin"),
@@ -1507,6 +1596,24 @@ export function stubs(ctx: CallCtx) {
       list_objects: call("hubspot.list_objects"),
       push_object: call("hubspot.push_object"),
       test_connection: call("hubspot.test_connection"),
+    },
+    huddles: {
+      beat: call("huddles.beat"),
+      bring: call("huddles.bring"),
+      get: call("huddles.get"),
+      guest_act: call("huddles.guest_act"),
+      guest_view: call("huddles.guest_view"),
+      heard: call("huddles.heard"),
+      ice: call("huddles.ice"),
+      leave: call("huddles.leave"),
+      mute: call("huddles.mute"),
+      read_reply: call("huddles.read_reply"),
+      relay_check: call("huddles.relay_check"),
+      relay_secret: call("huddles.relay_secret"),
+      say: call("huddles.say"),
+      signal: call("huddles.signal"),
+      speaking: call("huddles.speaking"),
+      start: call("huddles.start"),
     },
     identity: {
       change_password: call("identity.change_password"),
@@ -1638,6 +1745,11 @@ export function stubs(ctx: CallCtx) {
       update: call("kits.update"),
       versions: call("kits.versions"),
     },
+    license: {
+      activate: call("license.activate"),
+      install: call("license.install"),
+      status: call("license.status"),
+    },
     logs: {
       client_upload: call("logs.client_upload"),
       export: call("logs.export"),
@@ -1723,6 +1835,7 @@ export function stubs(ctx: CallCtx) {
       },
       send: call("mail.send"),
       send_as: call("mail.send_as"),
+      send_cancel: call("mail.send_cancel"),
       send_preview: call("mail.send_preview"),
       setup: {
         status: call("mail.setup.status"),
@@ -1788,6 +1901,10 @@ export function stubs(ctx: CallCtx) {
         decline: call("mcp.oauth.decline"),
         replayed: call("mcp.oauth.replayed"),
         request: call("mcp.oauth.request"),
+        waiting: call("mcp.oauth.waiting"),
+      },
+      script: {
+        run: call("mcp.script.run"),
       },
       session: {
         close: call("mcp.session.close"),
@@ -1797,6 +1914,7 @@ export function stubs(ctx: CallCtx) {
         list: call("mcp.sessions.list"),
       },
       setup: {
+        note: call("mcp.setup.note"),
         set: call("mcp.setup.set"),
       },
       tool: {
@@ -1870,6 +1988,7 @@ export function stubs(ctx: CallCtx) {
         list: call("members.joins.list"),
         retry: call("members.joins.retry"),
       },
+      list: call("members.list"),
       reactivate: call("members.reactivate"),
       remove: call("members.remove"),
       remove_preview: call("members.remove_preview"),
@@ -2014,6 +2133,12 @@ export function stubs(ctx: CallCtx) {
       add: call("mounts.add"),
       browse: call("mounts.browse"),
       company_drive: call("mounts.company_drive"),
+      database_add: call("mounts.database_add"),
+      database_change: call("mounts.database_change"),
+      database_list: call("mounts.database_list"),
+      database_remove: call("mounts.database_remove"),
+      database_rows: call("mounts.database_rows"),
+      database_tables: call("mounts.database_tables"),
       doc_insert_text: call("mounts.doc_insert_text"),
       doc_replace_text: call("mounts.doc_replace_text"),
       editors: call("mounts.editors"),
@@ -2189,6 +2314,7 @@ export function stubs(ctx: CallCtx) {
       update: call("notes.update"),
     },
     notifications: {
+      act: call("notifications.act"),
       away: {
         clear: call("notifications.away.clear"),
         get: call("notifications.away.get"),
@@ -2227,6 +2353,21 @@ export function stubs(ctx: CallCtx) {
       },
       send: call("notifications.send"),
       unseen_by_thread: call("notifications.unseen_by_thread"),
+      urgent_words: {
+        get: call("notifications.urgent_words.get"),
+        set: call("notifications.urgent_words.set"),
+      },
+    },
+    numbers: {
+      approve: call("numbers.approve"),
+      dismiss: call("numbers.dismiss"),
+      get: call("numbers.get"),
+      list: call("numbers.list"),
+      mine: call("numbers.mine"),
+      suggest: call("numbers.suggest"),
+      things: call("numbers.things"),
+      type: call("numbers.type"),
+      value: call("numbers.value"),
     },
     plugins: {
       agent_template: {
@@ -2292,6 +2433,7 @@ export function stubs(ctx: CallCtx) {
       account_disable: call("portal.account_disable"),
       accounts: call("portal.accounts"),
       file_link: call("portal.file_link"),
+      file_open: call("portal.file_open"),
       link_record: call("portal.link_record"),
       post: call("portal.post"),
       rules: call("portal.rules"),
@@ -2819,6 +2961,7 @@ export function stubs(ctx: CallCtx) {
       image: call("spaces.image"),
       leave: call("spaces.leave"),
       matrix: call("spaces.matrix"),
+      mine: call("spaces.mine"),
       onboarding: {
         complete: call("spaces.onboarding.complete"),
         dismiss: call("spaces.onboarding.dismiss"),
@@ -2969,6 +3112,7 @@ export function stubs(ctx: CallCtx) {
       connect: call("talk.connect"),
       disconnect: call("talk.disconnect"),
       session: call("talk.session"),
+      session_end: call("talk.session_end"),
       space: {
         check: call("talk.space.check"),
         configure: call("talk.space.configure"),
@@ -2976,6 +3120,7 @@ export function stubs(ctx: CallCtx) {
         disconnect: call("talk.space.disconnect"),
         status: call("talk.space.status"),
       },
+      speak: call("talk.speak"),
       status: call("talk.status"),
     },
     tasks: {
@@ -3100,6 +3245,9 @@ export function stubs(ctx: CallCtx) {
         start: call("terminal.job.start"),
         stop: call("terminal.job.stop"),
       },
+      key: {
+        allow: call("terminal.key.allow"),
+      },
       keys: call("terminal.keys"),
       list: call("terminal.list"),
       log: {
@@ -3122,6 +3270,7 @@ export function stubs(ctx: CallCtx) {
       stream: call("terminal.stream"),
       take_over: call("terminal.take_over"),
       workspace: call("terminal.workspace"),
+      workspace_list: call("terminal.workspace_list"),
     },
     threads: {
       add_agent: call("threads.add_agent"),
@@ -3133,14 +3282,20 @@ export function stubs(ctx: CallCtx) {
         set: call("threads.agent_settings.set"),
       },
       archive: call("threads.archive"),
+      assign_project: call("threads.assign_project"),
       close: call("threads.close"),
+      continue_from: call("threads.continue_from"),
       delete: call("threads.delete"),
       erase: call("threads.erase"),
+      fold: call("threads.fold"),
       follow: call("threads.follow"),
       get: call("threads.get"),
+      given_to: call("threads.given_to"),
       invite_guest: call("threads.invite_guest"),
       leave: call("threads.leave"),
       list: call("threads.list"),
+      list_with_state: call("threads.list_with_state"),
+      main: call("threads.main"),
       make_channel: call("threads.make_channel"),
       mark_read: call("threads.mark_read"),
       mark_unread_from: call("threads.mark_unread_from"),
@@ -3155,6 +3310,8 @@ export function stubs(ctx: CallCtx) {
         remove: call("threads.outside_agent.remove"),
       },
       poke: call("threads.poke"),
+      promote: call("threads.promote"),
+      read_summary: call("threads.read_summary"),
       remove_agent: call("threads.remove_agent"),
       reopen: call("threads.reopen"),
       restore: call("threads.restore"),
@@ -3162,8 +3319,23 @@ export function stubs(ctx: CallCtx) {
       set_folder: call("threads.set_folder"),
       set_mode: call("threads.set_mode"),
       set_plan_mode: call("threads.set_plan_mode"),
+      set_reach: call("threads.set_reach"),
+      settle_replies: call("threads.settle_replies"),
+      start: call("threads.start"),
       unarchive: call("threads.unarchive"),
       update: call("threads.update"),
+    },
+    tv: {
+      add: call("tv.add"),
+      change: call("tv.change"),
+      code: call("tv.code"),
+      move: call("tv.move"),
+      pair: call("tv.pair"),
+      remove: call("tv.remove"),
+      screen: call("tv.screen"),
+      screens: call("tv.screens"),
+      show: call("tv.show"),
+      stop: call("tv.stop"),
     },
     twilio: {
       a2p: {
@@ -3235,6 +3407,9 @@ export function stubs(ctx: CallCtx) {
         update: call("vault.folders.update"),
       },
       generate: call("vault.generate"),
+      handle: {
+        check: call("vault.handle.check"),
+      },
       health: call("vault.health"),
       import: call("vault.import"),
       import_parse: call("vault.import_parse"),
@@ -3258,6 +3433,10 @@ export function stubs(ctx: CallCtx) {
         list: call("vault.items.list"),
         match: call("vault.items.match"),
       },
+      key_expiry: {
+        sweep: call("vault.key_expiry.sweep"),
+      },
+      key_used: call("vault.key_used"),
       login: {
         check: call("vault.login.check"),
       },
@@ -3283,6 +3462,7 @@ export function stubs(ctx: CallCtx) {
       text_check: call("vault.text_check"),
       unshare: call("vault.unshare"),
       use: call("vault.use"),
+      watch_run: call("vault.watch_run"),
     },
     views: {
       delete: call("views.delete"),
@@ -3291,6 +3471,13 @@ export function stubs(ctx: CallCtx) {
       publish: call("views.publish"),
       save: call("views.save"),
       share_external: call("views.share_external"),
+    },
+    watchdog: {
+      rules: {
+        add: call("watchdog.rules.add"),
+        list: call("watchdog.rules.list"),
+        remove: call("watchdog.rules.remove"),
+      },
     },
     webhooks: {
       create: call("webhooks.create"),

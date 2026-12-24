@@ -7,9 +7,11 @@ import { world } from "./support/computer-tab-world.ts";
 
 const DIR = "shots-evidence/f-wall";
 // the agent's computer is the real container (VYRE_WORKSPACE_TEST_IMAGE): the folders, users and rows in the pictures are what the product makes
+const IMAGES = process.env["VYRE_HEAVY_DOCKER"] === "1" && process.env["VYRE_WORKSPACE_TEST_IMAGE"] !== undefined;
+const skip: string | false = IMAGES ? false : "needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE";
 const WIDE = { width: 1440, height: 900 };
 
-test("the Computer tab as Ada and as Bea on the same shared agent", { timeout: 420_000 }, async (t) => {
+test("the Computer tab as Ada and as Bea on the same shared agent", { skip, timeout: 420_000 }, async (t) => {
   const k = await world(t, { noTerminal: true, realWorkspace: true });
   if (!k) return;
   try {
@@ -52,7 +54,18 @@ test("the Computer tab as Ada and as Bea on the same shared agent", { timeout: 4
         const text = await who.page.locator("body").innerText();
         assert.match(text, /Your terminals/, "one group, hers");
         assert.doesNotMatch(text, /\/people|u2\d{4}|\/home\/agent/, "no internal path and no user number");
-        assert.match(text, /~/, "her folder as ~");
+        // the folder is said in the opened terminal, not on the row in the list
+        await who.page.getByTestId("row-session-bea-notes").click();
+        await who.page
+          .getByText(/^Your tab \u00b7 ~/)
+          .first()
+          .waitFor({ timeout: 20_000 });
+        assert.doesNotMatch(
+          await who.page.locator("body").innerText(),
+          /\/people|u2\d{4}|\/home\/agent/,
+          "no internal path in the opened terminal either",
+        );
+        await tab(who);
       } else {
         assert.equal(await who.page.getByTestId("row-session-ada-notes").count(), 1, "Ada sees hers");
         assert.equal(await who.page.getByTestId("row-session-bea-notes").count(), 0, "Ada does not see Bea's");

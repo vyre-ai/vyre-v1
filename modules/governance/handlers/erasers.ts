@@ -131,8 +131,9 @@ async function purgeBackups(ctx: GovCtx, before: number): Promise<Purged> {
     cursor = typeof out["next"] === "string" ? out["next"] : undefined;
     if (!cursor) break;
   }
+  // the copy a newer release made before an upgrade (backup.list names it bkp_preup_...) is not a backup a person can restore from here: it never counts as the one to keep, and is never picked; the server removes it itself
   const byAge = rows
-    .filter((b) => typeof b["at"] === "number")
+    .filter((b) => typeof b["at"] === "number" && !String(b["backupId"] ?? "").startsWith("bkp_preup_"))
     .sort((a, b) => (b["at"] as number) - (a["at"] as number));
   const keep = text((byAge.find((b) => b["verified"] === true) ?? byAge[0])?.["backupId"]);
   let removed = 0;

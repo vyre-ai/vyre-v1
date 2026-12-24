@@ -5,7 +5,7 @@
 // DECISION: a Shared provider is an API key or a local model; a subscription sign-in is Mine for ever (the kind cannot be shared). The Space may use a Mine provider only when its owner says so.
 import { AI_ACCOUNTS, pickSpaceFolder, shareWithEveryone } from "../../../lib/space-folder.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
-import { MINE_CLOSED, itemDelete, itemPut, itemUpdate, maySealMine, openFields, resealOwn } from "./items.ts";
+import { itemMove, MINE_CLOSED, itemDelete, itemPut, itemUpdate, maySealMine, openFields, resealOwn } from "./items.ts";
 import {
   atLeast,
   bad,
@@ -28,8 +28,9 @@ import { currentKeyPort } from "./crypto.ts";
 import type { SigninPort } from "./use.ts";
 import { readFileSync } from "node:fs";
 import { addressProblem, builtinDefs } from "./provider-defs.ts";
+import { addressMoved, MOVED } from "./key-address.ts";
 import { forget as forgetSpaceKey, spaceKeyModels, spaceKeyProviderId } from "./space-key.ts";
-import { isSpaceAccount, keepModels, keepsNothingOf, setKeepsNothing, setUses, spaceFields } from "./space-accounts.ts";
+import { dropUses, isSpaceAccount, keepModels, keepsNothingOf, setKeepsNothing, setUses, spaceFields } from "./space-accounts.ts";
 import type { CatalogEntry } from "./provider-defs.ts";
 import { identityOfFields } from "../../../host/src/seams/signin-identity.ts";
 import { decideRefresh } from "../../../host/src/seams/signin-refresh.ts";
@@ -152,7 +153,7 @@ function rowOut(
   const c = entry(ctx, str(p, "providerKey"));
   const item = itemOf(ctx, str(p, "itemId"));
   const address = first(ctx.db.all(`SELECT "address" FROM vault_provider_extra WHERE "providerId" = ?`, str(p, "id")));
-  // a sign-in reads by its account ("Claude Code, imran@...") or the name the person gave it, never by a counter; an older sign-in of the same provider names the row it shows under
+  // a sign-in reads by its account ("Claude Code, ilian@...") or the name the person gave it, never by a counter; an older sign-in of the same provider names the row it shows under
   const sub = str(p, "connection") === "subscription";
   const who = sub ? identityOf(ctx, str(p, "id")) : undefined;
   const aliases = sub ? aliasesOf(ctx, str(p, "id")) : [];
@@ -352,8 +353,14 @@ export async function spaceFolder(ctx: VaultCtx, idem: string): Promise<string> 
       canAdd: str(f, "owner") === me(ctx) || atLeast(levelOn(ctx, "vault_folder", str(f, "id")), "edit"),
     })),
   );
-  if (pick.id) return pick.id;
-  const id = String(
+  // your own empty "AI accounts" may be left from a try whose sharing was refused: it is shared again, or refused again, never used as if everyone could open it. One that holds keys keeps the sharing it has.
+  const left =
+    pick.id !== undefined &&
+    pick.name.toLowerCase() === AI_ACCOUNTS.toLowerCase() &&
+    shared.some((f) => str(f, "id") === pick.id && str(f, "owner") === me(ctx)) &&
+    !rowsOf(ctx.db.all(`SELECT * FROM vault_meta WHERE "folderId" = ?`, pick.id)).some((r) => live(r));
+  if (pick.id && !left) return pick.id;
+  const id = pick.id ?? String(
     (
       (await ctx.call("vault.folders.create", {
         name: AI_ACCOUNTS,
@@ -524,6 +531,25 @@ export async function setKeepsNothingFor(ctx: VaultCtx, input: { providerId: str
   };
 }
 
+/** Move an API key between its owner's Mine and the Space's shared AI keys. The item keeps its id and handle, so what points at the account still finds it. */
+async function offerKey(ctx: VaultCtx, p: Row, everyone: boolean): Promise<void> {
+  const from = everyone ? "mine" : "shared";
+  // the Space AI key is shared by what it is, and only the person whose key it is can take it back into their Mine
+  if (str(p, "scope") !== from || str(p, "owner") !== me(ctx) || spaceKeyProviderId(ctx) === str(p, "id")) return;
+  // a Personal Space has nobody else: there the switch is only about the person's own goals and Automations
+  const space = everyone ? ((await ctx.call("spaces.get", {})) as { space?: { kind?: string } }).space : undefined;
+  if (space?.kind === "personal") return;
+  const itemId = str(p, "itemId");
+  const folderId = everyone ? await spaceFolder(ctx, `space-use:${str(p, "id")}`) : await mineFolder(ctx);
+  const item = itemOf(ctx, itemId);
+  if (!item) return;
+  const name = freeName(ctx, folderId, str(item, "name"));
+  if (name !== str(item, "name")) await itemUpdate(ctx, { itemId, name });
+  await itemMove(ctx, { itemId, folderId });
+  ctx.db.run(`UPDATE vault_provider SET "scope" = ? WHERE "id" = ?`, everyone ? "shared" : "mine", str(p, "id"));
+  if (!everyone) dropUses(ctx, str(p, "id"));
+}
+
 export async function setSpaceUse(ctx: VaultCtx, input: { providerId: string; allow: boolean }) {
   ensureProviders(ctx);
   if (typeof input.allow !== "boolean") bad(ctx, "Allow is yes or no.");
@@ -531,6 +557,9 @@ export async function setSpaceUse(ctx: VaultCtx, input: { providerId: string; al
   mayAct(ctx, p, "manage");
   if (str(p, "owner") !== me(ctx) && !atLeast(levelOn(ctx, "vault_item", str(p, "itemId")), "manage"))
     denied(ctx, "Only the owner of a provider says whether the Space may use it.");
+  // an API key switched on is everyone's to run on, in chats too: it moves to where the Space keeps its shared AI keys, since a Mine item opens only for its owner. Off moves it back.
+  // A plan sign-in never moves: its switch only says whether the Space's own work may run on it.
+  if (str(p, "connection") === "api_key") await offerKey(ctx, p, input.allow);
   ctx.db.run(`UPDATE vault_provider SET "spaceMayUse" = ? WHERE "id" = ?`, input.allow ? 1 : 0, str(p, "id"));
   ctx.emit(
     "provider.updated",
@@ -611,7 +640,7 @@ export async function subscriptionStart(
   return {
     flowId: id,
     needsCode: false,
-    instruction: c.instruction ?? `Sign in to ${c.name} on your computer, then press Done.`,
+    instruction: c.instruction ?? `Sign in to ${c.name} on your computer, then come back here.`,
   };
 }
 
@@ -672,7 +701,7 @@ export async function subscriptionComplete(ctx: VaultCtx, input: { flowId: strin
   const item = saved();
   if (!item)
     throw fail("validation.precondition_failed", ctx.trace.traceId, {
-      message: "The sign-in has not finished yet. Finish it, then press Done again.",
+      message: "The sign-in has not finished yet. Complete it, then press Finish again.",
     });
   const id = newId("prv", ctx.now());
   ctx.db.run(
@@ -946,6 +975,7 @@ export async function test(ctx: VaultCtx, input: { providerId: string }) {
   if (!probe) return unchecked("This server cannot reach the provider to test it yet.");
   const fields = await openFields(ctx, item);
   const value = (k: string): string | undefined => fields.find((f) => f.key === k)?.value;
+  if (addressMoved(ctx, str(item, "id"), fields)) return unchecked(MOVED);
   try {
     const r = await probe({
       providerKey: str(p, "providerKey"),

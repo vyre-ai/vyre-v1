@@ -184,6 +184,7 @@ export default defineManifest({
       "sources.set_secret",
       "Point a source at the Vault item holding its signing secret (name only, never the value)",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { sourceId, secretName: t.str() },
         out: { ok: t.bool() },
         perm: "connectors.manage",

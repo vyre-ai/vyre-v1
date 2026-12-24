@@ -125,6 +125,8 @@ export class LogClient {
       get: (key) => this.call<IdemRecord | null>("idem_get", { key }),
       put: (key, principal, cap, rec) => this.call("idem_put", { key, principal, cap, rec }),
       settle: (key, principal, cap, rec) => this.call("idem_settle", { key, principal, cap, rec }),
+      release: (key) => this.call("idem_release", { key }),
+      started: (now) => this.call("idem_started", { now }),
     };
     return createIdempotency(backend);
   }

@@ -15,7 +15,7 @@ import { useNow } from "../crew/strip.tsx";
 import { toRunView } from "../crew/run-view.ts";
 import type { RunView } from "../crew/run-view.ts";
 import type { RunNode } from "../crew/run/model.ts";
-import { movesFor } from "../tasks/moves.ts";
+import { pressableMoves } from "../tasks/moves.ts";
 import type { MoveTask } from "../tasks/moves.ts";
 import { CrewTiles } from "./CrewTiles.tsx";
 import { durationWords } from "../../../../../../lib/duration.ts";
@@ -272,7 +272,7 @@ export function CrewBlock({
       void Promise.resolve(call("tasks.get", { taskId: task })).then(
         (o) => {
           const t = (o as { task?: MoveTask } | null)?.task;
-          const keys = new Set(t ? movesFor(t, meId).map((x) => x.key) : []);
+          const keys = new Set(t ? pressableMoves(t, meId).map((x) => x.key) : []);
           if (!dead)
             setMayByTask((x) => ({ ...x, [task]: { approve: keys.has("approve"), reject: keys.has("reject") } }));
         },

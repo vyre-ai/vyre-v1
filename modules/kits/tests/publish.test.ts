@@ -2,6 +2,7 @@
 // Also the test runner itself (space tests and script tests), test_run, health, denials and the host's script entry point.
 // The migration is data: @reads keeps ci-select on this test instead of the whole suite.
 // @reads /modules/kits/migrations/0001_kits.sql
+// @reads /modules/kits/migrations/0002_kits_spent.sql
 
 import test from "node:test";
 import { readFileSync } from "node:fs";

@@ -11,6 +11,8 @@
 // DECISION (P-CC_41): erase reaches the event log. After the erasers, one compaction (kernel/src/events/compact.ts, through the events port the host binds) turns the payloads of every event about the erased
 // items, or naming the person's name, email or phone, into tombstones, and a governance_tombstone row of kind "events" keeps the seqs it erased (never text). A restore that brings an older events.db back replays
 // those seqs, so the payloads leave again. Without the port (a host with no log) the log is left alone.
+import { withHoldsSetAside } from "./on-hold.ts";
+import { askHeld } from "../../../packages/contracts/src/legal-hold.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
 import {
   ERASE_KINDS,
@@ -38,7 +40,6 @@ import type { EraseKind, GovCtx, Json, Row } from "../projections.ts";
 import { eraseItem } from "./erasers.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import type { Outcome } from "./erasers.ts";
-import { fileHeld } from "./retention.ts";
 
 const DAY = 86_400_000;
 
@@ -234,19 +235,18 @@ export async function eraseFind(ctx: GovCtx, input: { subject: unknown }) {
 /** Is this item under a hold: the item itself, its folder, its owner, or the person the finding is about. */
 async function held(ctx: GovCtx, kind: EraseKind, it: Item, people: string[]): Promise<boolean> {
   if (people.some((p) => holdRow(ctx, "person", p))) return true;
-  if (kind === "files" && it.type === "file") return fileHeld(ctx, it.id);
-  if (kind === "records") {
-    if (holdRow(ctx, "person", it.id)) return true;
-    try {
-      return (
-        num(obj(obj(await ctx.call("records.get", { type: it.type, recordId: it.id }))["record"]) as Row, "holds") > 0
-      );
-    } catch (e) {
-      if (codeOf(e) === "validation.not_found") return false;
-      throw e;
-    }
-  }
-  if (kind === "chats") return holdRow(ctx, it.type === "channel" ? "channel" : "thread", it.id) !== null;
+  if (kind === "files" && it.type === "file") return askHeld(ctx, "files.held", { fileId: it.id });
+  if (kind === "records") return askHeld(ctx, "records.held", { type: it.type, recordId: it.id });
+  // a chat goes with the threads under it, a call with its recording: their own modules know what that is
+  if (kind === "chats")
+    return (
+      holdRow(ctx, it.type === "channel" ? "channel" : "thread", it.id) !== null ||
+      askHeld(ctx, "chat.held", it.type === "channel" ? { channelId: it.id } : { threadId: it.id })
+    );
+  if (kind === "calls") return askHeld(ctx, "telephony.held", { callId: it.id });
+  if (kind === "mail") return askHeld(ctx, "mail.held", { messageId: it.id });
+  if (kind === "inbox" && it.type === "sms") return askHeld(ctx, "telephony.sms_held", { smsId: it.id });
+  if (kind === "memory") return askHeld(ctx, "memory.held", it.type === "note" ? { noteId: it.id } : { factId: it.id });
   return false;
 }
 
@@ -269,8 +269,12 @@ export interface EventsCompactPort {
   compactSeqs(seqs: readonly number[]): Promise<{ erased: number[]; already: number }>;
   /** Delete the kept answers of old requests that carry these ids (the request cache, events.db idempotency). */
   forgetText?(needles: readonly string[]): Promise<number>;
+  /** Do work that deletes many items: the database files are rewritten once, when it ends, not after each item. */
+  rewriteOnce?<T>(work: () => Promise<T>): Promise<T>;
 }
 let eventsPort: EventsCompactPort | null = null;
+/** One rewrite of the files for everything `work` deletes: the server stands still for each. */
+export const rewriteOnce = <T>(work: () => Promise<T>): Promise<T> => (eventsPort?.rewriteOnce ? eventsPort.rewriteOnce(work) : work());
 export function setEventsCompact(p: EventsCompactPort | null): void {
   eventsPort = p;
 }
@@ -309,7 +313,8 @@ async function ownerRole(ctx: GovCtx): Promise<boolean> {
       "principal"
     ],
   );
-  return list(p["roles"]).includes("rol_owner");
+  // a Space writes the role as "owner" or as "rol_owner" (host/src/lib/seat.ts looks for both too)
+  return list(p["roles"]).some((r) => r === "rol_owner" || r === "owner");
 }
 
 export async function eraseApply(
@@ -338,20 +343,20 @@ export async function eraseApply(
   let heldCount = 0;
   for (const kind of kinds) for (const it of items[kind] ?? []) if (await held(ctx, kind, it, people)) heldCount++;
   const override = input.overrideHold;
-  if (heldCount > 0) {
-    if (!override)
-      throw fail("permission.on_hold", ctx.trace.traceId, {
-        message: `${heldCount} item${heldCount === 1 ? " is" : "s are"} on hold. Release the hold, or an Owner can override it with a reason.`,
-        details: { held: heldCount },
-      });
+  if (heldCount > 0 && !override)
+    throw fail("permission.on_hold", ctx.trace.traceId, {
+      message: `${heldCount} item${heldCount === 1 ? " is" : "s are"} on hold. Release the hold, or an Owner can override it with a reason.`,
+      details: { held: heldCount },
+    });
+  if (override) {
     if (typeof override.reason !== "string" || override.reason.trim() === "")
       bad(ctx, "Overriding a hold needs a reason.");
-    if (!(await ownerRole(ctx)))
+    // the reason is the Owner's own: an agent can be talked into writing one, so it never counts from an agent, whoever it works for
+    if (ctx.principal.kind !== "person" || !(await ownerRole(ctx)))
       throw fail("permission.no_grant", ctx.trace.traceId, {
-        message: "Only the Owner can erase something that is on hold.",
+        message: "Only the Owner, in person, can erase something that is on hold.",
       });
-  } else if (override !== undefined && (typeof override.reason !== "string" || override.reason.trim() === ""))
-    bad(ctx, "Overriding a hold needs a reason.");
+  }
 
   const runId = await startRun(ctx, "Erase a person's data", `erase:${input.findingId}:${input.idempotencyKey}`);
   ctx.emit("erase.started", `entity/${input.findingId}`, {
@@ -360,8 +365,8 @@ export async function eraseApply(
     overrodeHold: heldCount > 0,
   });
   const reason =
-    heldCount > 0
-      ? `Erase a person (hold overridden: ${(override as { reason: string }).reason.trim().slice(0, 200)})`
+    heldCount > 0 && override
+      ? `Erase a person (hold overridden: ${override.reason.trim().slice(0, 200)})`
       : "Erase a person";
   let tombstones = 0;
   const left: string[] = [];
@@ -375,7 +380,8 @@ export async function eraseApply(
       if (its.length === 0) continue;
       let noEraser = 0;
       for (const it of its) {
-        const outcome = await eraseOne(ctx, kind, it.type, it.id, reason);
+        const run = () => eraseOne(ctx, kind, it.type, it.id, reason);
+        const outcome = await (heldCount > 0 && override ? withHoldsSetAside(ctx, run) : run());
         if (outcome === "no_eraser") {
           noEraser++;
           continue;
@@ -408,6 +414,8 @@ export async function eraseApply(
     const subject = { entities: [...removed, ...people].map((id) => ({ id })), identifiers };
     if (subject.entities.length > 0 || identifiers.length > 0) {
       const out = await eventsPort.compact(subject);
+      // a kept answer can carry the person's words with no id of theirs in it
+      await eventsPort.forgetText?.([...identifiers, ...subject.entities.map((e) => e.id)]);
       if (out.erased.length > 0) {
         ctx.db.run(
           `INSERT INTO governance_tombstone ("id", "kind", "subjectType", "subjectId", "at", "by", "findingId") VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -530,6 +538,13 @@ export async function tombstonesReapply(
   }
   ctx.emit("tombstones.reapplied", `entity/${rows.length}`, { count: rows.length });
   return { count: rows.length };
+}
+
+/** Records deleted for good: the Space log drops the payloads of their events and the request cache the answers that carry their ids. */
+export async function eraseRecords(records: readonly { type: string; id: string }[]): Promise<void> {
+  if (!eventsPort || records.length === 0) return;
+  await eventsPort.compact({ entities: records.map((r) => ({ type: "record", id: r.id })) });
+  await eventsPort.forgetText?.(records.map((r) => r.id));
 }
 
 /**

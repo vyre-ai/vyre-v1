@@ -33,6 +33,7 @@ type In = {
   port?: number;
   computerId?: string;
   artifactId?: string;
+  note?: string;
   expectedUpdatedAt?: number;
   thumb?: string;
   idempotencyKey: string;
@@ -48,6 +49,7 @@ type Out = {
   updatedAt?: number;
   updated: boolean;
   opened: boolean;
+  leftOut?: Array<string>;
 };
 ```
 
@@ -72,6 +74,7 @@ type Out = {
     "folderId": "fld_a1b2c3",
     "html": "example",
     "idempotencyKey": "idem_1",
+    "note": "example",
     "path": "example",
     "port": 1,
     "thumb": "example",
@@ -79,6 +82,9 @@ type Out = {
   },
   "output": {
     "artifactId": "sit_a1b2c3",
+    "leftOut": [
+      "example"
+    ],
     "opened": true,
     "updated": true,
     "updatedAt": 1760000000000,

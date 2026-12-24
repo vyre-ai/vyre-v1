@@ -4,10 +4,15 @@
 // an agent wrote allows the targets it names, so a Run reaching another raises a task. Approving that task adds the one target it reached.
 // A person's own message asks for an act this turn: the engine reads the words with lib/asked.ts and writes single-use rows here, as that person. No model output reaches this path. A row follows the request
 // through wakes, Jobs and plan approval because it is matched on the thread and the threads above it, and the Gate spends it at the moment the act happens.
-import { ANY_TARGET, namedCovers, normalLink, targetsOf } from "../../../lib/grants.ts";
+import { isExact } from "../../../lib/asked.ts";
+import { ANY_TARGET, heldAfterOutside, namedCovers, normalLink, targetsOf } from "../../../lib/grants.ts";
+import { isInChat } from "../../../lib/in-chat.ts";
+import { unknownFields } from "../../../lib/step-fields.ts";
+import { alwaysOutside, fromOutside } from "../../../lib/text-from.ts";
 import { isHostService, isPersonPress } from "../../../lib/trust.ts";
 import { actOf, clean, newHoldId, raise, sha } from "../projections.ts";
 import type { GateCtx, Hold, StepRef } from "../projections.ts";
+import { binTake, newJob } from "./many.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 interface Row {
@@ -16,13 +21,29 @@ interface Row {
   target: string;
   step_id: string | null;
 }
+interface NamedRow {
+  id: string;
+  row: number;
+  kind: string;
+  created_at: number;
+  target: string;
+  message_id: string;
+  used_at: number | null;
+}
 interface StepIn {
   stepId: string;
   act: string;
   targets: string[];
   computed: boolean;
   changed: boolean;
+  /** a person wrote this step; absent is not known, and counts as no */
+  person?: boolean;
+  /** the step has a field Vyre does not know, or a receiver it cannot read in full */
+  unknown?: boolean;
 }
+
+/** What only a plain order may name once outside words were read: an address or a number for any act, a teammate for a send. */
+const isAddress = (act: string, target: string): boolean => isExact(target) && (act === "send" || !target.startsWith("usr_"));
 
 const newGrantId = (): string => `grt_${newHoldId().slice(4)}`;
 const rowOut = (r: Row): Record<string, unknown> => ({
@@ -39,9 +60,20 @@ const standing = (ctx: GateCtx, automationId: string): Row[] =>
 
 /** The targets of one step after this press. Null keeps nothing for that step. */
 function targetsAfter(s: StepIn, kept: string[], press: "save" | "on"): string[] {
-  const named = s.targets.length > 0 ? s.targets : s.computed ? [] : [ANY_TARGET];
-  if (s.changed) return s.computed ? [...named, ANY_TARGET] : named; // the person wrote this step
-  if (kept.length > 0) return kept; // a grant stands for a step this save did not touch
+  const usual = namedAfter(s, kept, press);
+  if (!s.unknown) return usual;
+  // a lasting yes needs every field read. A person who wrote the step owns whatever it reaches; nobody else gets one
+  return s.person === true && (s.changed || press === "on" || usual.length > 0) ? [...usual, ANY_TARGET] : [];
+}
+
+function namedAfter(s: StepIn, kept: string[], press: "save" | "on"): string[] {
+  const said = s.targets.filter((x) => x !== ANY_TARGET); // a step that writes the star itself names nobody: the star is a person's to give, below
+  // a step that names no receiver goes to whoever its fields say when it runs ("user", a contact id): only a person's own step gets a lasting yes for that
+  const named = said.length > 0 ? said : !s.computed && s.person === true ? [ANY_TARGET] : [];
+  // new in this save. Only a person's own step may reach whoever it works out; a step an agent wrote gets the receivers it names, whoever pressed Accept, Restore or Make live
+  if (s.changed) return s.computed && s.person === true ? [...named, ANY_TARGET] : named;
+  const still = s.person === true ? kept : kept.filter((t) => t !== ANY_TARGET); // a star on a step no person wrote is not kept
+  if (still.length > 0) return still; // a grant stands for a step this save did not touch
   return press === "on" ? named : []; // Turn on names the step: it allows what the step names, never what it computes
 }
 
@@ -80,7 +112,7 @@ export async function grantsSet(ctx: GateCtx, input: In): Promise<unknown> {
 }
 
 /** Does this automation hold this act for this step, on this very definition, for every target the call reaches? A call that names no target needs a row for the step. */
-function stepCovered(ctx: GateCtx, step: StepRef, act: string, targets: readonly string[]): boolean {
+function stepCovered(ctx: GateCtx, step: StepRef, act: string, targets: readonly string[], unknown: boolean): boolean {
   const rows = ctx.db.all(
     "SELECT target FROM gate_grants WHERE kind = 'standing' AND subject_id = ? AND def_hash = ? AND step_id = ? AND act = ?",
     step.automationId,
@@ -90,7 +122,7 @@ function stepCovered(ctx: GateCtx, step: StepRef, act: string, targets: readonly
   ) as unknown as { target: string }[];
   if (rows.length === 0) return false;
   const held = new Set(rows.map((r) => r.target));
-  return held.has(ANY_TARGET) || (targets.length > 0 && targets.every((t) => held.has(t)));
+  return held.has(ANY_TARGET) || (!unknown && targets.length > 0 && targets.every((t) => held.has(t)));
 }
 
 /** Spend the person's own ask on this call. Every target must be one they named. A request that named none covers any target, and a call that shows none (a crew push, a saved draft) takes any ask for its act: once, and only in a thread no outside content has reached, because nothing checks where it goes. */
@@ -103,6 +135,38 @@ function taintOf(ctx: GateCtx, threads: readonly string[], source?: string): { a
   ) as unknown as { cleared_at: number | null; source: string | null }[];
   const mine = source === undefined ? rows : rows.filter((t) => String(t.source ?? "").startsWith(source));
   return { any: mine.length > 0, marked: mine.some((t) => t.cleared_at === null) };
+}
+
+/** The orders of this person in these chats that name each of these addresses, live; null when one of them is not ordered (keepNamed). What they wrote later in any of these chats ends an order too. */
+function orderedTo(ctx: GateCtx, person: string, threads: readonly string[], targets: readonly string[], act = "send"): NamedRow[] | null {
+  const rows = ctx.db.all(
+    `SELECT rowid AS row, id, kind, target, message_id, used_at, created_at FROM gate_grants WHERE (kind = 'ended' OR (kind = 'named' AND act = ?)) AND person = ? AND expires_at > ? AND thread_id IN (${threads.map(() => "?").join(", ")})`,
+    act,
+    person,
+    ctx.now(),
+    ...threads,
+  ) as unknown as NamedRow[];
+  const ends = rows.filter((r) => r.kind === "ended");
+  // "all" ends what was ordered before it, "sent" only what had gone out before it; the copy of one message in a reply thread does not end its own order
+  const ended = (r: NamedRow): boolean =>
+    ends.some((e) => e.message_id !== r.message_id && r.row < e.row && (e.target === "all" || (r.used_at ?? Infinity) < e.created_at));
+  const out = rows.filter((r) => r.kind === "named" && !ended(r) && targets.some((t) => t.toLowerCase() === r.target.toLowerCase()));
+  return targets.every((t) => out.some((r) => r.target.toLowerCase() === t.toLowerCase())) ? out : null;
+}
+/** An order that went out is marked: it ends with the next message that is not thanks. The copy the same message left in a reply thread is the same order. Returned are the rows to hand back if the call fails. */
+function wentOut(ctx: GateCtx, person: string, rows: readonly NamedRow[], act = "send"): string[] {
+  const now = ctx.now();
+  const fresh = rows.filter((r) => r.used_at === null);
+  for (const r of fresh)
+    ctx.db.run(
+      "UPDATE gate_grants SET used_at = ? WHERE kind = 'named' AND act = ? AND person = ? AND target = ? AND message_id = ? AND used_at IS NULL",
+      now,
+      act,
+      person,
+      r.target,
+      r.message_id,
+    );
+  return fresh.map((r) => r.id);
 }
 
 function turnSpent(
@@ -122,12 +186,18 @@ function turnSpent(
     ctx.now(),
     ...turn.threads,
   ) as unknown as { id: string; target: string }[];
-  const named = targets.map((t) => rows.find((r) => r.target !== "" && namedCovers(r.target, t)));
+  // giving access: only the very thing the person named, never a request that named nothing, and never in a chat that read a stranger's words
+  const exact = act === "authority";
+  if (exact && (t.any || targets.length === 0)) return [];
+  const named = targets.map((t) => rows.find((r) => r.target !== "" && (exact ? r.target === t : namedCovers(r.target, t))));
+  const orders = orderedTo(ctx, turn.person, turn.threads, [...new Set(named.flatMap((r) => (r && isAddress(act, r.target) ? [r.target] : [])))]);
+  // outside words were read: an address counts only when the person plainly ordered it, and a name is not enough for a send: a stranger can pick an address with that name in it
+  if (t.any && (orders === null || (act === "send" && named.some((r) => r !== undefined && !isExact(r.target))))) return [];
   const loose = targets.length === 0 ? rows : rows.filter((r) => r.target === "");
   const spend =
     targets.length > 0 && named.every((r) => r !== undefined)
       ? named.map((r) => r!.id)
-      : taint.length === 0
+      : taint.length === 0 && !exact
         ? loose.slice(0, 1).map((r) => r.id)
         : [];
   if (spend.length === 0) return [];
@@ -135,7 +205,7 @@ function turnSpent(
   for (const id of new Set(spend))
     if (ctx.db.run("UPDATE gate_grants SET used_at = ? WHERE id = ? AND used_at IS NULL", ctx.now(), id).changes > 0)
       won.push(id);
-  return won;
+  return won.length > 0 && orders !== null ? [...won, ...wentOut(ctx, turn.person, orders)] : won;
 }
 
 /** A yes is spent only when the act goes out: a call refused before it leaves (bad input, a provider that said no before sending) hands its turn grants back for a corrected retry in the same turn. */
@@ -143,21 +213,34 @@ export async function grantsGiveBack(ctx: GateCtx, input: In): Promise<unknown> 
   if (!isHostService(ctx.principal) && !(ctx.origin === "gate" && (ctx.depth ?? 0) === 0))
     raise(ctx, "permission.role_lacks_permission", "Only the server asks this.", { reason: "system_only" });
   let back = 0;
-  for (const id of new Set(input.ids as string[]))
+  for (const id of new Set(input.ids as string[])) {
+    // an order comes back with the copy of it in the reply thread
     back += ctx.db.run(
-      "UPDATE gate_grants SET used_at = NULL WHERE id = ? AND kind = 'turn' AND used_at IS NOT NULL",
+      "UPDATE gate_grants SET used_at = NULL WHERE kind = 'named' AND used_at IS NOT NULL AND (message_id, target) IN (SELECT message_id, target FROM gate_grants WHERE id = ? AND kind = 'named')",
       id,
     ).changes;
+    back += ctx.db.run(
+      "UPDATE gate_grants SET used_at = NULL WHERE id = ? AND kind IN ('turn', 'binned') AND used_at IS NOT NULL",
+      id,
+    ).changes;
+  }
   return { returned: back };
 }
+
+/** The capabilities that approve a hold. A rule never frees them, whatever its scope. */
+const NEVER_BY_RULE: ReadonlySet<string> = new Set(["tasks.act", "tasks.review", "tasks.decide"]);
 
 /** An Always allow rule that reads on this call, live: a removed or expired rule stops at the next act. */
 function alwaysCovered(
   ctx: GateCtx,
   act: string,
   targets: readonly string[],
-  a: { person: string; agentId: string; threads: string[]; cap: string },
+  a: { person: string; agentId: string; threads: string[]; cap: string; scope?: string | undefined },
 ): boolean {
+  // approving a hold is a person's act: no rule of any scope, and not the any-target rule, covers it (D7-2); the hook never asks for these, and this is the second layer
+  if (NEVER_BY_RULE.has(a.cap)) return false;
+  // scope `code` is never freed for an agent by any rule, scoped or *: only a person installs code
+  if (a.scope === "code") return false;
   // a goal's grants read the same way: rows for the goal's own chats, written from the owner's press, live while the goal runs
   const rows = ctx.db.all(
     "SELECT target, agent_id, thread_id FROM gate_grants WHERE kind IN ('always', 'goal') AND person = ? AND act = ? AND expires_at > ?",
@@ -165,25 +248,124 @@ function alwaysCovered(
     act,
     ctx.now(),
   ) as unknown as { target: string; agent_id: string | null; thread_id: string | null }[];
+  // the rule of two: once outside words are in the chat, a rule counts only when it names who or what is reached
+  const namedOnly = heldAfterOutside(act) && taintOf(ctx, a.threads).any;
   return rows.some(
     (r) =>
       (r.agent_id === null || r.agent_id === a.agentId) &&
       (r.thread_id === null || a.threads.includes(r.thread_id)) &&
-      (r.target === ANY_TARGET ||
-        r.target === a.cap ||
+      ((!namedOnly &&
+        (r.target === ANY_TARGET ||
+          r.target === a.cap ||
+          (act === "authority" && a.scope !== undefined && r.target === `${SCOPE_PREFIX}${a.scope}`))) ||
         (targets.length > 0 && targets.every((t) => namedCovers(r.target, t)))),
   );
+}
+
+/** Only looks and spends nothing: did the person plainly order every one of these addresses, in a chat no automation's words reached? */
+function ordered(ctx: GateCtx, targets: readonly string[], turn: { person: string; threads: string[] } | undefined): boolean {
+  if (!turn || turn.threads.length === 0 || targets.length === 0 || taintOf(ctx, turn.threads, "automation:").any) return false;
+  return orderedTo(ctx, turn.person, turn.threads, targets) !== null;
+}
+
+/**
+ * Never ask: the person's click covers a send while no outside words ever reached this chat or one above it, cleared or not. After that it goes only to addresses the person wrote themselves (named rows,
+ * the whole address and never a part), and not at all where a stranger started the work.
+ */
+function neverCovered(ctx: GateCtx, act: string, targets: readonly string[], never: { person: string; threads: string[] }): string[] | null {
+  if (act !== "send" || never.threads.length === 0) return null;
+  const orders = targets.length === 0 ? null : orderedTo(ctx, never.person, never.threads, targets);
+  const free = !taintOf(ctx, never.threads).any || (orders !== null && !taintOf(ctx, never.threads, "automation:").any);
+  return free ? wentOut(ctx, never.person, orders ?? []) : null;
+}
+
+/**
+ * A new address on a saved contact: free while no outside words ever reached this chat or one above it, cleared or not. After that only an address the person plainly ordered put there, for the job of that
+ * order, and not at all where a stranger started the work.
+ */
+function changeCovered(ctx: GateCtx, act: string, targets: readonly string[], change: { person: string; threads: string[] }): boolean {
+  if (act !== "authority" || change.threads.length === 0) return false;
+  if (!taintOf(ctx, change.threads).any) return true;
+  if (targets.length === 0 || taintOf(ctx, change.threads, "automation:").any) return false;
+  const orders = orderedTo(ctx, change.person, change.threads, targets, act);
+  if (orders === null) return false;
+  wentOut(ctx, change.person, orders, act);
+  return true;
+}
+
+/** Whom the person wrote to in this chat, and which address they ordered put on a contact, kept for the job it was given with (lib/named.ts endsIn). What ends here also ends in the copies the same messages left in a reply thread. */
+function keepNamed(ctx: GateCtx, input: In, person: string): void {
+  const ends = (input.ends as string | undefined) ?? "all";
+  if (ends !== "none") {
+    ctx.db.run(
+      `DELETE FROM gate_grants WHERE kind = 'named' AND person = ? ${ends === "sent" ? "AND used_at IS NOT NULL" : ""}
+        AND (thread_id = ? OR message_id IN (SELECT message_id FROM gate_grants WHERE kind = 'named' AND person = ? AND thread_id = ?))`,
+      person,
+      input.threadId,
+      person,
+      input.threadId,
+    );
+    // an order given in a chat below this one is not found from here, so the end is kept and read with the order (orderedTo): the last of each sort
+    ctx.db.run("DELETE FROM gate_grants WHERE kind = 'ended' AND person = ? AND thread_id = ? AND target = ?", person, input.threadId, ends);
+    ctx.db.run(
+      "INSERT INTO gate_grants (id, kind, person, act, target, thread_id, message_id, expires_at, created_at) VALUES (?, 'ended', ?, 'send', ?, ?, ?, ?, ?)",
+      newGrantId(),
+      person,
+      ends,
+      input.threadId,
+      input.messageId,
+      ctx.now() + ALWAYS_DAYS * DAY_MS,
+      ctx.now(),
+    );
+  }
+  // an address counts only by the strict reading (lib/named.ts); a teammate is no stranger, so whom the message asks for is enough
+  const members = (input.asked as { act: string; target: string }[])
+    .filter((a) => a.act === "send" && a.target.startsWith("usr_") && isExact(a.target))
+    .map((a) => a.target);
+  const plain = (key: string): string[] => ((input[key] as string[] | undefined) ?? []).filter(isExact);
+  const orders = [
+    ...[...new Set([...plain("named"), ...members])].map((target) => ({ act: "send", target })),
+    ...[...new Set(plain("changes"))].map((target) => ({ act: "authority", target })),
+  ];
+  for (const { act, target } of orders) {
+    ctx.db.run(
+      "DELETE FROM gate_grants WHERE kind = 'named' AND act = ? AND person = ? AND thread_id = ? AND target = ?",
+      act,
+      person,
+      input.threadId,
+      target,
+    );
+    ctx.db.run(
+      "INSERT INTO gate_grants (id, kind, person, act, target, thread_id, message_id, expires_at, created_at) VALUES (?, 'named', ?, ?, ?, ?, ?, ?, ?)",
+      newGrantId(),
+      person,
+      act,
+      target,
+      input.threadId,
+      input.messageId,
+      ctx.now() + ALWAYS_DAYS * DAY_MS,
+      ctx.now(),
+    );
+  }
+  // a stop for one address holds in every chat of theirs
+  for (const t of (input.stopped as string[] | undefined) ?? [])
+    ctx.db.run("DELETE FROM gate_grants WHERE kind = 'named' AND person = ? AND target = ?", person, t);
 }
 
 export async function grantsTake(ctx: GateCtx, input: In): Promise<unknown> {
   if (!isHostService(ctx.principal) && !(ctx.origin === "gate" && (ctx.depth ?? 0) === 0))
     raise(ctx, "permission.role_lacks_permission", "Only the server asks this.", { reason: "system_only" });
   const targets = input.targets as string[];
-  if (input.step) return { granted: stepCovered(ctx, input.step as StepRef, input.act, targets) };
+  if (input.peek === true) return { granted: ordered(ctx, targets, input.turn) };
+  if (input.step) return { granted: stepCovered(ctx, input.step as StepRef, input.act, targets, input.unknown === true) };
+  if (input.bin) return binTake(ctx, input.bin);
+  if (input.change) return { granted: changeCovered(ctx, input.act, targets, input.change) };
+  if (input.outside && !taintOf(ctx, input.outside.threads as string[]).any) return { granted: true };
   if (input.always && alwaysCovered(ctx, input.act, targets, input.always)) return { granted: true };
-  if (!input.turn) return { granted: false };
-  const spent = turnSpent(ctx, input.act, targets, input.turn);
-  return spent.length > 0 ? { granted: true, spent } : { granted: false };
+  const spent = input.turn ? turnSpent(ctx, input.act, targets, input.turn) : [];
+  if (spent.length > 0) return { granted: true, spent };
+  const free = input.never ? neverCovered(ctx, input.act, targets, input.never) : null;
+  return free === null ? { granted: false } : { granted: true, ...(free.length > 0 ? { spent: free } : {}) };
 }
 
 /**
@@ -255,8 +437,12 @@ interface AllowRow {
   expires_at: number | null;
   person: string;
 }
+/** A rule for one scope of authority is written `scope:<name>`; a rule for the whole of authority is the any-target rule, and is shown as broad. */
+export const SCOPE_PREFIX = "scope:";
+export const AUTHORITY_SCOPE_NAMES = ["access", "money", "rules", "keys", "agents", "public", "data", "system"] as const;
 const allowOut = (r: AllowRow): Record<string, unknown> =>
   clean({
+    broad: r.act === "authority" && r.target === ANY_TARGET ? true : undefined,
     id: r.id,
     kind: r.kind === "goal_def" ? "goal" : r.kind,
     act: r.act,
@@ -268,7 +454,8 @@ const allowOut = (r: AllowRow): Record<string, unknown> =>
     stepId: r.step_id ?? undefined,
     expiresAt: r.expires_at ?? undefined,
   });
-const isAdmin = (ctx: GateCtx): boolean =>
+/** may set the Gate rules: what the door asks of gate.rules.set */
+export const isAdmin = (ctx: GateCtx): boolean =>
   ctx.authorize?.({ perm: "policy.manage", level: "manage" }, { type: "space", id: ctx.space }).effect === "allow";
 
 /** Always allow. It names who it lets through, so it never reaches further than that agent or chat. Local changes are a person's own to allow; an outward act needs an admin; money stays a Need. */
@@ -279,11 +466,15 @@ export async function allowSet(ctx: GateCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.bad_input", "Always allow is for one agent or one chat.");
   if (input.act === "pay")
     raise(ctx, "permission.role_lacks_permission", "Sending money always asks.", { reason: "money" });
+  if (input.act === "authority" && input.target === `${SCOPE_PREFIX}code`)
+    raise(ctx, "validation.bad_input", "Installing code is always a person's: no rule frees it for an agent.", { field: "target" });
+  if (input.act === "authority" && input.target !== ANY_TARGET && !AUTHORITY_SCOPE_NAMES.some((n) => input.target === `${SCOPE_PREFIX}${n}`))
+    raise(ctx, "validation.bad_input", "A rule for this names one kind of change (scope:access, scope:money, scope:rules, scope:keys, scope:agents, scope:public or scope:data), or all of them.", { field: "target" });
   if (actOf(input.act).alwaysStops)
     raise(ctx, "permission.role_lacks_permission", "A company connection or a sign-in change always asks.", {
       reason: "always_stops",
     });
-  // "Always let this agent message Aliza": one agent, one named recipient, a send or a post. It reaches no further than that person, so it is the person's own to allow; a wider outward rule needs an admin
+  // "Always let this agent message Alina": one agent, one named recipient, a send or a post. It reaches no further than that person, so it is the person's own to allow; a wider outward rule needs an admin
   const toOne =
     input.recipient === true &&
     (input.act === "send" || input.act === "post") &&
@@ -294,6 +485,9 @@ export async function allowSet(ctx: GateCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.bad_input", "Always allow for a recipient names one agent and one recipient.");
   if (input.act !== "approve" && !toOne && !isAdmin(ctx))
     raise(ctx, "permission.role_lacks_permission", "An admin allows this.", { reason: "admin_only" });
+  // a rule for one chat lets its agents go on without asking, so only somebody who may write in that chat makes one
+  if (input.threadId && !(await isInChat(ctx, input.threadId, "use")))
+    raise(ctx, "permission.no_grant", "Only somebody who may write in this chat allows this for it.", { reason: "not_in_chat" });
   const now = ctx.now();
   const row: AllowRow = {
     id: newGrantId(),
@@ -390,6 +584,14 @@ export async function linksKnown(ctx: GateCtx, input: In): Promise<unknown> {
   };
 }
 
+/** Which of these came from outside. For a module about to turn stored text into new text; never a caller's own question. */
+export async function textOutside(ctx: GateCtx, input: In): Promise<unknown> {
+  if (!isHostService(ctx.principal) && ((ctx.depth ?? 0) === 0 || ctx.forwarded === true))
+    raise(ctx, "permission.role_lacks_permission", "Only the server asks this.", { reason: "system_only" });
+  const ids = input.ids as string[];
+  return { outside: [...new Set([...ids.filter(alwaysOutside), ...fromOutside(ctx.db, ids).keys()])] };
+}
+
 export async function taintMark(ctx: GateCtx, input: In): Promise<unknown> {
   if (!isHostService(ctx.principal) && !((ctx.origin === "gate" || ctx.origin === "engine") && (ctx.depth ?? 0) === 0))
     raise(ctx, "permission.role_lacks_permission", "Only the server marks this.", { reason: "system_only" });
@@ -411,11 +613,20 @@ export async function taintMark(ctx: GateCtx, input: In): Promise<unknown> {
 export async function grantsAsk(ctx: GateCtx, input: In): Promise<unknown> {
   if (ctx.principal.kind !== "person")
     raise(ctx, "permission.role_lacks_permission", "Only a person's own message asks.", { reason: "people_only" });
+  // a message in this chat is what asks, so only somebody who may write in it can ask here, and take the outside-words mark off
+  if (!(await isInChat(ctx, input.threadId, "use")))
+    raise(ctx, "permission.no_grant", "Only somebody who may write in this chat asks here.", { reason: "not_in_chat" });
   const person = ctx.principal.id,
     now = ctx.now();
-  // an older ask is taken back when this message arrives, unless the agent has not replied since it: every message the person sends between two replies is one ask
+  // the person changed the message: what it asked for is taken back, also an order that went out once and could go out again, and nothing is asked by the new words
+  if (input.takeBack === true) {
+    ctx.db.run("DELETE FROM gate_grants WHERE (kind = 'named' OR (kind = 'turn' AND used_at IS NULL)) AND person = ? AND message_id = ?", person, input.messageId);
+    return { ok: true };
+  }
+  // an older ask is taken back when this message arrives, unless the agent has not replied since it: every message the person sends between two replies is one ask. A yes to open something never outlives the next
+  // message, because "wait" may be what it says
   ctx.db.run(
-    "UPDATE gate_grants SET expires_at = ? WHERE kind = 'turn' AND person = ? AND thread_id = ? AND used_at IS NULL AND message_id <> ? AND created_at <= ?",
+    "UPDATE gate_grants SET expires_at = ? WHERE kind = 'turn' AND person = ? AND thread_id = ? AND used_at IS NULL AND message_id <> ? AND (created_at <= ? OR act = 'authority')",
     now,
     person,
     input.threadId,
@@ -443,16 +654,19 @@ export async function grantsAsk(ctx: GateCtx, input: In): Promise<unknown> {
       now,
     );
   }
+  keepNamed(ctx, input, person);
+  newJob(ctx, person, input.threadId);
   await keepLinks(ctx, input.threadId, (input.links ?? []) as string[]);
   return { ok: true };
 }
 
-/** A person approved a held step: the automation may reach this target from now on, until its definition changes. A step set to ask before sending asks every time. */
+/** A person approved a held step: the automation may reach this target from now on, until its definition changes. A step set to ask before sending asks every time,
+ * and so does one where the Run filled in part of where it goes, or whose call names no receiver, or has a field Vyre does not know: that yes was for this one message. */
 export function addStepTargets(ctx: GateCtx, h: Hold): void {
   const step = h.step;
-  if (!step || step.ask === true || ctx.principal.kind !== "person") return;
-  const targets = targetsOf(h.input);
-  for (const target of targets.length > 0 ? targets : [ANY_TARGET]) {
+  if (!step || step.ask === true || step.filled === true || ctx.principal.kind !== "person" || unknownFields(h.input, h.capName).length > 0) return;
+  for (const target of targetsOf(h.input)) {
+    if (target === ANY_TARGET) continue; // a star in the message is text, maybe a stranger's: never a yes for everybody
     ctx.db.run(
       "INSERT INTO gate_grants (id, kind, person, act, target, def_hash, subject_id, step_id, created_at) VALUES (?, 'standing', ?, ?, ?, ?, ?, ?, ?)",
       newGrantId(),

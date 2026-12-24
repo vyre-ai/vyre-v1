@@ -4,6 +4,9 @@
 //   run                                                            the terminal_run tool: one command, run in a session, output scrubbed of every Vault value filled into it
 //   rules.get / rules.set / health
 // The machine does the work through the TerminalHost port (projections.ts); this module keeps what Vyre knows about a session and enforces who may do what in it.
+import { lookedAt, MAX_TABS, tabUsed } from "../tab-tidy.ts";
+import type { EdgeKey } from "../edge.ts";
+import { armLineWatch, disarmLineWatch, NEEDLE_MAX } from "../line-watch.ts";
 import { DEFAULT_TAIL, keepCmdLog, listCmdLogs, readCmdLog } from "../cmdlog.ts";
 import { signinQuestion } from "../../../lib/signin-card.ts";
 import { randomHex } from "../../../kernel/src/log/hash.ts";
@@ -68,11 +71,15 @@ import {
   HOLD_IDLE_MS,
   touchHold,
   uidOf,
+  type Secret,
 } from "../projections.ts";
+import { entryMatches, rulesStamps, segmentsOf } from "../projections.ts";
+import { keepYes, takeYes } from "../key-allow.ts";
+import type { KeyCommand } from "../key-allow.ts";
 import { classify, QuotedHereDoc, referHandles, UnsurePlace } from "../fill.ts";
 import type { HandleRef } from "../fill.ts";
 import { HANDLE, SEALED } from "../../../lib/vault-use/index.ts";
-import { judged, isDangerous } from "../risk.ts";
+import { judged, isDangerous, MAX_COMMAND_CHARS, withValues } from "../risk.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 import { NO_PLACE } from "../fleet.ts";
 import type { ErrorCode } from "../../../packages/contracts/src/types.ts";
@@ -97,7 +104,6 @@ type Row = Record<string, unknown>;
 const DEFAULT_COLS = 120;
 const DEFAULT_ROWS = 32;
 const DEFAULT_TIMEOUT_SEC = 120;
-const MAX_COMMAND_CHARS = 20_000;
 const REPLAY_LINES = 200;
 const AGENT_SESSION = "agent";
 /** How long keys sent with `capture` wait before the screen is read back: tmux has drawn them well inside it. */
@@ -143,7 +149,11 @@ function emitOpts(ctx: TermCtx, terminalId: string): { vis: "private" } | undefi
 }
 
 /** A session that is still there. A closed one is gone for every action but `get`. */
+/** The watch of one command: the Run and the command's own row. */
+const watchIdOf = (runId: string, commandRow: number): string => `wch_${runId}_${commandRow}`;
+
 function live(ctx: TermCtx, id: string): SessionRow {
+  lookedAt(ctx, id);
   const x = sessionBy(ctx.db, id);
   if (!x || x.closedAt !== undefined)
     raise(ctx, "validation.not_found", "There is no such terminal.", { terminalId: id });
@@ -151,7 +161,7 @@ function live(ctx: TermCtx, id: string): SessionRow {
 }
 
 /** A row as it is now: a hold nobody used for 15 minutes is over and is not shown. */
-function fresh(ctx: TermCtx, x: SessionRow): SessionRow {
+export function fresh(ctx: TermCtx, x: SessionRow): SessionRow {
   if (x.heldBy === undefined || (x.heldSeen ?? 0) >= ctx.now() - HOLD_IDLE_MS) return x;
   const { heldBy: _h, heldSeen: _s, ...rest } = x;
   void _h;
@@ -231,7 +241,7 @@ export async function mayEnterWorkspace(ctx: TermCtx, agentId: string): Promise<
 }
 
 /** What agents.get said of an agent, asked once per call however many sessions it has (a status poll of many tabs). */
-type Facts = Map<string, Promise<{ agent?: AgentFacts; failed?: "not_found" | "error" }>>;
+export type Facts = Map<string, Promise<{ agent?: AgentFacts; failed?: "not_found" | "error" }>>;
 const lookup = (
   ctx: TermCtx,
   agentId: string,
@@ -362,7 +372,7 @@ async function entry(ctx: TermCtx, agentId: string, facts?: Facts): Promise<"yes
   return "no";
 }
 
-async function needWorkspace(ctx: TermCtx, agentId: string, facts?: Facts): Promise<void> {
+export async function needWorkspace(ctx: TermCtx, agentId: string, facts?: Facts): Promise<void> {
   const e = await entry(ctx, agentId, facts);
   if (e === "unknown")
     raise(
@@ -533,6 +543,7 @@ interface OpenInput {
   cols?: number;
   rows?: number;
   named?: boolean;
+  clean?: boolean;
 }
 
 async function openSession(ctx: TermCtx, a: OpenInput, mapHostError: (e: unknown) => never): Promise<SessionRow> {
@@ -553,6 +564,20 @@ async function openSession(ctx: TermCtx, a: OpenInput, mapHostError: (e: unknown
     raise(ctx, "validation.bad_input", "Say which computer to open the terminal on.");
   const now = ctx.now();
   const owner = actorOf(ctx);
+  if (a.host === "agent_computer" && a.agentId !== undefined) {
+    const [tabs] = ctx.db.all(
+      "SELECT COUNT(*) AS n FROM terminal_sessions WHERE owner = ? AND agent_id = ? AND host = 'agent_computer' AND closed_at IS NULL",
+      owner,
+      a.agentId,
+    ) as Row[];
+    if (Number(tabs?.["n"] ?? 0) >= MAX_TABS)
+      raise(
+        ctx,
+        "validation.precondition_failed",
+        `This computer already has ${MAX_TABS} terminal tabs open. Close one before opening another.`,
+        { reason: "too_many_tabs" },
+      );
+  }
   const cols = a.cols ?? DEFAULT_COLS;
   const rows = a.rows ?? DEFAULT_ROWS;
   const terminalId = mintId("trm", now);
@@ -581,6 +606,7 @@ async function openSession(ctx: TermCtx, a: OpenInput, mapHostError: (e: unknown
         target,
         name,
         ...(a.cwd === undefined ? {} : { cwd: a.cwd }),
+        ...(a.clean ? { clean: true } : {}),
         cols,
         rows,
         folders: rulesOf(ctx.db, owner).folders,
@@ -741,7 +767,7 @@ export async function openServer(ctx: TermCtx, input: { name?: string; cwd?: str
  * A terminal of someone else's place on an agent's computer, or the agent's own one to a person who only uses it, is shown to the caller as a row that says it is there and nothing of what it holds: no
  * folder, no chat, no name, no one at the keyboard (F30). Only the person it belongs to sees the whole row (for the agent's own terminals, the agent's owner, who has no place of their own); a manager who uses the agent from a place of their own is shown the same hint and refused every call that enters it (not_yours).
  */
-async function foreign(ctx: TermCtx, x: SessionRow, facts: Facts): Promise<boolean> {
+export async function foreign(ctx: TermCtx, x: SessionRow, facts: Facts): Promise<boolean> {
   if (x.host !== "agent_computer" || x.agentId === undefined || isTrustedService(ctx.principal)) return false;
   const me = actorOf(ctx);
   if (x.owner === me) return false;
@@ -757,7 +783,7 @@ async function foreign(ctx: TermCtx, x: SessionRow, facts: Facts): Promise<boole
 }
 
 /** May the caller be told even that this terminal exists: not on an agent's computer they may not enter. */
-async function mayKnow(ctx: TermCtx, x: SessionRow, facts: Facts): Promise<boolean> {
+export async function mayKnow(ctx: TermCtx, x: SessionRow, facts: Facts): Promise<boolean> {
   if (x.host !== "agent_computer" || x.agentId === undefined || isTrustedService(ctx.principal)) return true;
   return (await entry(ctx, x.agentId, facts)) === "yes";
 }
@@ -1345,6 +1371,7 @@ export async function input(ctx: TermCtx, a: { terminalId: string; data: string 
     return unexpected(ctx, "take that input", e);
   }
   touch(ctx.db, a.terminalId, ctx.now());
+  tabUsed(ctx, a.terminalId);
   return { ok: true };
 }
 
@@ -1620,6 +1647,7 @@ interface RunInput {
   cwd?: string;
   timeoutSec?: number;
   env?: Record<string, string>;
+  untilLine?: string;
 }
 
 interface RunTarget {
@@ -1862,6 +1890,10 @@ export async function openTabForRun(ctx: TermCtx, spec: OpenInput): Promise<{ te
   return { terminalId: row.terminalId };
 }
 
+/** The folder a yes is for, in words: the card shows this, and the yes counts only for it. */
+const folderWords = (cwd: string | undefined): string =>
+  cwd === undefined || cwd === "" ? "The home folder" : cwd.startsWith("/") || cwd.startsWith("~") ? cwd : `${cwd}, inside the home folder`;
+
 export async function run(ctx: TermCtx, a: RunInput) {
   ensure(ctx.db);
   const command = a.command.trim();
@@ -1869,7 +1901,22 @@ export async function run(ctx: TermCtx, a: RunInput) {
   if (command.length > MAX_COMMAND_CHARS) raise(ctx, "validation.bad_input", "That command is too long.");
   const owner = actorOf(ctx);
   const rules = rulesOf(ctx.db, owner);
+  const VALUE_RULE_MS = 24 * 60 * 60_000;
   const v = judge(rules, command);
+  // A rule that lets an agent's command carry a Vault value is good for a day from when the person last saved their rules: a standing Allow for a key nothing can narrow (a database password) must not become a standing
+  // hole. An Ask rule asks each time. (A rule stamped 0 is not a time: only a test writes one.)
+  const stamps = rulesStamps(ctx.db, owner);
+  const dayLeft = (t: number): boolean => t <= 0 || ctx.now() - t <= VALUE_RULE_MS;
+  // every part of the command is allowed by an entry a person made or confirmed within the day
+  const allowFresh = (): boolean =>
+    segmentsOf(command).every((seg) =>
+      rules.allow.some((e) => entryMatches(e, seg) && dayLeft(stamps.at[e] ?? stamps.updated)),
+    );
+  const ruleFresh = v.verdict === "ask" || (v.verdict === "allow" && allowFresh());
+  const valueRuleWords =
+    v.verdict === "allow"
+      ? "Your Allow rule for this command was saved more than a day ago, and a command that uses a Vault value needs it saved again. Save your terminal rules again, then run it again."
+      : "A command that uses a Vault value runs only when you have allowed that command. Add it to your Allow or Ask rules for the terminal, then run it again.";
   // Deny is a wall in every mode. Ask and Allow entries are read by the local prompt (the tool session's localPolicy, through judge()) before the call reaches here, so a command
   // that got this far was either allowed or answered yes by the person; running it again through a second prompt here would ask twice.
   if (v.verdict === "deny")
@@ -1878,8 +1925,9 @@ export async function run(ctx: TermCtx, a: RunInput) {
       rule: v.entry,
     });
 
-  const s = await sessionForRun(ctx, a);
+  let s = await sessionForRun(ctx, a);
   needKeyboard(ctx, s);
+  tabUsed(ctx, s.terminalId);
   // a person who uses a shared agent without owning it: the command and its folder may not name another person's folder (asker.ts)
   if (s.host === "agent_computer" && s.agentId !== undefined) {
     const place = await askerPlaceFor(ctx, s.agentId, owner);
@@ -1896,19 +1944,45 @@ export async function run(ctx: TermCtx, a: RunInput) {
   if (s.host === "agent_computer" && s.agentId !== undefined && ctx.thread !== undefined)
     await ensureChatFolder(ctx, s.agentId, owner, ctx.thread);
   const timeoutMs = (a.timeoutSec ?? DEFAULT_TIMEOUT_SEC) * 1000;
+  // before anything is asked of a person or looked up: a setting's name is written into what runs, so it is a plain name or the command is refused
+  if (Object.keys(a.env ?? {}).some((k) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)))
+    raise(ctx, "validation.bad_input", "A setting sent with a command needs a plain name: letters, digits and underscores.");
 
-  const scope = scopeOf(s);
+  let scope = scopeOf(s);
+  /** Every value looked up, so a change of tab keeps hiding them. */
+  const known: Secret[] = [];
   const base: ValueSource | null = boundValues();
   // Each handle is asked for once per call, however many places name it (the Vault use is checked and recorded once). A value is remembered for the scope the moment it is known, so a person reading the
   // screen while the command runs never sees it.
   const asked = new Map<string, Promise<Lookup>>();
+  /** What the Vault said about each handle of this call, with where its key may be sent (never the value). */
+  const seen = new Map<
+    string,
+    {
+      itemId: string;
+      hosts: readonly string[];
+      paths: readonly string[];
+      methods: readonly string[];
+      places: readonly string[];
+    }
+  >();
   const source: ValueSource = {
     lookup(handle, who): Promise<Lookup> {
       if (!base) return Promise.resolve({ kind: "unknown" });
       let p = asked.get(handle);
       if (!p) {
         p = base.lookup(handle, who).then((r) => {
-          if (r.kind === "value") rememberSecrets(scope, [{ handle, itemId: r.itemId, value: r.value }]);
+          if (r.kind === "value") {
+            known.push({ handle, itemId: r.itemId, value: r.value });
+            rememberSecrets(scope, [{ handle, itemId: r.itemId, value: r.value }]);
+            seen.set(handle, {
+              itemId: r.itemId,
+              hosts: r.allowedHosts ?? [],
+              paths: r.allowedPaths ?? [],
+              methods: r.allowedMethods ?? [],
+              places: r.allowedPlaces ?? [],
+            });
+          }
           return r;
         });
         asked.set(handle, p);
@@ -1916,6 +1990,57 @@ export async function run(ctx: TermCtx, a: RunInput) {
       return p;
     },
   };
+  // The one command a person just said yes to (key-allow.ts): the yes is taken once, and only when this command really needs it. A yes to a card that said the agent gets the key covers either way.
+  let yes: "direct" | "held" | null = null;
+  // where the command runs, as the card says it and as the yes is given: a command with a yes is not typed into a terminal (yes-run.ts), so no folder means the home folder
+  const at = {
+    folder: folderWords(a.cwd),
+    computer: s.host === "device" ? s.hostTitle : "The agent's computer",
+    on: (s.host === "device" ? s.deviceId : s.agentId) ?? "",
+  };
+  const saidYes = (direct: boolean): boolean => {
+    if (ctx.principal.kind !== "agent") return false;
+    if (yes === "direct" || (yes === "held" && !direct)) return true;
+    const take = (d: boolean): boolean =>
+      takeYes(ctx.db, owner, ctx.principal.id, ctx.thread ?? "", { command, env: a.env, direct: d, ...at }, ctx.now());
+    if (take(true)) yes = "direct";
+    else if (!direct && take(false)) yes = "held";
+    return yes === "direct" || (yes === "held" && !direct);
+  };
+  /** No rule and no yes: the person is asked (the call ends held, with their card). Where nobody can be asked, the refusal stands. */
+  const needsYes = async (direct: boolean): Promise<void> => {
+    if (saidYes(direct)) return;
+    try {
+      await ctx.call("terminal.key.allow", { command, ...(a.env ? { env: a.env } : {}), ...(direct ? { direct } : {}), ...at });
+    } catch (e) {
+      if ((e as { error?: { code?: unknown } } | null)?.error?.code === "permission.needs_approval") throw e;
+    }
+    raise(ctx, "permission.role_lacks_permission", valueRuleWords, { reason: "value_needs_rule" });
+  };
+  // a handle passed as the value of an environment variable of the call is filled as the value, never as a placeholder
+  const envHandle = Object.values(a.env ?? {}).some((x) => new RegExp(HANDLE.source).test(x));
+  // A command whose rules do not name it, from an agent, may not carry a value (below). That is known without asking the Vault to use anything: for each name in the command that is an item the caller may use, this
+  // asks only whether it exists (no use is recorded), so a refused command leaves no use behind, and a hashtag that is no item is plain text. An item with allowed hosts needs a rule or a yes too, wherever it runs.
+  if (base?.exists && ctx.principal.kind === "agent" && !ruleFresh) {
+    const names = new Set<string>();
+    for (const m of command.matchAll(new RegExp(HANDLE.source, "g"))) names.add(m[0]);
+    for (const x of Object.values(a.env ?? {}))
+      for (const m of x.matchAll(new RegExp(HANDLE.source, "g"))) names.add(m[0]);
+    const known: { allowsHosts: boolean }[] = [];
+    for (const handle of names) {
+      const e = await base.exists(handle, {
+        agentId: ctx.principal.id,
+        asker: owner,
+        where: WHERE[s.host],
+        ...(s.agentId !== undefined ? { place: s.agentId } : {}),
+      });
+      if (e.exists) known.push(e);
+    }
+    if (known.length > 0) {
+      const held = s.host === "agent_computer" && (await host.canEdge?.(s.terminalId).catch(() => false)) === true;
+      await needsYes(envHandle || !held || known.some((e) => !e.allowsHosts));
+    }
+  }
   const where = WHERE[s.host];
   // the computer the value goes into is the workspace's agent's (a helper works in its parent's), which decides the team-agent rule (host/src/seams/team-vault.ts)
   // a session on a person's own computer names that computer (from the session row, which the agent does not set): the team-agent rule leaves a person's own shell alone
@@ -1938,8 +2063,10 @@ export async function run(ctx: TermCtx, a: RunInput) {
   }
   const refs: HandleRef[] = [];
   let line = command;
+  /** The variable each handle of the command line is carried by. */
+  const nameOf = new Map<string, string>();
   if (base) {
-    const names = new Map<string, string>();
+    const names = nameOf;
     const found = [
       ...command.matchAll(new RegExp(HANDLE.source, "g")),
       ...command.matchAll(new RegExp(SEALED.source, "g")),
@@ -1983,6 +2110,35 @@ export async function run(ctx: TermCtx, a: RunInput) {
       );
     }
   }
+  // Keys at the network edge (K4). An agent's command in a workspace whose network this machine can listen on is not handed a key whose item names allowed hosts: it is handed a placeholder and a proxy for the
+  // length of the command, and the proxy puts the key in only toward those hosts (modules/terminal/edge.ts). That needs no rule: the command cannot do with the key more than the item's owner allowed.
+  // What cannot go that way (a key with no allowed hosts, a database password, a command anywhere but an agent's workspace, a workspace whose network cannot be listened on) is that command's environment while
+  // it runs, and the command could send it anywhere, so an agent's command that carries one runs only when a person has allowed that command: it matches their Allow rules, or their Ask rules (the prompt
+  // before the call asked them). A command no rule names is refused here, before anything is typed. A person's own command in their own terminal is theirs.
+  const canEdge =
+    refs.length > 0 &&
+    ctx.principal.kind === "agent" &&
+    s.host === "agent_computer" &&
+    (await host.canEdge?.(s.terminalId).catch(() => false)) === true;
+  const handleOf = new Map<string, string>([...nameOf].map(([handle, name]) => [name, handle]));
+  const edgeNames = new Map<
+    string,
+    {
+      itemId: string;
+      hosts: readonly string[];
+      paths: readonly string[];
+      methods: readonly string[];
+      places: readonly string[];
+    }
+  >();
+  if (canEdge)
+    for (const [handle, name] of nameOf) {
+      const w = seen.get(handle);
+      if (w !== undefined && w.hosts.length > 0) edgeNames.set(name, w);
+    }
+  const bare = envHandle || refs.length > 0;
+  if (bare && ctx.principal.kind === "agent" && !ruleFresh)
+    await needsYes(envHandle || [...nameOf.values()].some((name) => !edgeNames.has(name)));
   // The command is recorded when the machine is actually asked to run it: a command refused before that (a handle the person may not use) is not a step.
   let started: { at: number; rowId: number } | null = null;
   let result: { exitCode: number | null; truncated: boolean; durationMs: number } | null = null;
@@ -2015,13 +2171,31 @@ export async function run(ctx: TermCtx, a: RunInput) {
   };
   const execNow = async (filled: unknown, leftMs: number): Promise<string> => {
     const f = filled as { env?: Record<string, string> };
+    // the keys that go through the edge leave the environment: the machine is given the value for the command's own proxy and the command is given a placeholder
+    const env: Record<string, string> = { ...(f.env ?? {}) };
+    const edge: EdgeKey[] = [];
+    for (const [name, w] of edgeNames) {
+      const value = env[name];
+      if (value === undefined) continue;
+      delete env[name];
+      edge.push({
+        env: name,
+        itemId: w.itemId,
+        value,
+        hosts: w.hosts,
+        ...(w.paths.length > 0 ? { paths: w.paths } : {}),
+        ...(w.methods.length > 0 ? { methods: w.methods } : {}),
+        ...(w.places.length > 0 ? { places: w.places } : {}),
+        ref: handleOf.get(name) as string,
+      });
+    }
     // A command that carries values is not typed into a tab Vyre knows is still running one (review 12 Nov, 3a): the host checks the shell owns its terminal, and this catches what that check
     // cannot see (a builtin such as read, or a loop of builtins, typed at the prompt by the agent's last command). Read in this command's turn, so one only queued behind another run is not refused.
     const nowRow = sessionBy(ctx.db, s.terminalId);
     // its tab was closed while it waited its turn: it is not typed anywhere (review 12 Nov, 7)
     if (nowRow === null || nowRow.closedAt !== undefined)
       throw Object.assign(new Error(CLOSED_LINE), { code: "closed" });
-    if (Object.keys(f.env ?? {}).length > 0 && nowRow.state === "running")
+    if (yes === null && Object.keys(f.env ?? {}).length > 0 && nowRow.state === "running")
       throw Object.assign(new Error(VALUES_BUSY_LINE), { code: "busy" });
     const at = ctx.now();
     // The record keeps the command as the model wrote it (handles, not values).
@@ -2045,12 +2219,34 @@ export async function run(ctx: TermCtx, a: RunInput) {
       at,
       s.terminalId,
     );
+    // a line the agent waits for: a watch for as long as this command runs (line-watch.ts). It starts from the terminal's own line cursor as it is before the command is typed, so what is on
+    // the screen already does not count, and it is this one command's (the Run and the command's row), so two background commands in one Run keep a watch each
+    const needle = (a.untilLine ?? "").trim().slice(0, NEEDLE_MAX);
+    // a command with a yes prints on no screen, so there is no line to watch for
+    if (yes === null && needle !== "" && ctx.run !== undefined) {
+      const cursor = await host.read(s.terminalId, { lines: 1 }).then((r) => r.next, () => undefined);
+      if (cursor !== undefined)
+        armLineWatch(ctx.db, {
+          watchId: watchIdOf(ctx.run, started.rowId),
+          terminalId: s.terminalId,
+          runId: ctx.run,
+          armer: owner,
+          needle,
+          command: line,
+          after: cursor,
+          now: ctx.now(),
+        });
+    }
     // the turn that started it can be stopped while it runs: its command is interrupted then (stopRuns, the consumer on turn.cancelled and run.stopped)
     try {
       const r = await host.run(s.terminalId, {
         command: line,
         ...(a.cwd === undefined ? {} : { cwd: a.cwd }),
-        env: f.env ?? {},
+        ...(yes !== null ? { clean: true } : {}),
+        env,
+        ...(edge.length > 0 ? { edge } : {}),
+        ...(ctx.thread !== undefined ? { threadId: ctx.thread } : {}),
+        asker: owner,
         timeoutMs: leftMs,
         ...(mark ? { signal: mark.ac.signal } : {}),
       });
@@ -2061,6 +2257,7 @@ export async function run(ctx: TermCtx, a: RunInput) {
       if (e && typeof e === "object" && (e as { code?: unknown }).code === "timeout") timedOut = true;
       throw e;
     } finally {
+      if (ctx.run !== undefined && started !== null) disarmLineWatch(ctx.db, watchIdOf(ctx.run, (started as { rowId: number }).rowId));
       // the tab is free again before the queue lets the next command in, so a command right behind this one does not read it as running (review S3)
       ctx.db.run(
         "UPDATE terminal_sessions SET state = 'idle', exit_code = ? WHERE terminal_id = ?",
@@ -2307,6 +2504,15 @@ export function loosens(cur: Rules, next: Rules): string | null {
 
 export function rulesSet(ctx: TermCtx, input: { rules: Rules }) {
   ensure(ctx.db);
+  if (ctx.principal.kind !== "person")
+    raise(
+      ctx,
+      "permission.role_lacks_permission",
+      "Only a person changes terminal rules. Open Terminal rules to change them.",
+      {
+        reason: "person_only",
+      },
+    );
   const rules: Rules = {
     allow: tidy(ctx, "allow", input.rules.allow),
     ask: tidy(ctx, "ask", input.rules.ask),
@@ -2319,21 +2525,21 @@ export function rulesSet(ctx: TermCtx, input: { rules: Rules }) {
   rules.allow = rules.allow.filter((e) => !rules.deny.includes(e) && !rules.ask.includes(e));
   rules.ask = rules.ask.filter((e) => !rules.deny.includes(e));
   const me = actorOf(ctx);
-  // an agent may make the person's rules stricter by itself, never looser (12 Nov, lead's decision): looser needs the person, in Terminal rules
-  // every caller that is not a person (an agent, an Automation or another service acting for someone) may only tighten them (review S4)
-  if (ctx.principal.kind !== "person") {
-    const loose = loosens(rulesOf(ctx.db, me), rules);
-    if (loose !== null)
-      raise(ctx, "permission.role_lacks_permission", AGENT_LOOSENS_LINE, { reason: "loosens_rules", entry: loose });
-  }
+  const before = rulesStamps(ctx.db, me);
+  const was = rulesOf(ctx.db, me).allow;
+  // only a person changes terminal rules (an agent, an Automation or another service acting for someone is refused, even to tighten them): an Allow entry's day is counted from when a person made or confirmed it
+  const now = ctx.now();
+  const allowAt: Record<string, number> = {};
+  for (const e of rules.allow) allowAt[e] = was.includes(e) ? (before.at[e] ?? before.updated) : now;
   ctx.db.run(
-    "INSERT OR REPLACE INTO terminal_rules (person_id, allow, ask, deny, folders, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+    "INSERT OR REPLACE INTO terminal_rules (person_id, allow, ask, deny, folders, updated_at, allow_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     me,
     JSON.stringify(rules.allow),
     JSON.stringify(rules.ask),
     JSON.stringify(rules.deny),
     JSON.stringify(rules.folders),
-    ctx.now(),
+    now,
+    JSON.stringify(allowAt),
   );
   ctx.emit("terminal.rules_changed", me, { personId: me });
   return { rules };
@@ -2414,8 +2620,8 @@ export async function request(
     ],
     card: { kind: "terminal", command, ...(input.host === undefined ? {} : { host: input.host }), risk: j.risk },
     ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: `${input.idempotencyKey}:q` }),
-  })) as { blockId: string; messageId: string };
-  return { blockId: asked.blockId, messageId: asked.messageId, risk: j.risk };
+  })) as { blockId?: string; messageId: string; notAsked?: string };
+  return { ...asked, risk: j.risk };
 }
 
 /**
@@ -2435,6 +2641,8 @@ export async function askSignin(
     raise(ctx, "validation.precondition_failed", "That is not a terminal of your own computer.", {
       reason: "not_your_terminal",
     });
+  // the card goes to the person this turn works for: a terminal in someone else's space is not one they can sign in at
+  await needOwnPlace(ctx, x);
   if (!ctx.call) raise(ctx, "internal.unavailable", "The chat is not reachable from here.");
   const asked = (await ctx.call("chat.question.ask", {
     threadId: input.threadId,
@@ -2530,6 +2738,13 @@ export async function jobStart(
       ...(names.length === 0 ? {} : { env }),
       restart: input.restart ?? "on-failure",
     });
+    if (ctx.thread)
+      ctx.db.run(
+        "INSERT INTO terminal_job_thread (job_id, agent_id, thread_id) VALUES (?, ?, ?) ON CONFLICT (job_id) DO NOTHING",
+        row.jobId,
+        agentId,
+        ctx.thread,
+      );
     return { job: scrubbedJob(agentId, row) };
   } catch (e) {
     return unexpected(ctx, "start the job", e);
@@ -2560,13 +2775,14 @@ const scrubbedJob = <T extends { lastLine?: string }>(agentId: string, row: T): 
 export async function jobList(ctx: TermCtx, input: { agentId?: string }) {
   ensure(ctx.db);
   const agentId = await jobAgent(ctx, input.agentId);
-  return { jobs: (await boundWorkspaceJobs()!.list(agentId)).map((r) => scrubbedJob(agentId, r)) };
+  const fleet = boundWorkspaceJobs()!;
+  return { jobs: (await fleet.list(agentId)).map((r) => scrubbedJob(agentId, r)), ports: (await fleet.ports?.(agentId)) ?? [] };
 }
 
 /** The Gate's condition on terminal.run (`terminal.is_danger(input.command)`): red commands are held for a yes. Anything unreadable counts as red. */
 export async function isDangerCall(_ctx: unknown, input: unknown): Promise<boolean> {
-  const c = (input as { command?: unknown } | null)?.command;
-  return typeof c !== "string" || isDangerous(c);
+  const { command: c, env } = (input ?? {}) as { command?: unknown; env?: unknown };
+  return typeof c !== "string" || isDangerous(c) || isDangerous(withValues(c, env));
 }
 
 /**
@@ -2922,25 +3138,48 @@ export async function onHolderGone(ctx: TermCtx, personId: unknown, closeTheirs 
   const mine = (ctx.db.all(`${SESSION_SELECT} WHERE s.owner = ? AND s.closed_at IS NULL`, personId) as Row[])
     .map((r) => sessionOf(r))
     .filter((x) => !(x.host === "agent_computer" && isAgentsOwn(x)));
-  const host = boundHost();
   for (const x of mine) {
-    if (host) {
-      try {
-        await adoptOn(ctx, host, x);
-        await host.close(x.terminalId);
-      } catch {
-        /* the row is closed all the same */
-      }
-    }
-    dropHold(ctx.db, x.terminalId);
-    ctx.db.run(
-      "UPDATE terminal_sessions SET closed_at = ?, state = 'exited' WHERE terminal_id = ?",
-      ctx.now(),
-      x.terminalId,
-    );
-    forgetSecrets(scopeOf(x));
-    ctx.emit("terminal.closed", x.terminalId, { terminalId: x.terminalId, by: personId }, emitOpts(ctx, x.terminalId));
+    await closeTerminal(ctx, x, personId);
     held.push(x.terminalId);
   }
   return held;
+}
+
+/** Ends a terminal Vyre closes by itself. It is closed in the list even when its computer cannot be reached. */
+export async function closeTerminal(ctx: TermCtx, x: SessionRow, by: string): Promise<void> {
+  const host = boundHost();
+  if (host) {
+    try {
+      await adoptOn(ctx, host, x);
+      await host.close(x.terminalId);
+    } catch (e) {
+      ctx.log.warn("terminal: the program was not ended", { reason: e instanceof Error ? e.message.slice(0, 120) : "unknown" });
+    }
+  }
+  dropHold(ctx.db, x.terminalId);
+  ctx.db.run("UPDATE terminal_sessions SET closed_at = ?, state = 'exited' WHERE terminal_id = ?", ctx.now(), x.terminalId);
+  forgetSecrets(scopeOf(x));
+  ctx.emit("terminal.closed", x.terminalId, { terminalId: x.terminalId, by }, emitOpts(ctx, x.terminalId));
+}
+
+/** Is something running in it, as its computer says (a status read never wakes it)? A computer that cannot be asked counts as running: nothing is closed on a guess. */
+export async function terminalBusy(ctx: TermCtx, x: SessionRow): Promise<boolean> {
+  const host = boundHost();
+  if (!host) return true;
+  try {
+    await adoptOn(ctx, host, x);
+    return (await host.status([x.terminalId])).some((r) => r.state === "running");
+  } catch (e) {
+    ctx.log.warn("terminal: could not ask what runs", { reason: e instanceof Error ? e.message.slice(0, 120) : "unknown" });
+    return true;
+  }
+}
+
+/** A person's yes to one command with a saved key in it. The Gate holds an agent's call, so this runs only once somebody said yes. */
+export function keyAllow(ctx: TermCtx, a: KeyCommand): { next: string } {
+  ensure(ctx.db);
+  if (ctx.principal.kind !== "agent" || ctx.approvedBy === undefined)
+    raise(ctx, "permission.role_lacks_permission", "Only a person's yes lets a command use a saved key.");
+  keepYes(ctx.db, actorOf(ctx), ctx.principal.id, ctx.thread ?? "", a, ctx.now());
+  return { next: "Yes. Run the same command again now." };
 }

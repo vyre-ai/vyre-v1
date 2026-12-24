@@ -11,7 +11,7 @@ Switch one of your skills (or one shared with you) on or off, pick the agents th
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when skills.brings_servers(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

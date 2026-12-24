@@ -71,11 +71,13 @@ async function longChat(hn: ReturnType<typeof harness>, count: number, gapAt: nu
 
 test("the read costs nothing on a short chat and lists chapters on a long one; the writer fills closed chapters from a cheap model and leaves plain words when it fails", async () => {
   const calls: string[] = [];
+  const read: unknown[] = [];
   const hn = harness({
     calls: {
       "engine.models.list": () => ({ models: [{ model: "claude-haiku-4-5", allowed: true }] }),
       "engine.complete": (i) => {
         calls.push(String(i["model"]));
+        read.push(i["chats"]);
         return { text: "Portal plan\nThree milestones, Dana leads" };
       },
     },
@@ -92,6 +94,7 @@ test("the read costs nothing on a short chat and lists chapters on a long one; t
   });
   assert.equal(w.written, 1);
   assert.equal(calls.length, 1);
+  assert.deepEqual(read, [[t]]);
   const b = await h["chat.chapters"]!(hn.ctx, { threadId: t });
   assert.equal(b.chapters[0].title, "Portal plan");
   assert.equal(b.chapters[0].summary, "Three milestones, Dana leads");
@@ -472,4 +475,27 @@ test("V6: the prompt handed to engine.complete holds nothing from before the ask
     prompts.every((p) => !p.includes("Hidden budget")),
     "no hidden text is sent on the asker's key",
   );
+});
+
+test("while all AI is paused a chapter is asked for in vain without using up a try, and is written when the pause is over", async () => {
+  let paused = true;
+  let written = 0;
+  const hn = harness({
+    calls: {
+      ...lister,
+      "engine.complete": () => {
+        if (paused)
+          throw Object.assign(new Error("AI is paused in this Space."), {
+            error: { code: "permission.limit", message: "AI is paused in this Space.", details: { reason: "spend_paused" } },
+          });
+        written++;
+        return { text: "Portal plan\nThe plan items" };
+      },
+    },
+  });
+  const t = await twoHundred(hn);
+  assert.equal(written, 0);
+  paused = false;
+  await h["chat.chapters_write"]!(hn.ctx, { threadId: t, account: API });
+  assert.equal(written, 2, "both closed chapters, at once and not an hour later");
 });

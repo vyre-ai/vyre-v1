@@ -1,7 +1,7 @@
 // The address of a service site (a Site that points at a service on this server, opened by Vyre's own sign-in). A service is a whole app with its own cookies and root-absolute paths, so it cannot live
 // under a path of another origin: it gets a host of its own, one label, so the wildcard certificate and DNS that serve `<name>.vyre.run` serve it too. The label is the Space's name and a short name the
 // admin picks for the site, the slug:
-//   a Space reached through the relay   <name>-<slug>.<zone>       (meier-docs.vyre.run; its artifact host is <name>-a.<zone>)
+//   a Space reached through the relay   <name>-<slug>.<zone>       (larkin-docs.vyre.run; its artifact host is <name>-a.<zone>)
 //   a Space on this computer            <slug>.s.localhost:<port>  (its artifact host is a.localhost:<port>)
 //   a Space served directly             <slug>.s.<address>         (its artifact host is a.<address>; the name needs a wildcard record)
 // The relay resolves a label to an exact claimed name first, and otherwise to the Space that registered `<name>-<slug>` (host.service); no other Space can claim that label.

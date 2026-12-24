@@ -4,6 +4,7 @@
 // @reads /modules/computers/migrations/0004_migration.sql
 // @reads /modules/computers/migrations/0005_browser_hold.sql
 // @reads /modules/computers/migrations/0006_browser_pause.sql
+// @reads /modules/computers/migrations/0007_chrome_chats.sql
 // Durable rows of the computers module (agent computers, recordings, tickets, timeline steps, signed-in sessions), the port to the machine that runs the containers, and the helpers
 // every computers handler shares. Every statement names a computers_* table, which is all ctx.db lets a module touch. The migration file is the one source of the schema.
 import { readFileSync } from "node:fs";
@@ -22,6 +23,8 @@ export interface CompCtx {
   space: string;
   principal: { kind: "person" | "agent" | "actor" | "service"; id: string };
   actingFor?: string | undefined;
+  /** the call was only passed on for someone, so it has that someone's standing (lib/trust.ts isForwarded) */
+  forwarded?: boolean | undefined;
   run?: string | undefined;
   thread?: string | undefined;
   /** why the engine started the turn this call is made in, and the message that started it (set only by the engine's own record) */
@@ -242,6 +245,7 @@ const CLAIMS = statements(["0003_claims.sql"]);
 const MIGRATION = statements(["0004_migration.sql"]);
 const HOLD = statements(["0005_browser_hold.sql"]);
 const PAUSE = statements(["0006_browser_pause.sql"]);
+const CHATS = statements(["0007_chrome_chats.sql"]);
 const ready = new WeakSet<object>();
 
 export function ensure(db: Db): void {
@@ -270,6 +274,11 @@ export function ensure(db: Db): void {
     db.all("SELECT profile_id FROM computers_browser_pause WHERE profile_id = ?", "probe");
   } catch {
     for (const stmt of PAUSE) db.run(stmt);
+  }
+  try {
+    db.all("SELECT agent_id FROM computers_chrome_chats WHERE agent_id = ?", "probe");
+  } catch {
+    for (const stmt of CHATS) db.run(stmt);
   }
   ready.add(db);
 }
@@ -377,9 +386,14 @@ export function computerOut(c: ComputerRow) {
   };
 }
 
+export function noComputer(ctx: Pick<CompCtx, "trace">, computerId: string): never {
+  raise(ctx, "validation.not_found", "There is no such agent computer.", { computerId });
+}
+
+/** For reading again a computer that access.ts already opened, and for the module's own jobs. An id from a caller goes through openComputer. */
 export function needComputer(ctx: Pick<CompCtx, "db" | "trace">, computerId: string): ComputerRow {
   const c = computerBy(ctx.db, computerId);
-  if (!c) raise(ctx, "validation.not_found", "There is no such agent computer.", { computerId });
+  if (!c) noComputer(ctx, computerId);
   return c;
 }
 
@@ -551,6 +565,10 @@ export const recordingFiles = (folderPath: string) => ({
 });
 
 // ---- tickets -------------------------------------------------------------------------------------------------------------------------------------------
+
+/** Somebody else has the controls of this computer: until they give them back, only they see its screen. */
+export const takenByOther = (c: { state: string; takeoverBy?: string }, me: string): boolean =>
+  c.state === "takeover" && c.takeoverBy !== me;
 
 /** A one-use secret for a viewer's connection (kind "takeover" or "stream"). Only its hash is stored. */
 export async function mintTicket(

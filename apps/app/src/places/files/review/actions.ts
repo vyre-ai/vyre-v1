@@ -103,21 +103,39 @@ export interface SaveArgs {
   acceptWarnings: boolean;
 }
 
-/** Save with the version the draft was made from, so a save over someone else's newer one is refused instead of lost. */
-export function saveFile(call: Call, a: SaveArgs): Promise<Result<CapMap["files.save"]["out"]>> {
+/**
+ * A file's new text, saved from the version the draft was made from, so a save over someone else's newer one is refused instead of lost. files.save checks an agent's instruction files before it saves
+ * them; for every other file it answers that files.write is the one to use. It throws what the capability answers.
+ */
+export async function saveFileText(call: Call, a: SaveArgs): Promise<{ versionId: string; n: number }> {
   const reason = a.reason.trim();
-  return run(
-    call,
-    "files.save",
-    {
+  const said = reason ? { reason } : {};
+  try {
+    return (await call("files.save", {
       fileId: a.fileId,
       text: a.text,
       baseVersion: a.baseVersion,
-      ...(reason ? { reason } : {}),
+      ...said,
       ...(a.acceptWarnings ? { acceptWarnings: true } : {}),
-    },
-    "save",
-  );
+    })) as CapMap["files.save"]["out"];
+  } catch (e) {
+    if ((e as { details?: { use?: unknown } } | null)?.details?.use !== "files.write") throw e;
+    const out = (await call("files.write", {
+      fileId: a.fileId,
+      content: { text: a.text },
+      baseVersion: a.baseVersion,
+      ...said,
+    })) as CapMap["files.write"]["out"];
+    return { versionId: out.versionId ?? "", n: out.file.version };
+  }
+}
+
+export async function saveFile(call: Call, a: SaveArgs): Promise<Result<{ versionId: string; n: number }>> {
+  try {
+    return { ok: true, value: await saveFileText(call, a) };
+  } catch (e) {
+    return { ok: false, error: errorWords(e, "save") };
+  }
 }
 
 export function switchBranch(call: Call, folderId: string, name: string): Promise<Result<CapMap["git.branch"]["out"]>> {

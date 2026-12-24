@@ -11,7 +11,7 @@ Start Connect your company for Google Workspace or Microsoft 365 and choose Mail
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

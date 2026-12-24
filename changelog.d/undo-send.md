@@ -1,0 +1,1 @@
+Sending an email from a screen now waits 10 seconds before it goes, and you can undo it in that time. Nothing leaves until the time is up. Agents and automations send at once unless they ask for a wait.

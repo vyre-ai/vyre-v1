@@ -2,6 +2,7 @@
 // was installed, maps the parts (skills to skills.add, commands to / commands, sub-agents to agent templates, MCP servers and hooks to the specs the engine runs in the sandbox), and keeps the
 // allowlist. Nothing here runs plugin code: the only things done with a plugin are reading its files and handing the engine a description of what to start.
 // A marketplace or plugin is fetched through the host seam (git over https, or a folder on this server); that code is the host's, so this module never touches the network or the disk.
+import { keyNotAimable } from "../../../lib/key-aim.ts";
 import { expandVars, inside, parseMarketplace, readPlugin } from "../../../lib/plugin-format.ts";
 import type { MarketplaceEntry, PluginContents } from "../../../lib/plugin-format.ts";
 import { parseSkill, withSkillName } from "../../../lib/skill-md.ts";
@@ -952,6 +953,7 @@ export async function mcpServers(ctx: AgentsCtx, input: { agentId?: string }) {
     (a, b) => rank(str(a["scope"])) - rank(str(b["scope"])),
   );
   const taken = new Set<string>();
+  const mine = new Set<string>();
   const groups = await groupsOfAsker(ctx, rows);
   for (const r of rows) {
     const scope = str(r["scope"]),
@@ -961,6 +963,7 @@ export async function mcpServers(ctx: AgentsCtx, input: { agentId?: string }) {
     if (scope === "space" && !sharedWith(shareOf(r), groups)) continue;
     if (taken.has(str(r["name"]))) continue;
     taken.add(str(r["name"]));
+    if (scope === "mine") mine.add(str(r["id"]));
     out.push({
       key: str(r["name"]),
       name: str(r["name"]),
@@ -979,6 +982,18 @@ export async function mcpServers(ctx: AgentsCtx, input: { agentId?: string }) {
   }
   // the servers a skill brings: from the asker's own and added skills and the Space's, with the Vault handles set up for them
   out.push(...skillServers(ctx, input.agentId));
+  // an address the asker chose (their own connection, their own or an added skill) gets a key only where they may send it; asked at every use, so a key made or shared later is covered
+  for (const s of out) {
+    const chosen =
+      s.from === "connection" ? mine.has(s.connectionId!) : s.key.startsWith("skill:") && !s.pluginId!.startsWith("skl_");
+    if (!chosen || !s.url) continue;
+    const stuck = await keyNotAimable(
+      ctx.call,
+      [s.url, ...Object.values(s.headers), ...Object.values(s.env)],
+      s.url,
+    );
+    if (stuck !== null) s.needs = [...s.needs, `permission to send ${stuck} to this address`];
+  }
   return { servers: out };
 }
 

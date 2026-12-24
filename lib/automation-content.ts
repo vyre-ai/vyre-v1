@@ -34,11 +34,10 @@ export function readAutomationMark(source: string | undefined): { automationId: 
 }
 
 /**
- * Held with act "approve" when an agent calls one in a thread whose chain carries an uncleared Automation mark (host/src/daemon/gate-hook.ts). Giving access, then keeping words for later.
- * test/automation-content.test.ts checks every name is a capability with its own hold words, so a rename cannot drop one silently.
+ * Everything that gives somebody access. Held with act "approve" when an agent calls one in a chat that holds a stranger's words, however they came in (a file, a mail, a web page, an
+ * Automation), also after a person has written since: the words are still there. A standing allow does not skip it (host/src/daemon/gate-hook.ts). A chat without such words is as before.
  */
-export const HELD_FROM_AUTOMATION_CONTENT: readonly string[] = [
-  // giving someone access
+export const GIVES_ACCESS: readonly string[] = [
   "access.share",
   "access.grants.update",
   "access.groups.add_member",
@@ -67,12 +66,116 @@ export const HELD_FROM_AUTOMATION_CONTENT: readonly string[] = [
   "webhooks.update",
   "memory.page.set_visibility",
   "sites.publish",
-  "sites.artifact_publish",
   // the outer call, so nothing is half done before the card (a nested share inside these is not held on its own)
   "threads.members.add",
   "channels.members.add",
   "threads.add_agent",
   "changesets.review_externally",
+  "access.exceptions.set",
+  "access.policies.set",
+  "access.policies.reset",
+  "access.roles.create",
+  "access.roles.update",
+  "access.roles.apply",
+  "access.make_owner",
+  "access.actors.update",
+  "access.actors.set_engineer_mcp",
+  "access.agents_can_call.set",
+  "access.connector_builder.grant",
+  "access.labels.set",
+  "access.automation_senders",
+  "spaces.transfer_ownership",
+  "agents.set_owner",
+  "automations.set_owner",
+  "notes.set_owner",
+  "agents.visibility.set",
+  "files.agent_access.set",
+  "google.drive.share_file",
+  "ms.drive.share_item",
+  "views.publish",
+  "views.share_external",
+  "forms.publish",
+  "forms.link_create",
+  "kits.publish",
+  "meetings.closeout.share",
+  "projects.share_out",
+  "sites.password_set",
+  "sites.staging_password_set",
+  "sites.signin_link",
+  "channels.agents.add",
+  "channels.update",
+  "threads.invite_guest",
+  "threads.make_channel",
+  "members.join_link.rotate",
+  "mail.auto_connect_members",
+  "google.dwd.map_member",
+  "google.dwd.connect_all",
+  "google.dwd.sync_members",
+  "ms.consent.map_member",
+  "ms.consent.connect_all",
+  "ms.consent.sync_members",
+  "engine.subscription_share.set",
+  "automations.connector_share",
+  "connections.approve_hosts",
+  "automations.key_hosts.allow",
+  "vault.export_env",
+  "vault.items.export_mine",
+  "vault.requests.fulfil",
+  "vault.item.move",
+  "vault.folders.update",
+  "network.peer_allow",
+  "network.my_computer_approve",
+  "network.server_approve",
+  "network.server_join_code",
+  "identity.pair_create",
+  "mcp.oauth.allow",
+  "memory.promotion.approve",
+  "gate.allow.set",
+  "gate.grants.set",
+  "access.join_share",
+  "members.invites.guest",
+  "identity.link_account",
+  "plugins.connection.update",
+  "mail.mailbox.set_privacy",
+  "memory.promote",
+  "google.directory.import",
+  "ms.directory.import",
+  "portal.link_record",
+  "files.marks.remove",
+  "files.folder.settings",
+  "files.review",
+];
+/** Calls that give access only sometimes: held, in the same chats, when the named gate condition says so. A copy into a folder more people can read is a move by another name. */
+export const GIVES_ACCESS_WHEN: Readonly<Record<string, string>> = {
+  "files.copy": "files.move_widens",
+  "files.move": "files.move_widens",
+  "documents.fill": "files.save_widens",
+  "documents.make": "documents.make_widens",
+  "documents.make_pdf": "files.save_widens",
+  "mail.attachment.save": "files.save_widens",
+  "zoom.recordings.download": "files.save_widens",
+  "files.restore": "files.restore_asks",
+  "files.folder.restore": "files.folder_back_asks",
+  "files.folder.move": "files.move_widens",
+  "folders.move": "files.move_widens",
+  "folders.place": "folders.place_widens",
+  "threads.move": "threads.move_widens",
+  "channels.create": "channels.opens_access",
+  // a page only its person can see reaches nothing outside and asks nothing; one other people can see waits
+  "sites.artifact_publish": "sites.page_widens",
+  "sites.update": "sites.page_widens",
+  "tasks.links.add": "tasks.files_private",
+  "tasks.update": "tasks.files_private",
+};
+
+export const GIVES_ACCESS_SET: ReadonlySet<string> = new Set(GIVES_ACCESS);
+
+/**
+ * Held with act "approve" when an agent calls one in a thread whose chain carries an uncleared Automation mark: giving access (above), then keeping words for later.
+ * test/automation-content.test.ts checks every name is a capability with its own hold words, so a rename cannot drop one silently.
+ */
+export const HELD_FROM_AUTOMATION_CONTENT: readonly string[] = [
+  ...GIVES_ACCESS,
   // starting another Automation's Run with the stranger's text as its payload
   "automations.run",
   // keeping the stranger's words for later turns
@@ -86,6 +189,7 @@ export const HELD_FROM_AUTOMATION_CONTENT: readonly string[] = [
   "agents.create",
   "agents.update",
   "agents.instruction.append",
+  "agents.team.set",
   "agents.routine.save",
   "agents.routine.delegate",
   "channels.agent_watch.set",
@@ -111,7 +215,6 @@ export const HELD_FROM_AUTOMATION_CONTENT: readonly string[] = [
   "plugins.connection.checked",
   "plugins.connection.forget",
   "plugins.connection.remove",
-  "plugins.connection.update",
   "plugins.connections.policy_set",
   "plugins.install",
   "plugins.marketplace.add",
@@ -139,6 +242,7 @@ export const CARRIES_MARK: ReadonlySet<string> = new Set([
   "chat.handoff",
   "chat.thread",
   "channels.create",
+  "threads.make_channel",
   "engine.crew.start",
 ]);
 /** Capabilities that announce a thread but do not carry the mark, and why. */
@@ -147,4 +251,7 @@ export const NOT_CARRYING: Readonly<Record<string, string>> = {
     "a direct message to a teammate, which may reuse their existing chat; a post into another chat does not mark it (lead 12 Nov)",
   "channels.home_join": "joins the Space's home channel, which other people use",
   "projects.open_task_thread": "opens the thread of a task that already exists",
+  "threads.start": "starts a thread for the person it acts for; a task or a project it names already exists, and the mark is carried by what makes them",
+  "threads.continue_from": "carries on from a message of a thread the caller may already speak in, in the same project",
+  "threads.main": "a person opens their own main chat with an agent from the screen; agents are refused, and nothing of an automation goes into it",
 };

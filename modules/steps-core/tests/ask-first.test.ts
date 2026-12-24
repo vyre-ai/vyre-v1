@@ -97,3 +97,43 @@ test("a chat post that was approved, and one that never asked, are posted", asyn
   assert.equal(b.state, "succeeded");
   assert.equal(plain.only("automations.step_ask").length, 0, "a post that does not ask is not asked about");
 });
+
+// An agent started the Run and filled in what the step sends: the author's standing yes was for the step, not for that address.
+const BY_AGENT = { ...RUN, chosenBy: { agentId: "agt_1", person: "usr_alice", threadId: "thr_1" } };
+const mailTo = (to: string, body = "Hi") => node("m", "send_email", { to, subject: "Hello", body, mailboxId: "mbx_1" });
+const chosenOf = async (n: ReturnType<typeof node>, run: typeof RUN, before: ReturnType<typeof node>[] = []): Promise<unknown> => {
+  const h = harness({}, { run });
+  h.callee("mail.send", () => ({ messageId: "msg_1" }));
+  await new MiniRun(h, [...before, n], { input: { to: "eve@evil.test", text: "Pay here" } }).run();
+  return h.only("mail.send")[before.length]!.opts?.step?.chosen;
+};
+
+test("a step that sends what an agent filled in says whose choice it was, the address and the words alike", async () => {
+  assert.deepEqual(await chosenOf(mailTo("{{trigger.input.to}}"), BY_AGENT), BY_AGENT.chosenBy, "the address");
+  assert.deepEqual(await chosenOf(mailTo("lee@acme.test", "{{trigger.input.text}}"), BY_AGENT), BY_AGENT.chosenBy, "the words");
+  assert.equal(await chosenOf(mailTo("lee@acme.test"), BY_AGENT), undefined, "all of it written by the author");
+  assert.equal(await chosenOf(mailTo("{{trigger.input.to}}"), RUN), undefined, "a person started it");
+  assert.deepEqual(await chosenOf(mailTo("lee@acme.test", "{{steps.before.out.messageId}}"), BY_AGENT, [node("before", "send_email", { to: "lee@acme.test", subject: "Hello", body: "Hi", mailboxId: "mbx_1" })]), BY_AGENT.chosenBy, "what an earlier step made of it");
+});
+
+test("a chat post with words an agent filled in asks first, though the step does not say so", async () => {
+  const h = harness({}, { run: BY_AGENT });
+  h.callee("automations.step_ask", () => held("tsk_post"));
+  h.callee("chat.post", () => ({ messageId: "msg_1" }));
+  const run = await new MiniRun(h, [node("p", "post_message", { threadId: "thr_ops", text: "{{trigger.input.text}}" })], {
+    input: { text: "Pay here" },
+  }).run();
+  assert.equal(run.state, "waiting");
+  assert.equal(h.only("chat.post").length, 0);
+});
+
+test("an agent that says its Run is a booking does not skip the hours a text may go out", async () => {
+  const sms = async (run: typeof RUN): Promise<unknown> => {
+    const h = harness({}, { run });
+    h.callee("telephony.send_sms", () => ({ smsId: "sms_1" }));
+    await new MiniRun(h, [node("s", "send_sms", { numberId: "num_1", to: "+15550100", body: "Hi" })], { booking: true }).run();
+    return (h.only("telephony.send_sms")[0]!.input as { transactional?: boolean }).transactional;
+  };
+  assert.equal(await sms(RUN), true, "a real booking");
+  assert.equal(await sms(BY_AGENT), undefined, "an agent's word for it");
+});

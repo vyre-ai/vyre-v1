@@ -1,0 +1,1 @@
+- A phone surface (`ui/src/v2/phone/`) draws Home: one card per project with its outcome, trajectory, one word for how it stands and what is happening, the question that waits in amber (urgent first), real money only when spent, and a top line of two counts. More screens follow.

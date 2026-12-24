@@ -132,6 +132,7 @@ export default defineManifest({
           github: t.bool(),
           sso: t.arr(t.obj({ key: t.str(), title: t.str() })),
           secondFactorRequired: t.bool(),
+          unclaimed: t.opt(t.bool({ description: "True while nobody owns the Space: its one-time claim link has not been used" })),
         },
       },
     ),
@@ -143,6 +144,7 @@ export default defineManifest({
       out: { available: t.bool() },
     }),
     write("identity.sign_in", "Sign in with Space, username and password; asks for the second factor when one is set", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       ...V,
       caller: "anonymous",
       in: {
@@ -159,6 +161,7 @@ export default defineManifest({
       errors: ["auth.bad_credentials", "auth.second_factor_required", "auth.invalid_code"],
     }),
     write("identity.verify_second_factor", "Finish a sign-in with the second factor code", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       ...V,
       caller: "anonymous",
       in: { challengeId: t.id("chl"), code: t.str({ examples: ["123456"] }), ...deviceIn },
@@ -170,6 +173,7 @@ export default defineManifest({
       errors: ["auth.invalid_code", "auth.expired"],
     }),
     write("identity.github_sign_in", "Sign in with GitHub once the Space is named", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       ...V,
       caller: "anonymous",
       in: { code: t.str(), verifier: t.opt(t.str({ minLength: 16, maxLength: 200 })), ...deviceIn },
@@ -184,6 +188,7 @@ export default defineManifest({
       "identity.sso_sign_in",
       "Finish an OIDC sign-in (Google, Microsoft, Okta) with the one-use ticket the Space leaves in the address after the provider approves (through the sign-in app the firm made in Google or Microsoft, OpenID Connect)",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         ...V,
         caller: "anonymous",
         in: { provider: t.str({ examples: ["google"] }), code: t.str(), state: t.str(), ...deviceIn },
@@ -199,6 +204,7 @@ export default defineManifest({
       "identity.sso_link",
       "Start proving a provider identity is yours: the address to finish a sign-in at. Whatever comes back is bound to you; a provider id already linked to someone else stays theirs",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         ...V,
         in: { provider: t.str({ examples: ["google"] }) },
         out: { start: t.str() },
@@ -211,6 +217,7 @@ export default defineManifest({
       "identity.sso_join_start",
       "Invited to a Space where everyone must use single sign-on: the address to prove the invitation's email at. Any browser works",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         ...V,
         caller: "anonymous",
         in: { code: t.str(), provider: t.str({ examples: ["google"] }) },
@@ -222,7 +229,8 @@ export default defineManifest({
       },
     ),
     write("identity.sign_out", "End this session; the device keeps nothing it should not", {
-      ...V,
+      // level 'member': a guest holds no Space-wide grant, and still has to be able to end their own session (the handler ends only the caller's own)
+      level: "member",
       in: { sessionId: t.opt(id.session) },
       out: ok,
       offline: "online",
@@ -234,6 +242,8 @@ export default defineManifest({
       out: {
         principal: principalRef,
         name: t.str(),
+        email: t.opt(t.str({ description: "The address the person proved is theirs; left out until they have" })),
+        emailVerified: t.bool(),
         roles: t.arr(id.role),
         groups: t.arr(id.group),
         permissions: t.opt(
@@ -289,6 +299,7 @@ export default defineManifest({
       "identity.pair_create",
       "A signed-in device makes a short pair code for another device, the extension or the local daemon (valid 10 minutes)",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         ...V,
         idem: "key",
         in: {
@@ -306,9 +317,11 @@ export default defineManifest({
       },
     ),
     write("identity.pair_redeem", "Trade a pair code or invite code for a session on a new device", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       ...V,
       caller: "anonymous",
-      in: { code: t.str(), ...deviceIn },
+      // verifier: the value only the asking app holds, for a code that was bound to it (the Chrome extension)
+      in: { code: t.str(), verifier: t.opt(t.str()), ...deviceIn },
       out: signInOut,
       emits: ["signin.succeeded", "signin.failed"],
       audit: "sensitive",
@@ -326,6 +339,7 @@ export default defineManifest({
       "identity.keys_put",
       "Store or replace the wrapped key bundle (first device, password change, recovery, new Space key epoch)",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         ...V,
         in: {
           keys: keyBundle,
@@ -340,6 +354,7 @@ export default defineManifest({
 
     // ---- password, recovery, reset
     write("identity.change_password", "Change my own password; keys are re-wrapped on the device first", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       ...V,
       in: { currentPassword: t.str(), newPassword: t.str(), keys: keyBundle },
       out: ok,
@@ -355,6 +370,7 @@ export default defineManifest({
       "Use one account everywhere: this Space's sign-in takes the username, password and key wraps of the account you keep. Your data, role and membership here stay",
       {
         ...V,
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: {
           currentPassword: t.opt(t.str()),
           recoveryProof: t.opt(t.str()),
@@ -375,6 +391,7 @@ export default defineManifest({
       "identity.recovery_save",
       "Save a recovery code so a reset keeps Mine vault items, private chats and personal memory",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         ...V,
         in: { personKeyByRecovery: wrapped },
         out: ok,
@@ -387,6 +404,7 @@ export default defineManifest({
       "identity.recovery_restore",
       "Set a new password with a recovery code (keys unwrapped by the code, re-wrapped by the password)",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         ...V,
         caller: "anonymous",
         in: { username: t.str(), recoveryProof: t.str(), newPassword: t.str(), keys: keyBundle, ...deviceIn },
@@ -402,6 +420,7 @@ export default defineManifest({
       "identity.recovery_fetch",
       "Fetch recovery-only encrypted keys and a short-lived sealed private-key possession challenge",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         ...V,
         caller: "anonymous",
         in: { username: t.str({ maxLength: 32 }) },
@@ -446,7 +465,7 @@ export default defineManifest({
         audit: "always",
         offline: "online",
         rate: { n: 10, perSeconds: 60, scope: "principal" },
-        errors: ["auth.invalid_code", "auth.expired", "validation.duplicate"],
+        errors: ["permission.limit", "auth.invalid_code", "auth.expired", "validation.duplicate"],
       },
     ),
     // Ruling 71: the first owner of a fresh Space. The host makes the Space and the owner's principal at first start and prints a one-time claim link; the owner's client builds the key
@@ -457,6 +476,7 @@ export default defineManifest({
       {
         ...V,
         caller: "anonymous",
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: {
           code: t.str(),
           spaceId: t.str({
@@ -499,6 +519,7 @@ export default defineManifest({
       "identity.reset_start",
       "Admin: start a password reset and get a one-time link for the person (valid 24 hours); their other devices are signed out",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         ...V,
         idem: "key",
         in: { personId: id.user },
@@ -511,6 +532,7 @@ export default defineManifest({
       },
     ),
     write("identity.reset_complete", "The person sets a new password from the reset link and makes fresh keys", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       ...V,
       caller: "anonymous",
       rate: { n: 30, perSeconds: 60, scope: "principal" },
@@ -525,6 +547,7 @@ export default defineManifest({
 
     // ---- second factor (the Space floor is in members)
     write("identity.totp_begin", "Start a TOTP enrolment; returns the shared secret once as a setup URI", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       ...V,
       in: {},
       out: {
@@ -536,6 +559,7 @@ export default defineManifest({
       tool: "meta",
     }),
     write("identity.totp_confirm", "Confirm a TOTP enrolment with the first code", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       ...V,
       in: { enrolmentId: t.id("enr"), code: t.str({ examples: ["123456"] }) },
       out: ok,
@@ -546,6 +570,7 @@ export default defineManifest({
       tool: "meta",
     }),
     write("identity.totp_remove", "Remove my TOTP factor (refused when the Space requires a second factor)", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       ...V,
       in: { password: t.str() },
       out: ok,
@@ -556,6 +581,7 @@ export default defineManifest({
       tool: "meta",
     }),
     write("identity.passkey_register", "Add a passkey as a second factor (ships later)", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       ...V,
       in: { attestation: t.json(), name: t.str() },
       out: ok,
@@ -566,6 +592,7 @@ export default defineManifest({
       tool: "meta",
     }),
     write("identity.passkey_remove", "Remove a passkey (ships later)", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       ...V,
       in: { name: t.str() },
       out: ok,

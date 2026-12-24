@@ -11,7 +11,7 @@ System: advance a person epoch (device revoked, suspended, removed, password res
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

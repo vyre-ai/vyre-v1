@@ -2,7 +2,9 @@
 // the clock, the registry hash and a way to run a pushed op as the person through the invoke pipeline. The host never imports the module, so the shapes below are the structural subset of
 // the module's SyncHostSeam. A push op runs exactly like the same call over HTTP: permissions, Gate, validation and audit are the normal ones.
 import type { InlineProjection } from "../../../kernel/src/store/projection.ts";
+import { VyreErr } from "../../../packages/contracts/src/errors.ts";
 import type { InvokeResult } from "../invoke.ts";
+import { HostError } from "../routes/errors.ts";
 import type { SyncHubPort } from "../ws.ts";
 
 /** One capability call made for a pushed op (the structural subset of sync's InvokeCall). */
@@ -135,13 +137,17 @@ export function createSyncSeam(d: SyncSeamDeps) {
         d.keyed(call.cap, call.v) && body["idempotencyKey"] === undefined
           ? { ...body, idempotencyKey: call.idempotencyKey }
           : call.input;
-      const r = await d.invoke(call.cap, input, {
+      const asked = d.invoke(call.cap, input, {
         space: d.space,
         principal: { kind: "person", id: call.principal },
         device: call.deviceId,
         v: call.v,
         origin: "sync",
         ...(call.traceId ? { trace: { traceId: call.traceId, spanId: spanId() } } : {}),
+      });
+      // the push puts a refusal it knows as one beside the change it is about and goes on with the rest; the door's own error it would take for a broken server, and stop
+      const r = await asked.catch((e: unknown) => {
+        throw e instanceof HostError ? new VyreErr(e.error) : e;
       });
       return r.status === "held" ? { kind: "held", taskId: r.taskId } : { kind: "applied" };
     },

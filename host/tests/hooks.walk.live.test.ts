@@ -113,7 +113,13 @@ function boot(dir: string): Promise<Daemon> {
     fetch: caddyFetch,
     intervals: { fast: 3_600_000, slow: 3_600_000, encryption: 3_600_000, commands: 3_600_000, hooks: 3_600_000 },
     vault: { secret: async () => KEY, signRs256: async () => "" },
-  });
+    // providers.add asks the provider whether it accepts a key before saving it: a stand-in answers, so the test reaches no outside service
+    providerFetch: (async () =>
+      new Response(JSON.stringify({ data: [{ id: "gpt-4o-mini" }] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })) as unknown as typeof fetch,
+  } as Parameters<typeof startDaemon>[0]);
 }
 
 type Reply = { status: number; data: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -234,10 +240,25 @@ test("walk: an assistant adds its own chat hook, cannot set a Space rule, the ho
     };
     const messages = async (): Promise<Array<{ kind?: string; body?: string; author?: { kind?: string } }>> =>
       (await call(d, token, "chat.messages.list", { threadId })).data.messages ?? [];
+    // an agent's hook is code, and the Gate holds code an agent writes for its person's OK (scope code is never freed for an agent by any rule): Dana says yes to the hook for this chat and no to the Space rule
+    const decided = new Set<string>();
+    const approveHolds = async (): Promise<void> => {
+      const held = ((await call(d, token, "gate.holds.list", { states: ["held"] })).data.holds ?? []) as Array<{ taskId: string; createdAt: number }>;
+      for (const h of held.sort((x, y) => x.createdAt - y.createdAt)) {
+        if (decided.has(h.taskId)) continue;
+        // the first hold is the hook for this chat, the next is the Space rule the assistant then tries
+        const yes = decided.size === 0;
+        decided.add(h.taskId);
+        await call(d, token, "tasks.act", { taskId: h.taskId, action: yes ? "approve" : "reject", ...(yes ? {} : { note: "Space rules are mine to set" }) });
+      }
+    };
     const answered = (text: string) =>
       waitFor(
         d,
-        async () => (await messages()).find((m) => m.author?.kind === "agent" && (m.body ?? "").includes(text)) ?? null,
+        async () => {
+          await approveHolds();
+          return (await messages()).find((m) => m.author?.kind === "agent" && (m.body ?? "").includes(text)) ?? null;
+        },
         25_000,
       );
 

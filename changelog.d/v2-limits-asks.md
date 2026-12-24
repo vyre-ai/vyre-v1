@@ -1,0 +1,3 @@
+- Fixed: a request for a yes could be read by everybody in the Space, with everything it would send. Now only the person asked, the agent that asks and its person, and the Space owner and admins can open it or find it in a list. Older requests are closed at the next start.
+- Fixed: another agent of the person asked no longer finds such a request in its task lists, the notifications or the digest. The agent that asks still sees its own.
+- Changed: somebody who could not open a request for a yes can not be added as its follower. The message says to hand it to them instead.

@@ -75,6 +75,13 @@ test("a seeded Vault value never appears in the stored bytes, the list or any re
     [LINE]: (_c, env) => ({ exitCode: 0, output: `first\nAuthorization: ${env["VYRE_H_1"]}\nlast` }),
   });
   bindValues(fakeValues({ "#Dana_Lawmatics.api_key": KEY }));
+  // an agent's command that carries a value runs only when a person's rules allow it (sessions.ts run)
+  ensure(hn.ctx.db);
+  hn.ctx.db.run(
+    "INSERT OR REPLACE INTO terminal_rules (person_id, allow, ask, deny, folders, updated_at) VALUES (?, ?, '[]', '[]', '[]', 0)",
+    "usr_dana",
+    JSON.stringify(["curl"]),
+  );
   try {
     const r = await runIt(hn, "curl -H 'Authorization: #Dana_Lawmatics.api_key' https://api.example.com");
     assert.equal(

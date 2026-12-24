@@ -13,6 +13,7 @@
 // instructions>", so `/compact <what to keep>` sent as a user message on stdin compacts with those instructions; `--resume <id>` of a session that is not there says "No conversation found with session ID: <id>".
 // With partial messages on, the text of a message arrives twice: as deltas and again in its `assistant` line. The deltas are the ones passed on; the whole message only fills in when no delta
 // was seen for it (an older CLI, or partial messages off).
+import { builtinNames } from "../../tools/builtins.ts";
 import { testLines } from "./test-lines.ts";
 import { arr, num, obj, parseLine, str } from "./json.ts";
 import { toolDetail } from "./detail.ts";
@@ -539,7 +540,7 @@ export const READ_ONLY_FOLDER_TOOLS: readonly string[] = ["Read", "Glob", "Grep"
  */
 export function claudePermission(o: Pick<CommandOptions, "mode" | "planMode">): "default" | "acceptEdits" | "plan" {
   const mode = o.mode ?? (o.planMode ? "plan" : undefined);
-  return mode === "plan" ? "plan" : mode === "auto" ? "acceptEdits" : "default";
+  return mode === "plan" ? "plan" : mode === "auto" || mode === "never" ? "acceptEdits" : "default";
 }
 /** Claude Code takes the four efforts under the same names (`--effort`: low, medium, high, xhigh, max). */
 export const claudeEffort = (e: Effort | null | undefined): string | null => (e === undefined || e === null ? null : e);
@@ -582,7 +583,8 @@ export const claudeCode: CliAdapter = {
   steers: true,
   models: MODELS,
   systemFlag: true,
-  env: () => ({}),
+  // Claude Code would publish a page to claude.ai, outside the team: artifact_publish is the one way here
+  env: () => ({ CLAUDE_CODE_DISABLE_ARTIFACT: "1" }),
   command(o: CommandOptions) {
     if (o.lean === true) return claudeLean(o);
     const tools = o.noTools !== true;
@@ -622,6 +624,8 @@ export const claudeCode: CliAdapter = {
       ...(allowed.length > 0 ? ["--allowedTools", ...allowed] : []),
       // A chat on the person's computer runs Vyre's tools only: the CLI's own tools are switched off unless a work folder was granted. A session with noTools has neither.
       ...(tools && o.workFolder !== null ? ["--add-dir", o.workFolder] : ["--tools", ""]),
+      // a deny rule wins over the allow list above, in the engine's own helpers too
+      ...(tools && o.builtinsOff?.length ? ["--disallowedTools", ...builtinNames("claude_code", o.builtinsOff)] : []),
       ...(o.model !== null ? ["--model", o.model] : []),
       ...(effort !== null ? ["--effort", effort] : []),
       ...(o.resume !== null ? ["--resume", o.resume] : []),

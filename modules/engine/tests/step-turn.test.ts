@@ -98,6 +98,7 @@ function scene(
       };
     if (cap === "memory.facts.list") return { facts: (o.facts ?? []).map((text) => ({ text })) };
     if (o.extra?.[cap]) return o.extra[cap]!(input);
+    if (cap === "engine.defaults.get") return { fallback: [] };
     return base(cap, input);
   };
   return { h, provider, seen };
@@ -137,6 +138,41 @@ test("a Personal turn prefers the owner's subscription sign-in over an API key",
   const out = await run(h);
   assert.equal(out.keyUsed, "#My_Claude");
   assert.equal(provider.specs[0]!.account?.driver, "claude_code");
+});
+
+test("a Personal turn pays with the owner's main key first and the key they named as backup last, whichever is listed first", async () => {
+  const main = key({ id: "prv_m", handle: "#Main", itemId: "vit_m", name: "Main" });
+  const spare = key({ id: "prv_b", handle: "#Spare", itemId: "vit_b", name: "Spare" });
+  const closed = sub({ spaceMayUse: false });
+  const defaults = (...refs: string[]) => ({
+    "engine.defaults.get": () => ({ fallback: refs.map((accountRef) => ({ accountRef })) }),
+  });
+  for (const providers of [
+    [closed, main, spare],
+    [closed, spare, main],
+  ]) {
+    const { h } = scene({ providers, extra: defaults("#Spare") });
+    assert.equal((await run(h)).keyUsed, "#Main");
+  }
+  const broken = scene({ providers: [spare, { ...main, state: "failing" }], extra: defaults("#Spare") });
+  assert.equal((await run(broken.h)).keyUsed, "#Spare", "the backup pays when the main key cannot");
+  // naming an account as backup opens nothing that an automation may not use
+  const chats = team({ uses: { teamChats: { who: "everyone" } } });
+  const other = key({ id: "prv_o", handle: "#OpenAI", itemId: "vit_o", providerKey: "openai", engine: "openai" });
+  const shut = scene({ providers: [chats, closed], extra: defaults("#Team_Key", "#My_Claude") });
+  assert.equal(codeOf(await run(shut.h).catch((e: unknown) => e)), "provider.auth_failed");
+  const wrong = scene({ providers: [other], extra: defaults("#OpenAI") });
+  assert.equal(codeOf(await run(wrong.h, { agentId: "agt_intake" }).catch((e: unknown) => e)), "provider.auth_failed");
+  // a step that names its key keeps to it
+  const kept = scene({ providers: [{ ...main, state: "failing" }, spare], extra: defaults("#Spare") });
+  assert.equal(codeOf(await run(kept.h, { keyId: "#Main" }).catch((e: unknown) => e)), "provider.auth_failed");
+  // and so does an agent that has its own key
+  const own = scene({
+    providers: [{ ...main, state: "failing" }, spare],
+    agent: { accountPolicy: "key", accountKey: "#Main" },
+    extra: defaults("#Spare"),
+  });
+  assert.equal(codeOf(await run(own.h, { agentId: "agt_intake" }).catch((e: unknown) => e)), "provider.auth_failed");
 });
 
 test("a subscription the Space may not use, a broken key and no key at all are refused, naming what to add", async () => {
@@ -206,6 +242,21 @@ test("a Space automation runs as its service on a Space-shared key only", async 
     return true;
   });
   assert.equal(none.provider.specs.length, 0);
+});
+
+test("a Space automation never looks at anybody's own backup list", async () => {
+  const uses = { automations: true };
+  const list = { "engine.defaults.get": () => ({ fallback: [{ accountRef: "#Mine_Anthropic" }] }) };
+  const space = scene({
+    principal: { kind: "service", id: "svc_abc" },
+    providers: [key(), team({ uses })],
+    extra: list,
+  });
+  assert.equal((await run(space.h)).keyUsed, "#Team_Key");
+  assert.equal(space.seen.includes("engine.defaults.get"), false);
+  const own = scene({ extra: list });
+  await run(own.h);
+  assert.equal(own.seen.includes("engine.defaults.get"), true, "a person's own automation does read theirs");
 });
 
 test("as an agent: its name, role and the memory the asker may read lead the prompt, and its model is the session's", async () => {
@@ -279,6 +330,13 @@ test("a tool request is refused: the step gives the model none", async () => {
   assert.equal(provider.sessions[0]!.toolResults.length, 0);
 });
 
+test("an answer cut short because the server stops is not the answer of the step: it fails as one to try again, and nothing is kept", async () => {
+  const { h, provider } = scene({ script: [{ type: "text", text: "Hello " }] });
+  await assert.rejects(run(h), (e) => codeOf(e) === "provider.unavailable");
+  await assert.rejects(run(h), (e) => codeOf(e) === "provider.unavailable", "the half is not handed out for the same try either");
+  assert.equal(provider.sends(), 2);
+});
+
 test("a turn that never answers times out at the step's limit", async () => {
   setMinuteForTests(20);
   const hang = scriptedProvider({ script: answer, beforeEvent: () => new Promise<void>(() => {}) });
@@ -300,7 +358,8 @@ test("the turn is counted: usage by person, agent and model, and the meters can 
     (await usageQuery(h.ctx, { by: "agent" })).rows.map((r) => r.key),
     [STEP_AGENT],
   );
-  capsSet(h.ctx, { scope: "person", caps: { turnsPerDay: 1 } });
+  // two answers a day: one is counted above, the second runs, the third does not
+  capsSet(h.ctx, { scope: "person", caps: { turnsPerDay: 2 } });
   await run(h, { idempotencyKey: "n2" });
   await assert.rejects(run(h, { idempotencyKey: "n3" }), (e) => {
     assert.equal(codeOf(e), "permission.limit");
@@ -487,4 +546,15 @@ test("an agent-less step on a person's API key runs on the key's default chat mo
     undefined,
     "a subscription sends no model: its CLI keeps its own default",
   );
+});
+
+test("a step the Space's rule stops says which rule, and is not worth trying again", async () => {
+  const { h } = scene();
+  bindStepOpen(() => Promise.reject(Object.assign(new Error("This Space's AI rule stops this: it only allows openai."), { code: "engine.policy_model" })));
+  await assert.rejects(run(h), (e: unknown) => {
+    const err = (e as { error: { code: string; message: string; retryable: boolean } }).error;
+    assert.deepEqual([err.code, err.retryable], ["validation.precondition_failed", false]);
+    assert.match(err.message, /it only allows openai/);
+    return true;
+  });
 });

@@ -1,6 +1,8 @@
 // A failed CLI turn as a code the engine and the accounts module understand (accounts/fallback.ts): a sign-in that is gone or a rate limit moves the turn to the backup key, the rest is surfaced.
+// Only the provider refusing the account marks it as needing a sign-in, so only words that say so: the engine's own login lines, the provider's status line, its authentication error. A failing tool, an MCP
+// server answering 401 or any line that merely says "unauthorized", "authentication" or "sign in" about something else is a failed turn, not an account to sign in to again.
 const AUTH =
-  /invalid api key|please run \/login|not logged in|log ?in required|unauthori[sz]ed|authentication|expired.{0,20}(token|login|session)|\b401\b|sign in/i;
+  /invalid api key|please run \/login|not logged in|log ?in required|sign in again|expired.{0,20}(token|login|session)|(unexpected status|api error:?)\s*40[13]\b|authentication_error|failed to authenticate|oauth token has expired|invalid x-api-key|incorrect api key|missing bearer or basic authentication/i;
 const RATE =
   /rate.?limit|usage limit|limit reached|hit your (usage |weekly |5.?hour )?limit|quota|too many requests|\b429\b|credit balance/i;
 /** The vendor is busy: not a limit of this account (owner ruling, 3 Nov 2026). The engine tries the same account once more, then the backup, and says so. */

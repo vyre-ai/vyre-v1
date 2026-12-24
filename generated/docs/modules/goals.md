@@ -4,27 +4,36 @@ Lane L6. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (27)
+## Capabilities (36)
 
 - [goals.activity](../capabilities/goals.activity.md): The activity of a goal, newest first: every reading, wake-up, step, task and status change, and why
-- [goals.ask](../capabilities/goals.ask.md): Ask the owner (or a named person) for a decision only they can make: one Waiting-on item, with the options. The same decision asked again returns the first ask; the answer wakes you
+- [goals.ask](../capabilities/goals.ask.md): Ask the owner (or a named person) for a decision only they can make, with the options. The same ask again returns the first. When answered, the goal's lead agent is woken, not you
+- [goals.board.add](../capabilities/goals.board.add.md): Write one line on the Decisions page: a question, a decision or a fact. Append only. An agent's fact needs its evidence
+- [goals.board.list](../capabilities/goals.board.list.md): The Decisions page: open questions, decisions and facts, each with who wrote it, when and its evidence
 - [goals.brief](../capabilities/goals.brief.md): What the lead agent of a goal reads at each wake-up: the finish line and where it stands, why it was woken, the plan, what waits, the budget and the rules
+- [goals.budget_card](../capabilities/goals.budget_card.md): System: the budget door refused a step of this goal's project; put one Needs-you card in front of the goal's owner. Pressing Done on it raises this goal's budget to the amount on the card. Only the server may ask
 - [goals.checklist.tick](../capabilities/goals.checklist.tick.md): The owner ticks or unticks one condition of a checklist goal
 - [goals.complete](../capabilities/goals.complete.md): When a goal ends (done or missed), write its retrospective: what worked, what did not, and a playbook worth repeating. It is saved to the goal, its project and Space memory. On an owner-says-done goal whose work is finished, it asks the owner to confirm instead
 - [goals.confirm](../capabilities/goals.confirm.md): Start a drafted goal: the owner presses Start, or an agent acting for the owner starts it in a turn the owner began with their own message (the server checks; messageId is no longer read). An agent start grants no permission. The standing permissions it names hold from this press
 - [goals.count](../capabilities/goals.count.md): How many goals a project has, whoever may open them: a number and nothing else (never a title). Only a manager of the project or the system may ask; the Overview uses it to say how many goals a reader may not open
 - [goals.create](../capabilities/goals.create.md): Give an agent a goal with a finish line: it plans the work as tasks, works across days, posts progress, asks for approvals and says when it is stuck. Drafted by an agent, it waits for its owner to press Start
+- [goals.criteria.check](../capabilities/goals.criteria.check.md): Say a criterion of a piece of work is met (or reopen it), and how it was checked. Not by the one doing the piece
+- [goals.criteria.set](../capabilities/goals.criteria.set.md): Write what done means for one piece of the plan, before the work. Only the writer or the owner changes it later, never the one doing the work
 - [goals.extend](../capabilities/goals.extend.md): Move the deadline of a goal; a missed goal starts again (the owner, or an agent acting for the owner in a turn the owner began with their own message)
 - [goals.finish](../capabilities/goals.finish.md): The owner says a goal is done (the finish line of an owner-says-done goal, or done early)
 - [goals.folder](../capabilities/goals.folder.md): The Files folder of a goal, where its plan, drafts, research and reports go; asking for a subfolder makes it the first time it is needed
 - [goals.get](../capabilities/goals.get.md): One goal: its finish line and progress, the plan as tasks, who is helping, what waits on whom, budget used and the latest activity
 - [goals.go](../capabilities/goals.go.md): System: may the work of a goal wake its agents now (false while it is a draft, paused or ended)
+- [goals.key_back](../capabilities/goals.key_back.md): System: a person signed in again, so check-ins of their goals that waited for a yes to a paid key start now. Only the server may call it
 - [goals.list](../capabilities/goals.list.md): Goals by scope: mine, the ones I help with, a project, a record, a task, or all I can see
 - [goals.mark_stuck](../capabilities/goals.mark_stuck.md): Say plainly that the goal cannot move: the reason and two options for the owner. The owner hears once; the goal shows Stuck until the number moves or the owner picks
-- [goals.number.set](../capabilities/goals.number.set.md): The owner updates the number of a goal whose source is a number they keep
+- [goals.number.set](../capabilities/goals.number.set.md): The owner updates the number of a goal whose source is a number they keep. With at (a time in the past, within two years) a person who owns or manages the goal enters one reading of its history, marked entered
 - [goals.pause](../capabilities/goals.pause.md): Pause a goal: no wake-ups and none of its tasks wake their agents until it is resumed (the owner, or an agent in a turn the owner began with their own message)
+- [goals.pending_raise](../capabilities/goals.pending_raise.md): System: the goal and the exact amount its budget would rise to when this budget card is moved to Done, read from the goal's own record, for the words of the approval. Only the server may ask
 - [goals.plan](../capabilities/goals.plan.md): Add tasks to the plan of a goal: each with its brief, what done means, who does it (an agent, a person, a group) and what it waits on. They are tasks like any other and show "Part of" the goal
 - [goals.progress](../capabilities/goals.progress.md): Where a goal stands: the number from its source, read now when asked, and its history
+- [goals.project_budgets](../capabilities/goals.project_budgets.md): System: the budgets of a project's open goals as numbers only (goal id, budget in micro-dollars, when it began), whoever may open them, for the budget door. No title, no words. Only the server may ask
+- [goals.quiet_until](../capabilities/goals.quiet_until.md): Until when a notice about this task or chat waits because its goal is in its quiet hours. Empty when it may go out now, when it belongs to no goal, or when the caller may not see the goal
 - [goals.report](../capabilities/goals.report.md): Post the check-in in the goal chat: the real number against the pace, what changed and why, what was done, the next best step. One per wake-up; short and specific
 - [goals.resume](../capabilities/goals.resume.md): Resume a paused goal
 - [goals.search_past](../capabilities/goals.search_past.md): Past goals in this Space with their outcome and retrospective, to learn what worked before planning

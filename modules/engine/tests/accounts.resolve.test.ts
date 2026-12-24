@@ -230,3 +230,26 @@ test("a person's own account answers before a Space account, whichever spelling 
     assert.deepEqual(pick(r), ["#Dana_OpenCode", "usr_dana", "starter"], wanted);
   }
 });
+
+test("work that may not use the plan of its person spends their main key before the one they named as backup", () => {
+  const main = row({ ref: "#Main", mine: true, ownerId: "usr_dana" });
+  const backup = row({ ref: "#Backup", mine: true, ownerId: "usr_dana" });
+  const kept = { ...danaSub, spaceMayUse: false };
+  for (const trigger of ["routine", "goal", "task"] as const)
+    for (const keys of [
+      [main, backup],
+      [backup, main],
+    ]) {
+      const run = (plan: AccountRow, unavailable: string[] = []) =>
+        pick(
+          resolveAccount(
+            base({ trigger, routineOwner: "usr_dana", accounts: [plan, ...keys], backupRefs: ["#Backup"], unavailable }),
+          ),
+        );
+      assert.deepEqual(run(kept), ["#Main", "usr_dana", "starter"], `${trigger}: the plan does not count`);
+      assert.equal(run(kept, ["sub_dana"])[0], "#Main");
+      assert.equal(run(kept, ["#Main"])[0], "#Backup");
+      assert.equal(run(danaSub)[0], "sub_dana");
+      assert.equal(run(danaSub, ["sub_dana"])[0], "#Backup", `${trigger}: behind a full plan it may use`);
+    }
+});

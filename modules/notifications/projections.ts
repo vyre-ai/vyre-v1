@@ -41,20 +41,27 @@ export type KindKey =
   | "health.degraded"
   | "problem.report"
   | "member.joined"
+  | "setup.used"
   | "member.join_requested"
+  | "rule.broken"
   | "limit.hit"
   | "vault.rotation_due"
+  | "vault.key_expiring"
   | "reply.thread"
   | "task.turn"
   | "task.returned"
   | "task.finished"
+  | "task.unseen"
+  | "task.waiting"
   | "task.due"
   | "machine.alert"
+  | "license.reminder"
   | "item.shared"
   | "space.deletion_scheduled"
   | "space.deletion_cancelled"
   | "ci.paused"
-  | "hook.asked";
+  | "hook.asked"
+  | "numbers.review";
 export type Action = { label: string; cap: string };
 export interface KindDef {
   key: KindKey;
@@ -131,6 +138,8 @@ export const KINDS: readonly KindDef[] = [
     actions: [a("Open", "tasks.act")],
   }),
   kind("task.finished", "badge", "chats", '{{from}} finished "{{title}}"', { agentRateKey: "agent_interrupt" }),
+  kind("task.unseen", "interrupt", "chats", "{{from}} has not seen: {{title}}", { ...needsYou(), actions: [a("Open", "tasks.act")] }),
+  kind("task.waiting", "interrupt", "chats", "Still waiting on you: {{title}}", { pushTitle: "{{space}} needs you", actions: [a("Open", "tasks.act")] }),
   kind("task.due", "badge", "chats", "{{when}}: {{title}}", { actions: [a("Open", "tasks.act")] }),
   kind("reply.followed", "badge", "inbox", "New reply on {{where}}"),
   kind("agent.task_finished", "badge", "chats", "{{agent}} finished: {{title}}", { agentRateKey: "agent_interrupt" }),
@@ -148,14 +157,17 @@ export const KINDS: readonly KindDef[] = [
   kind("sync.attention", "badge", "settings", "Sync needs attention on {{device}}"),
   kind("health.degraded", "badge", "console", "{{service}} is {{state}}"),
   kind("machine.alert", "badge", "inbox", "{{title}}", { actions: [a("Open", "machines.list")] }),
+  kind("license.reminder", "badge", "inbox", "{{title}}"),
   kind("space.deletion_scheduled", "badge", "inbox", "{{title}}", {
     actions: [a("Cancel deletion", "spaces.delete_cancel")],
   }),
   kind("space.deletion_cancelled", "badge", "inbox", "{{title}}"),
   kind("ci.paused", "badge", "console", "{{title}}", { actions: [a("Open", "ci.cost.month")] }),
+  kind("numbers.review", "badge", "inbox", "{{title}}"),
   kind("hook.asked", "badge", "inbox", "{{title}}", { actions: [a("Open", "hooks.list")] }),
   kind("problem.report", "badge", "console", "Problem report from {{from}}", { actions: [a("Review", "tasks.act")] }),
   kind("member.joined", "digest", "home", "{{name}} joined {{space}}"),
+  kind("setup.used", "digest", "home", "{{title}}"),
   kind("member.join_requested", "badge", "console", "{{name}} asked to join {{space}}", {
     actions: [a("Review", "members.join_requests.list")],
   }),
@@ -163,6 +175,10 @@ export const KINDS: readonly KindDef[] = [
     actions: [a("Raise once", "tasks.act"), a("Stop", "tasks.act")],
   }),
   kind("vault.rotation_due", "badge", "vault", "Time to rotate {{title}}", {
+    actions: [a("Mark rotated", "vault.item.mark_rotated")],
+  }),
+  kind("rule.broken", "interrupt", "chats", "Watchdog: {{title}}", { pushTitle: "{{space}} needs you" }),
+  kind("vault.key_expiring", "badge", "vault", "{{title}} expires {{when}}", {
     actions: [a("Mark rotated", "vault.item.mark_rotated")],
   }),
   kind("reply.thread", "interrupt", "chats", "{{from}} replied in {{where}}", {
@@ -186,6 +202,7 @@ export const NEEDS_YOU_KINDS: ReadonlySet<string> = new Set([
   "approval.backstop",
   "task.turn",
   "task.returned",
+  "task.waiting",
   "agent.blocked",
   "limit.hit",
   "conflict.needs_you",
@@ -245,6 +262,11 @@ export interface NotifCtx {
   /** where the call came from (user, mcp, agent, schedule, gate, hook, ...) */
   origin?: string;
   now(): number;
+  /** what the caller itself may do with a thing (the gateway supplies it) */
+  authorize?(
+    action: { perm: string | null; level: string },
+    resource: { type: string; id: string | null },
+  ): { effect: string };
   db: Db;
   emit(
     name: string,
@@ -434,6 +456,8 @@ export interface Row {
   count: number;
   at: number;
   seenAt?: number;
+  /** Decided by code when it was filed (L58), never set by a caller. */
+  urgent?: boolean;
   actions: Action[];
   collapseKey?: string;
   runId?: string;
@@ -453,6 +477,7 @@ export function rowOf(r: Record<string, unknown>): Row {
     at: Number(r.at),
     seenAt: r.seen_at == null ? undefined : Number(r.seen_at),
     actions: parse<Action[]>(r.actions, []),
+    urgent: Number(r.urgent) === 1 ? true : undefined,
     collapseKey: r.collapse_key == null ? undefined : String(r.collapse_key),
     runId: r.run_id == null ? undefined : String(r.run_id),
     traceId: r.trace_id == null ? undefined : String(r.trace_id),
@@ -470,6 +495,7 @@ export const outRow = (r: Row, spaceId: string): Record<string, unknown> =>
     count: r.count,
     at: r.at,
     seenAt: r.seenAt,
+    urgent: r.urgent,
     actions: r.actions,
     spaceId,
   });

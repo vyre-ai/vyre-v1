@@ -19,7 +19,7 @@ Requires: projects.
 - [memory.fact.correct](../capabilities/memory.fact.correct.md): Correct a fact: the old one is closed with today as its end date and a new fact is added
 - [memory.fact.get](../capabilities/memory.fact.get.md): Read one fact with its history of closed versions
 - [memory.fact.reject](../capabilities/memory.fact.reject.md): Reject a proposed fact
-- [memory.facts.list](../capabilities/memory.facts.list.md): List facts by layer, agent, status or "From you"; proposed facts wait here for acceptance
+- [memory.facts.list](../capabilities/memory.facts.list.md): List facts by layer, agent, status or "From you"; proposed ones wait here for a yes
 - [memory.facts.remove](../capabilities/memory.facts.remove.md): Remove facts from answers (closed off, kept in history), one at a time or all at once for a layer or agent
 - [memory.facts_as_of](../capabilities/memory.facts_as_of.md): Facts that were true on a date (valid_from and valid_to), for "what did it believe on 3 March"
 - [memory.find_by_subject](../capabilities/memory.find_by_subject.md): Find every fact and note about one subject (a contact, company or person) for erase and export

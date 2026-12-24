@@ -20,7 +20,7 @@ const outside: McpCaller = {
   sessionId: "ses_out",
   space: "spc_1",
   principal: { kind: "agent", id: "agt_cc" },
-  actingFor: "usr_imran",
+  actingFor: "usr_ilian",
 };
 
 function rig() {

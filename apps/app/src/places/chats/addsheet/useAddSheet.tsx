@@ -3,6 +3,7 @@
 // It reads what the sheet needs through the capability door (the thread or channel or project, the Space's people and agents, the person's outside agents, the link command, and the
 // person's own access so a viewer can give viewing only), turns the picks into calls with the sheet's own addCalls, runs them in order and says the result in one line.
 // It also owns the people menu of a chat and the response-settings popover of one agent (How, When, Style), because both are the same settings the sheet's gear edits.
+import { lastPressWins } from "../../../../../../ui/src/WhoOpens/send.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { useWindowDimensions } from "react-native";
@@ -61,6 +62,8 @@ interface Loaded {
   link?: LinkInfo;
   /** Who may give earlier messages to whom (a chat or a thread): the owner widens members who are in; anyone else gives a new member what they can read themselves. */
   earlierRule?: { owner: boolean; members: readonly string[] };
+  /** A project: its record, and who can open it and its files. */
+  opens?: { recordId: string; value: "space" | "added" | "me"; saving?: boolean; canChange: boolean };
 }
 
 const MODELS: readonly string[] = ["Opus 5.5", "Sonnet 5.5", "Haiku 5.5", "GPT-5 Codex"];
@@ -72,6 +75,9 @@ async function tryCall<T>(deps: AddSheetDeps, cap: string, input: unknown): Prom
     return null;
   }
 }
+
+// outside the hook: a sheet closed and opened again while a change is on its way still knows about it
+const opensQueue = lastPressWins<"space" | "added" | "me">();
 
 /** Reads the target and the directory. A directory part that cannot be read leaves that list empty; a target that cannot be read opens nothing. */
 export async function loadAdd(
@@ -89,6 +95,8 @@ export async function loadAdd(
   let agentRows: ThreadAgentRow[] = [];
   let earlierRule: { owner: boolean; members: readonly string[] } | undefined;
   let projectId: string | undefined;
+  // a project's own record, which says who can open it and its files
+  let recordId: string | undefined;
   // the files folder and the records scope the newcomer really gets: read, never taken from the chat's name
   let folderId: string | undefined;
   let recordsOf: string | undefined;
@@ -129,6 +137,7 @@ export async function loadAdd(
     const mem = await tryCall<Out<"projects.members.list">>(deps, "projects.members.list", { projectId });
     name = open.name ?? ov?.project.title ?? "this project";
     folderId = ov?.project.folderId;
+    recordId = ov?.project.recordId;
     // the project's records: the ones linked to it; none linked, none named
     const links = await tryCall<Out<"projects.links.list">>(deps, "projects.links.list", { projectId });
     linkedCount = Math.max((links?.links ?? []).filter((l) => l.kind === "record").length, (ov?.linked ?? []).length);
@@ -166,6 +175,16 @@ export async function loadAdd(
     connected: connected?.agents ?? [],
     ...(projectId !== undefined ? { projectId } : {}),
   });
+  // who can open the project: only where there are other people to keep out or let in
+  const others = (principals?.principals ?? []).some((p) => p.kind === "person" && p.id !== me);
+  const shares =
+    recordId !== undefined && others
+      ? await tryCall<Out<"access.shares_of">>(deps, "access.shares_of", { resource: { type: "record", id: recordId } })
+      : null;
+  const opens =
+    recordId !== undefined && shares
+      ? { recordId, value: opensQueue.pending(recordId) ?? shares.audience ?? ("space" as const), saving: opensQueue.pending(recordId) !== undefined, canChange: shares.can?.manage === true }
+      : undefined;
   const rowOf = new Map((agents?.agents ?? []).map((a) => [a.agentId, a] as const));
   const agentSettings: Record<string, AgentSettings> = {};
   const here: AccessEntry[] = hereRows
@@ -245,6 +264,7 @@ export async function loadAdd(
     ...(maxLevel !== undefined ? { maxLevel } : {}),
     ...(info ? { link: info } : {}),
     ...(earlierRule !== undefined ? { earlierRule } : {}),
+    ...(opens ? { opens } : {}),
   };
 }
 
@@ -453,6 +473,23 @@ export function useAddSheet(
     );
   }, []);
 
+  /** Who can open the project: shown at once, sent one at a time, and put back when the server says no. */
+  const setOpens = useCallback((recordId: string, was: "space" | "added" | "me", next: "space" | "added"): void => {
+    opensQueue.set(
+      recordId,
+      next,
+      was,
+      async (audience) => d.current.call("access.audience_set", { resource: { type: "record", id: recordId }, audience }),
+      (value, saving, failed) => {
+        setSurface((s) =>
+          s?.k === "sheet" && s.r.opens?.recordId === recordId ? { ...s, r: { ...s.r, opens: { ...s.r.opens, value, saving } } } : s,
+        );
+        if (failed) d.current.toast("Could not change who can open it. Try again.");
+        else if (!saving) o.current.onDone?.();
+      },
+    );
+  }, []);
+
   /** Saves one agent's answers in one chat. Writing in the settings fields saves a moment after the last key; a pick saves at once. */
   const save = useCallback((threadId: string, agentId: string, next: AgentSettings, wait: boolean): void => {
     const run = (): void => {
@@ -527,6 +564,15 @@ export function useAddSheet(
         target={r.target}
         directory={r.directory}
         here={r.here}
+        {...(r.opens
+          ? {
+              opens: {
+                value: r.opens.value,
+                saving: r.opens.saving === true,
+                ...(r.opens.canChange ? { onChange: (next: "space" | "added") => setOpens(r.opens!.recordId, r.opens!.value, next) } : {}),
+              },
+            }
+          : {})}
         agentSettings={r.agentSettings}
         models={MODELS}
         earlierMessages={r.target.kind === "chat" || r.target.kind === "thread"}

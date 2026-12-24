@@ -1,5 +1,5 @@
 // One due schedule tick on the booted host starts one Run. Repeating that tick for the same fire does not start a second.
-// The first tick only arms the cursor (earlier history is not a backlog). The host timer is stopped so a moved clock cannot fire the job twice.
+// A schedule counts from the moment it is turned on: nothing earlier is a backlog, and the first planned time after it runs. The host timer is stopped so a moved clock cannot fire the job twice.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -134,17 +134,13 @@ test("one scheduler tick starts one Run, and the same fire does not start a seco
     const id = await automation(d, "one-fire");
     assert.deepEqual(await runIds(d, id), [], "turning a schedule on does not start a Run");
 
-    clock += MINUTE;
-    await d.scheduler.tick();
-    assert.deepEqual(await runIds(d, id), [], "the first tick arms the cursor and starts nothing");
-
     const cursor = clock;
     const boundary = Math.floor(cursor / MINUTE) * MINUTE + MINUTE;
     clock = Math.max(cursor + MINUTE, boundary + 30_000);
     assert.equal(Math.floor(clock / MINUTE) - Math.floor(cursor / MINUTE), 1, "exactly one minute boundary is due");
     await d.scheduler.tick();
     const started = await runIds(d, id);
-    assert.equal(started.length, 1, `one due tick starts one Run, got ${JSON.stringify(started)}`);
+    assert.equal(started.length, 1, `the first planned minute after it was turned on starts one Run, got ${JSON.stringify(started)}`);
 
     await d.hooks!.runPeriodic("automations.schedule_tick");
     assert.deepEqual(await runIds(d, id), started, "a repeated tick for the same fire does not start a second Run");
@@ -174,9 +170,7 @@ test("a scheduled Run carries the previous Run's time; the first one the time th
     });
     const id = String((made["automation"] as { id?: string }).id);
     await ok(d, "/v1/automations/set_enabled", { automationId: id, enabled: true });
-    clock += MINUTE;
-    await d.scheduler.tick(); // arms the schedule: this is when it was turned on, as far as the schedule knows
-    const armedAt = clock;
+    const turnedOnAt = clock;
     const sinceOf = async (runId: string): Promise<number> => {
       for (let i = 0; i < 60; i++) {
         const st = ((await ok(d, "/v1/runs/get", { runId }))["run"] as { status?: string }).status;
@@ -211,7 +205,7 @@ test("a scheduled Run carries the previous Run's time; the first one the time th
     const firstSince = await sinceOf(first);
     assert.equal(
       firstSince,
-      armedAt,
+      turnedOnAt,
       "the first Run asks for what is new since the schedule was turned on, not the app's whole history",
     );
     const second = await fire();

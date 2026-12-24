@@ -408,15 +408,19 @@ test("a screenshot is stored in the agent's folder and remembered as the last fr
     raw: h.raw,
     clock: h.clock,
     fake: h.fake,
-    respond: {
-      "agents.get": () => {
-        throw new Error("gone");
-      },
-    },
+    respond: { "agents.get": () => ({ agent: { agentId: INTAKE } }) },
   });
   await assert.rejects(
     () => screenshot(nofolder.ctx, { computerId: id }),
     (e) => codeOf(e) === "validation.bad_input",
+  );
+  // an agent that cannot be looked up is not "an agent without a folder": its computer is not there for this caller
+  nofolder.respond["agents.get"] = () => {
+    throw new Error("gone");
+  };
+  await assert.rejects(
+    () => screenshot(nofolder.ctx, { computerId: id }),
+    (e) => codeOf(e) === "validation.not_found",
   );
 });
 

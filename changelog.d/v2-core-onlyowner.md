@@ -1,0 +1,2 @@
+- Only its owner takes over an agent's browser, gives it back, pauses it or signs it out. An admin of the company gets no access to it from being an admin; the text no longer promises that.
+- When an agent is handed to somebody else, the new owner can take over, give back and resume at once, also when the owner before them still had the controls or had paused it.

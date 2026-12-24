@@ -121,3 +121,13 @@ test("a withdrawn chip never exists", () => {
   for (const s of ["ask", "wrong", "offline", "have", "admin", "asked", "connected", "later"] as const)
     assert.doesNotMatch(html(s), /Withdrawn/);
 });
+
+test("an app that is not on Vyre's list says who added it and where the key goes, above the field the key is typed in", () => {
+  const h = plain(html("ask", { checksWith: "api.crmapp.example", addedBy: "Olivia" }));
+  const said = "Olivia added this app. It isn't on Vyre's list. Your key goes to api.crmapp.example.";
+  assert.ok(h.includes(said), "the sentence is on the card");
+  assert.ok(h.indexOf(said) < h.indexOf('type="password"'), "before the key field");
+  assert.ok(!h.includes("Your key is sent only to"), "said once");
+  const builtin = plain(html("ask", { checksWith: "api.fathom.ai" }));
+  assert.ok(builtin.includes("Your key is sent only to api.fathom.ai") && !builtin.includes("added this app"));
+});

@@ -11,7 +11,7 @@ Rename a folder
 | Grant level | edit |
 | Risk | medium |
 | Resource | folder (/folderId) |
-| Gate | none |
+| Gate | authority (access) when files.folder_skill(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

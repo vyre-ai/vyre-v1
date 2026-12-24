@@ -292,3 +292,70 @@ test("a session asks the provider to favour Vyre, the Space, its agents and its 
   };
   assert.deepEqual(new URL((await h.session(ctx, {})).url).searchParams.getAll("keyterm"), ["Vyre"]);
 });
+
+test("speak: only another capability may ask, from the Space's ElevenLabs key, one sentence at a time", async () => {
+  const w = world({ admins: ["usr_admin"] });
+  const admin = w.as(person("usr_admin"));
+  const ask = { text: "Three items, about twelve minutes.", voice: "voice_1", requestId: "req_1" };
+  assert.equal(await reason(h.speak(w.as(agent("agt_otto"), { depth: 0 }), ask)), "permission.no_grant", "a direct call by an agent");
+  assert.equal(await reason(h.speak(w.as(person("usr_admin"), { depth: 0 }), ask)), "permission.no_grant", "a direct call by a person");
+
+  const nested = w.as(agent("agt_otto"), { depth: 1, callerCap: "huddles.say" });
+  assert.equal(await reason(h.speak(w.as(agent("agt_otto"), { depth: 1, callerCap: "mail.send" }), ask)), "permission.no_grant", "another capability nesting through");
+  assert.equal(await reason(h.speak(w.as(agent("agt_otto"), { depth: 1 }), ask)), "permission.no_grant", "a nested call with no capability named");
+  assert.equal(await reason(h.speak(nested, ask)), "no_key", "no ElevenLabs key yet");
+  await h.spaceConnect(admin, { provider: "deepgram", fields: fields(), idempotencyKey: "dg" });
+  assert.equal(await reason(h.speak(nested, ask)), "no_key", "a Deepgram key cannot speak");
+
+  await h.spaceConnect(admin, { provider: "elevenlabs", fields: fields("el_key_fake"), idempotencyKey: "el" });
+  const out = await h.speak(nested, { ...ask, threadId: "thr_room" });
+  assert.equal(out.format, "pcm_16000");
+  assert.equal(out.ms, 1000);
+  assert.equal(out.characters, ask.text.length);
+  assert.equal(out.requestId, "req_1");
+  assert.equal(Buffer.from(out.audio, "base64").length, 32_000);
+  assert.equal(w.spoken.length, 1);
+  assert.deepEqual(
+    w.calls.filter((c) => c.cap === "engine.spend.record_tool").map((c) => c.input),
+    [{ tool: "elevenlabs:tts", costMicros: ask.text.length * 40, estimated: true, key: "tts:req_1", threadId: "thr_room" }],
+    "the characters are paid for once at the list price, under the sentence's request id, in the chat",
+  );
+  assert.match(w.spoken[0]!.handle, /\.api_key$/, "the module hands over a handle, never a key");
+  assert.ok(!JSON.stringify(w.spoken).includes("el_key_fake"), "no key in what the host was asked");
+
+  await assert.rejects(h.speak(nested, { ...ask, text: "x".repeat(400) }));
+  assert.equal(await reason(h.speak(nested, { ...ask, text: "  " })), "validation.bad_input");
+  w.answers.speak = Object.assign(new Error("down"), { error: { code: "provider.unavailable" } });
+  assert.equal(await reason(h.speak(nested, ask)), "provider.unavailable");
+});
+
+test("closing a session counts its minutes once at the provider's list price, in the chat it was opened from, and only for the person who opened it", async () => {
+  const w = world({ admins: ["usr_admin"] });
+  const mia = w.as(person("usr_mia"), { thread: "thr_talk" });
+  await connect(mia);
+  const out = await h.session(mia, {});
+  assert.ok(out.sessionId);
+  const later = { ...mia, now: () => mia.now() + 150_000 };
+  assert.deepEqual(await h.sessionEnd(w.as(person("usr_noah")), { sessionId: out.sessionId }).catch((e) => refusal(e).reason), "not_found");
+  assert.deepEqual(await h.sessionEnd(later, { sessionId: out.sessionId }), { minutes: 3, recorded: true });
+  const charge = w.calls.filter((c) => c.cap === "engine.spend.record_tool").map((c) => c.input);
+  assert.deepEqual(charge, [{ tool: "talk:deepgram", costMicros: 14_499, estimated: true, key: `talk:${out.sessionId}`, threadId: "thr_talk", personId: "usr_mia" }]);
+  assert.deepEqual(await h.sessionEnd(later, { sessionId: out.sessionId }), { minutes: 0, recorded: false }, "a second close adds nothing");
+});
+
+test("a session the page never closed is billed when the person opens the next one, or by the sweep after an hour, as of its mint", async () => {
+  const w = world();
+  const mia = w.as(person("usr_mia"), { thread: "thr_talk" });
+  await connect(mia);
+  const first = await h.session(mia, {});
+  const later = { ...mia, now: () => mia.now() + 300_000 };
+  const second = await h.session(later, {});
+  const charges = () => w.calls.filter((c) => c.cap === "engine.spend.record_tool").map((c) => c.input as { key: string; costMicros: number; personId?: string });
+  assert.ok(true);
+  assert.deepEqual(charges().map((c) => [c.key, c.costMicros]), [[`talk:${first.sessionId}`, 24_165]], "the earlier open session ends at the new mint: 5 minutes");
+  const hourLater = { ...mia, now: () => mia.now() + 66 * 60_000 };
+  assert.equal(await h.sweepSessions(hourLater), 1);
+  assert.deepEqual(charges().map((c) => [c.key, c.costMicros]).at(-1), [`talk:${second.sessionId}`, 289_980], "the sweep bills the 60-minute cap: how long it ran is not known");
+  assert.equal(charges().at(-1)!.personId, "usr_mia", "the charge carries the person");
+  assert.equal(await h.sweepSessions(hourLater), 0);
+});

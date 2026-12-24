@@ -7,7 +7,7 @@ import { ctx, loadGenerated } from "../src/tools/harness.ts";
 import { HostError, makeError } from "../../host/src/routes/errors.ts";
 import type { Invoke } from "../../host/src/invoke.ts";
 
-function rig(opts: { port?: boolean; beginFails?: boolean; refuse?: boolean; hold?: boolean; quick?: boolean } = {}) {
+function rig(opts: { port?: boolean; beginFails?: boolean; refuse?: boolean; hold?: boolean; quick?: boolean; key?: boolean } = {}) {
   const loaded = loadGenerated();
   const sent: Array<Record<string, unknown>> = [];
   const pending: Array<{ resolve: (v: unknown) => void; reject: (e: unknown) => void }> = [];
@@ -19,6 +19,12 @@ function rig(opts: { port?: boolean; beginFails?: boolean; refuse?: boolean; hol
         return reject(
           new HostError(
             makeError("permission.role_lacks_permission", "t", { message: "A rule of yours stops that command." }),
+          ),
+        );
+      if (opts.key)
+        return reject(
+          new HostError(
+            makeError("permission.needs_approval", "t", { details: { taskId: "task_k", cap: "terminal.key.allow" } }),
           ),
         );
       if (opts.hold) return resolve({ status: "held", taskId: "task_1", traceId: "t" });
@@ -146,4 +152,10 @@ test("with no port wired, or when no node can be made, the word is dropped and t
   bad.pending[0]!.resolve({ exitCode: 0, output: "", durationMs: 1 });
   const out = await q;
   assert.equal((out as { result: { content: { started?: boolean } } }).result.content.started, undefined);
+});
+
+test("a yes asked from inside a command (a saved key) is held like any other: the turn waits on its task, not on an error", async () => {
+  const out = await rig({ key: true }).call({ command: 'printf %s "#Acme.api_key"' });
+  assert.equal(out.kind, "held");
+  assert.equal((out as { taskId: string }).taskId, "task_k");
 });

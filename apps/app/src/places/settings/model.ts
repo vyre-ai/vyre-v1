@@ -263,6 +263,15 @@ export const SPACE_ROWS: readonly SpaceRowDef[] = [
     "Adds a line saying an agent drafted it to messages that leave Vyre.",
   ),
   sr(
+    "gate.work_without_asking",
+    "agents",
+    "Approvals",
+    "Agents may work without asking",
+    { kind: "switch" },
+    "People can put a chat on Never ask. Off, those chats work as Auto at once.",
+    "never ask",
+  ),
+  sr(
     "comms.agents_may_send",
     "agents",
     "Approvals",
@@ -818,7 +827,7 @@ export const DRAWN_ROWS: readonly { key: string; page: PageKey; title: string; s
     page: "ai",
     title: "Fallback model",
     sub: "When the default is unavailable",
-    words: "backup",
+    words: "backup account",
   },
   { key: "usage", page: "ai", title: "Usage this month", sub: "You and your agents", words: "limit cost tokens spend" },
   {

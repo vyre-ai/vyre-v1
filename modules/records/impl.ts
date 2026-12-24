@@ -41,7 +41,7 @@ import type { HistoryHandlers } from "./handlers/history.ts";
 import { createUpdateManyHandler } from "./handlers/update-many.ts";
 import { createMergeHandlers } from "./handlers/merge.ts";
 import type { MergeHandlers } from "./handlers/merge.ts";
-import { createReviewHandlers, propose } from "./handlers/review.ts";
+import { createReviewHandlers, fromForm, propose } from "./handlers/review.ts";
 import type { ReviewHandlers } from "./handlers/review.ts";
 import { createViewHandlers } from "./handlers/views.ts";
 import type { ViewHandlers } from "./handlers/views.ts";
@@ -50,7 +50,7 @@ import { isKeptForRestart } from "../../host/src/routes/errors.ts";
 import { backfillType, ensureComputedTables, markFillFailed, recomputeWithDependents } from "./handlers/computed.ts";
 import type { ComputedDef, ComputedEnv } from "./handlers/computed.ts";
 import type { TypeShape } from "../../lib/computed-fields.ts";
-import type { PurgeHandlers } from "./handlers/purge.ts";
+import type { HeldCall, PurgeHandlers } from "./handlers/purge.ts";
 import { createSiteTableHandlers } from "./handlers/site-tables.ts";
 import type { SiteTableEvent, SiteTableHandlers } from "./handlers/site-tables.ts";
 
@@ -828,7 +828,7 @@ type Extra = {
   sites: SiteTableHandlers;
   review: ReviewHandlers;
   views: ViewHandlers;
-  purge: PurgeHandlers;
+  purge: PurgeHandlers & HeldCall;
   updateMany: ReturnType<typeof createUpdateManyHandler>;
 };
 function more(c?: { db?: unknown }): Extra {
@@ -852,7 +852,7 @@ function more(c?: { db?: unknown }): Extra {
       sites: createSiteTableHandlers({ store: h.store }),
       review: createReviewHandlers({ tx: h.host.tx, store: h.store, writes: h.handlers, space: h.host.store.space }),
       views: createViewHandlers({ tx: h.host.tx, store: h.store, writes: h.handlers, space: h.host.store.space }),
-      purge: createPurgeHandlers({ store: h.store, tx: h.host.tx }),
+      purge: createPurgeHandlers({ store: h.store, tx: h.host.tx, host: h.host }),
       updateMany: createUpdateManyHandler({
         store: h.store,
         meta: (type, id) => {
@@ -930,15 +930,19 @@ const table: LiveRecordsHandlers = {
 type AnyCtx = {
   principal?: { id: string };
   actingFor?: string | undefined;
+  byAgent?: string | undefined;
   trace?: { traceId?: string };
   run?: string | undefined;
 };
-/** Every write a call makes names who made it, as every other module's events do: the person or agent, the person an agent acts for, the trace and the run (never svc_records). */
+/**
+ * Every write a call makes names who made it, as every other module's events do: the person or agent, the person an agent acts for, the trace and the run (never svc_records).
+ * An automation step an agent wrote, and no person said yes to, runs under a person's name: the write names the agent, for that person, as its own write would.
+ */
 export const writerOf = (ctx: AnyCtx): RecordWriter | null =>
   ctx.principal?.id
     ? {
-        actor: ctx.principal.id,
-        ...(ctx.actingFor !== undefined ? { onBehalf: ctx.actingFor } : {}),
+        actor: ctx.byAgent ?? ctx.principal.id,
+        ...(ctx.actingFor !== undefined ? { onBehalf: ctx.actingFor } : ctx.byAgent !== undefined ? { onBehalf: ctx.principal.id } : {}),
         ...(ctx.trace?.traceId !== undefined ? { traceId: ctx.trace.traceId } : {}),
         ...(ctx.run !== undefined ? { runId: ctx.run } : {}),
       }
@@ -1117,12 +1121,21 @@ export const consumers = {
     async run(ctx: unknown, event: { name: string; payload: Record<string, unknown> }): Promise<void> {
       const { threadId, agentId } = event.payload as { threadId?: string; agentId?: string };
       if (typeof threadId !== "string" || typeof agentId !== "string") return;
+      // a full AI plan: the answer still comes, by itself
+      if (event.name === "turn.failed" && typeof event.payload["waits"] === "number") return;
       settleTurn(
         live(ctx as { db?: unknown }).host.tx,
         threadId,
         agentId,
         event.name === "turn.completed" ? "done" : "failed",
       );
+    },
+  },
+  /** A form was sent in: what it wrote is kept as coming from a form, so a stranger\u0027s words never read as ours. */
+  "records.form_source": {
+    on: ["form.submitted"],
+    async run(ctx: unknown, event: { name: string; payload: Record<string, unknown> }): Promise<void> {
+      fromForm(live(ctx as { db?: unknown }).host.tx, event.payload);
     },
   },
   /** An agent or automation proposed a value: it waits for review or counts straight away (per field), and the source is kept for the popover. */
@@ -1158,6 +1171,7 @@ async function ownedRecords(
   return out;
 }
 export const hostCalls = {
+  "records.held": (ctx: Parameters<HeldCall["records.held"]>[0], i: { type: string; recordId: string }) => more(ctx as { db?: unknown }).purge["records.held"](ctx, i),
   "records.owned_by": async (ctx: unknown, i: { person: string }) => {
     const all = await ownedRecords(i.person, ctx as { db?: unknown });
     return { records: { count: all.length, sample: all.slice(0, 5), ids: all.slice(0, 500).map((r) => r.id) } };

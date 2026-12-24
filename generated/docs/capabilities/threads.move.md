@@ -1,6 +1,6 @@
 # threads.move
 
-Move a chat into a project: it then belongs to the project (its memory and its people). Needs Manage on the chat and the right to add to the project; audited
+Move a chat into a project, or out with null; audited
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@ Move a chat into a project: it then belongs to the project (its memory and its p
 | Grant level | manage |
 | Risk | medium |
 | Resource | thread (/threadId) |
-| Gate | none |
+| Gate | authority (access) when threads.move_widens(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |
@@ -26,7 +26,7 @@ Move a chat into a project: it then belongs to the project (its memory and its p
 ```ts
 type In = {
   threadId: string;
-  projectId: string;
+  projectId: string | null;
 };
 ```
 
@@ -48,7 +48,7 @@ type Out = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -61,6 +61,7 @@ type Out = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -69,9 +70,20 @@ type Out = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -117,9 +129,11 @@ type Out = {
       "agentRepliesInThreads": true,
       "agents": [
         {
+          "accountPickedBy": "example",
           "accountRef": "example",
           "agentId": "agt_a1b2c3",
           "effort": "low",
+          "fromSeq": 1,
           "hoursFrom": "09:00",
           "hoursTo": "09:00",
           "mode": "lead",
@@ -135,12 +149,18 @@ type Out = {
       ],
       "channelId": "chn_a1b2c3",
       "closedAt": 1760000000000,
+      "closedBy": "example",
+      "closedHow": "person",
       "createdAt": 1760000000000,
+      "foldedInto": "thr_a1b2c3",
       "folderId": "fld_a1b2c3",
       "following": true,
       "joinedAt": {},
       "kind": "chat",
       "lastMessageAt": 1760000000000,
+      "line": "example",
+      "lineAt": 1760000000000,
+      "lineKind": "done",
       "listed": true,
       "members": [
         {
@@ -159,8 +179,11 @@ type Out = {
           "title": "example"
         }
       ],
+      "pieceId": "tsk_a1b2c3",
       "planMode": true,
       "preview": "example",
+      "projectId": "prj_a1b2c3",
+      "reach": "project",
       "recordId": "rec_a1b2c3",
       "repliers": [
         {
@@ -175,7 +198,8 @@ type Out = {
       "starter": "example",
       "threadId": "thr_a1b2c3",
       "title": "example",
-      "unread": 1
+      "unread": 1,
+      "working": true
     }
   }
 }

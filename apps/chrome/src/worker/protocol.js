@@ -48,11 +48,20 @@ export const CAPABILITIES = Object.freeze({
     "Check now for a watch that runs on an agent's computer (wakes the agent) or in this Chrome",
   "automations.watches.report":
     "a My Chrome watch checked a page: what it read, and the before and after when it changed",
+  "tasks.act":
+    "Allow a send this Chrome holds (approve only); the Space's socket checks the task is a hold of a computers.chrome send for this person and that this very Chrome holds the card",
+  "gate.deny":
+    "Don't send a send this Chrome holds (drop only), checked the same way; the desktop app's path refuses both",
 });
 
 /** Bridge-level operations that are not capabilities: they are about this computer and this browser, not a Space's data. */
 export const BRIDGE_OPS = Object.freeze({
   hello: "the app's version, the Spaces it knows and which is active",
+  "agents.open":
+    "open this Chrome to the agents of the signed-in Space (the person's own switch; nothing is kept, a closed socket or a restart closes it)",
+  "agents.close": "close this Chrome to agents again",
+  "agents.state":
+    "whether this Chrome is open to the agents of the signed-in Space right now (the switch reads it on start)",
   "space.select": "make one Space the extension's active Space (autofill and agents follow it)",
   "agents.list": "the active Space's agents with faces, and the suggested one for a page",
   "login.check":
@@ -66,6 +75,8 @@ export const BRIDGE_OPS = Object.freeze({
   "chat.ask":
     "send a side panel message to an agent in the active Space: the same thread as Vyre Chats; the reply streams back as chat.delta pushes",
   "chat.search": "find the person's chats in the active Space by words, for the side panel's chat search",
+  "goal.brief":
+    "one goal as this person sees it (goals.get and the project's real money), for the side panel's Overview; read only; a goal this person cannot open is not found",
   "chat.thread": "one chat's messages, to show it in the side panel",
   "people.list":
     "the people and channels the signed-in person may pick to tell or to share with (their own view of the Space, nothing more)",
@@ -156,6 +167,7 @@ export const WORDS = Object.freeze({
   no_host: "Vyre is not installed on this computer. Open your Space in the web app instead.",
   offline: "The Vyre app is not running. Open it and try again.",
   locked: "Your vault is locked. Unlock it in the Vyre app.",
+  recording_off: "Recording in Chrome is switched off for now. It comes back in the next version.",
   timeout: "The Vyre app did not answer in time.",
   never_fill: "Filling is turned off for this site.",
   insecure: "This page is not secure (http), so Vyre will not fill it.",

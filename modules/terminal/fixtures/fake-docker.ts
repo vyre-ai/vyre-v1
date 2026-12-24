@@ -79,7 +79,7 @@ export function fakeDocker(o: FakeDockerOptions = {}) {
       const name = rest[rest.indexOf("-s") + 1] as string;
       return b.tmux.sessions.has(name) ? { code: 0, stdout: "", stderr: "" } : b.tmux.exec(rest);
     }
-    if (argv[0] === "tmux" && argv[1] === "list-panes")
+    if (argv[0] === "tmux" && argv[1] === "list-panes" && argv.includes("-a"))
       return {
         code: 0,
         stdout: o.panes?.(b.name) ?? [...b.tmux.sessions.keys()].map(() => "bash").join("\n"),

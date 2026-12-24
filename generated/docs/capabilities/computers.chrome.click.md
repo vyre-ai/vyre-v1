@@ -12,7 +12,7 @@ Click an element by ref or by coordinates
 | Risk | medium |
 | Resource | computer (/computerId) |
 | Gate | none |
-| Idempotency | none |
+| Idempotency | natural |
 | Offline | online |
 | Audit | none |
 | Team Space only | no |
@@ -32,6 +32,7 @@ type In = {
   x?: number;
   y?: number;
   button?: "left" | "right" | "middle";
+  step?: string;
 };
 ```
 
@@ -43,6 +44,7 @@ type Out = {
   note?: string;
   ok: boolean;
   heldId?: string;
+  act?: string;
   downloads?: Array<{
       name: string;
       path: string;
@@ -73,11 +75,13 @@ type Out = {
     "computerId": "cmt_a1b2c3",
     "inMyChrome": true,
     "ref": "example",
+    "step": "example",
     "tabId": "example",
     "x": 1,
     "y": 1
   },
   "output": {
+    "act": "example",
     "downloads": [
       {
         "fileId": "fil_a1b2c3",

@@ -11,6 +11,7 @@ import http from "node:http";
 import type net from "node:net";
 import crypto from "node:crypto";
 import type { Duplex } from "node:stream";
+import { tickFor } from "./tick.ts";
 import { errorLine, guardUpgrade } from "./daemon/safe-request.ts";
 import type { EventEnvelope } from "../../packages/contracts/src/envelope.ts";
 import { HostError } from "./invoke.ts";
@@ -19,6 +20,11 @@ import { createTracer, formatTr, parseTr } from "./trace/index.ts";
 import type { SpanSink } from "./trace/index.ts";
 import type { LogSink } from "./logsink/index.ts";
 import { requestTargetOk, safeUrl } from "./safe-url.ts";
+import { MAX_WEB_TABS } from "../../sync/src/live/index.ts";
+
+/** Events that move nothing a screen shows. Telling screens about them made every idle screen read everything again. */
+
+export { MAX_WEB_TABS };
 
 export const HEARTBEAT_MS = 15_000;
 export const HEARTBEAT_DEAD_MS = 40_000;
@@ -352,6 +358,8 @@ export interface LiveHub {
       | { t: "typing"; threadId: string; person: string },
     allow: (personId: string) => boolean | Promise<boolean>,
   ): void;
+  /** An ephemeral frame (a huddle's audio, a cut, a peer's offer) to every open socket of these people in the Space, now. Never numbered, never replayed, never held for an ack: a device that was not there for it misses it. Returns how many sockets were sent it. */
+  publishTo?(space: string, persons: readonly string[], frame: Record<string, unknown>): number;
   /** Rows changed with no event of this computer's own (another computer of a Personal Space synced them, host/src/peers): every app on the Space gets the bare `changed` tick and re-reads. */
   poke?(space: string): void;
   connections(space?: string): { device: string; acked: number; pending: number }[];
@@ -366,15 +374,16 @@ export interface LiveHub {
 
 /** How long the daemon keeps an idle HTTP connection open: longer than a reverse proxy keeps one (Caddy: 2 minutes). */
 export const KEEP_ALIVE_MS = 125_000;
+/** How long a stop waits for the sockets to say goodbye before it closes them itself. */
+const STOP_GRACE_MS = 1_000;
 
 export function createLiveHub(o: LiveOptions): LiveHub {
   const hbMs = o.hbMs ?? HEARTBEAT_MS,
     deadMs = o.deadMs ?? HEARTBEAT_DEAD_MS,
     now = o.now ?? Date.now;
-  const conns = new Map<string, Conn>(); // key: space + device
+  const conns = new Map<string, Conn>(); // key: the connection's own id; oldest first
   const spans: SpanSink = o.spans ?? o.sink ?? { span: () => {} };
   const key = (s: LiveSession): string => `${s.space}\u0000${s.device}`;
-  const connKey = (c: Conn): string => key(c.session); // one live socket per device, whichever protocol it speaks
 
   const server = http.createServer((_req, res) => {
     res.writeHead(426, { "content-type": "text/plain" }).end("upgrade required");
@@ -386,6 +395,12 @@ export function createLiveHub(o: LiveOptions): LiveHub {
   // A connection that is reset, or that the server cannot read, is the "Failed to fetch" a page shows when its first read goes out (seen once in about twenty runs of a walk on a busy box, cause not known). Say what
   // happened, with the request that was on the connection and how it had been used, so the next time it is found from the log and not guessed. Never the query: an address can carry a ticket.
   const opened = new WeakMap<net.Socket, number>();
+  // every connection, also one that was upgraded: node's closeAllConnections() leaves those alone, and close() waits for them for good (a live view of a browser, a desktop or a terminal)
+  const sockets = new Set<net.Socket>();
+  server.on("connection", (s) => {
+    sockets.add(s);
+    s.once("close", () => sockets.delete(s));
+  });
   const noteSocket = (what: string, socket: net.Socket, error?: unknown): void => {
     const e = error as { code?: unknown; message?: unknown } | undefined;
     // the request that was on the connection when it failed (Node keeps it on the socket while it is answered); the daemon replaces this server's own request handler, so it is read from the socket
@@ -430,7 +445,7 @@ export function createLiveHub(o: LiveOptions): LiveHub {
     } catch {
       /* already gone */
     }
-    if (conns.get(connKey(c)) === c) conns.delete(connKey(c));
+    conns.delete(c.id);
     c.link?.gone(why);
     // the reason and the times: a socket that closes ten seconds after it opens says whether hello_ok was ever sent, and who closed it (this side, or "bye" from the peer's close frame)
     o.sink?.log({
@@ -644,9 +659,12 @@ export function createLiveHub(o: LiveOptions): LiveHub {
             inflight: 0,
             ending: false,
           };
-          // a device holds one live socket: a newer connection replaces the older (the perf budget connection_count), before the hub is told about the new one
-          const old = conns.get(key(session));
-          if (old) close(old, 4000, "replaced by a newer connection from this device");
+          // A device holds one live socket: a newer connection replaces the older (the perf budget connection_count), before the hub is told about the new one.
+          // A web page is the exception: every tab of a browser is the same device, and each keeps its own, or two tabs would throw each other off for as long as both are open.
+          const web = deviceClassOf(req.url) === "web";
+          const same = [...conns.values()].filter((x) => key(x.session) === key(session));
+          for (const old of same.slice(0, Math.max(0, same.length + 1 - (web ? MAX_WEB_TABS : 1))))
+            close(old, 4000, web ? "too many open tabs" : "replaced by a newer connection from this device");
           if (o.sync) {
             const frameCbs: Array<(f: unknown) => void> = [],
               closeCbs: Array<(r: string) => void> = [];
@@ -674,7 +692,7 @@ export function createLiveHub(o: LiveOptions): LiveHub {
               session: sess,
             };
           }
-          if (!c.closed) conns.set(connKey(c), c); // a revoked device was already told and closed inside accept
+          if (!c.closed) conns.set(c.id, c); // a revoked device was already told and closed inside accept
           o.sink?.log({
             space: session.space,
             level: 20,
@@ -696,7 +714,7 @@ export function createLiveHub(o: LiveOptions): LiveHub {
           socket.on("close", () => {
             const was = c.closed;
             c.closed = true;
-            if (conns.get(connKey(c)) === c) conns.delete(connKey(c));
+            conns.delete(c.id);
             if (!was) c.link?.gone("peer closed");
           });
           socket.on("error", () => {
@@ -732,11 +750,12 @@ export function createLiveHub(o: LiveOptions): LiveHub {
       o.sync?.commit();
       // A sync session is sent filtered row batches by its hub, never raw events. Rows are not everything a screen shows (chat messages, notifications, tasks and counts live in module tables), so the
       // session also gets a bare `changed` tick: no payload, only the newest event number. The client answers by re-reading what is on screen through the normal, authorized calls.
-      const last = events[events.length - 1];
+      // what a screen says about itself changes nothing anyone looks at: a tick for it made every open screen read everything again, and those reads made the next log to send
+      const tick = tickFor(events);
       for (const c of conns.values()) {
         if (c.session.space !== space) continue;
         if (c.link) {
-          if (last) sendLive(c, { t: "changed", seq: last.seq });
+          if (tick) sendLive(c, tick);
           continue;
         }
         if (c.closed || c.ending || !stillLiveFast(c)) {
@@ -765,6 +784,16 @@ export function createLiveHub(o: LiveOptions): LiveHub {
           for (const c of targets) if (verdict.get(c.session.principal.id)) sendLive(c, frame);
         })
         .catch(() => undefined);
+    },
+    publishTo(space, persons, frame) {
+      let n = 0;
+      for (const c of conns.values()) {
+        if (c.closed || c.ending || c.session.space !== space || c.session.principal.kind !== "person") continue;
+        if (!persons.includes(c.session.principal.id)) continue;
+        sendLive(c, frame);
+        n++;
+      }
+      return n;
     },
     connections: (space) =>
       [...conns.values()]
@@ -801,7 +830,14 @@ export function createLiveHub(o: LiveOptions): LiveHub {
         } catch {
           /* the sockets are already closed */
         }
-        server.close(() => resolve());
+        // standard-ok: the scheduler is already closed when the server stops
+        const rest = setTimeout(() => {
+          for (const s of sockets) s.destroy();
+        }, STOP_GRACE_MS);
+        server.close(() => {
+          clearTimeout(rest);
+          resolve();
+        });
         server.closeAllConnections();
       }),
   };

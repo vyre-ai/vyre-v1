@@ -116,6 +116,29 @@ test("mention an agent and its reply lands under the comment; mention a person a
 
     // a person is mentioned: an Answer request for them that names the record
     const person = "usr_tess";
+    // she may not open this contact yet, so the note is refused and no request is made for her
+    const refused = await call(d, "records.comments.add", {
+      type: "contact",
+      recordId,
+      text: "@Tess can you confirm the dates?",
+      mentions: [{ kind: "person", id: person }],
+      idempotencyKey: "cm-2-refused",
+    });
+    assert.equal(refused.status, 403, JSON.stringify(refused.data));
+    assert.match(refused.data.error.message, /can not open this/);
+    assert.ok(!(await list()).comments.some((c) => c.mentions.some((m) => m.id === person)), "no note was left");
+    assert.deepEqual(
+      (await call(d, "tasks.list", { scope: "all", kinds: ["answer"], recordId })).data.tasks,
+      [],
+      "no request was made",
+    );
+    const shared = await call(d, "access.share", {
+      resource: { type: "record", id: recordId },
+      subject: { kind: "person", id: person },
+      level: "view",
+      idempotencyKey: "cm-share",
+    });
+    assert.equal(shared.status, 200, JSON.stringify(shared.data));
     const pinged = await call(d, "records.comments.add", {
       type: "contact",
       recordId,

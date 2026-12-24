@@ -179,3 +179,23 @@ test("the centred state of a refusal has no button at all", async () => {
   const normal = renderToStaticMarkup(<BrowserNotStarted title="x" busy={false} onRetry={() => undefined} />);
   assert.match(normal, /browser-retry/, "an ordinary failure still offers Try again");
 });
+
+test("the full screen browser that did not start is drawn with Try again", async (t) => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { BrowserSheet } = await import("./BrowserSheet.tsx");
+  const data = { open: () => Promise.resolve(), giveBack: () => Promise.resolve() };
+  // every read of the clock is 30 s after the one before, so the start has been given up on
+  let at = 0;
+  t.mock.method(Date, "now", () => (at += 30_000));
+  const html = renderToStaticMarkup(
+    <BrowserSheet
+      agentId="agt_1"
+      name="Dex"
+      view={closed}
+      data={data as never}
+      onClose={() => undefined}
+      onNote={() => undefined}
+    />,
+  );
+  assert.ok(html.includes("The browser did not start") && html.includes('data-testid="browser-retry"'));
+});

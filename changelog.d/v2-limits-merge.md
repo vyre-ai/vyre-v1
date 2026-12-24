@@ -1,0 +1,1 @@
+- What waits for a person stays on their list. An agent can no longer hide a request behind a new blocking task or pass it up to somebody else. If an agent holds a request that was meant for a whole group or role, the people it was meant for see it again and can take it.

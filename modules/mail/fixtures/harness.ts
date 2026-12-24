@@ -40,6 +40,8 @@ export interface HarnessOptions {
 }
 
 /** Vault items the caller has no Use on: a shared key someone else keeps (the Stripe key in the insider test). */
+/** Items shared with the person to use, not to change. */
+const USE_ONLY = new Set(["#team_password"]);
 export const NOT_YOURS: ReadonlySet<string> = new Set(["#stripe_live"]);
 
 export function harness(opts: HarnessOptions = {}) {
@@ -51,11 +53,15 @@ export function harness(opts: HarnessOptions = {}) {
   let matched: string | undefined; // the Workspace address the caller is matched to
   let tasks = 0;
   const contacts = opts.contacts ?? {};
+  const used = new Set<string>();
   const ctx: MailCtx = {
     space: "spc_mailtest",
     principal: opts.principal ?? { kind: "person", id: "usr_maya01" },
     trace: { traceId: "0123456789abcdef0123456789abcdef" },
     ...(opts.run ? { run: opts.run } : {}),
+    // as the pipeline hands it over: a provider handed the message on from inside its own capability
+    depth: 1,
+    callerModule: "google",
     now: () => clock,
     db: memoryDb(),
     emit(name, subject, payload, o) {
@@ -84,12 +90,24 @@ export function harness(opts: HarnessOptions = {}) {
       if (cap === "vault.use") {
         const item = String(body.item);
         if (NOT_YOURS.has(item.toLowerCase())) throw new Error("permission.no_grant");
+        used.add(item);
         return { handle: item, itemId: "vit_mail0001", fields: ["password"] };
       }
+      // what the person may do with each item they were asked about: change it, or only use it
+      if (cap === "vault.items.list")
+        return {
+          items: [...used].map((handle) => ({
+            handle,
+            yourLevel: USE_ONLY.has(handle.toLowerCase()) ? "view" : "manage",
+          })),
+        };
       if (cap === "google.dwd.my_account" || cap === "ms.consent.my_account")
         return matched === undefined ? {} : { email: matched };
       const answer = opts.answers?.[cap];
       if (answer) return answer(body);
+      // nothing is on legal hold unless a test says so
+      if (cap === "host.hook.call.governance.on_hold") return { held: [], overridden: false };
+      if (cap === "host.hook.call.inbox.held") return { held: false };
       throw new Error(`unexpected capability ${cap}`);
     },
     authorize(_action, resource) {

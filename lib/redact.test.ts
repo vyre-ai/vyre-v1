@@ -8,11 +8,14 @@ import {
   builtFromNames,
   classify,
   detect,
+  namesIn,
   reanchor,
   renderForAgent,
   scrubAll,
   scrubDeep,
   type Mark,
+  countAll,
+  occurrences,
 } from "./redact.ts";
 
 const red = (text: string, o: Partial<Mark> = {}): Mark => ({
@@ -146,6 +149,82 @@ test("detectors suggest an email, handle or user name built from a name, so hidi
     ),
     [],
     "a redacted email is not suggested again",
+  );
+});
+
+test("a contact's name is found however it is written: capitals, accents, a line break, family name first, joined names", () => {
+  const t = [
+    "ELENA RIVERA signed. Elena",
+    "Rivera called. File: Rivera, Elena. We met Jose Nunez and Anne Marie O’Brien.",
+    "Elena spoke; Rivera left. Selena Riverasson came.",
+  ].join("\n");
+  assert.deepEqual(
+    namesIn(t, ["Elena Rivera", "José Núñez", "Anne-Marie O'Brien", "Dana Alvarez"]).map((x) => [
+      x.name,
+      x.text,
+      x.count,
+    ]),
+    [
+      ["Elena Rivera", "ELENA RIVERA", 1],
+      ["Elena Rivera", "Elena\nRivera", 1],
+      ["Elena Rivera", "Rivera, Elena", 1],
+      ["José Núñez", "Jose Nunez", 1],
+      ["Anne-Marie O'Brien", "Anne Marie O’Brien", 1],
+    ],
+  );
+  // what is suggested is the text as it stands, so hiding it hides it
+  const all = detect(t, { contacts: ["Elena Rivera"] })
+    .filter((s) => s.label === "Name")
+    .map((s) => s.text);
+  assert.doesNotMatch(scrubAll(t, all), /\belena\s+rivera\b|rivera, elena/i);
+});
+
+test("a name of one word counts from four letters on and with its capitals; a name written without spaces is found inside a line", () => {
+  const t = "Grace came. By the grace of the court. GRACE signed. Bo left. 我们见了王小明。";
+  assert.deepEqual(
+    namesIn(t, ["Grace", "Bo", "王小明"])
+      .map((x) => x.text)
+      .sort(),
+    ["GRACE", "Grace", "王小明"].sort(),
+  );
+});
+
+test("only contacts that stand in the text bring their emails and handles along, and a list of 20,000 is quick on a long text", () => {
+  const t =
+    "Elena Rivera, erivera@x.example. Vendor: may_dana88. " +
+    "The lease was signed in March and filed. ".repeat(20_000);
+  const many = Array.from({ length: 20_000 }, (_, i) => `Person${i} Family${i}`);
+  assert.deepEqual(
+    detect(t, { contacts: [...many, "Dana Alvarez", "Elena Rivera"] }).map((x) => x.text),
+    ["Elena Rivera", "erivera@x.example"],
+    "Dana Alvarez is not in the text, so may_dana88 is not about them",
+  );
+  // the costly shape: a long list of contacts, and every one of them in the file
+  const from = performance.now();
+  const sheet = many.map((n, i) => `${n}, person${i}.family${i}@x.example`).join("\n");
+  const found = detect(sheet, { contacts: many });
+  assert.equal(found.filter((x) => x.label === "Name").length, 20_000);
+  assert.equal(found.filter((x) => x.kind === "email").length, 20_000);
+  assert.ok(performance.now() - from < 10_000, `took ${Math.round(performance.now() - from)} ms`);
+});
+
+test("counting many texts at once gives the same numbers as counting each alone", () => {
+  const t = "aaaa aa Ann Anna annex Anna-Marie Anna-Marie Lee, Lee@x.example Lee aaaaaaaaaaaaaa";
+  const needles = [
+    "a",
+    "aa",
+    "aaaaaaa",
+    "Ann",
+    "Anna",
+    "Anna-Marie",
+    "Anna-Marie Lee",
+    "Lee",
+    "Lee@x.example",
+    "nobody",
+  ];
+  assert.deepEqual(
+    [...countAll(t, needles)],
+    needles.map((n) => [n, occurrences(t, n).length]),
   );
 });
 

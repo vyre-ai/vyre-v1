@@ -21,6 +21,7 @@ const key = { threadId: "thr_1", agentId: "agt_billing", person: "usr_olivia", d
 function world() {
   const h = harness();
   let members = ["usr_olivia"];
+  let place = {};
   const asked: Array<string | undefined> = [];
   const dropped: string[] = [];
   const opened: string[] = [];
@@ -28,7 +29,7 @@ function world() {
     asked.push(as);
     if (cap === "threads.get")
       return {
-        thread: { kind: "chat", starter: "usr_olivia", members: members.map((id) => ({ kind: "person", id })) },
+        thread: { kind: "chat", starter: "usr_olivia", members: members.map((id) => ({ kind: "person", id })), ...place },
       };
     throw new Error(`no ${cap} ${JSON.stringify(input)}`);
   };
@@ -56,6 +57,9 @@ function world() {
     join: (p: string) => {
       members = [...members, p];
     },
+    openTo: (projectId: string) => {
+      place = { projectId, reach: "project" };
+    },
   };
 }
 
@@ -76,6 +80,16 @@ test("someone joins: the kept session is forgotten and the warm one closed befor
     w.asked.every((as) => as === "usr_olivia"),
     "read as the asker",
   );
+});
+
+test("the chat is opened to its project: the same people sit in it, but more can read it, so the session starts again", async () => {
+  const w = world();
+  saveResumeId(w.h.db, key, "sess_private", NOW);
+  await w.open(spec({ turnId: "t1" }));
+  w.openTo("prj_1");
+  await w.open(spec({ turnId: "t2" }));
+  assert.equal(resumeId(w.h.db, key), null);
+  assert.deepEqual(w.dropped, ["thr_1"]);
 });
 
 test("a step session with no tools and a chat that cannot be read open as before", async () => {

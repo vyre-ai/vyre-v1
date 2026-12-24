@@ -1,0 +1,3 @@
+- Old links and the links in Vyre's own mails to a record, a task, a channel, an agent, the Inbox or the Console now open in Vyre 2.0.
+- A record that is gone, or can not be read, now says so. Before, its page showed two buttons and no reason.
+- An old link never opens another chat for a guest, and a link that was cut off says it is not here, with a way back.

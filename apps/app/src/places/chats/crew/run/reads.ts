@@ -67,6 +67,27 @@ export function activityRowsOf(out: unknown): ActivityRow[] {
   });
 }
 
+/** The lines for their own work in private chats they are not in (inPrivateChats): the server sends the agent, the start and the cost, and nothing else. */
+export function shutRowsOf(out: unknown): ActivityRow[] {
+  const lines = (out as { inPrivateChats?: unknown } | null)?.inPrivateChats;
+  if (!Array.isArray(lines)) return [];
+  return lines.flatMap((l: Obj | null) => {
+    const runId = str(l?.["runId"]);
+    if (l === null || runId === undefined) return [];
+    return [
+      {
+        runId,
+        rootRun: runId,
+        kind: "private",
+        name: str(l["agentName"]) ?? "An agent",
+        status: "running" as const,
+        shut: { usdMicros: num(l["usdMicros"]) ?? 0 },
+        startedAt: num(l["startedAt"]) ?? 0,
+      },
+    ];
+  });
+}
+
 /** A server that does not have a read answers with an error that says so; any other error is a request that failed this once. */
 /** The code the gateway answers with for a capability this server does not have. The decision is by this code, never by the words of the message. */
 export const ABSENT_CODE = "validation.unknown_capability";
@@ -78,7 +99,8 @@ export const isAbsent = (e: unknown): boolean => {
 /** Everything of the Space that runs or sleeps: the rows, "absent" when this server has no such read, "failed" when this one request failed (the caller keeps what it had). */
 export async function readActivity(call: Call): Promise<ActivityRow[] | "absent" | "failed"> {
   try {
-    return activityRowsOf(await call("runs.activity.list", { scope: "mine", limit: 100 }));
+    const out = await call("runs.activity.list", { scope: "mine", limit: 100 });
+    return [...activityRowsOf(out), ...shutRowsOf(out)];
   } catch (e) {
     return isAbsent(e) ? "absent" : "failed";
   }
@@ -302,6 +324,8 @@ export function refusalWords(e: unknown, what: "save" | "rerun"): string {
   const code = String((e as { code?: unknown } | null)?.code ?? "");
   if (reason === "manage_required" || (what === "rerun" && /no_grant|role_lacks|above_clearance/.test(code)))
     return "Only the person who started it, or someone who manages runs, can do that.";
+  if (reason === "everyone_needs_admin")
+    return "Only an admin can share with everyone. Pick Only me, then share it with the people who need it.";
   // agents.create's own check: the person may not make agents in this Space (so not for everyone either)
   if (what === "save" && /no_grant|role_lacks|above_clearance/.test(code))
     return "You are not allowed to make agents in this Space.";
@@ -312,6 +336,8 @@ export function refusalWords(e: unknown, what: "save" | "rerun"): string {
   if (reason === "not_finished") return "It is still working. Try again when it is done.";
   if (reason === "not_a_helper") return "Only a helper can be run again.";
   if (reason === "no_parent_chat") return "The chat it came from is not there to run it in.";
+  if (reason === "no_known_tools")
+    return "Its tool list has no tool that can be copied, so it can not be saved. Make the agent under Team and pick its tools there.";
   if (reason === "no_brief") return "It has no written brief to save.";
   if (/duplicate/.test(code)) return "An agent with that name is already in the Space.";
   return what === "save" ? "It could not be saved as an agent. Try again." : "It could not run again. Try again.";

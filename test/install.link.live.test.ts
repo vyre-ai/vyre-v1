@@ -68,8 +68,8 @@ test(
         headers: { "content-type": "application/json", authorization: `Bearer ${d.token}` },
         body: JSON.stringify({ key: Buffer.alloc(32, 3).toString("base64") }),
       });
-      const rubab = await join(d, "rubab");
-      assert.equal((await door(d, rubab.token, "unlock", rubab.personKey)).status, 204);
+      const rhoda = await join(d, "rhoda");
+      assert.equal((await door(d, rhoda.token, "unlock", rhoda.personKey)).status, 204);
 
       // the owner reads the link: a plan that says what it is, pinned to a commit
       const plan = (await ok(d, d.token, "install.from_link", { url: "https://github.com/acme/pdf-skill" })).plan;
@@ -85,17 +85,17 @@ test(
       );
 
       // a member reads the same link: the Space is not theirs to choose, and asking anyway is refused in words
-      const mine = (await api(d, rubab.token, "install.from_link", { url: "https://github.com/acme/pdf-skill" })).data
+      const mine = (await api(d, rhoda.token, "install.from_link", { url: "https://github.com/acme/pdf-skill" })).data
         .plan;
       assert.equal(mine.who.find((w: { key: string }) => w.key === "space").allowed, false);
-      const refused = await api(d, rubab.token, "install.apply", {
+      const refused = await api(d, rhoda.token, "install.apply", {
         planId: mine.planId,
         for: "space",
         idempotencyKey: "iw-space",
       });
       assert.equal(refused.status, 403, JSON.stringify(refused.data));
       assert.match(JSON.stringify(refused.data), /Only an admin can install something for everyone in the Space/);
-      assert.equal((await ok(d, rubab.token, "install.list")).installs.length, 0);
+      assert.equal((await ok(d, rhoda.token, "install.list")).installs.length, 0);
 
       // the branch moves, then the owner approves: what lands is the commit that was read
       fs.writeFileSync(

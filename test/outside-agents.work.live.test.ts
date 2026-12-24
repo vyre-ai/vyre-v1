@@ -14,18 +14,19 @@ withSpace(
     const c = new Client(mcp);
     await c.discover();
     await c.register();
-    const { requestId, proof, page } = await c.authorize();
+    const { requestId, proof, number, page } = await c.authorize();
     assert.match(page.text, /Claude Code wants to join/);
     assert.match(String(page.headers["content-security-policy"]), /frame-ancestors 'none'/);
     assert.equal(page.headers["x-frame-options"], "DENY");
     const seen = expectStatus(
-      await s.call("mcp.oauth.request", owner, { requestId }),
+      await s.call("mcp.oauth.request", owner, { code: number }),
       200,
       "mcp.oauth.request",
     ).request;
     assert.equal(seen.clientName, "Claude Code");
-    assert.match(page.text, new RegExp(`id="code">${seen.match}<`), "the tab and Vyre show the same code");
-    const allow = expectStatus(await s.call("mcp.oauth.allow", owner, { requestId }), 200, "mcp.oauth.allow");
+    assert.ok(!JSON.stringify(seen).includes(number), "Vyre never says the number the tab shows");
+    assert.ok(!JSON.stringify(seen).includes(requestId), "nor the request's id");
+    const allow = expectStatus(await s.call("mcp.oauth.allow", owner, { code: number }), 200, "mcp.oauth.allow");
     const w = await c.wait(requestId, proof);
     await c.trade(new URL(w.redirect).searchParams.get("code")!);
 
@@ -231,9 +232,10 @@ withSpace(
       true,
       "it cannot approve its own send",
     );
-    expectStatus(await s.call("tasks.act", owner, { taskId: holds[0].taskId, action: "approve" }), 200, "tasks.act");
+    const card = expectStatus(await s.call("tasks.get", owner, { taskId: holds[0].taskId }), 200, "tasks.get") as { task: { digest?: string } };
+    expectStatus(await s.call("tasks.act", owner, { taskId: holds[0].taskId, action: "approve", digest: card.task.digest }), 200, "tasks.act");
     const sent = expectStatus(
-      await s.call("mail.message.list", admin, { mailboxId, direction: "out" }),
+      await s.call("mail.message.list", admin, { mailboxId }),
       200,
       "mail.message.list",
     ).messages as Json[];
@@ -314,13 +316,13 @@ withSpace(
     const stranger = new Client(mcp, {}, "Second");
     await stranger.discover();
     await stranger.register();
-    const { requestId } = await stranger.authorize();
+    const { number: theirs } = await stranger.authorize();
     assert.equal(
       (
         await raw(`${s.d.url}/v1/mcp/oauth/allow`, {
           method: "POST",
           headers: { authorization: `Bearer ${c.token}`, "content-type": "application/json" },
-          body: JSON.stringify({ requestId }),
+          body: JSON.stringify({ code: theirs }),
         })
       ).status,
       401,
@@ -363,7 +365,13 @@ withSpace(
       idempotencyKey: "noah-task",
     });
     assert.notEqual(task.status, 200, "a task for it is refused");
-    assert.equal(task.body.error.details?.reason, "outside_agent");
+    const never = await s.call("tasks.create", noah, {
+      title: "Do this for me",
+      assigned: { kind: "agent", id: `agt_${"0".repeat(32)}` },
+      idempotencyKey: "noah-task-never",
+    });
+    const said = (r: typeof task) => [r.status, r.body.error.code, r.body.error.message, r.body.error.details];
+    assert.deepEqual(said(task), said(never), "and it does not say that it exists");
     assert.notEqual((await s.call("mcp.activity.list", noah, { agentId })).status, 200);
     assert.notEqual((await s.call("mcp.connected.remove", noah, { agentId })).status, 200);
     assert.deepEqual(expectStatus(await s.call("mcp.connected.list", noah, {}), 200, "mcp.connected.list").agents, []);

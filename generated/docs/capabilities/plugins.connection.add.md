@@ -11,7 +11,7 @@ Connect an MCP server by URL (remote) or by command (runs in the sandbox), for t
 | Grant level | manage |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

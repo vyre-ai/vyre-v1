@@ -1,0 +1,1 @@
+- A new agent that is shared with everyone keeps its folder with whoever made it. For a moment after it was made it could be taken for one person's own, and its folder handed to that person.

@@ -1101,7 +1101,7 @@ export async function consentExclude(ctx: MsCtx, input: { email: string; exclude
  * whose work address differs from their invitation. An address belongs to one person and a person to one address, so a clash is refused until the first match is taken away.
  */
 export async function consentMapMember(
-  ctx: MicrosoftCtx,
+  ctx: MsCtx,
   input: { email: string; userId?: string; idempotencyKey: string },
 ) {
   ensure(ctx);

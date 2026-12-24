@@ -18,7 +18,7 @@ import type { EngineSession, OpenSession, SessionSpec, TurnInput } from "../../a
 
 export type NativeSkillDriver = "claude_code" | "codex";
 export interface NativeSkillsDeps {
-  call(cap: string, input: unknown, as?: string): Promise<unknown>;
+  call(cap: string, input: unknown, as?: string, into?: string): Promise<unknown>;
   log?(msg: string, attrs?: Record<string, unknown>): void;
 }
 
@@ -136,8 +136,10 @@ export async function syncNativeSkills(
   agentId: string,
   asker: string,
   work: string,
+  /** the chat whose engine finds them in its folder (into-chat.ts) */
+  into?: string,
 ): Promise<{ written: string[] } | "same"> {
-  const rows = (((await d.call("skills.list", { agentId }, asker)) as { skills?: Row[] } | null)?.skills ?? []).filter(
+  const rows = (((await d.call("skills.list", { agentId }, asker, into)) as { skills?: Row[] } | null)?.skills ?? []).filter(
     (r) =>
       typeof r.name === "string" &&
       r.name !== "" &&
@@ -169,7 +171,7 @@ export async function syncNativeSkills(
         }
       | undefined;
     try {
-      skill = ((await d.call("skills.load", { name: r.name, agentId }, asker)) as { skill?: typeof skill }).skill;
+      skill = ((await d.call("skills.load", { name: r.name, agentId }, asker, into)) as { skill?: typeof skill }).skill;
     } catch {
       continue;
     }
@@ -247,7 +249,7 @@ export function withNativeSkills(
           (async function* () {
             try {
               const work = d.workOf(spec);
-              if (work) await syncNativeSkills(d, driver, input.agent.id, input.asker, work);
+              if (work) await syncNativeSkills(d, driver, input.agent.id, input.asker, work, input.threadId);
             } catch (e) {
               d.log?.("the skills could not be written for the engine", {
                 threadId: input.threadId,

@@ -11,7 +11,7 @@ Replace what an automation may send without a hold, for its definition as saved 
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | admit when gate.by_actor(input) |
+| Gate | none |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |
@@ -30,10 +30,12 @@ type In = {
   press: "save" | "on";
   steps: Array<{
       stepId: string;
-      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
       targets: Array<string>;
       computed: boolean;
       changed: boolean;
+      person?: boolean;
+      unknown?: boolean;
     }>;
 };
 ```
@@ -44,7 +46,7 @@ type In = {
 type Out = {
   grants: Array<{
       id: string;
-      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
       target: string;
       stepId?: string;
     }>;
@@ -72,10 +74,12 @@ type Out = {
         "act": "send",
         "changed": true,
         "computed": true,
+        "person": true,
         "stepId": "example",
         "targets": [
           "example"
-        ]
+        ],
+        "unknown": true
       }
     ]
   },

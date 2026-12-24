@@ -86,3 +86,18 @@ export function createAuditRecorder(options: {
     else write();
   };
 }
+
+/**
+ * K5, fail closed: the writer of the "begun" entry an effect that leaves the Space needs before it begins. With the audit module deferred there is no chain to write to, and
+ * an effect must not begin with no entry, so it refuses instead of doing nothing.
+ */
+export function beginRecorder(
+  module: Record<string, unknown> | undefined,
+  record: (row: AuditRow) => void,
+): (row: AuditRow) => void {
+  return (row) => {
+    if (typeof module?.["appendRow"] !== "function" || typeof module?.["classOfInvoke"] !== "function")
+      throw new Error("the audit log is not available, so nothing that leaves the Space can begin");
+    record(row);
+  };
+}

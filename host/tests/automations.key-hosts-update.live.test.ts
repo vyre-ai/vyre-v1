@@ -171,6 +171,12 @@ test("on update, a step a person saved keeps its host; a step only an agent save
     });
     assert.equal(theirs.status, 200, theirs.text);
     const theirsId = String((theirs.data["automation"] as { id?: string }).id);
+    // on, as a customer has it: one that is off was run by hand and tells nobody
+    assert.equal(
+      (await post(OWNER, "automations.set_enabled", { automationId: theirsId, enabled: true })).status,
+      200,
+      "turned on",
+    );
     await d.stop();
 
     // the data rc.25 left: no approved hosts at all, and the backfill never ran

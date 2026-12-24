@@ -1,4 +1,4 @@
-// Read-your-writes for an object a call names that another call is still making (Meier / cold-run fix, 20 Nov 2026). A module writes its own rows while its handler runs; the object becomes a resource that access knows of only
+// Read-your-writes for an object a call names that another call is still making (Larkin / cold-run fix, 20 Nov 2026). A module writes its own rows while its handler runs; the object becomes a resource that access knows of only
 // when that call's commit has been synced (the commit is awaited by the call that made it, and by nobody else). So a second call that names the object in the meantime (the bridge opening the reply thread that a person's own
 // call has just made) can find the row and not the resource, and is told "no thread by that name that you can see". It waits here for what is in progress, not for a clock: for the commits in flight, once each, and it
 // stops as soon as nothing in progress can register the object (then it truly is unknown, and the call is refused as before).

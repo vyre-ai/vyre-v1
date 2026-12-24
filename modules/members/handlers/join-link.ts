@@ -3,6 +3,7 @@
 // DECISION: the link code is stored plainly (members_join_link.code), not as a hash like an invite code, because a reusable link must be shown again. A leaked link only lets someone ask, every request needs an admin, and Rotate ends it.
 // DECISION: one link per Space. Off keeps the row (role, counts); turning it on again makes a fresh code, so an address that was shared before stays dead.
 import type { MembersCtx } from "../projections.ts";
+import { checkOffer } from "./inviter-rights.ts";
 import { GUEST_ROLE, OWNER_ROLE, hashCode, me, newCode, nid, normCode, page, raise } from "../projections.ts";
 import { invitesCreate, roleName, spaceInfo } from "./invite.ts";
 
@@ -80,6 +81,7 @@ async function checkRole(ctx: MembersCtx, role: string): Promise<void> {
   if (role === OWNER_ROLE)
     raise(ctx.trace.traceId, "validation.precondition_failed", "ownership is transferred, never asked for");
   await roleName(ctx, role);
+  await checkOffer(ctx, role);
 }
 
 export async function joinLinkGet(ctx: MembersCtx) {

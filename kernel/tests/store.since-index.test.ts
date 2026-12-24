@@ -1,4 +1,4 @@
-// A query for the records changed since a time (the sync's push of what people edited) reads their ids from an index of that time instead of the whole table in id order (30 Nov 2026, the Meier mini: one such page
+// A query for the records changed since a time (the sync's push of what people edited) reads their ids from an index of that time instead of the whole table in id order (30 Nov 2026, the Larkin mini: one such page
 // was 1.1 s on a type of 9,500 rows of 60 KB). It answers exactly what the plain read answers, page by page, deleted rows left out, and it is the index that is read.
 import test from "node:test";
 import assert from "node:assert/strict";

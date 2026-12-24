@@ -1,4 +1,4 @@
-// Documents to a signature, end to end on a booted fresh Space (lane r42-docs, 19 Nov 2026). Nothing installed, no provider account, no mailbox. Imran Ibarra (the Space's owner) keeps a service agreement
+// Documents to a signature, end to end on a booted fresh Space (lane r42-docs, 19 Nov 2026). Nothing installed, no provider account, no mailbox. Ilian Ibarra (the Space's owner) keeps a service agreement
 // as a Vyre document and as a Word file, fills each from values, sends the PDF to Andrea Lindahl and Sam Okafor at northwind.example, they sign with no account, and the signed file lands beside the
 // PDF. The Vyre document says where each signer signs ({sign:client}, {sign:firm}); the Word file gets a signature page. Nothing is sent to a real address: the people and domain are invented.
 import test from "node:test";

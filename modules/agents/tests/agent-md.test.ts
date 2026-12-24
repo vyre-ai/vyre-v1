@@ -101,10 +101,10 @@ test("'Your job' is never the bare role word: 'Use me when' turns to the second 
 });
 
 test("both defaults are instructions to the agent: the sections in order, second person, imperative, no first-person sentence", () => {
-  assert.deepEqual(headsOf(ASSISTANT_AGENT_MD("Imran’s Assistant")), ASSISTANT_HEADS);
+  assert.deepEqual(headsOf(ASSISTANT_AGENT_MD("Ilian’s Assistant")), ASSISTANT_HEADS);
   assert.deepEqual(headsOf(AGENT_MD_DEFAULT("Intake", "Use me when a form arrives.")), AGENT_HEADS);
   for (const text of [
-    ASSISTANT_AGENT_MD("Imran’s Assistant"),
+    ASSISTANT_AGENT_MD("Ilian’s Assistant"),
     AGENT_MD_DEFAULT("Intake", "Use me when a form arrives."),
     AGENT_MD_DEFAULT("Scout", undefined),
   ]) {
@@ -120,11 +120,11 @@ test("both defaults are instructions to the agent: the sections in order, second
   }
   const lines = (t: string): number => t.split("\n").length - 1;
   assert.ok(
-    lines(ASSISTANT_AGENT_MD("Imran’s Assistant")) >= 80 && lines(ASSISTANT_AGENT_MD("Imran’s Assistant")) <= 120,
-    `assistant ${lines(ASSISTANT_AGENT_MD("Imran’s Assistant"))} lines`,
+    lines(ASSISTANT_AGENT_MD("Ilian’s Assistant")) >= 80 && lines(ASSISTANT_AGENT_MD("Ilian’s Assistant")) <= 120,
+    `assistant ${lines(ASSISTANT_AGENT_MD("Ilian’s Assistant"))} lines`,
   );
   assert.ok(lines(AGENT_MD_DEFAULT("Intake", "x y z w.")) <= 70);
-  const a = ASSISTANT_AGENT_MD("Imran’s Assistant");
+  const a = ASSISTANT_AGENT_MD("Ilian’s Assistant");
   for (const must of [
     "Act without asking on reversible work inside Vyre",
     "Ask once, with the draft ready",
@@ -349,7 +349,7 @@ test("instructions given at creation (a saved piece of work's brief) get their o
   assert.ok(!hn.world.text(mdOf(hn, plain.agentId)).includes("## Instructions"));
 });
 
-test("one agents.create with instructions makes a working agent: they are in its AGENT.md, and the Space's skills reach it with no per-agent step (meier-setup finding 5)", async () => {
+test("one agents.create with instructions makes a working agent: they are in its AGENT.md, and the Space's skills reach it with no per-agent step (larkin-setup finding 5)", async () => {
   const hn = harness();
   await h["skills.space.install"]!(hn.ctx, {
     text: "---\nname: house-style\ndescription: Write in the house style.\n---\n\nUse the firm's style.\n",

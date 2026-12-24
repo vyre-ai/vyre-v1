@@ -754,7 +754,17 @@ export function createPeerService(d: PeerServiceDeps): PeerService {
     }
     const file = url.searchParams.get("file") ?? "";
     if (file === "blobs" || file === "trees") {
-      json(res, 200, { data: { files: walk(path.join(d.root, file)) } });
+      const files = walk(path.join(d.root, file));
+      // what another computer may fetch from here was here: noted before it is told, so a file deleted before this computer's next round still gets its tombstone (sync.ts settleBlobs)
+      if (file === "blobs")
+        for (const rel of files)
+          if (!rel.endsWith(".peer-part"))
+            d.db()?.run(
+              "INSERT OR IGNORE INTO network_peer_blob_seen (path) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM network_peer_blob_gone WHERE path = ?)",
+              rel,
+              rel,
+            );
+      json(res, 200, { data: { files } });
       return;
     }
     const blob = file.startsWith("blobs/") ? safeRel(file.slice(6)) : null;

@@ -30,6 +30,8 @@ export interface OwnedItem {
 }
 
 export interface MembersCtx {
+  /** The license's places: how many it covers when none is left to invite this role into, or for this person, counting open invites, else null. Supplied by the host; absent, nothing is limited. */
+  places?: { toInvite(role: string): number | null; fullFor(personId: string): number | null };
   signInMethods?: Readonly<SignInMethods>;
   spaceOwner?(): string | null;
   /** What keeps the owner from being locked out when everyone must use single sign-on, read from identity by the host. */
@@ -47,12 +49,23 @@ export interface MembersCtx {
   /** Absent on the pre-auth join calls (caller 'pending'). */
   principal?: { kind: string; id: string };
   actingFor?: string;
+  /** Who said yes to this very call, set by the door when it runs a held call. */
+  approvedBy?: string;
   trace: { traceId: string };
   now(): number;
   db: Db;
   emit(name: string, subject: string, payload: unknown): unknown;
   /** A Space reached at its phone address (<name>.vyre.run): the key its invite links carry for a code hash, so a person with no box key can reach the join page. Null: a plain link. */
   phoneInvite?: { keyFor(codeHash: string): Promise<string | null> };
+  /** The projects an invite names, supplied by the host: `give` adds the person as the one who invited them, with the checks of adding by hand at that moment; `roleOf` reads their role now, "none" without one. */
+  invitedProject?: {
+    give(a: { inviter: string; projectId: string; person: string; role: "member" | "guest" }): Promise<void>;
+    roleOf(projectId: string, person: string): string;
+  };
+  /** Could this person give roles and groups by hand now? Asked of the door, as them, by the host (inviter-rights.ts). */
+  mayGiveRoles?(space: string, person: string): Promise<boolean>;
+  /** may this person add people to this channel by hand now: in it, and managing it; "unseen" when it is not there for them (host/src/seams/inviter-rights.ts) */
+  mayAddToChannel?(person: string, channelId: string): Promise<"yes" | "no" | "unseen">;
   /** The host's capability call (ctx.call). */
   call(cap: string, input: unknown): Promise<unknown>;
   /** ctx.http, used only by sso.test (egress is the issuer's domain). */
@@ -62,9 +75,19 @@ export interface MembersCtx {
   ) => Promise<{ status: number; text(): Promise<string> }>;
   /** What a person owns across modules, for the removal wizard; supplied by the host from files, records, agents, routines, mailboxes, vault and chat. */
   owned?: {
-    of(personId: string): Partial<Record<RemovalKind, OwnedItem>> | Promise<Partial<Record<RemovalKind, OwnedItem>>>;
+    /** The counts; with `names`, also a few names of things the one asking could open themselves. */
+    of(
+      personId: string,
+      o?: { names?: boolean },
+    ): Partial<Record<RemovalKind, OwnedItem>> | Promise<Partial<Record<RemovalKind, OwnedItem>>>;
+    /** The agents of the person's private chats, and those shared with people by name, go to who is left among those people. Not in the plan: the admin can not see them. */
+    handOnClosedAgents?(personId: string): Promise<void>;
+    /** How many of the person's private agents pause because nobody can take them over. A number only: the admin can not see them. */
+    pausesPrivate?(personId: string): Promise<number>;
     /** Items under a legal hold that the person owns. */
     holds(personId: string): number | Promise<number>;
+    /** Would taking the person out empty something of theirs that is on legal hold, whatever the plan says? */
+    emptiesHeld?(personId: string): Promise<boolean>;
     /** Apply one wizard action to one kind; returns how many things it touched. */
     apply(personId: string, kind: RemovalKind, action: RemovalAction, to?: string): Promise<number>;
   };
@@ -116,6 +139,7 @@ export interface SeamInvite {
 
 export const EVERYONE = "grp_everyone";
 export const OWNER_ROLE = "rol_owner";
+export const MEMBER_ROLE = "rol_member";
 export const GUEST_ROLE = "rol_guest";
 export const DEFAULT_EXPIRY_DAYS = 7;
 export const DAY_MS = 24 * 3_600_000;

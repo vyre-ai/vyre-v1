@@ -55,6 +55,10 @@ test("journey 1, Personal first hour: guided setup, connect, mail appears, reply
     await me.page.getByTestId("composer-field").fill("Yes, noon works.");
     await shoot(me.page, dir, "reply-written");
     await me.page.getByTestId("composer-send").click();
+    // a reply waits ten seconds so it can be undone, and this world's clock stands still until the test moves it
+    await me.page.getByText("Waiting to send").first().waitFor({ timeout: 15_000 });
+    assert.equal(w.fake.sent.length, 0, "nothing leaves while it can still be undone");
+    w.clock.t += 11_000;
     await until(async () => (w.fake.sent.length > 0 ? true : null), "the reply reaching Gmail");
     assert.deepEqual(
       w.fake.sent.map((m) => [m.email, m.to]),

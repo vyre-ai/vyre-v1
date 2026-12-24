@@ -5,6 +5,7 @@
 // delivery reaches twilio.receive_webhook. Twilio signs with the account auth token, which is the item stored as Twilio_Auth.
 // DECISION: a delivery is remembered by a key built from the Sid plus the status; a replay gets the same TwiML back and nothing is landed twice.
 // DECISION: a softphone ring goes to `<Client>` with the target's id; the telephony module hands over person and agent ids, and expands groups itself.
+import { chargeTool, priceMicros, providerMicros } from "../../../lib/tool-prices.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
 import {
   acct,
@@ -452,5 +453,9 @@ export async function smsSend(
   const j = await api(ctx, { method: "POST", url: await acct(ctx, "/Messages.json"), form }, { send: true });
   const s = strOrUndef(j.sid);
   if (!s) throw fail("provider.bad_response", ctx.trace.traceId, { message: "Twilio did not return the text." });
+  // what the text cost: Twilio's own price when its answer has one (it usually has none yet when the text is queued), else its list price per segment (lib/tool-prices.ts)
+  const own = providerMicros(j.price, j.price_unit);
+  const segments = Number(j.num_segments) || (input.body.length <= 160 ? 1 : Math.ceil(input.body.length / 153));
+  await chargeTool({ call: (cap, i) => ctx.call(cap, i), thread: (ctx as { thread?: string }).thread, log: ctx.log }, "twilio", own ?? priceMicros("twilio_sms", segments), own === undefined, s);
   return { sid: s, status: text(j.status) || "queued" };
 }

@@ -1,0 +1,1 @@
+- Your main chat with an agent is always there: if you closed it, writing in it opens it again.

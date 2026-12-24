@@ -11,7 +11,7 @@ Try the key, connect the service and keep the key; nothing is kept unless the ke
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |
@@ -87,6 +87,7 @@ type Out = {
     checks: boolean;
     untested?: boolean;
     checksWith?: string;
+    addedBy?: string;
     connectedBy?: string;
     connectionId?: string;
     usedBy: Array<{
@@ -130,6 +131,7 @@ type Out = {
   },
   "output": {
     "card": {
+      "addedBy": "example",
       "admin": {
         "askedAt": 1760000000000,
         "id": "usr_a1b2c3"

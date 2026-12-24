@@ -11,7 +11,7 @@ Copy a file into a folder
 | Grant level | edit |
 | Risk | medium |
 | Resource | file (create under /toFolderId) |
-| Gate | none |
+| Gate | authority (access) when files.restore_asks(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |
@@ -19,7 +19,7 @@ Copy a file into a folder
 | HTTP | POST /v1/files/copy |
 | MCP tool | files_copy (files) |
 | CLI | none |
-| Emits | file.created, file.version_added |
+| Emits | file.created, file.version_added, file.needs_review |
 
 ## Input
 

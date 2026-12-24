@@ -169,7 +169,9 @@ test("an outward send held for approval resumes with the same attempt key", asyn
     assert.equal(hold.runId, runId, JSON.stringify(hold));
     assert.equal(hold.capName, "mail.send", JSON.stringify(hold));
     assert.equal(hold.act, "send", JSON.stringify(hold));
-    await ok(d, "/v1/tasks/act", { taskId: hold.taskId, action: "approve" });
+    // the yes names the card that was read: Allow without it is refused
+    const { digest } = (await ok(d, "/v1/tasks/get", { taskId: hold.taskId }))["task"] as { digest?: string };
+    await ok(d, "/v1/tasks/act", { taskId: hold.taskId, action: "approve", digest });
     await until("the run to finish after approval", 12_000, async () => {
       const body = await ok(d, "/v1/runs/get", { runId });
       const run = body["run"] as { status?: string; summary?: string };

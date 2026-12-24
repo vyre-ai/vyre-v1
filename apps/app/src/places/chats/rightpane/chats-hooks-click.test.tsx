@@ -51,7 +51,7 @@ const card = (d: PaneDeps, h: Hook, ran = "Not run in this chat yet") => (
     threadId="thr_1"
     deps={d}
     selected={false}
-    nameOf={(id) => (id === "agt_intake" ? "Intake" : "Imran Ibarra")}
+    nameOf={(id) => (id === "agt_intake" ? "Intake" : "Ilian Ibarra")}
     ran={ran}
   />
 );
@@ -166,14 +166,14 @@ test("a Space hook a person cannot change has no Edit or Remove, says so, and st
     const { d } = deps();
     const root = await mount(
       createRoot,
-      card(d, hook({ scope: "space", madeBy: "usr_imran", madeByKind: "admin", canChange: false })),
+      card(d, hook({ scope: "space", madeBy: "usr_ilian", madeByKind: "admin", canChange: false })),
     );
     assert.equal(find(root, "hook-edit-hok_1"), null);
     assert.equal(find(root, "hook-remove-hok_1"), null);
     assert.match(textOf(find(root, "hook-locked-hok_1")), /Only an admin can remove this/);
     assert.match(
       textOf(find(root, "hook-meta-hok_1")),
-      /Made by\s+Imran Ibarra \(admin\)/,
+      /Made by\s+Ilian Ibarra \(admin\)/,
       "a real name, never A person",
     );
     assert.ok(find(root, "hook-pause-hok_1"));
@@ -237,6 +237,28 @@ test("an always-allow rule shows in the hook's row in plain words and Remove cal
     const other = await mount(createRoot, card(d, { ...h, canChange: false } as Hook));
     assert.ok(find(other, "hook-allowed-alw_1"));
     assert.equal(find(other, "hook-allowed-remove-alw_1"), null);
+  } finally {
+    off();
+  }
+});
+
+test("an older always-allow rule asks for a look: Keep calls hooks.allow_keep, one that was too wide only offers Clear", async () => {
+  const off = installDom();
+  try {
+    const { d, calls } = deps();
+    const rule = { by: "usr_a", createdAt: 1 };
+    const h = hook({
+      allowed: [
+        { ...rule, id: "alw_1", what: "sending an email to sara@acme.com", review: "check" },
+        { ...rule, id: "alw_2", what: "every email", review: "off" },
+      ],
+    } as Partial<Hook>);
+    const root = await mount(createRoot, card(d, h));
+    assert.equal(find(root, "hook-allowed-keep-alw_2"), null);
+    assert.match(textOf(find(root, "hook-allowed-alw_2")), /No longer allowed.*every email.*Clear/);
+    await press(find(root, "hook-allowed-keep-alw_1"));
+    await flush();
+    assert.deepEqual(calls, [{ cap: "hooks.allow_keep", input: { id: "alw_1" } }]);
   } finally {
     off();
   }

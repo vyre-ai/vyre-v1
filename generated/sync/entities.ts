@@ -1505,6 +1505,11 @@ export const syncEntities: SyncEntityConfig[] = [
         "label": null,
         "required": false
       },
+      "movedFrom": {
+        "type": "text",
+        "label": null,
+        "required": false
+      },
       "editedAt": {
         "type": "datetime",
         "label": null,
@@ -1650,6 +1655,11 @@ export const syncEntities: SyncEntityConfig[] = [
       },
       "seen_at": {
         "type": "datetime",
+        "label": null,
+        "required": false
+      },
+      "urgent": {
+        "type": "checkbox",
         "label": null,
         "required": false
       },
@@ -2603,6 +2613,21 @@ export const syncEntities: SyncEntityConfig[] = [
         "label": null,
         "required": false
       },
+      "neverBy": {
+        "type": "text",
+        "label": null,
+        "required": false
+      },
+      "projectId": {
+        "type": "text",
+        "label": null,
+        "required": false
+      },
+      "reach": {
+        "type": "text",
+        "label": null,
+        "required": false
+      },
       "createdAt": {
         "type": "datetime",
         "label": null,
@@ -2610,6 +2635,21 @@ export const syncEntities: SyncEntityConfig[] = [
       },
       "closedAt": {
         "type": "datetime",
+        "label": null,
+        "required": false
+      },
+      "closedBy": {
+        "type": "text",
+        "label": null,
+        "required": false
+      },
+      "closedHow": {
+        "type": "text",
+        "label": null,
+        "required": false
+      },
+      "foldedInto": {
+        "type": "text",
         "label": null,
         "required": false
       }
@@ -3001,7 +3041,11 @@ export const syncEntities: SyncEntityConfig[] = [
         "stage",
         "tax_id"
       ],
-      "text": []
+      "text": [
+        "family",
+        "assets",
+        "wishes"
+      ]
     },
     "fields": {
       "client": {
@@ -3016,6 +3060,21 @@ export const syncEntities: SyncEntityConfig[] = [
       },
       "trust_name": {
         "type": "text",
+        "label": null,
+        "required": false
+      },
+      "family": {
+        "type": "longtext",
+        "label": null,
+        "required": false
+      },
+      "assets": {
+        "type": "longtext",
+        "label": null,
+        "required": false
+      },
+      "wishes": {
+        "type": "longtext",
         "label": null,
         "required": false
       },

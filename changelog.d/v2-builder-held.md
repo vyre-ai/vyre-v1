@@ -1,0 +1,4 @@
+- What you read on an approval card is what goes out. If the file, form, draft or other thing it points at changes while it waits, Allow sends nothing and the card says it changed.
+- When the mail provider fails on a draft you allowed, the draft stays a draft and the card says what the provider answered. Allow again sends it.
+- A request made before the update is shown to you once more before anything goes out.
+- A mail waiting for your Allow is plain words. Bold, colours and pictures are not sent, a link shows its real address, and the card lists every receiver, hidden copy and attached file. Vyre sends exactly what the card shows.

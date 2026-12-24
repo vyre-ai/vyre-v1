@@ -1,0 +1,16 @@
+{
+  "module": "forum",
+  "capabilities": {
+    "forum.feed@1": "f23c5eac0eb9e8dc696fc088e74ead9f1ca10a938bd51e484105d0249bfc45f0",
+    "forum.file@1": "81909ae153ed2b94839c9c16a16f753623910bf1ed5ed44ffb2bbf6fef5e18f4",
+    "forum.get@1": "ede7b9ce2d16bad3030338edd6b7917046a1e2008cbb038dd5313e4ac7ddb28f",
+    "forum.post@1": "df23b4278c6d5217cba4a42852f5a912bdaa470f9001ac1598e2122247a0a83b",
+    "forum.react@1": "ec07a174e3178f95a7a8be14435e2fdb717efe32e19a4b9d87d7cd02f723aa1f",
+    "forum.reply@1": "ca0250df2bb75ab956156fd163c012a124700a64675856473445e2bcddc09353",
+    "forum.take_skill@1": "5dd4b80698d62a4a7d5c3c724bb3b5694115819498ef0a85c37f3ed413c09064"
+  },
+  "events": {
+    "forum.posted": "762afc53e59a64176a5025e7dbe20c459f9e04966462cd5356a1789f4544eabd",
+    "forum.reacted": "8470b0496aba6201281cbf38ff8a01c4e231e06bfb7d610a4f3a1742c0cb4563"
+  }
+}

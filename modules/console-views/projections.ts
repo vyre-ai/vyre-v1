@@ -242,12 +242,14 @@ function aiItems(
 ): Attention[] {
   if (!providers || asRow(space?.["space"])?.["kind"] === "personal") return [];
   if (asList(providers["providers"]).some((p) => p["scope"] === "shared")) return [];
+  // an owner's own account is not the team's: say so, or the line reads as if theirs was missed
+  const own = asList(providers["providers"]).some((p) => p["scope"] === "mine") ? "Your own AI account works only for you. " : "";
   return [
     {
       kind: "no_ai_account",
       title: "Your team has no AI account",
       since: now,
-      next: "Set a Space AI key, or share a key with the Space, so every member's chats get replies.",
+      next: `${own}Set a Space AI key, or share a key with the Space, so every member's chats get replies.`,
     },
   ];
 }

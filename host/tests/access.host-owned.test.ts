@@ -70,7 +70,7 @@ test("1 every host registration in the Space owner's name carries the mark", () 
   assert.deepEqual(unmarked, [], "a registration in the Space owner's name without spaceOwned/hostOwned");
 });
 
-test("2 registrations from before the mark are found in the log", () => {
+test("2 registrations from before the mark are found in the log", async () => {
   const SPACE = "spc_x";
   const enc = (o: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(o));
   const ev = (seq: number, id: string, type: string, actor: string, payload: unknown) => ({
@@ -101,7 +101,7 @@ test("2 registrations from before the mark are found in the log", () => {
     ev(10, "evt_res_kit_y", "resource.created", "svc_host", res("kit_y", "kit", "usr_ana")), // the former owner's, after the transfer: not the Space's
   ];
   assert.deepEqual(
-    hostOwnedMarks(events, SPACE)
+    (await hostOwnedMarks(events, SPACE))
       .map((m) => m.id)
       .sort(),
     ["google", "kit_x", "sit_default"],

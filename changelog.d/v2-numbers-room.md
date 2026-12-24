@@ -1,0 +1,1 @@
+- A project or chat opened at /v2 shows the message box at once. What you type while it loads is kept.

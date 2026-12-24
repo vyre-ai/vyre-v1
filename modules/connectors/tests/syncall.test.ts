@@ -129,7 +129,7 @@ test("link, three conditional relations, a sealed field and a list title: applie
         id: "7",
         at: 1,
         properties: {
-          "/attributes/full_name": "Imran Ibarra",
+          "/attributes/full_name": "Ilian Ibarra",
           "/kind": "prospect",
           "/org_id": "o1",
           "/ssn": SSN,
@@ -212,21 +212,21 @@ test("link, three conditional relations, a sealed field and a list title: applie
   const orgs = await all("org"),
     people = await all("person");
   const org = (n: string) => orgs.find((o) => o.data["name"] === n)!;
-  const imran = people.find((p) => String(p.data[person.titleField]).startsWith("Imran"))!;
+  const ilian = people.find((p) => String(p.data[person.titleField]).startsWith("Ilian"))!;
   const andrea = people.find((p) => String(p.data[person.titleField]).startsWith("Andrea"))!;
   const urns = (r: { data: Record<string, unknown> }, f: string): string[] =>
     ((r.data[f] as { urn: string }[] | undefined) ?? []).map((u) => u.urn);
   const u = (type: string, id: string) => `vyre://sp_all/${type}/${id}`;
 
   // a title made of two fields
-  assert.equal(imran.data[person.titleField], "Imran Ibarra prospect");
+  assert.equal(ilian.data[person.titleField], "Ilian Ibarra prospect");
   // three conditional relations on one pointer: each row reaches only the one right field
-  assert.deepEqual(urns(imran, "matter_of"), [u("org", org("Northwind").id)]);
-  assert.deepEqual(urns(imran, "contact_of"), []);
+  assert.deepEqual(urns(ilian, "matter_of"), [u("org", org("Northwind").id)]);
+  assert.deepEqual(urns(ilian, "contact_of"), []);
   assert.deepEqual(urns(andrea, "company_of"), [u("org", org("Fabrikam").id)]);
   assert.deepEqual(urns(andrea, "matter_of"), []);
   // the join rows relate their records at both ends, many to many (Andrea is in two organizations)
-  assert.deepEqual(urns(org("Northwind"), "members").sort(), [u("person", imran.id), u("person", andrea.id)].sort());
+  assert.deepEqual(urns(org("Northwind"), "members").sort(), [u("person", ilian.id), u("person", andrea.id)].sort());
   assert.deepEqual(
     urns(andrea, "member_of").sort(),
     [u("org", org("Northwind").id), u("org", org("Fabrikam").id)].sort(),

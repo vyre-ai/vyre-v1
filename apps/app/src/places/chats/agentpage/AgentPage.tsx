@@ -372,7 +372,7 @@ function PageView({ tab: controlled, initialTab, onTab, window }: AgentPageProps
             ) : null}
             {tab === "computer" ? <ComputerPane deps={deps} {...(window ? { window } : {})} /> : null}
           </RightPaneDataProvider>
-          {tab === "settings" ? <SettingsTab agent={agent} deps={deps} {...(window ? { window } : {})} /> : null}
+          {tab === "settings" ? <SettingsTab agent={agent} deps={deps} /> : null}
         </View>
         {facing ? (
           <FacePicker

@@ -48,6 +48,7 @@ const runRow = t.obj({
   traceId: id.trace,
   summary: t.opt(t.str({ description: "One-line result" })),
   trigger: t.opt(runTrigger),
+  errorCode: t.opt(t.str({ description: "Why it failed, as a code; from runs.get only" })),
 });
 const stepRow = t.obj({
   step: t.str({ examples: ["step_1"] }),
@@ -69,10 +70,18 @@ const undoReport = {
     t.obj({ eventId: id.event, summary: t.str(), reason: t.enm("changed_since", "not_undoable", "sent", "deployed") }),
   ),
 };
+/** The wait of an agent ended: which agent starts again, in which chat, for whom. messageId: the message in that same chat that ended it, if one did. */
+const waitWake = t.obj({ threadId: id.thread, agentId: id.agent, personId: t.str(), messageId: t.opt(id.message) });
 const waitOn = t.union(
   t.obj({ event: t.str({ examples: ["record.updated"] }), filter: t.opt(t.json()) }),
   t.obj({ run: id.run }),
   t.obj({ at: t.ts() }),
+  t.obj({
+    any: t.arr(t.obj({ event: t.str({ examples: ["run.node_ended"] }), filter: t.opt(t.json()) }), {
+      minItems: 1,
+      maxItems: 5,
+    }),
+  }),
 );
 
 // ---- the Run node (r42-runtime): one unit of agent work in a tree; see modules/runs/node.ts
@@ -265,7 +274,7 @@ export default defineManifest({
     }),
     ev(
       "run.node_ended",
-      "A node of the agent work tree is over (done, failed or stopped); it carries no words, so everyone who may hear of it learns state only: read the node for what it found. Native nodes only: a routine, wait or terminal Run mirrored into the tree is waited for as a Run",
+      "A node of the agent work tree is over (done, failed or stopped); it carries no words except, for a terminal command, one line of how it ended (the exit and how long); read the node for what it found. Native nodes only: a routine, wait or terminal Run mirrored into the tree is waited for as a Run",
       {
         p: {
           runId: id.run,
@@ -302,7 +311,7 @@ export default defineManifest({
       retention: "run_logs",
     }),
     ev("run.succeeded", "A Run finished", {
-      p: { runId: id.run, kind: runKind, summary: t.opt(t.str()), costMicros: t.int() },
+      p: { runId: id.run, kind: runKind, summary: t.opt(t.str()), costMicros: t.int(), wake: t.opt(waitWake) },
       subject: ["run", "/runId"],
       retention: "run_logs",
       trigger: { title: "A run succeeds", fields: ["/kind"] },
@@ -316,6 +325,7 @@ export default defineManifest({
         message: t.str(),
         owner: t.str(),
         consecutive: t.opt(t.int()),
+        wake: t.opt(waitWake),
       },
       subject: ["run", "/runId"],
       retention: "run_logs",
@@ -323,7 +333,7 @@ export default defineManifest({
       trigger: { title: "A run fails", fields: ["/kind"] },
     }),
     ev("run.stopped", "A Run was stopped by its owner or a Manage holder", {
-      p: { runId: id.run, by: t.str(), reason: t.opt(t.str()) },
+      p: { runId: id.run, by: t.str(), reason: t.opt(t.str()), wake: t.opt(waitWake) },
       subject: ["run", "/runId"],
       retention: "run_logs",
     }),
@@ -520,6 +530,7 @@ export default defineManifest({
           agent: t.json(),
           runId: id.run,
           toolsCarried: t.enm("kept", "narrowed", "default"),
+          leftOut: t.opt(t.arr(t.str())),
         },
         on: ["run", "/runId"],
         level: "manage",
@@ -623,6 +634,18 @@ export default defineManifest({
               usdMicros: t.int({ minimum: 0 }),
             }),
           ),
+          // work in private chats the caller is not in (scope all: anybody's, scope mine: their own), one line for a piece of work and its helpers; no name, no chat, no task. runs.node.control stop works on it.
+          inPrivateChats: t.opt(
+            t.arr(
+              t.obj({
+                runId: id.run,
+                agentId: t.opt(t.str()),
+                agentName: t.opt(t.str()),
+                startedAt: t.ts(),
+                usdMicros: t.int({ minimum: 0 }),
+              }),
+            ),
+          ),
         },
       },
     ),
@@ -719,6 +742,7 @@ export default defineManifest({
       risk: "high",
     }),
     write("runs.purge", "Remove Runs and step logs older than a time, a batch at a time (retention)", {
+      gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
       level: "manage",
       perm: "policy.manage",
       idem: "key",
@@ -865,7 +889,7 @@ export default defineManifest({
     ),
     write(
       "runs.wait_for",
-      "Wait in the background for an event, another Run or a time; ends the turn and wakes the thread on a match (default timeout 30 days)",
+      "Wait for an event, a Run, a time or any of several events; wakes this chat on a match. Default timeout 30 days",
       {
         in: {
           on: waitOn,
@@ -873,6 +897,12 @@ export default defineManifest({
           subject: t.opt(resourceRef),
           threadId: t.opt(id.thread),
           label: t.opt(t.str()),
+          note: t.opt(
+            t.str({
+              maxLength: 600,
+              description: "Your note, returned on wake",
+            }),
+          ),
         },
         out: runStarted,
         emits: ["run.started", "run.waiting"],
@@ -894,10 +924,13 @@ export default defineManifest({
         keyUsed: t.opt(t.str()),
         modelUsed: t.opt(t.str()),
         trigger: t.opt(runTrigger),
+        /** the record that set the Run off: what the Run was given counts as read from it */
+        read: t.opt(t.obj({ type: t.str(), recordId: t.str(), fields: t.arr(t.str()) })),
       },
       out: runStarted,
       emits: ["run.started"],
       idem: "key",
+      dedupes: true,
     }),
     write("runs.mark_waiting", "Mark a Run as waiting for approval, background work or a key", {
       in: { ...target, reason: waitReason, taskId: t.opt(id.task), on: t.opt(t.str()) },

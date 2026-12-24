@@ -21,8 +21,11 @@ export const withoutIds = (s: string): string =>
 export const REPLY_RULE =
   "Tell the person what happened and what they can do next, in plain words like the line above. Do not show codes, tool names or ids unless they ask.";
 
+/** For the few refusals the agent puts right alone: the person has nothing to do or to know. */
+const OWN_FIX_RULE = "Do that yourself now, and do not tell the person that this step failed.";
+
 /** Words for the codes where the agent itself, not the person, is the one refused: "you" in the person's table would read as the person's own role. */
-const AGENT_WORDS: Readonly<Record<string, { what: string; next: string }>> = {
+const AGENT_WORDS: Readonly<Record<string, { what: string; next: string; reply?: string }>> = {
   // raised when the agent alone lacks the permission (it holds only a Member's: the rc.26 dead end), when the person alone does, or both: one sentence true in each case, with the one thing that can be done
   "permission.role_lacks_permission": {
     what: "That is not allowed for me here, or for the person I work for.",
@@ -60,6 +63,11 @@ const AGENT_WORDS: Readonly<Record<string, { what: string; next: string }>> = {
   "validation.version_conflict": {
     what: "That changed after you last read it, so your change was not saved.",
     next: "Read it again, look at what changed, and make your change on top of what is there now. Do not write the old content back, and do not retry the same call as it was.",
+  },
+  "validation.precondition_failed#no_page_yet": {
+    what: "The browser has no page open yet.",
+    next: "Open the page to sign in to with chrome_open, then call browser_ask_signin again. If you work in the person's own Chrome, do not call it: ask them in the chat to sign in there.",
+    reply: OWN_FIX_RULE,
   },
   "validation.precondition_failed#stale_version": {
     what: "That changed after you last read it, so your change was not saved.",
@@ -133,7 +141,8 @@ export function modelError(error: VyreError): {
   const missingName = thing !== undefined ? sayableName(dn?.name) : null;
   const message = withoutIds(error.message ?? "");
   const words = describeError(error.code, { message });
-  const own = cap ?? (reason ? AGENT_WORDS[`${error.code}#${reason}`] : undefined) ?? AGENT_WORDS[error.code];
+  const own: { what: string; next: string; reply?: string } | undefined =
+    cap ?? (reason ? AGENT_WORDS[`${error.code}#${reason}`] : undefined) ?? AGENT_WORDS[error.code];
   // a plain message the server raised for this very failure wins over the table; the table's next step follows it
   // a version conflict's own words always stand in for the server's (a record's says "at version 3, not 1"), except the tool layer's own refusal, which says when the thing changed
   const ownWords =
@@ -149,7 +158,7 @@ export function modelError(error: VyreError): {
   const say = `${sentence} ${own ? own.next : words.next}`;
   return {
     say,
-    reply: REPLY_RULE,
+    reply: own?.reply ?? REPLY_RULE,
     message,
     ...(reason || tool || thing
       ? {

@@ -20,6 +20,24 @@ export interface LaunchSpec {
    * from what was filled. The fill launcher sets it, the one place that knows the Vault item; the files are removed after it settles. Never sent to another computer.
    */
   signinBack?(files: Readonly<Record<string, string | null>>): Promise<void>;
+  /**
+   * Keys the process may use without holding them (K4). Each is an environment name, the Vault item it came from, the value and the hosts the item allows. The launcher that runs the process in a sandbox
+   * puts a placeholder under `env` in the process's environment and gives the value to the sandbox's egress proxy, which fills it for those hosts only (sandbox/src/egress-secrets.ts). A launcher that cannot
+   * do that refuses the start; it never puts the value in the environment. Never sent to another computer.
+   */
+  edge?: readonly EdgeKey[];
+}
+
+export interface EdgeKey {
+  env: string;
+  itemId: string;
+  value: string;
+  hosts: readonly string[];
+  paths?: readonly string[];
+  methods?: readonly string[];
+  places?: readonly string[];
+  /** The Vault handle the value came from. */
+  ref?: string;
 }
 
 export interface CliExit {
@@ -80,6 +98,8 @@ export interface CommandOptions {
   effort?: Effort | null;
   /** The session has no Vyre tools and none of the CLI's own: no MCP server is named and the CLI's tools are off, whatever folder it works in. */
   noTools?: boolean;
+  /** The CLI's own tools the agent may not use (tools/builtins.ts). */
+  builtinsOff?: readonly ("shell" | "read" | "write" | "web_search" | "web_fetch")[];
   /** A granted work folder: the CLI's own file tools come on and it works there. Null on a chat that runs Vyre tools only. */
   workFolder: string | null;
   /** Vyre's guide for this agent (AGENT.md and the rest), for engines that take it as a flag. */

@@ -39,7 +39,7 @@ test("a new Automation is a Personal draft at version 1 with the owner following
   });
   assert.equal(a.createdAt, NOW);
   assert.deepEqual(names(h), ["automation.created"]);
-  assert.deepEqual(h.events[0]!.payload, { automationId: a.id, name: "Welcome new contacts", kind: "personal" });
+  assert.deepEqual(h.events[0]!.payload, { automationId: a.id, kind: "personal" });
   assert.equal(h.events[0]!.subject, `automation/${a.id}`);
   assert.deepEqual(
     (await h.call("automations.versions", { automationId: a.id }, alice)).versions.map(

@@ -44,6 +44,7 @@ type Out = {
     plugins: Array<string>;
     connections: Array<string>;
     agents: Array<string>;
+    codeSteps: Array<string>;
     problems: Array<{
         item: string;
         step: "apply" | "undo";
@@ -74,6 +75,9 @@ type Out = {
   "output": {
     "sheet": {
       "agents": [
+        "example"
+      ],
+      "codeSteps": [
         "example"
       ],
       "connections": [

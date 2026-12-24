@@ -6,6 +6,7 @@ import type { SpaceDef } from "../spaces/model.ts";
 import { forgetDrafts } from "../../places/chats/conversation/drafts.ts";
 import { forgetNotesTab } from "../../places/chats/notes/notes-tab.ts";
 import { kept } from "./kept.ts";
+import { dropUnsent } from "./unsent-box.ts";
 import { clearRecordNames } from "../../places/records/recordpage/name-hint.ts";
 const KEY = "vyre.session.v1";
 
@@ -52,13 +53,15 @@ export interface SignInOptions {
   github: boolean;
   sso: Array<{ key: string; title: string }>;
   secondFactorRequired: boolean;
+  /** nobody owns the Space yet: its one-time claim link is still unused */
+  unclaimed?: boolean;
 }
 export interface SignInAnswer {
   status: "ok" | "second_factor_required";
   session?: { token: string };
 }
 
-const browserStore = (): KeyValueStore | undefined => (globalThis as { localStorage?: KeyValueStore }).localStorage;
+export const browserStore = (): KeyValueStore | undefined => (globalThis as { localStorage?: KeyValueStore }).localStorage;
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -185,6 +188,8 @@ export function clearStored(store: KeyValueStore | undefined = browserStore(), b
   // a sign-out forgets what the person had half written on this browser (drafts are kept per person): the people of the sessions that end, or everyone when every session ends
   try {
     const held = sessions(store);
+    // words still on their way are one person's: they go with the sign-out
+    for (const s of baseUrl ? [held[baseUrl]] : Object.values(held)) if (s) dropUnsent(store, s.def.spaceId);
     forgetDrafts(store as never, baseUrl ? (held[baseUrl] ? [held[baseUrl]!.personId] : []) : undefined);
   } catch {
     /* blocked storage */

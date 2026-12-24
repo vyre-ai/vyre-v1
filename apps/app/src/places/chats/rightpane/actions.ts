@@ -164,14 +164,16 @@ export function removeFact(d: PaneDeps, f: Fact): Promise<boolean> {
 
 /* ---------- routines ---------- */
 
-/** What a routine saves as: a schedule keeps its cron, a watcher its trigger. */
+/** What a routine saves as: a schedule keeps its cron and the zone it runs in, a watcher its trigger. */
 export function routineBody(r: Routine): {
   cron?: string;
+  tz?: string;
   kind?: "schedule" | "watch";
   watch?: { on: "message"; channelId: string };
 } {
   return {
     ...(r.cron !== undefined ? { cron: r.cron } : {}),
+    ...(r.tz !== undefined ? { tz: r.tz } : {}),
     ...(r.kind !== undefined ? { kind: r.kind } : {}),
     ...(r.watch !== undefined ? { watch: r.watch } : {}),
   };
@@ -220,7 +222,7 @@ export function runNow(d: PaneDeps, r: Routine): Promise<boolean> {
 }
 
 /**
- * Give a routine to another person: it then runs with the agent's access intersected with theirs (spec 7, rule 5). Undo gives it back to the person it came from.
+ * Give a routine to another person: it arrives switched off, and once they switch it on it runs with the agent's access intersected with theirs (spec 7, rule 5). Undo gives it back to the person it came from.
  * `agents.routine.delegate` takes the new owner as `to` and `undo: true` to give it back (P-CC_20); the server remembers who had it.
  */
 export function delegateRoutine(d: PaneDeps, r: Routine, ownerId: string, name: string): Promise<boolean> {
@@ -231,7 +233,7 @@ export function delegateRoutine(d: PaneDeps, r: Routine, ownerId: string, name: 
       routineId: r.routineId,
       to: { kind: "person", id: ownerId },
     });
-    d.note(`${r.title} now belongs to ${name}`, () =>
+    d.note(`${r.title} now belongs to ${name}. It is off until they switch it on.`, () =>
       attempt(d, "undo that", async () => {
         await d.call("agents.routine.delegate", { agentId: r.agentId, routineId: r.routineId, undo: true });
       }).then(() => undefined),
@@ -441,5 +443,12 @@ export function hookAllowRemove(d: PaneDeps, ruleId: string, what: string): Prom
   return attempt(d, "remove that rule", async () => {
     await d.call("hooks.allow_remove", { id: ruleId });
     d.note(`The hook guards ${what} again`);
+  });
+}
+/** Keep an older always-allow rule after a look at it. */
+export function hookAllowKeep(d: PaneDeps, ruleId: string, what: string): Promise<boolean> {
+  return attempt(d, "keep that rule", async () => {
+    await d.call("hooks.allow_keep", { id: ruleId });
+    d.note(`Kept: ${what}`);
   });
 }

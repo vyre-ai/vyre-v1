@@ -276,7 +276,7 @@ function Line({
   if (pinned(e))
     return <Banner e={e} now={now} offsetMin={offsetMin} selected={selected} onPress={onPress} onMore={onMore} />;
   const draft = x?.draftReady === true && e.kind === "contact";
-  // after the name: an unconfirmed organisation in the warning colour, the star and bell, then the DND and Bounced tags (they keep their size when the name truncates)
+  // after the name: an unconfirmed organization in the warning colour, the star and bell, then the DND and Bounced tags (they keep their size when the name truncates)
   const marks =
     e.followed || e.starred || x?.dnd || x?.bounced || x?.orgUnsure ? (
       <>

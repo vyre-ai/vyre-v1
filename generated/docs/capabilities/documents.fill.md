@@ -11,7 +11,7 @@ Fill a template into a new file in a folder
 | Grant level | edit |
 | Risk | medium |
 | Resource | file (create under /intoFolderId) |
-| Gate | none |
+| Gate | authority (access) when files.save_widens(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

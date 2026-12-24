@@ -1,6 +1,6 @@
 # runs.wait_for
 
-Wait in the background for an event, another Run or a time; ends the turn and wakes the thread on a match (default timeout 30 days)
+Wait for an event, a Run, a time or any of several events; wakes this chat on a match. Default timeout 30 days
 
 | | |
 |---|---|
@@ -32,6 +32,11 @@ type In = {
     run: string;
   } | {
     at: number;
+  } | {
+    any: Array<{
+        event: string;
+        filter?: unknown;
+      }>;
   };
   timeout?: string;
   subject?: {
@@ -40,6 +45,7 @@ type In = {
   };
   threadId?: string;
   label?: string;
+  note?: string;
 };
 ```
 
@@ -65,6 +71,7 @@ type Out = {
   "name": "example",
   "input": {
     "label": "example",
+    "note": "example",
     "on": {
       "event": "record.updated",
       "filter": {}

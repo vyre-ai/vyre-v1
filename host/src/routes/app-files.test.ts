@@ -97,3 +97,26 @@ test("a Space with no export answers nothing here: the gateway keeps every path"
     await s.close();
   }
 });
+
+test("an outside app's Allow page and the connection callback load from the Space's own app; every other /oauth path stays with the server", async () => {
+  const dir = exportDir();
+  const s = await serve(dir);
+  try {
+    for (const p of ["/oauth/allow?space=https%3A%2F%2Fa.test&request=oar_1", "/oauth/allow", "/oauth/allow/", "/oauth/callback?code=1"]) {
+      const r = await fetch(`${s.url}${p}`, { headers: page });
+      assert.equal(r.status, 200, p);
+      assert.match(await r.text(), /<title>app<\/title>/, p);
+    }
+    for (const p of ["/oauth/authorize", "/oauth/token", "/oauth/register", "/oauth/wait", "/oauth/allow/extra", "/oauth/allowed", "/oauth/callback/x", "/oauth/", "/oauth"]) {
+      const r = await fetch(`${s.url}${p}`, { headers: page });
+      assert.equal(r.status, 404, `${p} stays with the server`);
+      assert.equal(await r.text(), '{"error":"gateway"}', p);
+    }
+    // not a page request: the server's JSON answer, as before
+    assert.equal((await fetch(`${s.url}/oauth/allow`)).status, 404);
+    // a write is never the app's
+    assert.equal((await fetch(`${s.url}/oauth/allow`, { method: "POST", headers: page })).status, 404);
+  } finally {
+    await s.close();
+  }
+});

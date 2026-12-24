@@ -1,5 +1,5 @@
 // @heavy docker
-// The Space browser's container that has exited comes back by itself (owner, 30 Nov 2026: the MLA server's vyre-sbrowser sat "Exited (0) 2 weeks ago" and no agent's browser ever opened again). On a real Docker
+// The Space browser's container that has exited comes back by itself (owner, 30 Nov 2026: the Larkin server's vyre-sbrowser sat "Exited (0) 2 weeks ago" and no agent's browser ever opened again). On a real Docker
 // host: a browser is opened, the container is stopped the way a host reboot or a crash leaves it, and the next tool call starts it again by itself, with the agent's profile and its volume kept; a container that was
 // removed (but not its volume) is made again the same way. Runs only with VYRE_HEAVY_DOCKER=1 and VYRE_SPACE_BROWSER_IMAGE naming an image built from images/space-browser.
 import test, { after } from "node:test";

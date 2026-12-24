@@ -11,7 +11,7 @@ Update a group of records of one type in one commit (the sync engine's sealed wr
 | Grant level | edit |
 | Risk | medium |
 | Resource | record_type (/type) |
-| Gate | none |
+| Gate | authority (data) when records.changes_address(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

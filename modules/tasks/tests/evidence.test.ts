@@ -154,6 +154,28 @@ test("an agent states what proves a task done when it creates it, in one call; a
   );
 });
 
+test("a proof never closes a review, an approval, a signature, a question or a may I go on, and never passes work that waits for its reviewer or approver", async () => {
+  const h = world();
+  for (const kind of ["review", "approve", "signature", "answer", "unblock"]) {
+    await assert.rejects(h.call("tasks.create", newTask({ kind, title: "Read it", doneWhen: "vault_item:k" }), me), `create ${kind}`);
+    const id = (await h.call("tasks.create", newTask({ kind, title: "Read it" }), me)).task.id as string;
+    await assert.rejects(h.call("tasks.update", { taskId: id, doneWhen: "vault_item:k" }, me), `update ${kind}`);
+    await assert.rejects(h.call("tasks.done_when", { taskId: id, kind: "vault_item", key: "k" }, me), `done_when ${kind}`);
+    // one written before this rule existed proves nothing either
+    h.db.run("INSERT INTO tasks_proof (task_id, kind, key) VALUES (?, 'vault_item', 'k')", id);
+    const before = (await get(h, id)).state;
+    assert.deepEqual(await deliver(h, "vault.item_created", { itemId: "v", name: "k" }), [], kind);
+    assert.equal((await get(h, id)).state, before, kind);
+  }
+  const bob = { kind: "person", id: "usr_bob" };
+  for (const [slot, state] of [["reviewer", "in_review"], ["approver", "awaiting_approval"]] as const) {
+    const id = (await h.call("tasks.create", newTask({ title: `Draft it, ${slot}`, [slot]: bob, doneWhen: `vault_item:${slot}` }), me)).task.id as string;
+    await h.call("tasks.transition", { taskId: id, to: state }, me);
+    assert.deepEqual(await deliver(h, "vault.item_created", { itemId: "v", name: slot }), []);
+    assert.equal((await get(h, id)).state, state, "it still waits for Bob");
+  }
+});
+
 test("tasks.archive with back puts a task back, the same as tasks.unarchive", async () => {
   const h = world();
   const id = await mk(h, "Archive then back");

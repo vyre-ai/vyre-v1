@@ -90,7 +90,7 @@ test("sync_specs.sample shows a secret identifier as sealed, never its value", a
   w.k.deps.probe = async () => ({
     status: 200,
     text: JSON.stringify({
-      data: [{ id: 1, name: "Imran Ibarra", ssn: "123-45-6789", notes: "call 987-65-4321 back" }],
+      data: [{ id: 1, name: "Ilian Ibarra", ssn: "123-45-6789", notes: "call 987-65-4321 back" }],
     }),
   });
   const out = await w.k.hs["sync_specs.sample"](w.ctx, {
@@ -102,7 +102,7 @@ test("sync_specs.sample shows a secret identifier as sealed, never its value", a
   assert.ok(!text.includes("123-45-6789"), "named by its key");
   assert.ok(!text.includes("987-65-4321"), "named by its shape");
   assert.ok(text.includes("[sealed]"));
-  assert.ok(text.includes("Imran Ibarra"), "everything else is shown as before");
+  assert.ok(text.includes("Ilian Ibarra"), "everything else is shown as before");
 });
 
 import { maskSealed, SEALED_HELD, SYNC_PASS_TOKEN, secretKeyName } from "../projections.ts";
@@ -112,7 +112,7 @@ test("maskSealed masks the leaf, its item's other values and every list item wit
   const row = {
     id: "9",
     attributes: {
-      name: "Imran Ibarra",
+      name: "Ilian Ibarra",
       social_security: SECRET,
       custom_field_values: { "77": { id: 77, name: "Social Security", value: SECRET, formatted_value: SECRET } },
       custom_fields: [
@@ -128,7 +128,7 @@ test("maskSealed masks the leaf, its item's other values and every list item wit
   const text = JSON.stringify(out);
   assert.ok(!text.includes(SECRET), text);
   assert.ok(
-    text.includes("Imran Ibarra") && text.includes("Nickname") && text.includes('"Im"'),
+    text.includes("Ilian Ibarra") && text.includes("Nickname") && text.includes('"Im"'),
     "everything else stays",
   );
   assert.ok(text.includes("Social Security"), "the field's name stays");

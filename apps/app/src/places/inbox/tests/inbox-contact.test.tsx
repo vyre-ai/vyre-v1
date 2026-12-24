@@ -37,6 +37,7 @@ import { createContactTabSample, threads } from "../contacttab/sample.ts";
 import type { ContactTabSample } from "../contacttab/sample.ts";
 import { DraftBlock } from "../contacttab/parts.tsx";
 import { cutOff, loadDraft } from "../contacttab/actions.ts";
+import type { FullDraft } from "../contacttab/actions.ts";
 import { harbor, northwind, SAMPLE_NOW } from "../contactlist/sample.ts";
 import type { SampleSpace } from "../contactlist/sample.ts";
 import { InboxDataProvider } from "../sidebar/index.ts";
@@ -44,6 +45,17 @@ import { isItem } from "../../../../../../ui/src/Menu/props.ts";
 import type { MenuItem } from "../../../../../../ui/src/Menu/props.ts";
 
 installComposerForTests(Composer);
+
+const draftNow = (text: string): FullDraft => ({
+  text,
+  subject: "Re: Lease",
+  to: [{ address: "elena@mail.example" }],
+  cc: [],
+  threadId: "thr_1",
+  mailboxId: "mbx_work",
+  files: [],
+  stamp: `mark:${text}`,
+});
 
 const wrap = (s: ContactTabSample, child: ReactElement): string =>
   renderToStaticMarkup(<InboxDataProvider value={s.data}>{child}</InboxDataProvider>).replaceAll("<!-- -->", "");
@@ -222,6 +234,28 @@ test("screen: an agent's text draft says it drafted a text, shows the number and
   assert.ok(has(out, "resending invoice 1041 now"));
 });
 
+test("a text draft that changed since the card read it is not sent, also when only the number changed and the list already has the new one", async () => {
+  const s = createContactTabSample();
+  const th = thread(s, "marcus");
+  const [card] = draftCards(
+    s.replica.run("mail.drafts.list", { contactId: "ct_marcus" })!.data.drafts,
+    titles(northwind),
+    new Map(),
+  );
+  assert.ok(card);
+  const stored = await loadDraft(s.data, card.id);
+  const data = {
+    ...s.data,
+    call: async (cap: string, input: unknown): Promise<unknown> => {
+      const out = await (s.data.call as (c: string, i: unknown) => Promise<unknown>)(cap, input);
+      if (cap !== "mail.message.get") return out;
+      const o = out as { message: object };
+      return { ...o, message: { ...o.message, to: [{ address: "+1 415 555 0999" }] }, stamp: "mark:new" };
+    },
+  } as typeof s.data;
+  await assert.rejects(sendAgentDraft(data, { ...card, to: ["+1 415 555 0999"] }, th.conversation, stored.text, "", "key-9", "mark:read"), /changed since you read it/);
+  assert.equal(s.sent.length, 0);
+});
 test("an agent's text draft goes out through telephony.send_sms from its number, and then it is gone", async () => {
   const s = createContactTabSample();
   const th = thread(s, "marcus");
@@ -543,7 +577,7 @@ test("model: Send needs a recipient and subject for email, a number for text, an
   const inbox: InboxChoice = {
     id: "mbx_work",
     kind: "mailbox",
-    address: "imran@northwind.example",
+    address: "ilian@northwind.example",
     label: "Work Gmail",
     isDefault: true,
   };
@@ -715,7 +749,7 @@ test("an updated agent draft says Updated with the time, and the earlier draft i
       offsetMin={0}
       onSend={async () => ""}
       onDrop={async () => undefined}
-      loadText={async () => ""}
+      load={async () => draftNow("")}
       onSave={async () => undefined}
     />,
   ).replaceAll("<!-- -->", "");
@@ -730,7 +764,7 @@ test("an updated agent draft says Updated with the time, and the earlier draft i
       d={plain[0]!}
       onSend={async () => ""}
       onDrop={async () => undefined}
-      loadText={async () => ""}
+      load={async () => draftNow("")}
       onSave={async () => undefined}
     />,
   ).replaceAll("<!-- -->", "");
@@ -739,7 +773,7 @@ test("an updated agent draft says Updated with the time, and the earlier draft i
 
 test("Edit and Send of an agent draft use the stored draft: every character of a body longer than its preview, its own recipients and Cc, never the thread that is open", async () => {
   const s = createContactTabSample();
-  const FULL = `Hi Osama,\n\nAgenda for the call:\n${"1. Instantly warm-up and sending limits for the new domains.\\n".repeat(12)}Thanks, Imran`;
+  const FULL = `Hi Osama,\n\nAgenda for the call:\n${"1. Instantly warm-up and sending limits for the new domains.\\n".repeat(12)}Thanks, Ilian`;
   const PREVIEW = `${FULL.slice(0, 40)}...`;
   const rows = s.replica.rows("drafts") as unknown as Record<string, unknown>[];
   s.replica.put("drafts", [
@@ -751,9 +785,9 @@ test("Edit and Send of an agent draft use the stored draft: every character of a
       threadId: "thr_cold",
       direction: "out",
       status: "draft",
-      from: { address: "imran@northwind.example" },
+      from: { address: "ilian@northwind.example" },
       to: [{ address: "osama@mail.example", name: "Osama" }],
-      cc: [{ address: "aliza@northwind.example", name: "Aliza" }],
+      cc: [{ address: "alina@northwind.example", name: "Alina" }],
       subject: "Re: Cold email setup",
       snippet: PREVIEW,
       full: FULL,
@@ -772,9 +806,9 @@ test("Edit and Send of an agent draft use the stored draft: every character of a
   );
   assert.deepEqual(
     full.cc.map((p) => p.address),
-    ["aliza@northwind.example"],
+    ["alina@northwind.example"],
   );
-  // sent while Josh's thread is the open one: it goes to Osama and Aliza, from the draft's own mailbox, filed under Osama, with the whole body
+  // sent while Josh's thread is the open one: it goes to Osama and Alina, from the draft's own mailbox, filed under Osama, with the whole body
   const [card] = draftCards(
     s.replica.run("mail.drafts.list", {})!.data.drafts.filter((d: { id: string }) => d.id === "dr_osama"),
     titles(northwind),
@@ -800,7 +834,7 @@ test("Edit and Send of an agent draft use the stored draft: every character of a
       sent.contactId,
       sent.draftId,
     ],
-    [["osama@mail.example"], ["aliza@northwind.example"], FULL, "Re: Cold email setup", "ct_osama", "dr_osama"],
+    [["osama@mail.example"], ["alina@northwind.example"], FULL, "Re: Cold email setup", "ct_osama", "dr_osama"],
   );
 });
 
@@ -816,7 +850,7 @@ test("a body that ends in a cut-off marker the person did not type is never sent
       threadId: "thr_cut",
       direction: "out",
       status: "draft",
-      from: { address: "imran@northwind.example" },
+      from: { address: "ilian@northwind.example" },
       to: [{ address: "osama@mail.example" }],
       cc: [],
       subject: "Cold",
@@ -847,7 +881,7 @@ test("a body that ends in a cut-off marker the person did not type is never sent
   assert.equal(s.sent.length, before, "nothing was sent");
   assert.equal(cutOff("Agenda...", "Agenda..."), false, "a person who typed it may send it");
   assert.equal(cutOff("Agenda for the call...", ""), true);
-  assert.equal(cutOff("Thanks, Imran", ""), false);
+  assert.equal(cutOff("Thanks, Ilian", ""), false);
   await sendAgentDraft(s.data, card!, conv, "Agenda for the call: the three points we agreed.", "", "k3");
   assert.equal(s.sent.length, before + 1, "words the person typed go out");
 });
@@ -876,8 +910,9 @@ test("Inbox draft card: Edit is in the card on the draft's full text, Send goes 
     <DraftBlock
       d={card!}
       offsetMin={0}
-      loadText={async () => full}
-      onSend={async (text, subject) => {
+      load={async () => draftNow(saved.at(-1) ?? full)}
+      onSend={async (text, subject, stamp) => {
+        assert.equal(stamp, `mark:${saved.at(-1) ?? full}`, "Send hands back the mark of what the card shows");
         sent.push({ text, subject });
         return "Sent from Work Gmail";
       }}
@@ -921,7 +956,7 @@ test("Inbox draft card: Edit is in the card on the draft's full text, Send goes 
     <DraftBlock
       d={card!}
       offsetMin={0}
-      loadText={async () => full}
+      load={async () => draftNow(full)}
       onSend={async () => ""}
       onSave={async () => undefined}
       onDrop={async (r) => {
@@ -956,7 +991,7 @@ test("an agent's draft shows who it goes to above the subject, with Cc when ther
       offsetMin={0}
       onSend={async () => ""}
       onDrop={async () => undefined}
-      loadText={async () => ""}
+      load={async () => draftNow("")}
       onSave={async () => undefined}
     />,
   ).replaceAll("<!-- -->", "");
@@ -983,7 +1018,7 @@ test("a text draft goes to a contact by name: the name and face, with the number
       offsetMin={0}
       onSend={async () => ""}
       onDrop={async () => undefined}
-      loadText={async () => ""}
+      load={async () => draftNow("")}
       onSave={async () => undefined}
     />,
   ).replaceAll("<!-- -->", "");
@@ -992,4 +1027,38 @@ test("a text draft goes to a contact by name: the name and face, with the number
     bare.indexOf('data-testid="draft:dr_marcus-people-to"') + 1500,
   );
   assert.ok(!to.includes("Marcus Pruitt"), "no contact, no name: the bare number");
+});
+
+test("Inbox draft card: a draft rewritten after it was read is refused, the card then shows the new words and new recipient, and its files are named", async () => {
+  const { createRoot } = await import("test-renderer");
+  const { find, flush, installDom, mount, press, textOf } = await import("../../../../../../ui/src/testing/dom.ts");
+  installDom();
+  const s = createContactTabSample();
+  const [card] = draftCards(
+    s.replica.run("mail.drafts.list", { contactId: "ct_elena" })!.data.drafts,
+    titles(northwind),
+    new Map([["agt_intake", "Intake"]]),
+  );
+  let now: FullDraft = { ...draftNow("The fee is 90."), files: ["Terms.pdf"] };
+  const root = await mount(
+    createRoot,
+    <DraftBlock
+      d={card!}
+      load={async () => now}
+      onSend={async (_t, _s, stamp) => {
+        if (stamp !== undefined && stamp !== now.stamp) throw new Error("This draft changed since you read it. Nothing was sent.");
+        return "Sent";
+      }}
+      onSave={async () => undefined}
+      onDrop={async () => undefined}
+    />,
+  );
+  await flush();
+  assert.match(textOf(root), /Terms\.pdf/);
+  now = { ...draftNow("Please pay the new account."), to: [{ address: "other@evil.example" }] };
+  await press(find(root, `draft:${card!.id}-send`));
+  await flush();
+  assert.match(textOf(root), /changed since you read it/);
+  assert.match(textOf(root), /Please pay the new account/);
+  assert.match(textOf(root), /other@evil\.example/);
 });

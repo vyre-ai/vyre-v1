@@ -521,8 +521,14 @@ export async function crawl({ browser, space, name, web, csp, workers, maxScreen
       if (dirty) {
         const ok2 = await replay(w, unit);
         if (!ok2) break;
-        const again = await w.page.evaluate(P.enumerate, scope);
-        const match = again.find((x) => x.label === e.label && x.sel === e.sel && x.i !== undefined) ?? null;
+        const find = async () =>
+          (await w.page.evaluate(P.enumerate, scope)).find((x) => x.label === e.label && x.sel === e.sel) ?? null;
+        let match = await find();
+        // a reopened dialog is empty: a button that was on only once the boxes were filled needs them filled again
+        if (scope && match?.disabled && (await w.page.evaluate(P.fillOverlay)).filled) {
+          await sleep(350);
+          match = await find();
+        }
         if (!match) continue;
         Object.assign(e, { i: match.i });
         dirty = false;

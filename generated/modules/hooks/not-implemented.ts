@@ -6,6 +6,7 @@ import type { Handlers } from './handlers.ts';
 /** Served while the module is a stub and no example answer is wanted: every capability fails with a typed error carrying the trace id. */
 export const handlers: Handlers<HandlerCtx> = {
   "hooks.allow_always": async (ctx) => { throw new VyreErr(notImplemented("hooks.allow_always", ctx.trace)); },
+  "hooks.allow_keep": async (ctx) => { throw new VyreErr(notImplemented("hooks.allow_keep", ctx.trace)); },
   "hooks.allow_once": async (ctx) => { throw new VyreErr(notImplemented("hooks.allow_once", ctx.trace)); },
   "hooks.allow_remove": async (ctx) => { throw new VyreErr(notImplemented("hooks.allow_remove", ctx.trace)); },
   "hooks.ask_admin": async (ctx) => { throw new VyreErr(notImplemented("hooks.ask_admin", ctx.trace)); },

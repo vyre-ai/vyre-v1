@@ -49,7 +49,7 @@ test("a template opens, asks only for what the record did not give, and Make wai
   );
   assert.equal(canMake(s), false);
   assert.match(String(whyNot(s)), /Still empty: Client name, Matter fee/);
-  s = step(s, { t: "edit", name: "client.name", value: "Imran Ibarra" }) as typeof s;
+  s = step(s, { t: "edit", name: "client.name", value: "Ilian Ibarra" }) as typeof s;
   assert.match(String(whyNot(s)), /Still empty: Matter fee/);
   s = step(s, { t: "edit", name: "matter.fee", value: "1,500" }) as typeof s;
   assert.equal(whyNot(s), null);
@@ -66,7 +66,7 @@ test("a template opens, asks only for what the record did not give, and Make wai
 
 test("making: a failure keeps everything typed and the page can be made again; a late answer to a replaced request is ignored", () => {
   let s = ready();
-  s = step(s, { t: "edit", name: "client.name", value: "Imran" }) as typeof s;
+  s = step(s, { t: "edit", name: "client.name", value: "Ilian" }) as typeof s;
   s = step(s, { t: "edit", name: "matter.fee", value: "1500" }) as typeof s;
   s = step(s, { t: "make" }) as typeof s;
   assert.equal(s.status, "making");
@@ -76,7 +76,7 @@ test("making: a failure keeps everything typed and the page can be made again; a
   const failed = step(s, { t: "make_failed", token: first, error: "The Space is busy." }) as typeof s;
   assert.equal(failed.status, "failed");
   assert.equal(failed.error, "The Space is busy.");
-  assert.deepEqual(failed.values, { "client.name": "Imran", "matter.fee": "1500" }, "nothing typed is lost");
+  assert.deepEqual(failed.values, { "client.name": "Ilian", "matter.fee": "1500" }, "nothing typed is lost");
   assert.equal(canMake(failed), true, "it can be made again");
   const again = step(failed, { t: "make" }) as typeof s;
   assert.equal(again.status, "making");
@@ -126,7 +126,7 @@ test("random moves in any order never leave a dead end and never lose what was t
         { t: "previewed", token: tok, preview: preview() },
         { t: "previewed", token: tok - 1, preview: preview([]) },
         { t: "preview_failed", token: tok, error: "no" },
-        { t: "edit", name: "client.name", value: pickOf(["", "A", "Imran"]) },
+        { t: "edit", name: "client.name", value: pickOf(["", "A", "Ilian"]) },
         { t: "edit", name: "matter.fee", value: pickOf(["", "1500"]) },
         { t: "date", value: pickOf(["2026-11-19", "x"]) },
         { t: "format", format: pickOf(["pdf", "docx", "md"] as const) },
@@ -158,8 +158,8 @@ test("random moves in any order never leave a dead end and never lose what was t
 
 test("values: a dotted field is a group, an amount that reads as a number is one, an empty field is left out for the server to name", () => {
   const kinds = new Map([["matter.fee", "money" as const]]);
-  assert.deepEqual(valuesOf({ "client.name": " Imran ", "matter.fee": "$1,500.50", "firm.name": "" }, kinds), {
-    client: { name: "Imran" },
+  assert.deepEqual(valuesOf({ "client.name": " Ilian ", "matter.fee": "$1,500.50", "firm.name": "" }, kinds), {
+    client: { name: "Ilian" },
     matter: { fee: 1500.5 },
   });
   assert.equal(labelOf("client.name"), "Client name");
@@ -297,17 +297,17 @@ test("the calls: templates list, the page, and Make with one key for one press",
   const list = await loadTemplates(c);
   assert.deepEqual(list.ok && list.value.map((t) => t.fileId), ["fil_a"]);
   const page = await readTemplate(c, AGREEMENT, "rec_1", {
-    values: { "client.name": "Imran" },
+    values: { "client.name": "Ilian" },
     signingDate: "2026-11-19",
     kinds: new Map(),
   });
   assert.ok(page.ok);
-  assert.deepEqual(sent.find((x) => x.cap === "documents.preview_fill")!.input.values, { client: { name: "Imran" } });
+  assert.deepEqual(sent.find((x) => x.cap === "documents.preview_fill")!.input.values, { client: { name: "Ilian" } });
   const made = await makeDocument(c, {
     template: AGREEMENT,
     recordId: "rec_1",
     folderId: "fld_1",
-    values: { "client.name": "Imran" },
+    values: { "client.name": "Ilian" },
     signingDate: "2026-11-19",
     kinds: new Map(),
     format: "pdf",

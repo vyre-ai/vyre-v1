@@ -19,14 +19,14 @@ import {
   DEFAULT_SOURCES,
 } from "./handlers/index.ts";
 import { scrubStep, refreshStep } from "./handlers/scrub.ts";
-import { forgetVectors, loadVectors, rowsOf, setEmbedder, setSource } from "./projections.ts";
+import { ensure, forgetVectors, loadVectors, removeDoc, rowsOf, setEmbedder, setSource } from "./projections.ts";
 import type { Embedder, Source, SearchCtx } from "./projections.ts";
 
 export const handlers: Record<string, Handler> = table as unknown as Record<string, Handler>;
 export { mergeHits } from "./handlers/query.ts";
 export { setEmbedder, setLister, setSource, forgetVectors, DEFAULT_SOURCES };
 export type { Embedder, Source };
-export { ensure } from "./projections.ts";
+export { ensure };
 
 /** What a consumer reads of an event: its name, its sequence, whether it is private (enc = 2) and the payload. */
 /** What the host hands a consumer (`name`, `subject` as entity/id), as opposed to the stored shape (`type`, `entityId`) the index logic and its tests use. */
@@ -220,6 +220,14 @@ export const hostCalls = {
   /** One slice of reading the documents of a record type again (a purge of a field of it asks, until it is read to its end): handlers/scrub.ts refreshStep. */
   "search.refresh_type": (ctx: EraseCtx, i: { type: string; pos: string }): Promise<unknown> =>
     refreshStep(ctx as unknown as SearchCtx, i.type, i.pos),
+  /** Records deleted for good leave the index at once: the events that would tell it lose their payloads in the same erase. */
+  "search.forget_records": (ctx: EraseCtx, i: { records: { type: string; id: string }[] }): void => {
+    const own = ctx as unknown as SearchCtx;
+    ensure(own.db);
+    for (const r of i.records) removeDoc(own.db, own.space, `record:${r.type}`, r.id);
+    // a removed document's words stay in the index file until its parts are merged, this one's and those trashed earlier
+    own.db.run("INSERT INTO search_fts (search_fts) VALUES ('optimize')");
+  },
   "search.erase_agent": (ctx: EraseCtx, i: EraseIn): Footprint => {
     if (i.dry === true) return {};
     // the agent's own entry, and what the index kept of anything under its folder

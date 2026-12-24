@@ -65,7 +65,7 @@ test("team agent: private and asker-only items are refused; shared with the agen
     });
     assert.equal(grp.status, 200, JSON.stringify(grp.data));
     await share(toGroup, { kind: "group", id: grp.data.group.id });
-    // fourth look 1: "Bank" is shared with Everyone with its password hidden, so Tess (Everyone, no role on the Space) may use the user name and not the password
+    // fourth look 1: "Bank" is shared with Everyone with its password hidden, and later with Tess by name, who may then use the user name and not the password
     const bankPut = await write(d, "vault.item.put", {
       folderId: shared,
       name: "Bank",
@@ -104,7 +104,19 @@ test("team agent: private and asker-only items are refused; shared with the agen
     );
     assert.equal(await ask("#For_Deployer.key", team), "value:", "shared with the agent");
     assert.equal(await ask("#For_Deploy_Group.key", team), "value:", "a group grant that includes the agent");
-    assert.equal(await ask("#For_Everyone.key", team), "value:", "shared with the whole Space");
+    // Everyone is the team and not a guest: while Tess may ask this agent, a key shared with Everyone is not one everybody who asks may use
+    assert.equal(await ask("#For_Everyone.key", team), "denied:team_shared", "shared with Everyone, and a guest may ask");
+    assert.equal(await ask("#Bank.user", team), "denied:team_shared", "the same for a field shared with Everyone");
+    const tess = { kind: "person", id: "usr_tess" };
+    await share(toSpace, tess);
+    const named = await write(d, "access.share", {
+      resource: { type: "vault_item", id: bank },
+      subject: tess,
+      level: "use",
+      conditions: { hiddenFields: ["password"] },
+    });
+    assert.equal(named.status, 200, JSON.stringify(named.data));
+    assert.equal(await ask("#For_Everyone.key", team), "value:", "shared with Everyone and with the guest by name");
     assert.equal(await ask("#Bank.user", team), "value:", "the field everyone who may ask the agent may use");
     assert.equal(
       await ask("#Bank.password", team),
@@ -217,6 +229,9 @@ test("team agent: private and asker-only items are refused; shared with the agen
     bindPlace(async () => ({ team: true, agentComputer: true, runsOn: "agent_computer" }));
     const th = termHarness();
     const tc = terminal as unknown as Record<string, (ctx: unknown, input: unknown) => Promise<{ output: string }>>;
+    // an agent's command carries a Vault value only when a person allowed that command, so allow it: what is under test is the team rule behind that one
+    const rules = { allow: ["use pin"], ask: [], deny: [], folders: [] };
+    await tc["terminal.rules.set"]!(th.as({ kind: "person", id: "usr_olivia" }), { rules, idempotencyKey: "f1-rules" });
     let refused = "";
     try {
       await tc["terminal.run"]!(th.as({ kind: "agent", id: team }, "usr_olivia"), {

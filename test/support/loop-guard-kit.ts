@@ -3,6 +3,7 @@
 // from outside (the scheduler's own job table), statements through the node:sqlite prototypes, requests by the driver that makes them.
 import { DatabaseSync, StatementSync } from "node:sqlite";
 import type { Daemon } from "../../host/src/daemon/daemon.ts";
+import { waitedForProcessorMs } from "../../host/src/daemon/loop-monitor.ts";
 
 export interface Span {
   name: string;
@@ -79,9 +80,12 @@ export function startGuard(boundMs = 100, sampleMs = 10): Guard {
   restore.push(() => void (dp["exec"] = oe));
 
   let last = performance.now();
+  let waited = waitedForProcessorMs();
   const timer = setInterval(() => {
     const at = performance.now();
-    const lag = at - last - sampleMs;
+    const waitedNow = waitedForProcessorMs();
+    const lag = at - last - sampleMs - (waitedNow - waited);
+    waited = waitedNow;
     if (lag > boundMs) {
       const from = last;
       const over = <T extends { start: number; end: number }>(xs: T[]): T[] =>

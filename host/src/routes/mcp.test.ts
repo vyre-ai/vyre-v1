@@ -249,3 +249,30 @@ test("a visitor MAC that is not 43 base64url characters never throws and is neve
   }
   // the same through a real connection: a proxy that passes such a header through cannot stop the daemon
 });
+
+test("the sign-in server leaves the app's own /oauth/allow and /oauth/callback pages to the app files; every other /oauth address is still its own", async () => {
+  const asked: string[] = [];
+  const s = await serve(() => ({
+    async handle() {
+      return { status: 200, headers: {}, body: "" };
+    },
+    async oauth(req) {
+      asked.push(req.path);
+      return { status: 200, headers: { "content-type": "text/plain" }, body: "sign-in" };
+    },
+  }));
+  const base = s.url.replace(/\/mcp$/, "");
+  try {
+    for (const p of ["/oauth/allow?space=x&request=oar_1", "/oauth/allow", "/oauth/callback?code=1"]) {
+      assert.equal((await fetch(`${base}${p}`)).status, 404, `${p}: not the sign-in server's, so it falls to the next route`);
+    }
+    assert.deepEqual(asked, [], "the sign-in server was never asked");
+    for (const p of ["/oauth/authorize?client_id=x", "/oauth/token", "/oauth/wait", "/oauth/allow/extra"]) {
+      assert.equal((await fetch(`${base}${p}`)).status, 200, p);
+    }
+    assert.equal((await fetch(`${base}/oauth/allow`, { method: "POST" })).status, 200, "a write to /oauth/allow is still the server's to answer");
+    assert.equal(asked.length, 5);
+  } finally {
+    await s.close();
+  }
+});

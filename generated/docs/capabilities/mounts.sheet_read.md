@@ -1,6 +1,6 @@
 # mounts.sheet_read
 
-Read cells of a mounted Google Sheet or Excel workbook from the provider, without downloading the file
+Read cells of a mounted Google Sheet or Excel workbook
 
 | | |
 |---|---|

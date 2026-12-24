@@ -99,7 +99,7 @@ test(
           // vault_use gave the handle #Acme; the fields go in as handles and the filler puts the values in the page
           await r.call("chrome_type", { ref: refOf(snap.tree, "textbox", "Email"), text: "#Acme.username" });
           await r.call("chrome_type", { ref: refOf(snap.tree, "textbox", "Password"), text: "#Acme.password" });
-          await r.call("chrome_click", { ref: refOf(snap.tree, "button", "Sign in") });
+          assert.equal((await r.call("chrome_click", { ref: refOf(snap.tree, "button", "Sign in") })).ok, true);
           continue;
         }
         const ref = refOf(snap.tree, step.find.role, step.find.name);
@@ -108,7 +108,15 @@ test(
             (await r.call("chrome_type", { ref, text: step.input ? given[step.input]! : step.text })).ok,
             true,
           );
-        else if (step.tool === "chrome_click") assert.equal((await r.call("chrome_click", { ref })).ok, true);
+        else if (step.tool === "chrome_click") {
+          // Save is handled by the page in script, so Chrome holds the press: nothing is saved before the yes, and the yes presses it once
+          const held = await r.call("chrome_click", { ref });
+          assert.equal(held.ok, false);
+          assert.match(held.heldId, /^hld_/);
+          assert.equal(await r.page.textContent("#done"), "", "nothing is saved before the yes");
+          assert.equal((await r.call("chrome_send", { heldId: held.heldId })).sent, true);
+          await assert.rejects(r.call("chrome_send", { heldId: held.heldId }), (e: { code?: string }) => e.code === "held_gone");
+        }
         else assert.fail(`unknown tool ${step.tool}`);
       }
       assert.deepEqual(asked, ['Click the button "Save"']);

@@ -47,9 +47,9 @@ test("placeholder question cards close and nothing else does; it runs once", asy
   const test1 = leftover(hn, threadId, "blk_test1", "test");
   const test2 = leftover(hn, threadId, "blk_test2", "Is example.com the right site?");
   const real = (await questionAsk(hn.agent(), { threadId, prompt: "Which firm should I file this for?", mode: "free" }))
-    .blockId;
+    .blockId!;
   const answered = (await questionAsk(hn.agent(), { threadId, prompt: "Which court is the matter in?", mode: "free" }))
-    .blockId;
+    .blockId!;
   await answerBlock(hn.ctx, { threadId, blockId: answered, answer: "Superior Court" });
   hn.clear();
   assert.deepEqual(closePlaceholderQuestions(hn.ctx), { closed: 2, ran: true });

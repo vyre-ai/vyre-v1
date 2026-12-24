@@ -3,6 +3,7 @@ import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 // Hooks module (lane l-hooks): one layer for the hooks of every model. Handlers, and the consumer that links a helper thread to the chat that started it so a run's hooks reach its helpers.
 import {
   allowAlways,
+  allowKeep,
   allowOnce,
   allowRemove,
   askAdmin,
@@ -24,6 +25,7 @@ import { bindHooks } from "./seams.ts";
 export const handlers = {
   "hooks.allow_once": allowOnce,
   "hooks.allow_always": allowAlways,
+  "hooks.allow_keep": allowKeep,
   "hooks.allow_remove": allowRemove,
   "hooks.deny": deny,
   "hooks.ask_admin": askAdmin,
@@ -57,5 +59,6 @@ export const hostCalls = {
   "hooks.erase_agent": eraseTables([
     ["hooks_hook", "agent_id"],
     ["hooks_run", "agent_id"],
+    ["hooks_stop", "agent_id"],
   ]),
 };

@@ -181,9 +181,12 @@ export function createPluginsHost(d: PluginsHostDeps = {}): PluginsHostSeam {
         cloneTokens.delete(src.tokenHandle);
         if (!token) throw new Error("Your GitHub sign-in could not be used just now. Try again.");
         Object.assign(env, {
-          GIT_CONFIG_COUNT: "1",
+          GIT_CONFIG_COUNT: "2",
           GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
           GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
+          // git would carry the header along to wherever the address passes it on
+          GIT_CONFIG_KEY_1: "http.followRedirects",
+          GIT_CONFIG_VALUE_1: "false",
         });
       }
       try {

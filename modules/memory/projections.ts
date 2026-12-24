@@ -1,5 +1,6 @@
 // @reads /modules/memory/migrations/0001_init.sql
 // @reads /modules/memory/migrations/0003_trail.sql
+// @reads /modules/memory/migrations/0005_read.sql
 // Person-layer text is sealed under the person's own key (personal.ts): sealText and openText below are that file's.
 // Durable rows and shared helpers of the memory module (spec 2.15, 4.15; ARCH 6.10): the context type the handlers use, the schema bootstrap, fact rows and their
 // contract shape, the sealing of person-layer text, layer access, and the local ranking (BM25 over words, trigram similarity, recency) that search and the pointer block share.
@@ -47,6 +48,14 @@ export interface MemCtx {
     action: { perm: string | null; level: Level },
     resource: { type: string; id: string | null },
   ): boolean;
+  /** May every one of these people read this chat or channel, by the chat's own rule? Absent: nobody is known to. */
+  readsChat?(people: readonly string[], chat: { type: string; id: string | null }): boolean;
+  /** every active person of the company (the host supplies it); throws while the list is being read again */
+  everyone?(): readonly string[];
+  /** where what an agent from outside has read is kept: it works in no chat (seams/answer-reads.ts readPlace) */
+  readIn?: string;
+  /** what the agents behind the automation step that makes this call had read, and no person has said yes to since (the pipeline sets it) */
+  stepRead?: readonly { person: string; reads: readonly { type: string; id: string | null }[] }[];
   seal: { seal(v: Uint8Array, scope: string): Sealed; unseal(s: Sealed): Uint8Array };
   log: { warn(msg: string, attrs?: Record<string, unknown>): void };
 }
@@ -82,7 +91,7 @@ export const actorOf = (ctx: Pick<MemCtx, "principal" | "actingFor">): string =>
 
 // ---- schema
 
-const SCHEMA = ["0001_init.sql", "0003_trail.sql"]
+const SCHEMA = ["0001_init.sql", "0003_trail.sql", "0005_read.sql"]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
   .split("\n")
@@ -134,6 +143,7 @@ export function ensure(db: Db): void {
     for (const col of FACT_COLUMNS) db.all(`SELECT ${col.split(" ")[0]} FROM memory_facts WHERE id = ?`, "probe");
     for (const [table, col] of LATER_COLUMNS) db.all(`SELECT ${col.split(" ")[0]} FROM ${table} LIMIT 0`);
     db.all("SELECT stopped FROM memory_upkeep_runs WHERE id = ?", "probe");
+    db.all("SELECT id FROM memory_read LIMIT 0");
   } catch {
     for (const stmt of SCHEMA) db.run(stmt);
     // SQLite has no ADD COLUMN IF NOT EXISTS: a column that is already there raises and is skipped.

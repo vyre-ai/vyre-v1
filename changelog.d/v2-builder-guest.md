@@ -1,0 +1,1 @@
+- Someone invited as a guest now gets the Vyre 2.0 screen too: only the chats and channels shared with them, the conversation, and Sign out. On a phone the list and the chat are one screen each.

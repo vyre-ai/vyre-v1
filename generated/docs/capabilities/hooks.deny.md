@@ -11,7 +11,7 @@ Deny: the stop stands. The stop line is marked for everyone in the chat and the 
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | none |
 | Offline | online |
 | Audit | always |
@@ -46,6 +46,7 @@ type Out = {
 - permission.no_grant
 - validation.bad_input
 - validation.not_found
+- validation.precondition_failed
 
 ## Example
 

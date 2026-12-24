@@ -201,7 +201,7 @@ export function createBridge(o) {
               });
         }
         // One request that the box did not answer, or that failed, while the connection itself is up (or is being dialled) is that request's own failure. It never closes the shared connection:
-        // that would end every other request and the page's live socket with it (the Meier loop of 10 Dec 2026: a request over the 8 s limit closed the connection, the live link redialled, the
+        // that would end every other request and the page's live socket with it (the Larkin loop of 10 Dec 2026: a request over the 8 s limit closed the connection, the live link redialled, the
         // next request was slow again). Only a connection that is down (a dial that failed or never opened in the whole wait, or a state we do not know) means the computer is asleep; then only that dial is closed (the worker's identity check).
         const up = !dialTimedOut && (box.state === "open" || (box.state === "connecting" && !box.lastError));
         if (up) {

@@ -131,6 +131,7 @@ export const CASES: Spec[] = [
         title: "morning",
         prompt: "check",
         cron: "0 9 * * *",
+        tz: "UTC",
       })),
       mk("read", "agents_routines_list", () => ({ agentId: r.assistant(who) })),
       mk("remove", "agents_routine_delete", (o) => ({

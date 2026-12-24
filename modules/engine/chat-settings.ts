@@ -14,7 +14,7 @@ interface ThreadOut {
   };
 }
 
-const MODES: ReadonlySet<string> = new Set(["ask", "auto", "plan"]);
+const MODES: ReadonlySet<string> = new Set(["ask", "auto", "plan", "never"]);
 const EFFORTS: ReadonlySet<string> = new Set(["low", "medium", "high", "max"]);
 
 export interface ChatSettings {

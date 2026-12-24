@@ -16,6 +16,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "spaces.image": Handler<"spaces.image", X>;
   "spaces.leave": Handler<"spaces.leave", X>;
   "spaces.matrix": Handler<"spaces.matrix", X>;
+  "spaces.mine": Handler<"spaces.mine", X>;
   "spaces.onboarding.complete": Handler<"spaces.onboarding.complete", X>;
   "spaces.onboarding.dismiss": Handler<"spaces.onboarding.dismiss", X>;
   "spaces.onboarding.flow": Handler<"spaces.onboarding.flow", X>;

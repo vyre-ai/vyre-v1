@@ -164,6 +164,8 @@ export class LogSink implements SpanSink {
   private keepMs: number;
   private maxBytes: number;
   private rollupMs: number;
+  /** The earliest time any window has run; nothing to walk before it. */
+  private nextDue = Infinity;
   private tallies = new Map<string, Tally>();
   private prunedAt = 0;
   private checkpointer: Checkpointer | null = null;
@@ -434,6 +436,7 @@ export class LogSink implements SpanSink {
         ms: o.keepFirst ? 0 : ms,
         max: o.keepFirst ? 0 : ms,
       });
+      this.nextDue = Math.min(this.nextDue, at + this.rollupMs);
       return o.keepFirst === true;
     }
     t.count++;
@@ -444,9 +447,15 @@ export class LogSink implements SpanSink {
 
   /** Windows that have run their time (all of them at close) become their one row each; true when that queued a row. */
   private rollDue(at: number, all = false): boolean {
+    // every routine call asks this: walking every window each time was 5% of a busy server
+    if (!all && at < this.nextDue) return false;
+    this.nextDue = Infinity;
     let wrote = false;
     for (const [key, t] of this.tallies) {
-      if (!all && at - t.since < this.rollupMs) continue;
+      if (!all && at - t.since < this.rollupMs) {
+        this.nextDue = Math.min(this.nextDue, t.since + this.rollupMs);
+        continue;
+      }
       this.tallies.delete(key);
       if (!t.count) continue;
       this.rows.push({

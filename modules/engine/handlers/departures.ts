@@ -16,7 +16,7 @@ const isOpen = (engine: TurnEngine, threadId: string): boolean => {
 };
 
 /** Stop one agent in one thread: through the engine when the thread is open here (a turn may be running), straight on the rows otherwise (nothing is running, the rows are what is left). */
-async function stopAgentIn(
+export async function stopAgentIn(
   ctx: EngineCtx,
   engine: TurnEngine | null,
   threadId: string,
@@ -34,7 +34,7 @@ async function stopAgentIn(
       });
     return;
   }
-  sqlQueue(ctx.db).cancelQueued(threadId, agentId);
+  sqlQueue(ctx.db, () => ctx.now()).cancelQueued(threadId, agentId);
   ctx.db.run(
     "UPDATE engine_thread_queue SET state = 'cancelled' WHERE thread_id = ? AND agent_id = ? AND state IN ('running', 'stopping')",
     threadId,
@@ -106,7 +106,7 @@ export async function resumeAgent(
     if (!engine) continue;
     try {
       await open(threadId, str(r["asker"]));
-      engine.wake(threadId, agentId);
+      engine.wake(threadId, agentId, { about: `job:${str(r["job_id"])}` });
       woken.push(threadId);
     } catch (e) {
       ctx.log.warn("a paused teammate could not pick up again", {

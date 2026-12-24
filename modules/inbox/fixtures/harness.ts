@@ -61,7 +61,7 @@ export interface Mail {
   threadId: string;
   subject: string;
   from: string;
-  /** the name in the From line ("Usman Khan"), when the mail carries one */
+  /** the name in the From line ("Ulric Khan"), when the mail carries one */
   fromName?: string;
   to: string[];
   cc?: string[];
@@ -141,6 +141,9 @@ export function harness(opts: HarnessOptions = {}) {
   registerStateKind(raw, conversationKind);
   const people = opts.people ?? [(opts.principal ?? { id: "usr_maya01" }).id];
   const ctx: InboxCtx = {
+    // as the pipeline hands it over: mail asked for the link from inside its own capability
+    depth: 1,
+    callerModule: "mail",
     space: "spc_inbox",
     principal: opts.principal ?? { kind: "person", id: "usr_maya01" },
     trace: { traceId: "0123456789abcdef0123456789abcdef" },
@@ -166,6 +169,8 @@ export function harness(opts: HarnessOptions = {}) {
     async call(cap, input) {
       const body = input as Record<string, unknown>;
       called.push({ cap, input: body });
+      // nothing is on legal hold unless a test says so
+      if (cap === "host.hook.call.governance.on_hold") return { held: [], overridden: false };
       const misfit = contractErrors(cap, "in", body);
       if (misfit.length) throw new Error(`${cap} was called with input its contract refuses: ${misfit.join("; ")}`);
       const trace = ctx.trace.traceId;

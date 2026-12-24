@@ -3,6 +3,7 @@
 // the debugger is attached while it exists, and it goes (frame off, debugger detached, buffers dropped) when the agent is idle, is stopped, or the tab closes.
 // A held item is a send, post or payment the agent reached but did not press: it waits here under an id until the person approves it through the Gate and chrome_send names it.
 
+import { createTabList } from "./tablist.js";
 import { overlayCursor, overlayHide, overlayShow } from "./overlay.js";
 import { HELD_TTL_MS, IDLE_MS, OVERLAY_PORT, fail } from "./protocol.js";
 
@@ -49,7 +50,7 @@ const PAUSE_RANK = Object.freeze({ tool: 1, person: 2, esc: 2, takeover: 3 });
  * @typedef {{ id: string, name: string }} AgentRef
  * @typedef {{ agent: AgentRef, space: string, since: number, timer: any, goal: string }} Driver
  * @typedef {{ to?: string, from?: string, subject?: string, message?: string, site?: string }} Card
- * @typedef {{ id: string, agentId: string, space: string, tabId: number, kind: string, why: string, summary: string, card?: Card, selector: import("./selector.js").Selector | null, action: { type: "click", button: "left" | "right" | "middle", double: boolean } | { type: "press", key: string }, expires: number }} Held
+ * @typedef {{ id: string, agentId: string, name?: string, space: string, tabId: number, kind: string, why: string, summary: string, card?: Card, selector: import("./selector.js").Selector | null, action: { type: "click", button: "left" | "right" | "middle", double: boolean } | { type: "press", key: string } | { type: "replay", tool: string, input: Record<string, any> } | { type: "request", tabId: number }, onDrop?: () => void, expires: number }} Held
  * @param {{
  *   ext: { scripting: { executeScript(o: any): Promise<any> }, tabs?: any, tabGroups?: any, action?: { setBadgeText(o: any): any, setBadgeBackgroundColor(o: any): any, setTitle?(o: any): any } },
  *   cdp: { detach(tabId: number): Promise<void> },
@@ -58,6 +59,7 @@ const PAUSE_RANK = Object.freeze({ tool: 1, person: 2, esc: 2, takeover: 3 });
  *   now?: () => number, setTimer?: (f: () => void, ms: number) => any, clearTimer?: (t: any) => void, idleMs?: number,
  *   grouping?: () => boolean,
  *   keep?: ReturnType<typeof import("./pausekeep.js").createPauseKeep>,
+ *   list?: ReturnType<typeof createTabList>,
  * }} deps
  */
 export function createSessions({
@@ -71,19 +73,19 @@ export function createSessions({
   idleMs = IDLE_MS,
   grouping = () => true,
   keep,
+  list = createTabList({ now }),
 }) {
   /** @type {Map<number, Driver>} */
   const drivers = new Map();
-  /** @type {Map<string, Set<number>>} tabs an agent opened or was given, by agent id */
-  const owned = new Map();
-  /** @type {Map<string, Set<number>>} the person's own tabs an agent was asked to work in; usable, never closed by the agent */
-  const borrowed = new Map();
+  const { owned, borrowed, current } = list;
   /** @type {Map<string, Set<number>>} the person's tabs the agent's last find returned */
   const offered = new Map();
-  /** @type {Map<string, number>} the tab each agent is working in */
-  const current = new Map();
   /** @type {Map<string, Held>} */
   const held = new Map();
+  /** The one place a held item leaves: the panel withdraws its card (why: the tab went, it ran out, the person answered, or it was dropped). @param {string} id @param {string} why */
+  const forget = (id, why) => {
+    if (held.delete(id)) emit({ event: "held_gone", id, why });
+  };
   /** @type {Map<string, { by: "person" | "esc" | "tool" | "takeover", at: number }>} agents the person (or the agent itself) stopped or whose tab the person took over, until chrome_resume */
   const paused = new Map();
   /** @type {Map<number, Map<string, import("./selector.js").Selector>>} refs the agent last read, by tab */
@@ -96,6 +98,8 @@ export function createSessions({
   const acts = new Map();
   /** Agents whose tab the person touched while a call was running: they pause before their next step. @type {Set<string>} */
   const pausing = new Set();
+  /** Told when the person (not the agent) touches a tab an agent drives: the request hold lets what follows go (reqhold.js). @type {(tabId: number) => void} */
+  let onPerson = () => undefined;
   /** What the agent sent to each tab in the last moments: its kind (pointer, wheel, key) and, for a pointer, where. @type {Map<number, Array<{ at: number, kind: string, x: number, y: number, code: string }>>} */
   const ownAt = new Map();
   /**
@@ -123,8 +127,7 @@ export function createSessions({
 
   /** Tabs being put into their agent's group right now: Chrome's group-changed event for these is our own doing, not the person's. @type {Set<number>} */
   const grouping_ = new Set();
-  /** @type {Map<string, number>} the Chrome tab group of each agent in this window set */
-  const groupIds = new Map();
+  const groupIds = list.groups;
 
   /** @param {() => Promise<any>} f */
   const quiet = async (f) => {
@@ -175,6 +178,7 @@ export function createSessions({
       }
       if (gid === undefined || gid !== made) {
         groupIds.set(agent.id, made);
+        void list.save();
         await ext.tabGroups.update(made, {
           title: groupTitle(agent.name),
           color: groupColor(agent.id),
@@ -258,7 +262,9 @@ export function createSessions({
     if (!d) return;
     clearTimer(d.timer);
     d.timer = setTimer(() => {
-      void release(tabId, "idle");
+      // never while a call is working in the tab, nor while something there waits for the person's yes (letting go would drop the card)
+      if ((acts.get(tabId)?.n ?? 0) > 0 || waitingOn(tabId)) arm(tabId);
+      else void release(tabId, "idle");
     }, idleMs);
   }
 
@@ -273,7 +279,7 @@ export function createSessions({
     acts.delete(tabId);
     // a touch that queued a pause belongs to the task it happened in: when the agent lets go of the tab, it does not carry over to the next task
     pausing.delete(d.agent.id);
-    for (const [id, h] of held) if (h.tabId === tabId) held.delete(id);
+    for (const [id, h] of held) if (h.tabId === tabId) forget(id, "tab");
     await undraw(tabId);
     // The person's own tab goes back out of the agent's group when the agent lets go of it.
     if (borrowed.get(d.agent.id)?.has(tabId) && ext.tabs && typeof ext.tabs.ungroup === "function")
@@ -321,8 +327,17 @@ export function createSessions({
         await draw(tabId, agent, held === "takeover" ? "takeover" : "stopped");
       }
     },
-    /** @param {number} tabId */
-    touch: arm,
+    /** The agent is done with an act in this tab. @param {number} tabId */
+    touch(tabId) {
+      arm(tabId);
+      list.use(tabId);
+    },
+    /** The agent opened this tab itself. @param {string} agentId @param {number} tabId */
+    opened: (agentId, tabId) => list.open(agentId, tabId),
+    /** Is the agent at work here, or is something here waiting for the person? Then nothing closes it. @param {number} tabId */
+    busy: (tabId) => drivers.has(tabId) || shown.has(tabId) || waitingOn(tabId),
+    /** Which of those keeps it. @param {number} tabId */
+    why: (tabId) => (drivers.has(tabId) ? "busy" : shown.has(tabId) || waitingOn(tabId) ? "held" : null),
     /** A press on one of the bar's buttons, at this place: was it the agent's own click (a person's hand is not)? A match uses up the agent's input. @param {number} tabId @param {number} x @param {number} y */
     ownPress: (tabId, x, y) => matchOwn(tabId, { kind: "pointer", x, y }),
     /** A keyboard click on one of the bar's buttons: did the agent send Enter or Space a moment ago? A match uses up that key. @param {number} tabId */
@@ -375,11 +390,16 @@ export function createSessions({
       a.last = now();
     },
     /** The page said the person touched it. Hands the tab to the person (the agent pauses and the bar says it is theirs) unless the agent is acting there. @param {number} tabId @param {{ kind?: string, x?: number, y?: number, code?: string }} [info] */
+    /** @param {(tabId: number) => void} f */
+    setOnPerson(f) {
+      onPerson = f;
+    },
     async touched(tabId, info) {
       const d = drivers.get(tabId);
       if (!d) return false;
       // the page's report (kind, rounded place, and for a key its physical key code, which on a normal layout names the character) reaches only this worker, is matched here and is kept nowhere
       if (matchOwn(tabId, info)) return false;
+      onPerson(tabId);
       const a = acts.get(tabId);
       if (a && (a.n > 0 || now() - a.last < TOUCH_GRACE_MS)) {
         // not lost: the agent finishes the step it is on, then stops, and the bar says so
@@ -423,23 +443,15 @@ export function createSessions({
     // ---- tabs an agent may touch
     /** @param {string} agentId @param {number} tabId */
     own(agentId, tabId) {
-      let s = owned.get(agentId);
-      if (!s) {
-        s = new Set();
-        owned.set(agentId, s);
-      }
-      s.add(tabId);
+      list.add(owned, agentId, tabId);
+      void list.save();
     },
     /** @param {string} agentId @param {number} tabId */
     owns: (agentId, tabId) => Boolean(owned.get(agentId)?.has(tabId)),
     /** A tab of the person's own that they asked an agent to work in: usable, in the agent's group, never closed by the agent. @param {string} agentId @param {number} tabId */
     borrow(agentId, tabId) {
-      let s = borrowed.get(agentId);
-      if (!s) {
-        s = new Set();
-        borrowed.set(agentId, s);
-      }
-      s.add(tabId);
+      list.add(borrowed, agentId, tabId);
+      void list.save();
     },
     /** @param {string} agentId @param {number} tabId */
     borrowed: (agentId, tabId) => Boolean(borrowed.get(agentId)?.has(tabId)),
@@ -455,17 +467,16 @@ export function createSessions({
     setCurrent(agentId, tabId) {
       if (tabId === null) current.delete(agentId);
       else current.set(agentId, tabId);
+      void list.save();
     },
     /** @param {string} agentId */
     currentTab: (agentId) => current.get(agentId) ?? null,
     /** A tab closed or navigated away from anything drivable. @param {number} tabId */
     async tabGone(tabId) {
-      for (const s of owned.values()) s.delete(tabId);
-      for (const s of borrowed.values()) s.delete(tabId);
+      list.drop(tabId);
       for (const s of offered.values()) s.delete(tabId);
-      for (const [a, t] of current) if (t === tabId) current.delete(a);
       refs.delete(tabId);
-      for (const [id, h] of held) if (h.tabId === tabId) held.delete(id);
+      for (const [id, h] of held) if (h.tabId === tabId) forget(id, "tab");
       const d = drivers.get(tabId);
       if (d) {
         clearTimer(d.timer);
@@ -501,7 +512,7 @@ export function createSessions({
         if (d.agent.id !== agentId) continue;
         if (by === "esc") {
           clearTimer(d.timer);
-          for (const [id, h] of held) if (h.tabId === tabId) held.delete(id);
+          for (const [id, h] of held) if (h.tabId === tabId) forget(id, "tab");
           await cdp.detach(tabId);
           await draw(tabId, d.agent, true);
           drivers.delete(tabId);
@@ -511,7 +522,7 @@ export function createSessions({
           clearTimer(d.timer);
           drivers.delete(tabId);
           refs.delete(tabId);
-          for (const [id, h] of held) if (h.tabId === tabId) held.delete(id);
+          for (const [id, h] of held) if (h.tabId === tabId) forget(id, "tab");
           await cdp.detach(tabId);
           traffic.forget(tabId);
           emit({
@@ -537,6 +548,13 @@ export function createSessions({
      * for the person's word like any other. Runs before any call of an agent is answered.
      */
     async restore() {
+      // the tab list first: a failure to read it must not be mistaken for "no tabs", so it is tried again with the pauses
+      await list.load((id) =>
+        Promise.resolve(ext.tabs?.get ? ext.tabs.get(id) : null).then(
+          (t) => Boolean(t),
+          () => false,
+        ),
+      );
       /** @type {Awaited<ReturnType<NonNullable<typeof keep>["load"]>>} */
       let k = null;
       try {
@@ -601,9 +619,9 @@ export function createSessions({
      * @param {Pick<Held, "kind" | "why" | "summary" | "selector" | "action">} what
      */
     hold(call, tabId, what) {
-      for (const [id, h] of held) if (h.expires < now()) held.delete(id);
+      for (const [id, h] of held) if (h.expires < now()) forget(id, "expired");
       const id = randomId("hld");
-      held.set(id, { id, agentId: call.agent.id, space: call.space, tabId, expires: now() + HELD_TTL_MS, ...what });
+      held.set(id, { id, agentId: call.agent.id, name: call.agent.name, space: call.space, tabId, expires: now() + HELD_TTL_MS, ...what });
       emit({
         event: "held",
         agent: call.agent.id,
@@ -615,19 +633,35 @@ export function createSessions({
         summary: what.summary,
         tab: tabId,
         ...(what.card ? { card: what.card } : {}),
+        ...(what.rows ? { rows: what.rows } : {}),
       });
       const d = drivers.get(tabId);
       if (d) void draw(tabId, d.agent);
       return id;
     },
+    /** Look at a held item without taking it, with the same checks as take (so a release asked under the wrong gate act leaves the hold in place). @param {{ agent: AgentRef, space: string }} call @param {string} id */
+    peek(call, id) {
+      const h = held.get(id);
+      if (!h || h.expires < now() || h.agentId !== call.agent.id || h.space !== call.space) fail("held_gone");
+      return h;
+    },
     /** Take a held item out for chrome_send: only the agent and Space that reached it, only before it expires. @param {{ agent: AgentRef, space: string }} call @param {string} id */
     take(call, id) {
       const h = held.get(id);
       if (!h || h.expires < now() || h.agentId !== call.agent.id || h.space !== call.space) fail("held_gone");
-      held.delete(id);
+      forget(id, "decided");
       const d = drivers.get(h.tabId);
       if (d) void draw(h.tabId, d.agent);
       return h;
+    },
+    /** A held item grows or changes (more requests joined the card): the same id, the new words, the card drawn again. @param {string} id @param {Record<string, any>} patch */
+    update(id, patch) {
+      const h = held.get(id);
+      if (!h) return;
+      Object.assign(h, patch);
+      emit({ event: "held", agent: h.agentId, name: h.name, space: h.space, id, kind: h.kind, why: h.why, summary: h.summary, tab: h.tabId, ...(h.card ? { card: h.card } : {}), ...(h.rows ? { rows: h.rows } : {}), ...(h.taskId && h.holdId ? { taskId: h.taskId, holdId: h.holdId } : {}) });
+      const d = drivers.get(h.tabId);
+      if (d) void draw(h.tabId, d.agent);
     },
     /** The held items of one agent, as the approval card shows them. @param {string} agentId */
     heldOf: (agentId) =>
@@ -640,6 +674,11 @@ export function createSessions({
           tab: h.tabId,
           ...(h.card ? { card: h.card } : {}),
         })),
+    /** Every open card in a space, for the panel: one agent's own (an agent asking) or all of them (the person whose Chrome this is). No body, no header: what the card shows and when it ends. @param {string | null} agentId @param {string} space */
+    heldCards: (agentId, space) =>
+      [...held.values()]
+        .filter((h) => h.space === space && (agentId === null || h.agentId === agentId) && h.expires >= now())
+        .map((h) => ({ id: h.id, kind: h.kind, why: h.why, summary: h.summary, tab: h.tabId, agent: { id: h.agentId, name: h.name ?? h.agentId }, expires: h.expires, requestHold: h.action.type === "request" })),
     /** @param {string} agentId */
     heldIds: (agentId) =>
       [...held.values()].filter((h) => h.agentId === agentId && h.expires >= now()).map((h) => h.id),
@@ -648,7 +687,9 @@ export function createSessions({
     dropHeld(id) {
       const h = held.get(id);
       if (!h) return false;
-      held.delete(id);
+      forget(id, "dropped");
+      // a card that stood for requests the browser has paused withdraws them: the page sees a failed fetch
+      if (h.onDrop) h.onDrop();
       const d = drivers.get(h.tabId);
       if (d) void draw(h.tabId, d.agent);
       return true;

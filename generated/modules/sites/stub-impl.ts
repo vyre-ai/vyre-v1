@@ -6,8 +6,8 @@ import type { Handlers } from './handlers.ts';
 export const handlers: Handlers<HandlerCtx> = {
   "sites.addon_add": async () => ({"addon":{"detail":"example","envName":"DATABASE_URL","kind":"postgres","state":"starting"}} as unknown) as never,
   "sites.addon_remove": async () => ({"removed":true} as unknown) as never,
-  "sites.artifact_open": async () => ({"checked":true,"expiresAt":1760000000000,"path":"example","url":"example"} as unknown) as never,
-  "sites.artifact_publish": async () => ({"artifactId":"sit_a1b2c3","opened":true,"updated":true,"updatedAt":1760000000000,"url":"example"} as unknown) as never,
+  "sites.artifact_open": async () => ({"checked":true,"expiresAt":1760000000000,"path":"example","title":"example","updatedAt":1760000000000,"url":"example","versions":[{"at":1760000000000,"by":"example","byName":"example","model":"example","n":1,"note":"example"}]} as unknown) as never,
+  "sites.artifact_publish": async () => ({"artifactId":"sit_a1b2c3","leftOut":["example"],"opened":true,"updated":true,"updatedAt":1760000000000,"url":"example"} as unknown) as never,
   "sites.artifact_thumb_set": async () => ({"set":true} as unknown) as never,
   "sites.backup_create": async () => ({"backup":{"at":1760000000000,"backupId":"bkp_a1b2c3","by":"schedule","bytes":1,"endedAt":1760000000000,"keepUntil":1760000000000,"note":"example","pinned":true,"siteId":"sit_a1b2c3","state":"queued"}} as unknown) as never,
   "sites.backup_delete": async () => ({"removed":true} as unknown) as never,

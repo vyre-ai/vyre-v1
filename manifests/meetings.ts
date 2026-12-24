@@ -551,6 +551,7 @@ export default defineManifest({
       "meetings.closeout.share",
       "Share a meeting and its close-out with a project or channel (everyone who can read it sees it in their Meetings tab), or stop sharing",
       {
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: { meetingId: id.record, projectId: t.opt(id.project), channelId: t.opt(id.channel), on: t.bool() },
         out: { meetingId: id.record },
         on: ["record", "/meetingId"],

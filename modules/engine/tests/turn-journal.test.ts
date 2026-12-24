@@ -2,8 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { harness } from "../fixtures/harness.ts";
-import { sqlJournal } from "../projections.ts";
-import { planResume } from "../../../agent/src/turn-engine/journal.ts";
+import { sqlJournal, sqlQueue } from "../projections.ts";
+import { planResume, untoldKey } from "../../../agent/src/turn-engine/journal.ts";
 
 const entry = (over: Record<string, unknown> = {}) => ({
   threadId: "thr_a",
@@ -88,4 +88,34 @@ test("the input of a call is kept without its secrets, a call so kept is never a
   const plan = planResume([{ ...got, state: "started", safety: "keyed" }]);
   assert.equal(plan.resumable, false, "what would be sent is no longer what was sent");
   assert.equal(plan.why, "unsafe_in_flight");
+});
+
+test("what an agent did is kept as long as its work waits for a full AI plan, and goes a day later once the work is over", () => {
+  const h = harness();
+  let now = 1_000;
+  const j = sqlJournal(h.ctx.db, () => now);
+  const q = sqlQueue(h.ctx.db, () => now);
+  j.put(entry({ threadId: "thr_a", turnId: "trn_1", state: "done", at: 1_000 }));
+  const row = q.enqueue({ threadId: "thr_a", kind: "message", messageId: "msg_1", agentId: "agt_a", from: "usr_dana", priority: 0, enqueuedAt: now, routine: false, steer: false });
+  const DAY = 24 * 3_600_000;
+  h.ctx.db.run("UPDATE engine_thread_queue SET turn_id = 'trn_1', held_until = ? WHERE qseq = ?", now + 7 * DAY, row.qseq);
+  now += 6 * DAY;
+  j.put(entry({ turnId: "trn_other", at: now }));
+  assert.equal(j.list("trn_1").length, 1, "a weekly limit: the next try still has to know it");
+  q.setState("thr_a", row.qseq, "done");
+  j.put(entry({ turnId: "trn_later", at: now }));
+  assert.equal(j.list("trn_1").length, 0);
+});
+
+test("what an agent still has to be told of a cut request is kept longer than a day, until it is dropped", () => {
+  const h = harness();
+  let now = 1_000;
+  const j = sqlJournal(h.ctx.db, () => now);
+  const key = untoldKey("thr_a", "agt_1");
+  j.put(entry({ turnId: key }));
+  now += 4 * 86_400_000; // a long weekend
+  j.put(entry({ turnId: "trn_3", at: now }));
+  assert.equal(j.list(key).length, 1);
+  j.drop(key);
+  assert.equal(j.list(key).length, 0);
 });

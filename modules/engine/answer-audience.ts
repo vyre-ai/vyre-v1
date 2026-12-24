@@ -3,25 +3,25 @@
 // (lib/audience.ts: its members, or the whole Space for a public channel). When one of them may not open one of those things, the answer goes to the asker privately, in their own chat with the
 // agent, and the shared chat gets one line saying so. Nothing the turn read is compared by its words: the rule is about access, so a summary that leaks nothing is still sent privately.
 // A check that cannot be made (no audience, no answer from authorize) never shares.
-import { chatAudience } from "../../lib/audience.ts";
-import { takeReads } from "../../host/src/seams/answer-reads.ts";
+import { closedReads, closedToAsker } from "../../lib/answer-closed.ts";
+import { peekShown, takeReads } from "../../host/src/seams/answer-reads.ts";
 import type { ReadResource } from "../../host/src/seams/answer-reads.ts";
+import type { ClosedDeps } from "../../lib/answer-closed.ts";
 
 export const PRIVATELY =
   "I sent you the details privately, in your own chat with me: some of what I used here is not open to everyone in this chat.";
 
-type Level = "view" | "use" | "edit" | "manage";
-export interface AnswerAudienceDeps {
-  /** Call a capability as a person. */
-  call(cap: string, input: unknown, as?: string): Promise<unknown>;
-  /** May every one of these people do this on this resource (each on their own grants)? */
-  mayAll?(people: readonly string[], action: { perm: string | null; level: Level }, resource: ReadResource): boolean;
+export const NOT_FOR_YOU =
+  "I can not answer that here: earlier in this chat I read something for somebody else that is not open to you. Ask me in a new chat.";
+
+export interface AnswerAudienceDeps extends ClosedDeps {
   /** Post as the agent, for the person it works for. */
   postAs?(
     agentId: string,
     post: {
       actingFor?: string;
       threadId: string;
+      from?: string;
       body: string;
       blocks: unknown[];
       mentions: Array<{ kind: "person" | "agent"; id: string }>;
@@ -39,8 +39,6 @@ export interface Screened {
   /** The resources some person in the chat may not open (for the log; ids only). */
   closed: ReadResource[];
 }
-
-const PAGE = 500;
 
 // The transcript of a turn that read something waits for its answer's check (modules/engine/transcript.ts): what the check decided is shared there, never more. Per turn id, settled once.
 const verdicts = new Map<
@@ -79,78 +77,22 @@ export async function answerVerdict(turnId: string, ms: number): Promise<{ body:
   }
 }
 
-/** Everyone who reads the chat besides the asker: its people, or every active person in the Space for a Space-wide chat. Null when it cannot be known. */
-async function readersOf(d: AnswerAudienceDeps, threadId: string, asker: string): Promise<string[] | null> {
-  const a = await chatAudience((cap, input) => d.call(cap, input, asker), threadId);
-  if (!a.space) return a.people.filter((p) => p !== asker);
-  const out = new Set<string>(a.people);
-  let cursor: string | undefined;
-  for (let i = 0; i < 20; i++) {
-    let page: { principals?: Array<{ id?: string }>; next?: string };
-    try {
-      page = (await d.call(
-        "access.principals.list",
-        { kind: "person", status: "active", limit: PAGE, ...(cursor ? { cursor } : {}) },
-        asker,
-      )) as typeof page;
-    } catch {
-      return null;
-    }
-    for (const p of page.principals ?? []) if (typeof p.id === "string") out.add(p.id);
-    if (!page.next) break;
-    cursor = page.next;
-    if (i === 19) return null;
-  }
-  out.delete(asker);
-  return [...out];
-}
-
-/** Check one answer before it is posted. The turn's reads are taken (and so cleared) here. */
+/** Check one answer before it is posted. The turn's reads are taken (and so cleared) here; for words that are not finished (`keep`) they are left for the finished answer. */
 export async function screenAnswer(
   d: AnswerAudienceDeps,
-  q: { threadId: string; agentId: string; asker: string; reply: string },
+  q: { threadId: string; agentId: string; asker: string; reply: string; keep?: boolean },
 ): Promise<Screened> {
-  const reads = takeReads(q.threadId, q.agentId, q.asker);
-  if (reads.length === 0 || q.asker === "" || q.reply.trim() === "")
+  const reads = (q.keep ? peekShown : takeReads)(q.threadId, q.agentId, q.asker);
+  // no words and finished: nothing to check. No words and unfinished: the cards under them are still the agent's own words
+  if (reads.length === 0 || q.asker === "" || (q.reply.trim() === "" && !q.keep))
     return { body: q.reply, withheld: false, closed: [] };
-  const others = await readersOf(d, q.threadId, q.asker);
-  let closed: ReadResource[];
-  if (others === null || !d.mayAll)
-    closed = reads; // who reads the chat, or what they may open, cannot be known: never share
-  else if (others.length === 0) closed = [];
-  else {
-    closed = [];
-    for (const r of reads) {
-      if (r.type === "*") closed.push(r);
-      // a read in an agent's own Space browser profile (a chrome tool with no computer named): shared with the readers who could have got the same by asking the agent themselves (lead, 12 Nov;
-      // the rule the Vault set for a team agent's shared computer). Who may ask an agent is who may see it (view on the agent, the check that lets a person address it), asked of the kernel in one
-      // pass for every reader. A private agent or an Assistant (personal) is asked by its person alone, so its answers stay private. Watching the live view is a different question (sbrowser/policy.ts).
-      else if (r.type === "browser_profile") {
-        if (!(await allMayAsk(d, others, q.asker, String(r.id ?? "")))) closed.push(r);
-      } else if (!d.mayAll!(others, { perm: null, level: "view" }, r)) closed.push(r);
-    }
-  }
+  const closed = await closedReads(d, reads, q);
   if (closed.length === 0) return { body: q.reply, withheld: false, closed };
+  if (q.reply.trim() === "") return { body: "", withheld: true, closed };
+  // read for somebody else and closed to this person too: nothing of the answer goes anywhere
+  if (closedToAsker(d, closed, q.asker)) return { body: NOT_FOR_YOU, withheld: true, closed };
   await sendPrivately(d, q);
   return { body: PRIVATELY, withheld: true, closed };
-}
-
-/** May every one of these people ask this agent themselves? Fails closed: an agent whose class cannot be read, a private or personal one, or a reader the kernel does not allow. */
-async function allMayAsk(
-  d: AnswerAudienceDeps,
-  people: readonly string[],
-  asker: string,
-  agentId: string,
-): Promise<boolean> {
-  if (agentId === "" || !d.mayAll) return false;
-  let cls: string | undefined;
-  try {
-    cls = ((await d.call("agents.share_class", { agentId }, asker)) as { class?: string }).class;
-  } catch {
-    return false;
-  }
-  if (cls !== "shared" && cls !== "space") return false;
-  return d.mayAll(people, { perm: null, level: "view" }, { type: "agent", id: agentId });
 }
 
 /** The whole answer, in the asker's own chat with the agent (made once per chat it came from, and kept). */
@@ -174,6 +116,7 @@ async function sendPrivately(
   await d.postAs(q.agentId, {
     actingFor: q.asker,
     threadId,
+    from: q.threadId,
     body: q.reply,
     blocks: [],
     mentions: [],

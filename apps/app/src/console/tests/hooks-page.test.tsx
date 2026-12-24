@@ -80,6 +80,7 @@ const answer =
     if (cap === "hooks.set") return { hook: hook("hk_new") };
     if (cap === "hooks.pause") return { hook: hook(String(input["id"])) };
     if (cap === "hooks.allow_remove") return { removed: true };
+    if (cap === "hooks.allow_keep") return { kept: true };
     if (cap === "hooks.remove") return { removed: true };
     if (cap === "hooks.policy.set") return { agentHooks: input["agentHooks"] };
     return {};
@@ -445,4 +446,23 @@ test("a hook with no run says Never ran when the read answered in full, and Not 
     "cut off at the limit: an older run may be past it",
   );
   assert.equal(neverWords([], false), "Not run lately", "the read failed");
+});
+
+test("an older rule is marked: Keep on one that still works, only Clear on one that was too wide", async () => {
+  const old = [
+    { ...RULES[0]!, review: "check" },
+    { id: "al_3", what: "every email", by: "usr_sara", createdAt: 1, review: "off" },
+  ];
+  const p = await mountPage(createRoot, <HooksPage />, ROWS, answer([hook("hk_o", { allowed: old })], []), clock);
+  try {
+    assert.ok(p.text().includes("No longer allowed, it was too wide: every email"));
+    assert.ok(!p.has("hook-allowed-keep-al_3"));
+    await p.press("hook-allowed-keep-al_1");
+    assert.deepEqual(
+      p.called("hooks.allow_keep").map((c) => c.input),
+      [{ id: "al_1" }],
+    );
+  } finally {
+    p.restore();
+  }
 });

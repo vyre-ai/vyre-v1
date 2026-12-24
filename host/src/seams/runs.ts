@@ -7,6 +7,7 @@
 // and only for a listed error code when codes is set. Stop, a missing route, and a code that is not listed fail the run.
 // Parallel and Loop are coordinators. Each lane and each iteration is its own child Run. Inner nodes are not on the parent plan.
 import { registry } from "../../../generated/registry.ts";
+import { idsIn } from "./text-source.ts";
 import { definitionHash } from "../../../lib/grants.ts";
 import { clampRetry, failureResult } from "../../../lib/step-failure.ts";
 import type { StepOnError } from "../../../lib/step-failure.ts";
@@ -39,14 +40,24 @@ interface PlanLink {
   automationId: string;
   scope?: Scope;
   depth?: number;
+  /** the agent that filled in what started this Run */
+  chosenBy?: { agentId?: string; person?: string; threadId?: string; reads?: { type: string; id: string | null; person: string }[] };
   /** a test of a definition: always held to the save check */
   test?: boolean;
 }
 interface Plan {
   link: PlanLink;
   definition: { nodes: GNode[]; start?: string[] };
+  /** the steps whose typed-in values an agent chose, each with that agent */
+  wrote?: Record<string, NonNullable<PlanLink["chosenBy"]>>;
   /** this version was saved after the save check existed */
   checked?: boolean;
+  /** a person wrote every step and no agent started the Run */
+  byPerson?: boolean;
+  /** nobody kept who wrote it, and a person can say on its page that it is theirs */
+  unkept?: boolean;
+  /** a Space automation: who its records steps read as, and the lists they may read */
+  reads?: { person?: string; tester?: boolean; lists: string[] };
 }
 interface PlanStep {
   id: string;
@@ -84,7 +95,7 @@ type Call = Row & { attempt: number; prepare?: boolean; children?: ChildReport[]
 export type HostCall = (
   name: string,
   input: unknown,
-  as?: { principal: { kind: "person" | "agent" | "service"; id: string }; run?: string },
+  as?: { principal: { kind: "person" | "agent" | "service"; id: string }; run?: string; madeFrom?: readonly string[] },
 ) => Promise<unknown>;
 
 const STEPS = new Map(
@@ -121,6 +132,11 @@ function hostError(code: string, message: string): never {
   e.error = { code, message, retryable: false };
   throw e;
 }
+
+const NOBODY_READS = "Nobody has turned this automation on, so it cannot read records. Turn it on to run it.";
+const LIST_UNNAMED = "Pick one list in the step that finds records, then turn the automation on again.";
+const NOT_YOURS = "You cannot see this list, so a test of this automation cannot read it for you.";
+const LOST_LIST = "Whoever turned this automation on can no longer see this list. Somebody who can may turn it on again.";
 
 function lanesOf(n: GNode): { id: string; entry: string }[] {
   if (n.branches && n.branches.length > 0) {
@@ -476,7 +492,14 @@ export function createRunsHost(d: {
           ? { item: scope.item, index: scope.iterationIndex }
           : {}),
       };
-      return (await d.call(
+      // a Space automation has no records of its own: its records step reads as the person who turned it on, checked at every read
+      const reads = node.key === "records.find" ? p.reads : undefined;
+      if (reads && !reads.person) hostError("permission.no_grant", NOBODY_READS);
+      const list = (node.input as { type?: unknown }).type;
+      if (reads && (typeof list !== "string" || !reads.lists.includes(list)))
+        hostError("permission.no_grant", LIST_UNNAMED);
+      const wrote = p.wrote?.[node.id];
+      const answer = (await d.call(
         "steps-core.run_step",
         {
           node,
@@ -487,16 +510,26 @@ export function createRunsHost(d: {
             trigger:
               typeof p.link.origin === "string" && p.link.origin.startsWith("agent:") ? "agent_run" : p.link.trigger,
             defHash,
+            ...(p.byPerson === true ? { byPerson: true } : {}),
+            ...(p.unkept === true ? { unkept: true } : {}),
             // a Run of a version saved before the save check existed reads an unknown name as empty, as it always did; tests and anything saved since are held to the check
             strict: p.link.test === true || p.checked === true,
             ...(typeof p.link.depth === "number" ? { depth: p.link.depth } : {}),
+            ...(p.link.chosenBy ? { chosenBy: p.link.chosenBy } : {}),
+            ...(wrote ? { wrote } : {}),
             ...(p.definition.ai && (p.definition.ai.keyId || p.definition.ai.backupKeyId)
               ? { ai: p.definition.ai }
               : {}),
           },
         },
-        { principal: p.link.principal, run: run.id },
-      )) as StepResult;
+        // what the step makes was made from the chat an agent wrote it in, and from what started the Run: a stranger's row leaves its mark on the task named after it
+        { principal: reads?.person ? { kind: "person", id: reads.person } : p.link.principal, run: run.id, madeFrom: [...idsIn(p.link.payload), ...(wrote?.threadId ? [wrote.threadId] : [])] },
+      ).catch((e: unknown) => {
+        const code = (e as { error?: { code?: string } } | null)?.error?.code ?? "";
+        if (reads && code.startsWith("permission.")) hostError("permission.no_grant", reads.tester ? NOT_YOURS : LOST_LIST);
+        throw e;
+      })) as StepResult;
+      return answer;
     };
     const finish = (node: GNode, r: StepResult): StepResult => {
       const rest: StepResult = { output: r.output, next: r.next, wait: r.wait, ...(r.notes ? { notes: r.notes } : {}) };

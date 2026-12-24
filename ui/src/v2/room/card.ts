@@ -1,0 +1,113 @@
+// The chat's approval card on another screen. The screen leaves an empty `data-askcard="<message id>"` place; the card drawn into it is the room's own, with the same words and the same answers.
+import { face as drawFace, faceStack as drawStack } from "../faces/index.ts";
+import type { SurfaceCtx } from "../surface.ts";
+import { createAsks } from "./asks.ts";
+import type { Message, Person } from "./queries.ts";
+import { atEnd } from "./atend.ts";
+import { askView, firstName } from "./view.ts";
+import type { CardState } from "./view.ts";
+import { h, materialize } from "./vnode.ts";
+import type { Draw } from "./vnode.ts";
+
+export type AskMessage = Extract<Message, { k: "ask" }>;
+
+export interface Cards {
+  /** Fills the places on the screen now; call it after each redraw. */
+  draw(thread: string, asks: AskMessage[], me: string, names: Record<string, string>): void;
+  stop(): void;
+}
+
+export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
+  const state: CardState = { me: "", people: new Map<string, Person>(), holds: {}, checking: {}, unfolded: {} };
+  const notices = new Map<string, string>();
+  let shown: AskMessage[] = [];
+  let thread = "";
+  let alive = true;
+  const faces = (el: HTMLElement, d: Draw): void => {
+    if (d.kind === "face") drawFace(el, d.id, d.size, { ...(d.name ? { name: d.name } : {}), ...(d.state ? { state: d.state } : {}) });
+    else drawStack(el, d.ids, d.size, d.names ? { names: d.names } : {});
+  };
+  const fill = (): void => {
+    const chat = root.querySelector<HTMLElement>(".at.thr");
+    const end = chat ? atEnd(chat) : false;
+    for (const slot of Array.from(root.querySelectorAll<HTMLElement>("[data-askcard]"))) {
+      const ask = shown.find((a) => a.id === slot.dataset["askcard"]);
+      const t = ask?.task;
+      if (!ask || (t && (state.checking[t] || state.holds[t]?.closed))) {
+        slot.replaceChildren();
+        continue;
+      }
+      const note = notices.get(ask.id);
+      const nodes = [askView(state, ask), ...(note ? [h("div", { cls: "rm-notice", attrs: { role: "status" } }, note)] : [])];
+      // words being typed stay where they are when the card is drawn again
+      const active = root.ownerDocument.activeElement;
+      const typing = active instanceof HTMLInputElement && slot.contains(active) ? { id: active.id, at: active.selectionStart } : null;
+      slot.replaceChildren(...nodes.map((n) => materialize(root.ownerDocument, n, faces)));
+      const back = typing ? slot.querySelector<HTMLInputElement>("#" + CSS.escape(typing.id)) : null;
+      back?.focus({ preventScroll: true });
+      if (back && typing?.at != null) back.setSelectionRange(typing.at, typing.at);
+    }
+    if (chat && end) chat.scrollTop = chat.scrollHeight;
+  };
+  // the screen's first context gives the data; the clock is the same on every later one
+  let asks: ReturnType<typeof createAsks> | null = null;
+  const onClick = (e: Event): void => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-askcard] [data-act]");
+    const id = b?.closest<HTMLElement>("[data-askcard]")?.dataset["askcard"];
+    const ask = shown.find((a) => a.id === id);
+    if (!b || !ask || !asks) return;
+    if (b.dataset["act"] === "unfold") {
+      if (ask.task) (state.unfolded ??= {})[ask.task] = true;
+      return fill();
+    }
+    notices.delete(ask.id);
+    send(ask, b.dataset["act"] === "answer" ? asks.answer(thread, ask, b.dataset["answer"] === "yes") : asks.question(thread, ask, b.dataset["key"]));
+  };
+  const send = (ask: AskMessage, away: Promise<string | null>): void => {
+    void away.then(
+      (held) => {
+        if (held) notices.set(ask.id, held);
+        fill();
+      },
+      (err: unknown) => {
+        notices.set(ask.id, (err as { sentence?: string }).sentence ?? (err instanceof Error ? err.message : "That did not work."));
+        fill();
+      },
+    );
+  };
+  const own = (e: Event): { ask: AskMessage; box: HTMLInputElement } | null => {
+    const box = e.target;
+    if (!(box instanceof HTMLInputElement) || !box.dataset["own"]) return null;
+    const ask = shown.find((a) => a.id === box.dataset["own"]);
+    return ask ? { ask, box } : null;
+  };
+  const onInput = (e: Event): void => {
+    const at = own(e);
+    if (at) (state.typed ??= {})[at.ask.id] = at.box.value;
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    const at = e.key === "Enter" && !e.isComposing ? own(e) : null;
+    if (at && asks) send(at.ask, asks.question(thread, at.ask));
+  };
+  root.addEventListener("click", onClick);
+  root.addEventListener("input", onInput);
+  root.addEventListener("keydown", onKey);
+  return {
+    draw(at, messages, me, names) {
+      thread = at;
+      shown = messages;
+      state.me = me;
+      state.people = new Map(Object.entries(names).map(([id, name]) => [id, { id, name } as Person]));
+      asks ??= createAsks(ctx(), state, (id) => firstName(state, id), fill, () => alive);
+      asks.read({ messages });
+      fill();
+    },
+    stop() {
+      alive = false;
+      asks?.stop();
+      root.removeEventListener("click", onClick);
+      root.removeEventListener("input", onInput);
+      root.removeEventListener("keydown", onKey);
+    },
+  };
+}

@@ -76,7 +76,20 @@ export function createCdp(dbg) {
     return p;
   }
 
+  /** What must happen before the extension lets go of a tab: a paused request is sent when the debugger detaches, so the hold fails what it paused first (reqhold.js). @type {Set<(tabId: number) => Promise<void>>} */
+  const beforeDetach = new Set();
+  /** @param {number} tabId */
+  const before = async (tabId) => {
+    await Promise.allSettled([...beforeDetach].map((h) => h(tabId)));
+  };
+
   return {
+    /** @param {(tabId: number) => Promise<void>} h */
+    onBeforeDetach(h) {
+      beforeDetach.add(h);
+    },
+    /** A protocol command straight to the debugger, with no attach and no rule about which tab an agent may drive: for answering what the browser has paused. @param {number} tabId @param {string} method @param {object} [params] */
+    raw: (tabId, method, params = {}) => dbg.sendCommand({ tabId }, method, params),
     attach,
     isNetworkOn: (/** @type {number} */ tabId) => netOn.has(tabId),
     /** Start reading a tab's network calls. Call only once the person allowed it for the site. @param {number} tabId */
@@ -132,6 +145,7 @@ export function createCdp(dbg) {
     },
     /** @param {number} tabId */
     async detach(tabId) {
+      await before(tabId);
       netOn.delete(tabId);
       if (!attached.delete(tabId)) return;
       try {
@@ -160,6 +174,7 @@ export function createCdp(dbg) {
       for (const t of targets) {
         if (t.tabId === undefined || !t.attached || keep.includes(t.tabId)) continue;
         if (attaching.has(t.tabId)) continue;
+        await before(t.tabId);
         attached.delete(t.tabId);
         try {
           await dbg.detach({ tabId: t.tabId });

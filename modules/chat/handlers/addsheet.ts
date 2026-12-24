@@ -8,6 +8,8 @@
 //   threads.invite_guest         a guest of this chat only, by email.
 //
 // Mode keeps its two values for everything that reads a thread (lead, listen). Listening is `listen` with quiet true: the row says it, the engine never routes to a quiet agent but for a poke.
+import { refuseClosedWords } from "./card-check.ts";
+import { broughtBack } from "./channel-agent-out.ts";
 import {
   addAgent,
   agentsOf,
@@ -21,14 +23,18 @@ import {
   messageOut,
   mintId,
   raise,
+  together,
 } from "../projections.ts";
 import type { ChatCtx, ThreadRec } from "../projections.ts";
-import { agentMayChange, load, out } from "./g24a.ts";
+import { agentMayChange } from "./g24a.ts";
+import { load, out } from "./load.ts";
 import { readFloor } from "./floor.ts";
-import { deliver, mayGovernChannel, rootOf, startsAlone } from "./post.ts";
+import { deliver } from "./post.ts";
+import { madeByMe, mayGovernChannel, rootOf, startsAlone } from "./may-read.ts";
 import { followHome, grantsOf, homesOf, revokeGrants, shareOwnedWithReaders, sourceOf, trashOwned } from "./owned.ts";
 import type { Granted } from "./owned.ts";
 import { attachCards } from "./record-cards.ts";
+import { hideShutNames } from "./reach-attach.ts";
 
 type Row = Record<string, unknown>;
 export type SetMode = "lead" | "listen" | "quiet";
@@ -361,26 +367,37 @@ export async function poke(ctx: ChatCtx, input: { threadId: string; agentId: str
         agentId: input.agentId,
       });
     if (here.length >= MAX_AGENTS) raise(ctx, "validation.bad_input", `A chat can have at most ${MAX_AGENTS} agents.`);
-    addAgent(ctx, t.id, { agentId: input.agentId, mode: "listen", addedBy: by });
+    if (addAgent(ctx, t.id, { agentId: input.agentId, mode: "listen", addedBy: by })) await broughtBack(ctx, t, input.agentId);
     ctx.emit("agent.engaged", t.id, { threadId: t.id, agentId: input.agentId, mode: "listen", by });
     ctx.emit("thread.updated", t.id, { threadId: t.id, fields: ["agents"] });
   }
   const who = await nameOf(ctx, "person", by);
   const blockId = mintId("blk", ctx.now());
-  const m = insertMessage(ctx, t.id, {
-    author: by,
-    kind: "quiet",
-    body: `${who} poked ${agent.name}${note ? `: ${note}` : ""}`,
-    blocks: [
-      {
-        type: "poke",
-        v: 1,
-        id: blockId,
-        data: { agentId: input.agentId, by, ...(note ? { note } : {}) },
-        state: "done",
-        traceId: ctx.trace.traceId,
-      },
-    ],
+  const m = together(ctx, () => {
+    const m = insertMessage(ctx, t.id, {
+      author: by,
+      kind: "quiet",
+      body: `${who} poked ${agent.name}${note ? `: ${note}` : ""}`,
+      blocks: [
+        {
+          type: "poke",
+          v: 1,
+          id: blockId,
+          data: { agentId: input.agentId, by, ...(note ? { note } : {}) },
+          state: "done",
+          traceId: ctx.trace.traceId,
+        },
+      ],
+    });
+    deliver(
+      ctx,
+      t,
+      m,
+      outside ? [] : [{ kind: "agent", id: input.agentId }],
+      { kind: "person", id: by },
+      { notify: false, poke: { agentId: input.agentId, by, ...(outside ? { outside: true } : {}) } },
+    );
+    return m;
   });
   if (outside) {
     // the window goes with the poke, because the agent is not running here: it reads it from its queue and answers through its normal post
@@ -394,14 +411,6 @@ export async function poke(ctx: ChatCtx, input: { threadId: string; agentId: str
       text: `${who} poked you in this chat${note ? `: ${note}` : ""}.\nThe last ${POKE_WINDOW} messages:\n${await windowText(ctx, t)}\nAnswer in the chat, as a reply. To read further back, call chat_history_page with before set to the number of the oldest message above.`,
     });
   }
-  deliver(
-    ctx,
-    t,
-    m,
-    outside ? [] : [{ kind: "agent", id: input.agentId }],
-    { kind: "person", id: by },
-    { notify: false, poke: { agentId: input.agentId, by, ...(outside ? { outside: true } : {}) } },
-  );
   return { messageId: m.id, delivered: outside ? ("outside_queue" as const) : ("engine" as const) };
 }
 
@@ -443,7 +452,7 @@ export async function historyPage(ctx: ChatCtx, input: { threadId: string; befor
   return {
     messages: await attachCards(
       ctx,
-      page.map((m) => messageOut(m, enc, askerOf(ctx))),
+      hideShutNames(ctx, page.map((m) => messageOut(m, enc, askerOf(ctx)))),
     ),
     hasMore,
     ...(hasMore && first ? { next: first.seq } : {}),
@@ -635,7 +644,7 @@ export async function inviteGuest(
       me,
     ) as Row[]
   )[0]?.["role"];
-  if (!channel || !(channel.createdBy === me || String(role) === "owner" || mayGovernChannel(ctx, channel.id)))
+  if (!channel || !(madeByMe(ctx, channel) || String(role) === "owner" || mayGovernChannel(ctx, channel.id)))
     raise(ctx, "permission.no_grant", "Only the owner of this channel, or someone who manages it, invites guests.", {
       threadId: t.id,
     });
@@ -651,7 +660,7 @@ export async function inviteGuest(
 export const addsheetHandlers = {
   "threads.agent_settings.set": agentSettingsSet,
   "threads.agent.create": agentCreate,
-  "threads.poke": poke,
+  "threads.poke": refuseClosedWords(poke, (i) => i.note),
   "chat.history.page": historyPage,
   "chat.read_floor": readFloorOf,
   "threads.outside_agent.add": outsideAgentAdd,

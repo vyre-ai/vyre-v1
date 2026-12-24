@@ -29,7 +29,7 @@ test("the draft is read from the held mail.send: recipients, subject, text or th
     cc: ["me@x.test"],
     subject: "Your engagement",
     body: "Dear Dana,\nWelcome.",
-    attachments: 2,
+    attachments: ["fil_1", "fil_2"],
     recordId: "rec_dana",
   });
   assert.equal(
@@ -137,17 +137,17 @@ test("a held send that is not email shows who it goes to and the words, never th
       act: "send",
       cap: "chat.message_person",
       input: {
-        to: { name: "Aliza Cohen", handle: "aliza" },
+        to: { name: "Alina Cohen", handle: "alina" },
         subject: "Agency token",
-        body: "Hi Aliza, can you send it?",
+        body: "Hi Alina, can you send it?",
       },
     },
   } as never);
   assert.equal(v.type, "quote");
   const lines = v.type === "quote" ? v.lines : [];
-  assert.ok(lines.includes("To: Aliza Cohen"));
+  assert.ok(lines.includes("To: Alina Cohen"));
   assert.ok(lines.includes("Subject: Agency token"));
-  assert.ok(lines.includes("Hi Aliza, can you send it?"));
+  assert.ok(lines.includes("Hi Alina, can you send it?"));
   const bare = blockView({
     type: "doc_excerpt",
     v: 1,

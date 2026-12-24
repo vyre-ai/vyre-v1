@@ -1,6 +1,6 @@
 # run.node_ended
 
-A node of the agent work tree is over (done, failed or stopped); it carries no words, so everyone who may hear of it learns state only: read the node for what it found. Native nodes only: a routine, wait or terminal Run mirrored into the tree is waited for as a Run
+A node of the agent work tree is over (done, failed or stopped); it carries no words except, for a terminal command, one line of how it ended (the exit and how long); read the node for what it found. Native nodes only: a routine, wait or terminal Run mirrored into the tree is waited for as a Run
 
 | | |
 |---|---|

@@ -12,6 +12,7 @@ HTTP 502. Retryable: yes.
 - backup.run
 - browser.chrome.act
 - chat.helper.restart
+- computers.act.apply
 - computers.browser.ask_signin
 - computers.browser.give_back
 - computers.browser.my_sign_ins
@@ -30,4 +31,3 @@ HTTP 502. Retryable: yes.
 - computers.chrome.batch
 - computers.chrome.click
 - computers.chrome.console
-- computers.chrome.eval

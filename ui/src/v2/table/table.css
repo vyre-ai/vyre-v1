@@ -1,0 +1,358 @@
+@import "./table-extras.css";
+/* The shared table. Every selector is under .v2-table; colours, radii, shadows and type sizes come from tokens.css. */
+.v2-table {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 240px;
+  background: var(--main);
+  color: var(--ink);
+  font: var(--fs-14) / 1.4 var(--font);
+}
+.v2-table * {
+  box-sizing: border-box;
+}
+.v2-table button,
+.v2-table input,
+.v2-table select {
+  font: inherit;
+  color: inherit;
+}
+.v2-table button {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: inherit;
+  cursor: default;
+}
+.v2-table .tb-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0 12px;
+  height: 36px;
+  border-radius: var(--r-10);
+  background: var(--hover);
+}
+.v2-table .tb-find-l {
+  font-size: var(--fs-13);
+  color: var(--ink3);
+}
+.v2-table .tb-find-i {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: none;
+  border: 0;
+  outline: 0;
+}
+.v2-table .tb-find:focus-within {
+  outline: 2px solid var(--act);
+  outline-offset: 1px;
+}
+.v2-table .tb-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.v2-table .tb-scroll:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: -2px;
+}
+.v2-table .tb-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  height: 36px;
+  align-items: center;
+  background: var(--main);
+  border-bottom: 1px solid var(--line2);
+}
+.v2-table .tb-hc {
+  min-width: 0;
+  padding: 0 12px;
+}
+.v2-table .tb-hc.n {
+  text-align: right;
+}
+.v2-table .tb-th {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 28px;
+  border-radius: var(--r-6);
+  font-size: var(--fs-13);
+  color: var(--ink3);
+}
+.v2-table .tb-th.on {
+  color: var(--ink);
+}
+.v2-table .tb-tt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.v2-table .tb-ar {
+  width: 10px;
+}
+.v2-table .tb-ar.dn {
+  display: inline-block;
+  transform: rotate(180deg);
+}
+.v2-table .tb-body {
+  position: relative;
+}
+.v2-table .tb-tr {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.v2-table .tb-tr:hover {
+  background: var(--hover);
+}
+.v2-table .tb-td {
+  position: relative;
+  min-width: 0;
+  height: 100%;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+}
+.v2-table .tb-td.n {
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+.v2-table .tb-td.cur {
+  background: var(--sel);
+}
+.v2-table .tb-c {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: inherit;
+}
+.v2-table .tb-td.n .tb-c {
+  text-align: right;
+}
+.v2-table .tb-c:focus-visible,
+.v2-table .tb-th:focus-visible,
+.v2-table .tb-pb:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: -2px;
+}
+.v2-table .tb-ed {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--act);
+  border-radius: var(--r-6);
+  background: var(--raised);
+  outline: 0;
+}
+.v2-table .tb-err {
+  position: absolute;
+  left: 12px;
+  bottom: 1px;
+  font-size: var(--fs-11);
+  color: var(--red);
+}
+.v2-table .tb-msg {
+  margin: 0;
+  padding: 24px 12px;
+  color: var(--ink3);
+  font-size: var(--fs-14);
+}
+.v2-table .tb-msg:empty {
+  display: none;
+}
+.v2-table[data-state="loading"] .tb-body,
+.v2-table[data-state="empty"] .tb-body {
+  display: none;
+}
+.v2-table .tb-foot {
+  padding: 8px 12px;
+  font-size: var(--fs-13);
+  color: var(--ink3);
+}
+.v2-table .tb-foot:empty {
+  display: none;
+}
+.v2-table .tb-pop {
+  position: absolute;
+  z-index: 5;
+  width: 280px;
+  max-width: calc(100% - 16px);
+  padding: 12px;
+  background: var(--raised);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-10);
+  box-shadow: var(--pop);
+}
+.v2-table .tb-pop:focus-visible {
+  outline: 2px solid var(--act);
+}
+.v2-table .tb-pt {
+  display: block;
+  margin-bottom: 4px;
+  font-size: var(--fs-13);
+}
+.v2-table .tb-pl {
+  margin: 0 0 4px;
+  font-size: var(--fs-13);
+  color: var(--ink2);
+}
+.v2-table .tb-pa {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+}
+.v2-table .tb-pb {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--r-6);
+  font-size: var(--fs-13);
+  color: var(--act);
+}
+.v2-table .tb-td.sel {
+  background: color-mix(in srgb, var(--act) 12%, var(--main));
+}
+.v2-table .tb-td.sel.cur {
+  background: color-mix(in srgb, var(--act) 20%, var(--main));
+  outline: 2px solid var(--act);
+  outline-offset: -2px;
+}
+.v2-table .tb-td.fillt {
+  background: color-mix(in srgb, var(--act) 6%, var(--main));
+  outline: 1px dashed var(--act);
+  outline-offset: -1px;
+}
+.v2-table .tb-fh {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--main);
+  border-radius: var(--r-2);
+  background: var(--act);
+  cursor: crosshair;
+}
+.v2-table .tb-fh:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: 2px;
+}
+.v2-table .tb-ov {
+  flex: none;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-11);
+  line-height: 18px;
+  color: var(--ink2);
+  background: var(--hover);
+}
+.v2-table .tb-td.edited {
+  box-shadow: inset 2px 0 0 var(--amber);
+}
+.v2-table .tb-gh {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  background: var(--strip);
+  border-bottom: 1px solid var(--line);
+}
+.v2-table .tb-gt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 0 12px;
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+.v2-table .tb-gt:focus-visible,
+.v2-table .tb-dx:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: -2px;
+}
+.v2-table .tb-gx {
+  width: 0;
+  height: 0;
+  border-left: 5px solid var(--ink3);
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+}
+.v2-table .tb-gt.open .tb-gx {
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--ink3);
+  border-bottom: 0;
+}
+.v2-table .tb-gn {
+  font-weight: 400;
+  color: var(--ink3);
+}
+.v2-table .tb-dx {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 12px;
+  height: 20px;
+  margin-top: -10px;
+  opacity: 0.5;
+}
+.v2-table .tb-dx::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 6px;
+  border-left: 5px solid var(--ink3);
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+}
+.v2-table .tb-dx.open::before {
+  left: 2px;
+  top: 8px;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--ink3);
+  border-bottom: 0;
+}
+.v2-table .tb-tr:hover .tb-dx,
+.v2-table .tb-dx:focus-visible,
+.v2-table .tb-dx.open {
+  opacity: 1;
+}
+.v2-table .tb-dr {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  background: var(--strip);
+  border-bottom: 1px solid var(--line);
+}
+.v2-table .tb-db {
+  padding: 12px 12px 12px 24px;
+  font-size: var(--fs-13);
+  color: var(--ink2);
+}
+
+/* the arrow that opens a row's page: there on hover and for the current cell, always where nothing hovers */
+.v2-table .tb-open{flex:none;order:2;margin-left:auto;width:24px;height:24px;border:0;border-radius:6px;background:none;color:var(--ink3);cursor:pointer;opacity:0}
+.v2-table .tb-open:hover{background:var(--hover);color:var(--ink)}
+.v2-table .tb-tr:hover .tb-open,.v2-table .tb-td.cur .tb-open,.v2-table .tb-open:focus-visible{opacity:1}
+@media (hover:none){.v2-table .tb-open{opacity:1}}

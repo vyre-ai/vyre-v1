@@ -14,7 +14,7 @@ const mine = registry.capabilities.filter((c) => c.module === "mcp");
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: any) => Promise<any> | any>;
 
 test("the handler table covers exactly the capabilities of the mcp manifest", () => {
-  assert.equal(mine.length, 17);
+  assert.equal(mine.length, 20);
   assert.deepEqual(Object.keys(h).sort(), mine.map((c) => c.name).sort());
   for (const c of mine) assert.equal(typeof h[c.name], "function", c.name);
 });
@@ -71,7 +71,7 @@ function scenarios(): Scenario[] {
       ORIGIN,
       hn.clock.t,
     );
-    return (b as { request: { requestId: string } }).request.requestId;
+    return (b as { request: { match: string } }).request.match;
   };
   const agents = (hn: Harness) => ({
     ...hn.ctx,
@@ -85,59 +85,86 @@ function scenarios(): Scenario[] {
             : { deleted: true },
   });
   const allowed = async (hn: Harness) => {
-    await h["mcp.oauth.allow"]!(agents(hn), { requestId: asking(hn) });
+    await h["mcp.oauth.allow"]!(agents(hn), { code: asking(hn) });
     return "agt_out";
   };
   return [
     {
       cap: "mcp.oauth.request",
-      run: (hn) => h["mcp.oauth.request"]!(agents(hn), { requestId: asking(hn, "https://tools.example.com/cb") }),
+      run: (hn) => h["mcp.oauth.request"]!(agents(hn), { code: asking(hn, "https://tools.example.com/cb") }),
     },
     {
       cap: "mcp.oauth.request",
       run: (hn) => {
         ensure(hn.db);
-        return h["mcp.oauth.request"]!(agents(hn), { requestId: "oar_none" });
+        return h["mcp.oauth.request"]!(agents(hn), { code: "000000" });
       },
       expect: "validation.not_found",
     },
     {
       cap: "mcp.oauth.request",
       run: (hn) => {
-        const id = asking(hn);
+        const code = asking(hn);
         hn.advance(6 * 60_000);
-        return h["mcp.oauth.request"]!(agents(hn), { requestId: id });
+        return h["mcp.oauth.request"]!(agents(hn), { code });
       },
-      expect: "auth.expired",
+      expect: "validation.not_found",
     },
-    { cap: "mcp.oauth.allow", run: (hn) => h["mcp.oauth.allow"]!(agents(hn), { requestId: asking(hn) }) },
+    { cap: "mcp.oauth.allow", run: (hn) => h["mcp.oauth.allow"]!(agents(hn), { code: asking(hn) }) },
     {
       cap: "mcp.oauth.allow",
       run: (hn) => {
         ensure(hn.db);
-        return h["mcp.oauth.allow"]!(agents(hn), { requestId: "oar_none" });
+        return h["mcp.oauth.allow"]!(agents(hn), { code: "000000" });
       },
       expect: "validation.not_found",
     },
     {
       cap: "mcp.oauth.allow",
       run: (hn) => {
-        const id = asking(hn);
+        const code = asking(hn);
         hn.advance(6 * 60_000);
-        return h["mcp.oauth.allow"]!(agents(hn), { requestId: id });
+        return h["mcp.oauth.allow"]!(agents(hn), { code });
       },
-      expect: "auth.expired",
+      expect: "validation.not_found",
     },
     {
       cap: "mcp.oauth.allow",
       run: (hn) =>
         h["mcp.oauth.allow"]!(
           { ...agents(hn), principal: { kind: "agent", id: "agt_x" }, actingFor: "usr_dana" },
-          { requestId: asking(hn) },
+          { code: asking(hn) },
         ),
       expect: "permission.no_grant",
     },
-    { cap: "mcp.oauth.decline", run: (hn) => h["mcp.oauth.decline"]!(hn.ctx, { requestId: asking(hn) }) },
+    {
+      cap: "mcp.oauth.request",
+      run: async (hn) => {
+        const wrong = () => h["mcp.oauth.request"]!(agents(hn), { code: "000000" });
+        for (let i = 0; i < 5; i++) await Promise.resolve().then(wrong).catch(() => null);
+        return wrong();
+      },
+      expect: "permission.limit",
+    },
+    {
+      cap: "mcp.oauth.allow",
+      run: async (hn) => {
+        const wrong = () => h["mcp.oauth.allow"]!(agents(hn), { code: "000000" });
+        for (let i = 0; i < 5; i++) await Promise.resolve().then(wrong).catch(() => null);
+        return wrong();
+      },
+      expect: "permission.limit",
+    },
+    {
+      cap: "mcp.oauth.decline",
+      run: async (hn) => {
+        const wrong = () => h["mcp.oauth.decline"]!(agents(hn), { code: "000000" });
+        for (let i = 0; i < 5; i++) await Promise.resolve().then(wrong).catch(() => null);
+        return wrong();
+      },
+      expect: "permission.limit",
+    },
+    { cap: "mcp.oauth.decline", run: (hn) => h["mcp.oauth.decline"]!(hn.ctx, { code: asking(hn) }) },
     {
       cap: "mcp.oauth.replayed",
       run: (hn) =>
@@ -151,6 +178,14 @@ function scenarios(): Scenario[] {
       },
     },
     { cap: "mcp.connected.link", run: (hn) => h["mcp.connected.link"]!(hn.ctx, {}) },
+    {
+      cap: "mcp.oauth.waiting",
+      run: (hn) => {
+        h["mcp.connected.link"]!(hn.ctx, {});
+        asking(hn);
+        return h["mcp.oauth.waiting"]!(hn.ctx, {});
+      },
+    },
     {
       cap: "mcp.connected.remove",
       run: async (hn) => h["mcp.connected.remove"]!(agents(hn), { agentId: await allowed(hn) }),
@@ -266,4 +301,12 @@ test("capabilities that make a person-visible change raise their declared events
       c === "mcp.tool.search" ? { query: "record" } : c === "mcp.tool.describe" ? { names: ["records_get"] } : {},
     );
   assert.equal(hn.emitted.length, before, "reads emit nothing");
+});
+
+test("running a script any other way than as an agent's tool is refused in plain words", async () => {
+  const { scriptRun } = await import("../handlers/server.ts");
+  assert.throws(
+    () => scriptRun({ trace: { traceId: "0".repeat(32) } } as never),
+    (e: unknown) => (e as { error: { code: string } }).error.code === "validation.precondition_failed",
+  );
 });

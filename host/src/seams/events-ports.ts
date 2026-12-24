@@ -284,20 +284,57 @@ function payloadOf(e: StoredEvent): Record<string, unknown> {
     return {};
   }
 }
-/** The things an event is about, as [type, id] pairs: none (it then keeps the visibility it was written with), one, or two (a grant is about what it is on and about whom it is to). */
+const partOf = (p: Record<string, unknown>, key: string): Record<string, unknown> => {
+  const v = p[key];
+  return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+};
+const grantedTo = (p: Record<string, unknown>): string | undefined => str(p["subject_id"] ?? partOf(p, "subject")["id"]);
+/** The things an event is about, as [type, id] pairs: none (it then keeps the visibility it was written with), one, or two (a grant is about what it is on and about whom it is to; a person coming into a channel, about the channel and its chat). */
 function aboutOf(deps: EventReaderDeps, e: StoredEvent): Array<[string, string]> {
-  const one = (a: [string, string] | null): Array<[string, string]> => (a ? [a] : []);
   if (e.type.startsWith("grant.")) {
-    const p = payloadOf(e);
-    const type = str(p["resource_type"]),
-      id = str(p["resource_id"]),
-      to = str(p["subject_id"]);
+    // the host writes a grant flat, the access module nested
+    const p = payloadOf(e),
+      on = partOf(p, "resource");
+    const type = str(p["resource_type"] ?? on["type"]),
+      id = str(p["resource_id"] ?? on["id"]),
+      to = grantedTo(p);
     return [
       ...(type && id ? [[type, id] as [string, string]] : []),
       ...(to !== undefined && to.startsWith("agt_") ? [["agent", to] as [string, string]] : []),
     ];
   }
-  return one(aboutOne(deps, e));
+  if (e.type.startsWith("channel.member_")) {
+    const named = chatsNamed(e);
+    if (named.length > 0) return named;
+  }
+  if (e.type === "notification.delivered") {
+    const on = partOf(payloadOf(e), "subject");
+    const type = str(on["type"]),
+      id = str(on["id"]);
+    // a goal, a meeting and a direct message are chats too
+    return type && id ? [[id.startsWith("thr_") ? "thread" : type, id]] : [];
+  }
+  const own = aboutOne(deps, e);
+  return own ? [own] : chatsNamed(e);
+}
+/**
+ * The chat and the channel an event names in its payload, when it is about no thing that can be judged: who came into a chat or left it, that it was archived, that people talk in it. Its subject is then a person
+ * or an id of its own, so without this every member would read what goes on in a private chat.
+ */
+function chatsNamed(e: StoredEvent): Array<[string, string]> {
+  const p = payloadOf(e);
+  const thread = str(p["threadId"]),
+    channel = str(p["channelId"]);
+  return [
+    ...(thread !== undefined ? [["thread", thread] as [string, string]] : []),
+    ...(channel !== undefined ? [["channel", channel] as [string, string]] : []),
+  ];
+}
+/** Is this person the one the event happened to: given or refused something, put in a chat or taken out, told of something? Then it is theirs to read, also when the thing is closed to them by now. */
+function happenedTo(person: string, e: StoredEvent): boolean {
+  if (e.type.startsWith("grant.")) return grantedTo(payloadOf(e)) === person;
+  if (e.type.startsWith("channel.member_")) return payloadOf(e)["personId"] === person;
+  return e.type === "notification.delivered" && payloadOf(e)["person"] === person;
 }
 function aboutOne(deps: EventReaderDeps, e: StoredEvent): [string, string] | null {
   if (e.type === "resource.created") {
@@ -368,7 +405,7 @@ export function createEventLogPort(deps: EventReaderDeps): EventLogPort {
 
   /**
    * An event about a thing is readable only by someone who may view that thing (F61): a "space" event used to reach every member whatever it was about. Judged at read time, so history already
-   * stored is covered. The person who made it, or whom it was made for, keeps it (the person, not the agent that did the work: see madeBy). A thing that is not in the access snapshot cannot be judged and keeps the event's own visibility. The verdict per
+   * stored is covered. The person who made it, or whom it was made for, keeps it (the person, not the agent that did the work: see madeBy). A thing that is not in the access snapshot (a chat excepted) cannot be judged and keeps the event's own visibility. The verdict per
    * thing is kept for the call, so a page of thousands of events asks the kernel once per thing.
    */
   async function reaches(
@@ -379,7 +416,7 @@ export function createEventLogPort(deps: EventReaderDeps): EventLogPort {
     now: number,
     cache: Map<string, boolean>,
   ): Promise<boolean> {
-    if (c.system === true || madeBy(r, e)) return true;
+    if (c.system === true || madeBy(r, e) || happenedTo(r.person, e)) return true;
     for (const [type, id] of aboutOf(deps, e))
       if (!(await mayViewThing(snap, r, c, now, cache, type, id))) return false;
     return true;
@@ -393,11 +430,14 @@ export function createEventLogPort(deps: EventReaderDeps): EventLogPort {
     type: string,
     id: string,
   ): Promise<boolean> {
-    if (snap.resource(id) === undefined) return true;
+    // a thing the kernel does not know is judged by nobody, but a chat always has its module to ask
+    const known = snap.resource(id) !== undefined;
+    if (!known && type !== "thread") return true;
     const key = `${type}\u0000${id}`;
     let ok = cache.get(key);
     if (ok === undefined) {
       ok =
+        !known ||
         authorize(snap, {
           principal: c.principal,
           actingFor: c.actingFor,

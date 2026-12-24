@@ -11,7 +11,7 @@ Make a PDF of a .md document in a folder; names any blank left
 | Grant level | edit |
 | Risk | medium |
 | Resource | file (create under /intoFolderId) |
-| Gate | none |
+| Gate | authority (access) when files.save_widens(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

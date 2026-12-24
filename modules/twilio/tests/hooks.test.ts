@@ -614,3 +614,21 @@ test("recordingStop accepts the current recording of a call whose recording has 
   }).catch((e: unknown) => e);
   assert.notEqual((out as { error?: { code?: string } }).error?.code, "validation.bad_input");
 });
+
+test("a sent text records Twilio's own price when the answer has one, else the list price per segment", async () => {
+  const path = `POST ${API}${REST}/Messages.json`;
+  const own = harness();
+  own.on(path, { status: 201, body: { ...RECORDED.message, price: "-0.00790", price_unit: "USD", num_segments: "1" } });
+  await smsSend(own.ctx, { from: "+14155550123", to: "+14155550177", body: "Hello Pat" });
+  assert.deepEqual(
+    own.calls("engine.spend.record_tool").map((c) => c.input),
+    [{ tool: "twilio", costMicros: 7900, estimated: false, key: "SM00000000000000000000000000000012" }],
+  );
+  const queued = harness();
+  queued.on(path, { status: 201, body: { ...RECORDED.message, price: null, num_segments: "2" } });
+  await smsSend(queued.ctx, { from: "+14155550123", to: "+14155550177", body: "x".repeat(200) });
+  assert.deepEqual(
+    queued.calls("engine.spend.record_tool").map((c) => c.input),
+    [{ tool: "twilio", costMicros: 16_600, estimated: true, key: "SM00000000000000000000000000000012" }],
+  );
+});

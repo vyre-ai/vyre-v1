@@ -132,7 +132,7 @@ export const OUTSIDE_AGENT_LINE =
  * call really reached goes beside it: `where` ("browser:<agent>", the agent's own Space browser profile; "chrome:<person>", that person's own Chrome; "computer:<agent>", the agent's own computer)
  * and the agent or person it belongs to as a target. Undefined for a call that named its resource.
  */
-export function selfAuditNote(
+function selfAuditNoteBase(
   cap: Pick<CapabilityDef, "resource" | "name">,
   input: unknown,
   caller: { kind: string; id: string },
@@ -154,4 +154,22 @@ export function selfAuditNote(
     where: `${t.type === "browser_profile" ? "browser" : "computer"}:${caller.id}`,
     targets: [{ kind: "agent", id: caller.id }],
   };
+}
+
+const short = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
+/**
+ * The same note, and for an act on an agent's own computer (computers.act.apply) what the act was: the tool, the words the acting tool made for it, the page and what it was judged to be, so the
+ * ledger row says "click on Send" and not only which computer. The words come from the program's name and the page's host (modules/computers/handlers/tools/guard.ts), never from page text.
+ */
+export function selfAuditNote(
+  cap: Pick<CapabilityDef, "resource" | "name">,
+  input: unknown,
+  caller: { kind: string; id: string },
+  actingFor: string | undefined,
+): { where: string; targets: Array<{ kind: "agent" | "person"; id: string }> } | undefined {
+  const note = selfAuditNoteBase(cap, input, caller, actingFor);
+  if (!note || cap.name !== "computers.act.apply" || input === null || typeof input !== "object") return note;
+  const i = input as Record<string, unknown>;
+  const parts = [short(i["tool"], 40), short(i["label"], 160), short(i["page"], 200), i["judged"] !== undefined && i["judged"] !== "none" ? `judged ${short(i["judged"], 10)}` : ""];
+  return { ...note, where: [note.where, ...parts.filter((p) => p !== "")].join(" · ") };
 }

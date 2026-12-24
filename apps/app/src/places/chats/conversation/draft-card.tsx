@@ -54,6 +54,12 @@ interface Draft {
   subject: string;
   text: string;
   status: string;
+  files: string[];
+  bcc: Party[];
+  /** The files by id, handed back with Send. */
+  fileIds: string[];
+  /** The mark over what this card shows: Send hands it back, so a draft that changed since sends nothing. */
+  stamp?: string;
 }
 
 export function DraftCard({
@@ -84,6 +90,9 @@ export function DraftCard({
       const r = (await data.call("mail.message.get", { messageId: draftId })) as {
         message: { mailboxId: string; to?: Party[]; cc?: Party[]; subject?: string; status: string };
         text?: string;
+        bcc?: Party[];
+        attachments?: { name: string; fileId?: string }[];
+        stamp?: string;
       };
       if (mounted.current)
         setDraft({
@@ -93,6 +102,10 @@ export function DraftCard({
           subject: r.message.subject ?? "",
           text: r.text ?? "",
           status: r.message.status,
+          files: (r.attachments ?? []).map((a) => a.name),
+          bcc: r.bcc ?? [],
+          fileIds: (r.attachments ?? []).flatMap((a) => (a.fileId ? [a.fileId] : [])),
+          ...(r.stamp ? { stamp: r.stamp } : {}),
         });
     } catch {
       if (mounted.current) setDraft(null);
@@ -103,7 +116,7 @@ export function DraftCard({
   }, [load]);
   if (draft === undefined) return null;
   const idem = (what: string): string => `draft-card:${draftId}:${what}:${++key.current}:${Date.now()}`;
-  const names = (ps: readonly Party[]): string[] => ps.map((p) => p.name || p.address);
+  const names = (ps: readonly Party[]): string[] => ps.map((p) => p.name && p.name !== p.address ? `${p.name} (${p.address})` : p.address);
   const gone = draft === null;
   const sent = !gone && draft.status !== "draft";
   const to = gone ? [] : draft.to;
@@ -123,10 +136,14 @@ export function DraftCard({
     <HeldCard
       testID={`draft-${draftId}`}
       agent={agent}
-      to={to.map((p) => ({ name: p.name || p.address, seed: p.address, kind: "person" as const }))}
+      to={to.map((p) => ({ name: p.name && p.name !== p.address ? `${p.name} (${p.address})` : p.address, seed: p.address, kind: "person" as const }))}
       verb={verb}
       subject={gone ? "" : draft.subject}
-      fields={!gone && draft.cc.length > 0 ? [["Cc", names(draft.cc).join(", ")]] : []}
+      fields={[
+        ...(!gone && draft.cc.length > 0 ? [["Cc", names(draft.cc).join(", ")] as const] : []),
+        ...(!gone && draft.bcc.length > 0 ? [["Bcc", names(draft.bcc).join(", ")] as const] : []),
+        ...(!gone && draft.files.length > 0 ? [["Files", draft.files.join(", ")] as const] : []),
+      ]}
       body={gone ? "" : draft.text}
       state={gone ? "dropped" : sent ? "sent" : "waiting"}
       doneLine={sent ? `Sent to ${names(to).slice(0, 2).join(" and ")} · ${hhmm}` : "Not sent"}
@@ -136,15 +153,24 @@ export function DraftCard({
       stoppedNote="It waits for you: nothing is sent until you press Allow."
       onSend={async () => {
         if (!draft) return;
-        await data.call("mail.send", {
-          mailboxId: draft.mailboxId,
-          draftId,
-          to: draft.to,
-          ...(draft.cc.length > 0 ? { cc: draft.cc } : {}),
-          subject: draft.subject,
-          text: draft.text,
-          idempotencyKey: idem("send"),
-        });
+        try {
+          await data.call("mail.send", {
+            mailboxId: draft.mailboxId,
+            draftId,
+            to: draft.to,
+            ...(draft.cc.length > 0 ? { cc: draft.cc } : {}),
+            ...(draft.bcc.length > 0 ? { bcc: draft.bcc } : {}),
+            ...(draft.fileIds.length > 0 ? { attachments: draft.fileIds } : {}),
+            subject: draft.subject,
+            text: draft.text,
+            ...(draft.stamp ? { stamp: draft.stamp } : {}),
+            idempotencyKey: idem("send"),
+          });
+        } catch (e) {
+          // show what it says now, so the next press is about words the person can see
+          await load();
+          throw e;
+        }
         setAt(Date.now());
         await load();
       }}
@@ -155,6 +181,7 @@ export function DraftCard({
           draftId,
           text: body,
           ...(subject !== undefined ? { subject } : {}),
+          ...(draft.stamp ? { stamp: draft.stamp } : {}),
           idempotencyKey: idem("edit"),
         });
         await load();

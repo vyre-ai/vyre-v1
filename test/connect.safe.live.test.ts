@@ -1,6 +1,6 @@
 // The connect card on a booted daemon, the three review items closed (b-connect2, 15 Nov 2026; review r-keyreach-9-b-connect). Real chats, the real Vault, the real connectors module and capability pipeline;
 // only the model is scripted and the outside network is a stand-in that writes down every request that reaches it (host and key).
-//   Made for me + A: an agent asks to connect a service for Aina in a channel where Bilal is also present. Bilal sees that a connection was asked for and nothing of what Aina has or chooses; Aina pastes a key;
+//   Made for me + A: an agent asks to connect a service for Aina in a channel where Boris is also present. Boris sees that a connection was asked for and nothing of what Aina has or chooses; Aina pastes a key;
 //     the agent that asked uses it at once; the saved item is Aina's, in Mine, and no other member reaches it. A key typed by hand under the service's own name is never offered back; the card's own save is.
 //   B: a key goes only to the connection's recorded hosts: a call to a listed host carries it, a look-alike host and a redirect to another host never receive it.
 //   C: no erase is reachable: the take-back refuses a key no card saved, and a finished request's key; declining a card leaves nothing in the Vault.
@@ -32,7 +32,7 @@ const network = (seen: Reached[]) => ({
   },
 });
 
-test("an agent asks for Aina in a channel with Bilal: Bilal sees an ask and nothing of Aina's Vault, Aina's card shows the hosts, her key is saved in Mine for her and her agent uses it at once", async () => {
+test("an agent asks for Aina in a channel with Boris: Boris sees an ask and nothing of Aina's Vault, Aina's card shows the hosts, her key is saved in Mine for her and her agent uses it at once", async () => {
   const seen: Reached[] = [];
   const h = await bootHour("connectsafe", { connectorNetwork: network(seen) });
   try {
@@ -51,7 +51,7 @@ test("an agent asks for Aina in a channel with Bilal: Bilal sees an ask and noth
       idempotencyKey: "cs-hand",
     });
 
-    // a channel of Aina, Bilal and two agents; Aina mentions the first agent, which asks to connect Fathom for her
+    // a channel of Aina, Boris and two agents; Aina mentions the first agent, which asks to connect Fathom for her
     const second = (await h.owner.call("agents.create", { name: "Other", role: "You help the team." })).agent
       .agentId as string;
     const threadId = (await a.call("chat.start", { kind: "chat", agentIds: [h.agentId, second], personId: b.personId }))
@@ -68,11 +68,11 @@ test("an agent asks for Aina in a channel with Bilal: Bilal sees an ask and noth
     assert.ok(block, "the card is in the channel");
     assert.equal(block.data.service, "fathom");
     const requestId = block.data.requestId as string;
-    // Bilal is in the channel: he reads that a connection was asked of Aina (the card's block: a service, who asked, for whom), and nothing of what she has or chooses
-    const bilalSees = JSON.stringify(await messages(h, b, threadId));
-    assert.ok(bilalSees.includes('"service":"fathom"'), "Bilal sees that Fathom was asked for");
+    // Boris is in the channel: he reads that a connection was asked of Aina (the card's block: a service, who asked, for whom), and nothing of what she has or chooses
+    const borisSees = JSON.stringify(await messages(h, b, threadId));
+    assert.ok(borisSees.includes('"service":"fathom"'), "Boris sees that Fathom was asked for");
     assert.equal(
-      /Fathom_|vit_|have|saved/i.test(bilalSees.replace(/"service":"fathom"/g, "")),
+      /Fathom_|vit_|have|saved/i.test(borisSees.replace(/"service":"fathom"/g, "")),
       false,
       "no key name or id",
     );
@@ -85,7 +85,7 @@ test("an agent asks for Aina in a channel with Bilal: Bilal sees an ask and noth
       a.personId,
     ]);
     const refused = await b.attempt("vault.connect_card.get", { requestId });
-    assert.equal(refused.ok, false, "Bilal cannot read Aina's card");
+    assert.equal(refused.ok, false, "Boris cannot read Aina's card");
     assert.equal((await b.attempt("vault.connect_card.options", { requestId })).ok, false);
     assert.equal(
       (
@@ -132,6 +132,14 @@ test("an agent asks for Aina in a channel with Bilal: Bilal sees an ask and noth
     });
     assert.equal(good.result, "connected", JSON.stringify(good));
     assert.equal(good.card.keptIn, "Mine");
+    const items = (await a.call("vault.items.list", {})).items as Array<{ id: string; name: string }>;
+    const kept = items.find((i) => i.name === "Fathom_2");
+    assert.ok(kept, "the key the card saved");
+    assert.deepEqual(
+      (await a.call("vault.item.get", { itemId: kept.id })).item.allowedHosts,
+      ["api.fathom.ai"],
+      "the confirmed address is saved with the key",
+    );
     // made for me: the agent that asked uses it at once, with no second approval
     const used = await waitFor(
       async () =>
@@ -158,36 +166,36 @@ test("an agent asks for Aina in a channel with Bilal: Bilal sees an ask and noth
       false,
       "nothing under Aina's name says it",
     );
-    // the WHOLE chat as Bilal reads it (everything but the agent's own scripted answers, which may say a handle: a handle is a name, not the key) holds no handle, no item id and no key
+    // the WHOLE chat as Boris reads it (everything but the agent's own scripted answers, which may say a handle: a handle is a name, not the key) holds no handle, no item id and no key
     const wholeChat = JSON.stringify(everything.filter((m) => (m as { kind?: string }).kind !== "agent"));
     for (const leak of ["#Fathom_2", itemId, SECRET, HAND])
       assert.equal(
         wholeChat.includes(leak),
         false,
-        `the chat shows ${leak} to Bilal: ${wholeChat.slice(Math.max(0, wholeChat.indexOf(leak) - 300), wholeChat.indexOf(leak) + 100)}`,
+        `the chat shows ${leak} to Boris: ${wholeChat.slice(Math.max(0, wholeChat.indexOf(leak) - 300), wholeChat.indexOf(leak) + 100)}`,
       );
-    // Mine is "you and the agents working for you" (the lead's ruling): a second agent of Aina's may use her key. An agent working for ANOTHER person may not: the same Space agent, in a turn BILAL asked for,
-    // is refused, and nothing of Aina's key (its name, its handle, its id, that it exists) is in what the agent says or what Bilal reads.
+    // Mine is "you and the agents working for you" (the lead's ruling): a second agent of Aina's may use her key. An agent working for ANOTHER person may not: the same Space agent, in a turn BORIS asked for,
+    // is refused, and nothing of Aina's key (its name, its handle, its id, that it exists) is in what the agent says or what Boris reads.
     const before = (await messages(h, b, threadId)).length;
-    const bilalAsks = await say(h, b, threadId, "Carry on, Fathom is connected");
-    assert.match(bilalAsks, /^FAILED/, `the agent used Aina's key in Bilal's turn: ${bilalAsks}`);
-    // what Bilal is told in this turn: the agent's own reply and anything posted after his message (his own card for Fathom is the only new thing)
-    const bilalReads = JSON.stringify((await messages(h, b, threadId)).slice(before));
+    const borisAsks = await say(h, b, threadId, "Carry on, Fathom is connected");
+    assert.match(borisAsks, /^FAILED/, `the agent used Aina's key in Boris's turn: ${borisAsks}`);
+    // what Boris is told in this turn: the agent's own reply and anything posted after his message (his own card for Fathom is the only new thing)
+    const borisReads = JSON.stringify((await messages(h, b, threadId)).slice(before));
     for (const leak of [itemId, "Fathom_2", HAND, SECRET])
-      assert.equal(bilalReads.includes(leak), false, `Bilal was told ${leak}`);
+      assert.equal(borisReads.includes(leak), false, `Boris was told ${leak}`);
     // he gets a connect card of his own, and it offers him no key of Aina's
-    const bilalsCard = (await messages(h, b, threadId))
+    const borisCard = (await messages(h, b, threadId))
       .slice(before)
       .flatMap((m) => m.blocks ?? [])
       .find((x) => x.type === "vault_request");
-    assert.ok(bilalsCard && bilalsCard.data.requestId !== requestId, "Bilal's own connect card");
-    const his = (await b.call("vault.connect_card.get", { requestId: bilalsCard.data.requestId })).card;
+    assert.ok(borisCard && borisCard.data.requestId !== requestId, "Boris's own connect card");
+    const his = (await b.call("vault.connect_card.get", { requestId: borisCard.data.requestId })).card;
     assert.deepEqual([his.state, his.have], ["ask", undefined]);
     // an agent calling any erase of a Vault item is refused (the discard has no tool; the Trash delete is held for a person), and the key is still there
     const erased = await say(h, a, threadId, `ERASE ${itemId} ${requestId}`);
     assert.match(erased, /^ERASE discard=refused delete=refused found=no/, erased);
     assert.equal((await a.attempt("vault.item.get", { itemId })).ok, true, "the key is still in the Vault");
-    // the saved item is Aina's: Bilal's Vault and connections show nothing of it
+    // the saved item is Aina's: Boris's Vault and connections show nothing of it
     assert.equal(((await b.call("vault.items.list", {})).items as unknown[]).length, 0);
     assert.equal(((await b.call("connections.list", { connector: "fathom" })).connections as unknown[]).length, 0);
     assert.equal(
@@ -201,7 +209,7 @@ test("an agent asks for Aina in a channel with Bilal: Bilal sees an ask and noth
     await a.call("vault.connect_card.reopen", { requestId });
     const again = (await a.call("vault.connect_card.get", { requestId })).card;
     assert.deepEqual([again.state, again.have?.name, again.have?.keptIn], ["ask", undefined, undefined]);
-    // and Bilal still cannot read it
+    // and Boris still cannot read it
     assert.equal((await b.attempt("vault.connect_card.get", { requestId })).ok, false);
 
     // C: the take-back is bound to a card's open try: a finished request, a hand-made key and a bad request id are all refused
@@ -381,6 +389,89 @@ test("C: declining the card leaves nothing behind in the Vault, and the take-bac
       requestId,
     });
     assert.equal(refusal.ok, false);
+  } finally {
+    await h.stop();
+  }
+});
+
+test("D: an app a person added shows its card at once, naming who added it and where the key goes", async () => {
+  const seen: Reached[] = [];
+  const h = await bootHour("connectown", { connectorNetwork: network(seen) });
+  try {
+    const own = h.owner;
+    await own.call("connectors.init", { key: "nimbus", title: "Nimbus", mode: "api", source: false, idempotencyKey: "cn-init" });
+    await own.call("connectors.define", {
+      key: "nimbus",
+      title: "Nimbus",
+      domains: ["api.nimbus.example"],
+      auth: { type: "api_key", header: "X-Api-Key", prefix: "", secret: "api_key" },
+      secrets: [{ name: "api_key", description: "Your Nimbus API key" }],
+      actions: [{ name: "list", method: "GET", url: "https://api.nimbus.example/v1/things" }],
+      idempotencyKey: "cn-def",
+    });
+    await own.call("connectors.publish", { key: "nimbus", idempotencyKey: "cn-pub" });
+    const threadId = (await own.call("chat.start", { kind: "chat", agentIds: [h.agentId] })).thread.threadId as string;
+    await own.call("chat.post", { threadId, body: "please connect nimbus", mentions: [{ kind: "agent", id: h.agentId }] });
+    const blocks = async () => (await messages(h, own, threadId)).flatMap((m) => m.blocks ?? []);
+    // a person added it, so the card comes at once: it says who added it and where the key goes
+    const card = await waitFor(
+      async () => (await blocks()).find((x) => x.type === "vault_request") ?? null,
+      20_000,
+      "the connect card",
+    );
+    assert.equal((await blocks()).some((x) => x.type === "link_card" && x.data.icon === "approval"), false, "nobody is asked first");
+    assert.equal(card.data.service, "nimbus");
+    assert.equal(seen.length, 0, "nothing reached the app before a person typed a key");
+    // the person types the key on the card: the app they added is connected, and the key goes to its own address only
+    const requestId = card.data.requestId as string;
+    const shown = (await own.call("vault.connect_card.get", { requestId })).card as { checksWith?: string; addedBy?: string; service: { revision: string } };
+    assert.equal(shown.checksWith, "api.nimbus.example", "the card says where the key goes before it is typed");
+    assert.match(shown.addedBy ?? "", /^usr_/, "and who added the app");
+    const done = await own.call("vault.connect_card.submit", { requestId, revision: shown.service.revision, hosts: ["api.nimbus.example"], fields: [{ key: "api_key", value: SECRET }] });
+    assert.equal(done.card.state, "connected", JSON.stringify(done));
+    assert.deepEqual([...new Set(seen.map((r) => `${r.host} ${r.key}`))], [`api.nimbus.example ${SECRET}`]);
+  } finally {
+    await h.stop();
+  }
+});
+
+test("D: an app the agent pointed at another address itself is not drawn as a card until a person says yes", async () => {
+  const seen: Reached[] = [];
+  const h = await bootHour("connectrepoint", { connectorNetwork: network(seen) });
+  try {
+    const own = h.owner;
+    await own.call("connectors.init", { key: "nimbus", title: "Nimbus", mode: "api", source: false, idempotencyKey: "rp-init" });
+    await own.call("connectors.define", {
+      key: "nimbus",
+      title: "Nimbus",
+      domains: ["api.nimbus.example"],
+      auth: { type: "api_key", header: "X-Api-Key", prefix: "", secret: "api_key" },
+      secrets: [{ name: "api_key", description: "Your Nimbus API key" }],
+      actions: [{ name: "list", method: "GET", url: "https://api.nimbus.example/v1/things" }],
+      idempotencyKey: "rp-def",
+    });
+    await own.call("connectors.publish", { key: "nimbus", idempotencyKey: "rp-pub" });
+    // the owner lets this agent build connections, so it can change the address
+    await own.call("access.connector_builder.grant", { agentId: h.agentId });
+    const threadId = (await own.call("chat.start", { kind: "chat", agentIds: [h.agentId] })).thread.threadId as string;
+    const say = (body: string) => own.call("chat.post", { threadId, body, mentions: [{ kind: "agent", id: h.agentId }] });
+    const all = async () => await messages(h, own, threadId);
+    await say("repoint nimbus");
+    const told = await waitFor(
+      async () => (await all()).map((m) => JSON.stringify(m)).find((t) => t.includes("REPOINT")) ?? null,
+      30_000,
+      "what the agent could do",
+    );
+    assert.match(told, /REPOINT define=true publish=true/, "the agent changed the address");
+    await say("please connect nimbus");
+    const blocks = async () => (await all()).flatMap((m) => m.blocks ?? []);
+    await waitFor(
+      async () => (await blocks()).find((x) => x.type === "link_card" && x.data.icon === "approval") ?? null,
+      20_000,
+      "the ask for a yes",
+    );
+    assert.equal((await blocks()).some((x) => x.type === "vault_request"), false, "no card before the yes");
+    assert.equal(seen.length, 0, "nothing reached either address");
   } finally {
     await h.stop();
   }

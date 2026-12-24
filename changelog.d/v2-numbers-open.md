@@ -1,0 +1,1 @@
+- The first opening of chat and other screens shows what this device saved last time, then corrects it. Screens no longer re-ask on every small change.

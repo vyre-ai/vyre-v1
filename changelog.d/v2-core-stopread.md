@@ -1,0 +1,1 @@
+- An update on Linux needs less free disk space: the backup it makes with the server stopped is written straight into its file, instead of making a second full copy of the databases first.

@@ -1,0 +1,1 @@
+- Whoever loses access to an agent also loses what they had open of its desktop: the picture closes within seconds, mouse and keys stop, and a pass they had not used opens nothing. The count of agent computers holds only the ones you may see.

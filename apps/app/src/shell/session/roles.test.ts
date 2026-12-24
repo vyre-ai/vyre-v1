@@ -70,3 +70,11 @@ test("the Console's rail button stays role-gated (owner ruling, 3 Nov): a plain 
   assert.equal(await railConsole(["rol_member", "rol_billing"], () => Promise.reject(new Error("refused"))), false);
   assert.equal(await railConsole(["rol_member", "rol_billing"], async () => true), true);
 });
+
+test("a person whose only role is Guest is known as a guest, in whatever form the role arrives", async () => {
+  const { guestOnly } = await import("./session.ts");
+  assert.equal(guestOnly(["rol_guest"]), true);
+  assert.equal(guestOnly(["Guest"]), true);
+  assert.equal(guestOnly(["rol_guest", "rol_member"]), false);
+  assert.equal(guestOnly([]), false);
+});

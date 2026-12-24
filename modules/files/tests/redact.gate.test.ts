@@ -2,6 +2,7 @@
 // re-anchoring, and every content and name path refusing or redacting. Each test shows the original text never reaches an agent in a Redacted or Not available folder.
 // @reads /modules/files/handlers/redact.ts
 // @reads /modules/files/migrations/0006_redaction.sql
+// @reads /modules/files/migrations/0007_review_kept.sql
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -9,7 +10,7 @@ import { agentGate } from "../handlers/redact.ts";
 import { redactWorld, INTAKE, SECRETS } from "../fixtures/redact-world.ts";
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-const AGENT = { principal: { kind: "agent", id: "agt_intake" }, actingFor: "usr_imran", thread: "thr_1" };
+const AGENT = { principal: { kind: "agent", id: "agt_intake" }, actingFor: "usr_ilian", thread: "thr_1" };
 
 async function claim() {
   const w = redactWorld(new DatabaseSync(":memory:"));
@@ -26,7 +27,7 @@ async function claim() {
   const er = await w.file(med, "ER record.txt", "Patient Elena Rivera. MRN 00-4471882.");
   const costs = await w.file(bill, "case-costs.csv", "Item,Amount\nMRI films,$30\n", "text/csv");
   const open = await w.file(r["projects"]!, "public-notes.txt", "Nothing secret here. Elena Rivera is a client.");
-  const ctx = w.imran;
+  const ctx = w.ilian;
   await w.call(ctx, "files.agent_access.set", { target: { type: "folder", id: claimId }, value: "redact" });
   await w.call(ctx, "files.agent_access.set", { target: { type: "folder", id: bill }, value: "off" });
   return { w, ctx, root: r["projects"]!, claimId, med, bill, intake, retainer, er, costs, open };
@@ -40,7 +41,7 @@ const gate = (
   phase = "after",
 ) => agentGate(w.ctxFor({ kind: "service", id: "svc_host" }), { phase, cap, input, output, who }) as Promise<Obj>;
 const readRaw = async (w: ReturnType<typeof redactWorld>, fileId: string, extra: Obj = {}) =>
-  w.call(w.imran, "files.read", { fileId, as: "text", ...extra });
+  w.call(w.ilian, "files.read", { fileId, as: "text", ...extra });
 const noSecret = (v: unknown) => {
   const s = JSON.stringify(v);
   for (const x of SECRETS) assert.ok(!s.includes(x), `${x} reached the agent: ${s.slice(0, 300)}`);
@@ -71,7 +72,7 @@ test("Agent access is inherited down the tree and a subfolder or file can set it
   );
   await assert.rejects(
     () =>
-      c.w.call(c.w.ctxFor({ kind: "agent", id: "agt_intake", actingFor: "usr_imran" }), "files.agent_access.set", {
+      c.w.call(c.w.ctxFor({ kind: "agent", id: "agt_intake", actingFor: "usr_ilian" }), "files.agent_access.set", {
         target: { type: "folder", id: c.claimId },
         value: "on",
       }),
@@ -98,7 +99,7 @@ test("files.read: Not available is refused, Needs review is refused and asks a p
   const req = c.w.events.find((e) => e.name === "file.redact_requested")!.payload;
   assert.deepEqual(
     [req.agentId, req.actingFor, req.threadId, req.name],
-    ["agt_intake", "usr_imran", "thr_1", "Rivera intake form.txt"],
+    ["agt_intake", "usr_ilian", "thr_1", "Rivera intake form.txt"],
   );
 
   for (const s of SECRETS)
@@ -119,7 +120,7 @@ test("files.read: Not available is refused, Needs review is refused and asks a p
   const ready = c.w.events.find((e) => e.name === "file.redact_ready")!.payload;
   assert.deepEqual(
     [ready.agentId, ready.actingFor, ready.threadId, ready.by],
-    ["agt_intake", "usr_imran", "thr_1", "usr_imran"],
+    ["agt_intake", "usr_ilian", "thr_1", "usr_ilian"],
   );
 
   const ok = await gate(c.w, "files.read", { fileId: c.intake, as: "text" }, rawIntake);
@@ -214,7 +215,9 @@ test("every other content path an agent reads: viewer data, sheets, diffs, previ
       ],
     },
   );
-  noSecret(diff.output);
+  assert.equal(diff.output, undefined);
+  assert.equal(diff.refuse.details.reason, "redacted_earlier_version", "a comparison shows a version nobody reviewed");
+  noSecret(diff);
   const sheet = await gate(
     c.w,
     "sheets.read_rows",
@@ -345,7 +348,11 @@ test("a new version carries redactions over; one it cannot place sends the file 
   );
   assert.ok(c.w.events.some((e) => e.name === "file.needs_review" && e.payload.unplaced === 1));
   const blocked = await gate(c.w, "files.read", { fileId: c.intake, as: "text" }, await readRaw(c.w, c.intake));
-  assert.equal(blocked.refuse.details.reason, "needs_review", "agents are blocked until it is reviewed again");
+  assert.match(
+    blocked.output.text,
+    /^Client intake\..*\nName: \[REDACTED\]\. Date of birth: \[REDACTED\]\./,
+    "agents keep the reviewed text until it is reviewed again",
+  );
   await assert.rejects(() => c.w.call(c.ctx, "files.review", { fileId: c.intake }), /Place or drop/);
   await c.w.call(c.ctx, "files.marks.place", { markId: l.unplaced[0].markId, text: "March 14, 1986" });
   l = await c.w.call(c.ctx, "files.marks.list", { fileId: c.intake });
@@ -353,7 +360,7 @@ test("a new version carries redactions over; one it cannot place sends the file 
   await c.w.call(c.ctx, "files.review", { fileId: c.intake });
   const ok = await gate(c.w, "files.read", { fileId: c.intake, as: "text" }, await readRaw(c.w, c.intake));
   assert.equal(ok.output.text, "Version 3. Name: [REDACTED]. Born [REDACTED]. Phone [REDACTED].");
-  // an Available file whose new version loses a redaction is blocked too
+  // an Available file whose new version loses a redaction: agents keep the text it was hidden in
   await c.w.call(c.ctx, "files.marks.add", {
     target: { type: "file", id: c.open },
     kind: "redact",
@@ -366,16 +373,16 @@ test("a new version carries redactions over; one it cannot place sends the file 
     "an Available file with a redaction is still served redacted",
   );
   await c.w.write(c.open, "Nothing secret here.");
-  assert.equal(
-    (await gate(c.w, "files.read", { fileId: c.open, as: "text" }, await readRaw(c.w, c.open))).refuse.details.reason,
-    "needs_review",
+  assert.match(
+    (await gate(c.w, "files.read", { fileId: c.open, as: "text" }, await readRaw(c.w, c.open))).output.text,
+    /\[REDACTED\] is a client/,
   );
   c.w.done();
 });
 
 test("an agent may add a redaction but never take one off, review a file, or carry a file out of its layer", async () => {
   const c = await claim();
-  const agent = c.w.ctxFor({ kind: "agent", id: "agt_intake", actingFor: "usr_imran" });
+  const agent = c.w.ctxFor({ kind: "agent", id: "agt_intake", actingFor: "usr_ilian" });
   const m = (
     await c.w.call(agent, "files.marks.add", {
       target: { type: "file", id: c.intake },
@@ -385,7 +392,7 @@ test("an agent may add a redaction but never take one off, review a file, or car
     })
   ).mark;
   assert.equal(m.byAgent, "agt_intake");
-  assert.equal(m.by, "usr_imran", "credited to the person it acts for: Imran Ibarra (Agent)");
+  assert.equal(m.by, "usr_ilian", "credited to the person it acts for: Ilian Ibarra (Agent)");
   await assert.rejects(
     () => c.w.call(agent, "files.marks.remove", { markId: m.markId }),
     /Only a person can un-redact/,
@@ -427,12 +434,12 @@ test("disk and git: a CLI engine is not handed a folder with anything hidden bel
   const c = await claim();
   const folders = {
     folders: [
-      { mountId: "mnt_a", folderId: c.claimId, path: "/Users/imran/Claims" },
-      { mountId: "mnt_b", folderId: c.root, path: "/Users/imran/Projects" },
+      { mountId: "mnt_a", folderId: c.claimId, path: "/Users/ilian/Claims" },
+      { mountId: "mnt_b", folderId: c.root, path: "/Users/ilian/Projects" },
     ],
   };
   const kept = (
-    await gate(c.w, "mounts.engine_folders", { person: "usr_imran" }, folders, {
+    await gate(c.w, "mounts.engine_folders", { person: "usr_ilian" }, folders, {
       principal: { kind: "service", id: "svc_host" },
       origin: "engine",
     })
@@ -445,7 +452,7 @@ test("disk and git: a CLI engine is not handed a folder with anything hidden bel
       await gate(
         c.w,
         "mounts.engine_folders",
-        { person: "usr_imran" },
+        { person: "usr_ilian" },
         { folders: [{ mountId: "m", folderId: clean, path: "/T" }] },
         { principal: { kind: "service", id: "svc_host" }, origin: "engine" },
       )
@@ -554,5 +561,461 @@ test("a folder's list reads each file's badge, each subfolder's own setting and 
   assert.equal(st.needs, 2, "the retainer and the ER record");
   assert.deepEqual(st.queue, [c.retainer, c.er], "the folder's own files first");
   assert.equal(st.access.value, "redact");
+  c.w.done();
+});
+
+/** A contact list as Records answers it: pages of what was asked for, the name under `fields`. `breakAt` fails the read of that page. */
+const refused = (code: string): Error => Object.assign(new Error(code), { error: { code } });
+function contactList(names: string[], o: { breakAt?: number; noContacts?: boolean } = {}) {
+  let pages = 0;
+  return {
+    "schema.types.get": (i: Obj) => {
+      if (i["type"] !== "contact" || o.noContacts) throw refused("permission.not_found");
+      return { type: { key: "contact", titleField: "full_name" } };
+    },
+    "records.query": (i: Obj) => {
+      if (++pages === o.breakAt) throw refused("internal.unavailable");
+      const from = Number(i["cursor"] ?? 0),
+        to = from + i["limit"];
+      return {
+        rows: names.slice(from, to).map((n, k) => ({ id: `rec_${from + k}`, fields: { full_name: n } })),
+        ...(to < names.length ? { next: String(to) } : {}),
+      };
+    },
+  };
+}
+const letters = (i: number): string => String.fromCharCode(97 + (Math.floor(i / 676) % 26), 97 + (Math.floor(i / 26) % 26), 97 + (i % 26));
+const crowd = [...Array.from({ length: 1200 }, (_, i) => `Person${letters(i)} Family${letters(i)}`), "Thessaly Wrenfield"];
+
+async function check(others: Record<string, (i: Obj) => unknown>, text: string, name = "notes.txt") {
+  const w = redactWorld(new DatabaseSync(":memory:"), others);
+  const fileId = await w.file((await w.roots())["projects"]!, name, text);
+  const d = await w.call(w.ilian, "files.redact.detect", { fileId });
+  w.done();
+  return { gaps: d.gaps, texts: d.suggestions.map((s: Obj) => s.text), all: d.suggestions as Obj[] };
+}
+
+test("the last contact of a long list is found like the first, and a file that was checked whole says so", async () => {
+  const r = await check(contactList(crowd), "Personaaa Familyaaa met THESSALY WRENFIELD.");
+  assert.deepEqual(r.texts, ["Personaaa Familyaaa", "THESSALY WRENFIELD"]);
+  assert.deepEqual(r.gaps, [], "a Space without a person type is still checked whole");
+});
+
+test("a contact list that breaks off halfway, or that the person may not see, is told: the names already read still count", async () => {
+  const cut = await check(contactList(crowd, { breakAt: 2 }), "Personaaa Familyaaa met Thessaly Wrenfield.");
+  assert.deepEqual(cut.texts, ["Personaaa Familyaaa"]);
+  assert.deepEqual(cut.gaps, ["contacts"]);
+  assert.deepEqual((await check(contactList(crowd, { noContacts: true }), "Nothing here.")).gaps, ["contacts"]);
+});
+
+test("a file with no words to read is not taken for a clean one", async () => {
+  assert.deepEqual((await check(contactList(crowd), " \n ")).gaps, ["text"]);
+});
+
+test("a contact in the file name is suggested, a contact who only shares letters with it is not", async () => {
+  const r = await check(contactList(["Will Planter", "Thessaly Wrenfield"]), "Hello.", "Will of Thessaly_Wrenfield.txt");
+  assert.deepEqual(r.all.filter((s) => s["kind"] === "file_name").map((s) => s["text"]), ["Thessaly", "Wrenfield"]);
+});
+
+test("an earlier version nobody reviewed does not show an agent what the reviewed one no longer holds", async () => {
+  const c = await claim();
+  await c.w.write(c.er, "Patient Elena Rivera. Witness Dana Wolfe. MRN 00-4471882.");
+  const older = await readRaw(c.w, c.er);
+  const olderId = (await c.w.call(c.ctx, "files.versions", { fileId: c.er })).versions.find(
+    (v: Obj) => (v.n ?? v.version) === older.version,
+  ).versionId;
+  await c.w.write(c.er, "Patient Elena Rivera. MRN 00-4471882.");
+  for (const text of ["Elena Rivera", "00-4471882"])
+    await c.w.call(c.ctx, "files.marks.add", {
+      target: { type: "file", id: c.er },
+      kind: "redact",
+      shape: "span",
+      text,
+    });
+  await c.w.call(c.ctx, "files.review", { fileId: c.er });
+  const now = await gate(c.w, "files.read", { fileId: c.er, as: "text" }, await readRaw(c.w, c.er));
+  assert.equal(now.output.text, "Patient [REDACTED]. MRN [REDACTED].", "the reviewed version reads as before");
+  const raw = await readRaw(c.w, c.er, { versionId: olderId });
+  assert.match(raw.text, /Dana Wolfe/, "a person still opens the earlier version");
+  for (const [cap, input, output] of [
+    ["files.read", { versionId: olderId, as: "text" }, raw],
+    ["files.viewer_data", { versionId: olderId }, { text: raw.text }],
+    ["previews.text", { versionId: olderId }, { text: raw.text, pages: 1 }],
+    ["files.diff", { from: olderId }, { hunks: [{ lines: [{ op: "del", text: "Witness Dana Wolfe." }] }] }],
+  ] as [string, Obj, Obj][]) {
+    const r = await gate(c.w, cap, { fileId: c.er, ...input }, output);
+    assert.ok(!JSON.stringify(r).includes("Dana Wolfe"), `${cap} showed the agent an unreviewed name`);
+    assert.equal(r.refuse.details.reason, "redacted_earlier_version", cap);
+  }
+  const back = await gate(c.w, "files.restore_version", { fileId: c.er, versionId: olderId }, {}, AGENT, "before");
+  assert.equal(back.refuse.details.reason, "redacted_earlier_version", "an agent cannot bring it back and read it as the current one");
+  const nowId = (await c.w.call(c.ctx, "files.versions", { fileId: c.er })).versions[0].versionId;
+  const named = await gate(c.w, "files.read", { fileId: c.er, as: "text", versionId: nowId }, await readRaw(c.w, c.er));
+  assert.equal(named.output.text, now.output.text, "asking for the reviewed version by its id still works");
+  // a file with nothing hidden keeps its history for agents
+  const openRead = await gate(c.w, "files.diff", { fileId: c.open }, { hunks: [] });
+  assert.deepEqual(openRead.output, { hunks: [] });
+  c.w.done();
+});
+
+async function reviewedIntake() {
+  const c = await claim();
+  for (const text of ["Elena Rivera", "03/14/1986"])
+    await c.w.call(c.ctx, "files.marks.add", {
+      target: { type: "file", id: c.intake },
+      kind: "redact",
+      shape: "span",
+      text,
+    });
+  await c.w.write(c.intake, "Name: Elena Rivera. Born 03/14/1986.");
+  await c.w.call(c.ctx, "files.review", { fileId: c.intake });
+  const read = async (fileId: string, extra: Obj = {}) =>
+    gate(c.w, "files.read", { fileId, as: "text", ...extra }, await readRaw(c.w, fileId, extra));
+  const versionId = async (fileId: string, back = 0) =>
+    (await c.w.call(c.ctx, "files.versions", { fileId })).versions[back].versionId;
+  return { ...c, read, versionId };
+}
+
+const hide = (c: Awaited<ReturnType<typeof claim>>, id: string, text: string): Promise<Obj> =>
+  c.w.call(c.ctx, "files.marks.add", { target: { type: "file", id }, kind: "redact", shape: "span", text });
+
+test("changed text waits for a new review even when every mark still fits; agents keep the last reviewed version until then", async () => {
+  const c = await reviewedIntake();
+  await c.w.write(c.intake, "Name: Elena Rivera. Born 03/14/1986. Witness Dana Wolfe.");
+  const r = await c.read(c.intake);
+  assert.equal(r.output?.text, "Name: [REDACTED]. Born [REDACTED].");
+  assert.equal(r.output.version, 2, "the answer says which version it is");
+  const part = await c.read(c.intake, { offset: 6, length: 10 });
+  assert.equal(part.output.text, "[REDACTED]", "a part is cut from the reviewed text");
+  assert.equal((await c.w.call(c.ctx, "files.marks.list", { fileId: c.intake })).state, "needs_review");
+  const view = await c.w.call(c.ctx, "files.agent_view", { fileId: c.intake });
+  assert.equal(view.text, "Name: [REDACTED]. Born [REDACTED].", "what search and memory keep for agents");
+  assert.match((await readRaw(c.w, c.intake)).text, /Dana Wolfe/, "a person reads the new text");
+  const b64 = await gate(
+    c.w,
+    "files.read",
+    { fileId: c.intake, as: "base64" },
+    { base64: "RGFuYSBXb2xmZQ==", mime: "text/plain", size: 10, version: 3, truncated: false },
+  );
+  assert.equal(Buffer.from(b64.output.base64, "base64").toString(), "Name: [REDACTED]. Born [REDACTED].");
+  const newId = await c.versionId(c.intake);
+  for (const [cap, input] of [
+    ["files.read", { as: "text", versionId: newId }],
+    ["files.read", { as: "url" }],
+    ["files.viewer_data", {}],
+    ["previews.text", {}],
+    ["previews.get", {}],
+    ["sheets.read_rows", {}],
+    ["files.diff", {}],
+    ["files.marks.list", {}],
+  ] as [string, Obj][]) {
+    const out = input.as === "url" ? { url: "/x", mime: "text/plain" } : { text: "Dana Wolfe" };
+    const x = await gate(c.w, cap, { fileId: c.intake, ...input }, out);
+    assert.equal(x.refuse?.details.reason, "needs_review", cap);
+    assert.ok(!JSON.stringify(x).includes("Dana Wolfe"), cap);
+  }
+  for (const cap of ["files.copy", "files.restore_version"])
+    assert.ok((await gate(c.w, cap, { fileId: c.intake, versionId: newId }, {}, AGENT, "before")).refuse, cap);
+  // an action that writes or sends what it opens would carry the old words out, or over the new ones
+  for (const effects of ["write", "outward"]) {
+    const x = (await agentGate(c.w.ctxFor({ kind: "service", id: "svc_host" }), {
+      phase: "after",
+      cap: "files.read",
+      input: { fileId: c.intake, as: "text" },
+      output: await readRaw(c.w, c.intake),
+      who: AGENT,
+      by: { module: "docs", effects },
+    })) as Obj;
+    assert.ok(x.refuse && !x.output, effects);
+  }
+  await c.w.call(c.ctx, "files.review", { fileId: c.intake });
+  assert.match((await c.read(c.intake)).output.text, /Witness Dana Wolfe/, "the new text once a person reviewed it");
+  c.w.done();
+});
+
+test("several changes, a restored old version and a part hidden or shown meanwhile leave agents on the reviewed version", async () => {
+  const c = await reviewedIntake();
+  const firstId = await c.versionId(c.intake, 1);
+  await c.w.write(c.intake, "Name: Elena Rivera. Born 03/14/1986. Witness Dana Wolfe.");
+  await c.w.write(c.intake, "Name: Elena Rivera. Born 03/14/1986. Witness Marco Diaz.");
+  assert.equal((await c.read(c.intake)).output.text, "Name: [REDACTED]. Born [REDACTED].");
+  await c.w.call(c.ctx, "files.restore_version", { fileId: c.intake, versionId: firstId });
+  assert.equal((await c.read(c.intake)).output.text, "Name: [REDACTED]. Born [REDACTED].", "it was never reviewed");
+  await c.w.write(c.intake, "Born 1986. Name: Elena Rivera. Born 03/14/1986.");
+  await c.w.call(c.ctx, "files.marks.add", {
+    target: { type: "file", id: c.intake },
+    kind: "redact",
+    shape: "span",
+    text: "Born",
+    occurrence: 1,
+  });
+  assert.equal((await c.read(c.intake)).output.text, "Name: [REDACTED]. [REDACTED] [REDACTED].", "hidden now, hidden there");
+  for (const m of (await c.w.call(c.ctx, "files.marks.list", { fileId: c.intake })).marks)
+    await c.w.call(c.ctx, "files.marks.remove", { markId: m.markId });
+  assert.equal((await c.read(c.intake)).output.text, "Name: [REDACTED]. Born [REDACTED].", "shown only after a review");
+  c.w.done();
+});
+
+test("a redaction the new text lost: placing it is not a review of the rest", async () => {
+  const c = await reviewedIntake();
+  await c.w.write(c.intake, "Name: Elena Rivera. Born March 14, 1986. Witness Dana Wolfe.");
+  assert.equal((await c.read(c.intake)).output.text, "Name: [REDACTED]. Born [REDACTED].");
+  const l = await c.w.call(c.ctx, "files.marks.list", { fileId: c.intake });
+  await c.w.call(c.ctx, "files.marks.place", { markId: l.unplaced[0].markId, text: "March 14, 1986" });
+  assert.equal((await c.read(c.intake)).output.text, "Name: [REDACTED]. Born [REDACTED].");
+  c.w.done();
+});
+
+test("a part hidden in an Available file: new text waits too, also when an agent hides something in it first", async () => {
+  const c = await reviewedIntake();
+  const hide = (ctx: typeof c.ctx, text: string) =>
+    c.w.call(ctx, "files.marks.add", { target: { type: "file", id: c.open }, kind: "redact", shape: "span", text });
+  await hide(c.ctx, "Elena Rivera");
+  await c.w.write(c.open, "Nothing secret here. Elena Rivera is a client. So is Dana Wolfe.");
+  await hide(c.w.ctxFor({ kind: "agent", id: "agt_intake", actingFor: "usr_ilian" }), "client");
+  assert.equal((await c.read(c.open)).output.text, "Nothing secret here. [REDACTED] is a [REDACTED].");
+  // nobody marked that version reviewed, so it does not count where a review is asked for
+  await c.w.call(c.ctx, "files.agent_access.set", { target: { type: "file", id: c.open }, value: "redact" });
+  assert.equal((await c.read(c.open)).refuse.details.reason, "needs_review");
+  c.w.done();
+});
+
+test("a review with nothing hidden is for that text only; the same text saved again keeps it; a version no longer stored is not made up", async () => {
+  const c = await reviewedIntake();
+  const text = "Patient Elena Rivera. MRN 00-4471882.";
+  await c.w.call(c.ctx, "files.review", { fileId: c.er });
+  await c.w.write(c.er, text);
+  assert.equal((await c.w.call(c.ctx, "files.marks.list", { fileId: c.er })).state, "reviewed");
+  await c.w.write(c.er, `${text} Witness Dana Wolfe.`);
+  assert.equal((await c.read(c.er)).output?.text, text);
+  c.w.db.run("DELETE FROM files_file_version WHERE file_id = ? AND n < 3", c.er);
+  assert.equal((await c.read(c.er)).refuse.details.reason, "needs_review");
+  c.w.done();
+});
+
+test("the agents' view gives no earlier version of a file with hidden parts, whoever asks for it by its number", async () => {
+  const c = await reviewedIntake();
+  await c.w.write(c.intake, "Name: Elena Rivera. Born 03/14/1986. Witness Dana Wolfe.");
+  const between = await c.versionId(c.intake);
+  await c.w.write(c.intake, "Name: Elena Rivera. Born 03/14/1986. No witness.");
+  await c.w.call(c.ctx, "files.review", { fileId: c.intake });
+  const old = await c.w.call(c.ctx, "files.agent_view", { fileId: c.intake, versionId: between });
+  assert.equal(old.text, null);
+  const now = await c.w.call(c.ctx, "files.agent_view", {
+    fileId: c.intake,
+    versionId: await c.versionId(c.intake),
+  });
+  assert.equal(now.text, "Name: [REDACTED]. Born [REDACTED]. No witness.");
+  c.w.done();
+});
+
+test("a changed file keeps waiting when its setting changes, and when an agent wrote the change", async () => {
+  const c = await reviewedIntake();
+  const set = (id: string, value: string) =>
+    c.w.call(c.ctx, "files.agent_access.set", { target: { type: "file", id }, value });
+  const state = async (fileId: string) => (await c.w.call(c.ctx, "files.marks.list", { fileId })).state;
+  // Not available while it changes, and somebody looks at it meanwhile
+  await c.w.call(c.ctx, "files.marks.add", {
+    target: { type: "file", id: c.open },
+    kind: "redact",
+    shape: "span",
+    text: "Elena Rivera",
+  });
+  await set(c.open, "off");
+  await c.w.write(c.open, "Nothing secret here. Elena Rivera is a client. So is Dana Wolfe.");
+  assert.equal(await state(c.open), "off");
+  await c.w.call(c.ctx, "files.marks.add", {
+    target: { type: "file", id: c.open },
+    kind: "redact",
+    shape: "span",
+    text: "client",
+  });
+  await set(c.open, "on");
+  assert.doesNotMatch(JSON.stringify(await c.read(c.open)), /Wolfe/, "available again");
+  assert.equal(await state(c.open), "needs_review");
+  // a reviewed file that changes, then is made Available
+  await c.w.write(c.intake, "Name: Elena Rivera. Born 03/14/1986. Witness Dana Wolfe.");
+  assert.equal(await state(c.intake), "needs_review");
+  await set(c.intake, "on");
+  assert.equal((await c.read(c.intake)).output.text, "Name: [REDACTED]. Born [REDACTED].");
+  await set(c.intake, "off");
+  assert.ok((await c.read(c.intake)).refuse);
+  await set(c.intake, "redact");
+  assert.equal((await c.read(c.intake)).output.text, "Name: [REDACTED]. Born [REDACTED].");
+  // an agent's own change is no review either
+  await c.w.call(c.ctx, "files.review", { fileId: c.intake });
+  await c.w.call(c.w.ctxFor({ kind: "agent", id: "agt_intake", actingFor: "usr_ilian" }), "files.write", {
+    fileId: c.intake,
+    content: { text: "Name: Elena Rivera. Born 03/14/1986. Marco Diaz too." },
+  });
+  assert.doesNotMatch(JSON.stringify(await c.read(c.intake)), /Marco/);
+  c.w.done();
+});
+
+test("a waiting file that a person moves to a folder with another setting still waits", async () => {
+  const c = await reviewedIntake();
+  await c.w.write(c.intake, "Name: Elena Rivera. Born 03/14/1986. Witness Dana Wolfe.");
+  const open = (await c.w.call(c.ctx, "files.get", { fileId: c.open })).file.folderId;
+  await c.w.call(c.ctx, "files.move", { fileId: c.intake, toFolderId: open });
+  assert.equal((await c.w.call(c.ctx, "files.agent_access.get", { target: { type: "file", id: c.intake } })).value, "on");
+  assert.equal((await c.read(c.intake)).output.text, "Name: [REDACTED]. Born [REDACTED].");
+  c.w.done();
+});
+
+test("a file never reviewed, with a part hidden, whose text changed: made Available it still waits, also after somebody looked at it", async () => {
+  const next = "Patient Elena Rivera. MRN 00-4471882. Witness Dana Wolfe.";
+  const between: ((c: Awaited<ReturnType<typeof reviewedIntake>>) => Promise<unknown>)[] = [
+    async () => undefined,
+    (c) => c.w.call(c.ctx, "files.marks.list", { fileId: c.er }),
+    (c) => c.read(c.er),
+    (c) => hide(c, c.er, "Patient"),
+  ];
+  for (const [i, look] of between.entries())
+    for (const move of [false, true]) {
+      const c = await reviewedIntake();
+      await hide(c, c.er, "Elena Rivera");
+      await c.w.write(c.er, next);
+      await look(c);
+      assert.equal((await c.read(c.er)).refuse?.details.reason, "needs_review", "in the Redacted folder nobody reviewed it");
+      if (move) await c.w.call(c.ctx, "files.move", { fileId: c.er, toFolderId: c.root });
+      else await c.w.call(c.ctx, "files.agent_access.set", { target: { type: "file", id: c.er }, value: "on" });
+      const r = await c.read(c.er);
+      assert.match(r.output?.text ?? "", /\[REDACTED\]\. MRN 00-4471882\.$/, `case ${i}, moved: ${move}`);
+      c.w.done();
+    }
+});
+
+test("Mark reviewed is for the text the person saw: a newer one is refused and keeps waiting", async () => {
+  const c = await reviewedIntake();
+  await c.w.write(c.intake, "Name: Elena Rivera. Born 03/14/1986. Harmless.");
+  const seen = (await c.w.call(c.ctx, "files.marks.list", { fileId: c.intake })).version;
+  await c.w.write(c.intake, "Name: Elena Rivera. Born 03/14/1986. Witness Dana Wolfe.");
+  await assert.rejects(
+    c.w.call(c.ctx, "files.review", { fileId: c.intake, version: seen }),
+    (e: Obj) => e.error?.code === "validation.version_conflict",
+  );
+  assert.equal((await c.read(c.intake)).output.text, "Name: [REDACTED]. Born [REDACTED].");
+  await c.w.call(c.ctx, "files.review", { fileId: c.intake, version: seen + 1 });
+  assert.match((await c.read(c.intake)).output.text, /Dana Wolfe/);
+  c.w.done();
+});
+
+test("a copy keeps the hidden parts, and a copy of a waiting file waits too", async () => {
+  const c = await reviewedIntake();
+  const copy = async (name: string): Promise<string> =>
+    (await c.w.call(c.ctx, "files.copy", { fileId: c.intake, toFolderId: c.root, name })).file.fileId;
+  const fine = await copy("reviewed copy.txt");
+  assert.equal((await c.read(fine)).output.text, "Name: [REDACTED]. Born [REDACTED].");
+  assert.match((await readRaw(c.w, fine)).text, /Elena Rivera/, "a person reads all of it");
+  await c.w.write(c.intake, "Name: Elena Rivera. Born 03/14/1986. Witness Dana Wolfe.");
+  for (const off of [false, true]) {
+    if (off) await c.w.call(c.ctx, "files.agent_access.set", { target: { type: "file", id: c.intake }, value: "off" });
+    const id = await copy(`waiting copy ${off}.txt`);
+    assert.equal((await c.read(id)).refuse?.details.reason, "needs_review", `source not available: ${off}`);
+    await c.w.call(c.ctx, "files.review", { fileId: id, version: 1 });
+    assert.equal((await c.read(id)).output.text, "Name: [REDACTED]. Born [REDACTED]. Witness Dana Wolfe.");
+  }
+  const plain = (await c.w.call(c.ctx, "files.copy", { fileId: c.open, toFolderId: c.root, name: "plain.txt" })).file.fileId;
+  assert.match((await c.read(plain)).output.text, /Elena Rivera is a client/, "nothing hidden, nothing kept back");
+  c.w.done();
+});
+
+test("a copy of a changed file nobody opened since waits, whichever setting the file has", async () => {
+  for (const value of ["on", "off"]) {
+    const c = await reviewedIntake();
+    await hide(c, c.open, "Elena Rivera");
+    await c.w.call(c.ctx, "files.agent_access.set", { target: { type: "file", id: c.open }, value });
+    await c.w.write(c.open, "Elena Rivera is a client. So is Dana Wolfe.");
+    const { fileId } = (await c.w.call(c.ctx, "files.copy", { fileId: c.open, toFolderId: c.root, name: "copy.txt" })).file;
+    assert.equal((await c.read(fileId)).refuse?.details.reason, "needs_review", value);
+    c.w.done();
+  }
+});
+
+test("the only hidden part shown and hidden again before anybody looked: the changed text still waits", async () => {
+  const c = await reviewedIntake();
+  const { mark } = await hide(c, c.open, "Elena Rivera");
+  await c.w.write(c.open, "Elena Rivera is a client. So is Dana Wolfe.");
+  await c.w.call(c.ctx, "files.marks.remove", { markId: mark.markId });
+  await hide(c, c.open, "Elena Rivera");
+  assert.equal((await c.read(c.open)).output.text, "Nothing secret here. [REDACTED] is a client.");
+  c.w.done();
+});
+
+test("an agent that read the kept version cannot write it over the newer text", async () => {
+  const c = await reviewedIntake();
+  const text = "Name: Elena Rivera. Born 03/14/1986. A person added this.";
+  await c.w.write(c.intake, text);
+  const { version } = (await c.read(c.intake)).output;
+  const write = (input: Obj) => gate(c.w, "files.write", { fileId: c.intake, content: { text: "x" }, ...input }, {}, AGENT, "before");
+  // the newest number too: Vyre fills it in for an agent that asked for the details of the file, or that comes back in a later chat, and it never saw that text
+  for (const input of [{}, { baseVersion: version }, { baseVersion: version + 1 }])
+    assert.equal((await write(input)).refuse?.code, "validation.version_conflict", JSON.stringify(input));
+  await c.w.call(c.w.ctxFor({ kind: "agent", id: AGENT.principal.id, actingFor: "usr_ilian" }), "files.rename", {
+    fileId: c.intake,
+    name: "renamed.txt",
+  });
+  assert.ok((await write({})).refuse, "a rename does not make the text an own text of an agent");
+  await c.w.call(c.ctx, "files.review", { fileId: c.intake, version: version + 1 });
+  assert.equal((await write({})).refuse, undefined, "nothing waits any more");
+  c.w.done();
+});
+
+test("an agent goes on writing a waiting file while the newest text is its own, and stops when somebody else wrote since", async () => {
+  const c = await reviewedIntake();
+  const agent = c.w.ctxFor({ kind: "agent", id: AGENT.principal.id, actingFor: "usr_ilian" });
+  await c.w.call(agent, "files.write", { fileId: c.intake, content: { text: "Name: Elena Rivera. Born 03/14/1986. From the agent." } });
+  const write = (who: Obj) => gate(c.w, "files.write", { fileId: c.intake, content: { text: "x" } }, {}, who as never, "before");
+  assert.equal((await write(AGENT)).refuse, undefined, "its own text");
+  assert.ok((await write({ ...AGENT, principal: { kind: "agent", id: "agt_two" } })).refuse, "another agent never saw it");
+  await c.w.write(c.intake, "Name: Elena Rivera. Born 03/14/1986. A person added this.");
+  assert.ok((await write(AGENT)).refuse, "a person wrote since");
+  await c.w.call(agent, "files.write", { fileId: c.intake, content: { text: "Name: Elena Rivera. Born 03/14/1986. The agent again." } });
+  assert.ok((await write(AGENT)).refuse, "its own newest text does not hide what a person wrote before it");
+  await c.w.call(c.ctx, "files.review", { fileId: c.intake });
+  assert.equal((await write(AGENT)).refuse, undefined, "a person reviewed it all");
+  c.w.done();
+});
+
+test("a person adds a row to a waiting table and the agent adds one: the agent cannot replace the whole table", async () => {
+  const c = await reviewedIntake();
+  const sheet = await c.w.file(c.root, "clients.csv", "Name,Paid\nElena Rivera,no\n", "text/csv");
+  await hide(c, sheet, "Elena Rivera");
+  await c.w.call(c.ctx, "files.review", { fileId: sheet });
+  const agent = c.w.ctxFor({ kind: "agent", id: AGENT.principal.id, actingFor: "usr_ilian" });
+  const over = () => gate(c.w, "files.write", { fileId: sheet, content: { text: "x" } }, {}, AGENT, "before");
+  const add = (ctx: typeof agent, name: string) =>
+    c.w.call(ctx, "sheets.append_rows", { fileId: sheet, rows: [{ Name: name, Paid: "no" }] });
+  await add(agent, "Total");
+  assert.equal((await over()).refuse, undefined, "only the agent changed it");
+  await add(c.ctx, "Dana Wolfe");
+  await add(agent, "Total again");
+  assert.equal((await over()).refuse?.code, "validation.version_conflict");
+  c.w.done();
+});
+
+test("a waiting file with nothing hidden in it: a folder with it is not handed to an engine, and its earlier version is not brought back", async () => {
+  const c = await reviewedIntake();
+  await c.w.call(c.ctx, "files.review", { fileId: c.er });
+  await c.w.write(c.er, "Patient Elena Rivera. Witness Dana Wolfe.");
+  assert.equal((await c.read(c.er)).output.text, "Patient Elena Rivera. MRN 00-4471882.");
+  const sub = await c.w.folder(c.root, "Open folder");
+  await c.w.call(c.ctx, "files.move", { fileId: c.er, toFolderId: sub });
+  const handed = await gate(c.w, "mounts.engine_folders", {}, { folders: [{ folderId: sub, path: "/x" }] });
+  assert.deepEqual(handed.output.folders, []);
+  const back = await gate(c.w, "files.restore_version", { fileId: c.er, versionId: await c.versionId(c.er, 1) }, {}, AGENT, "before");
+  assert.equal(back.refuse?.details.reason, "redacted_earlier_version");
+  c.w.done();
+});
+
+test("the kept version shows a highlight whose place is no longer known on every same word, not on a wrong one", async () => {
+  const c = await reviewedIntake();
+  const target = { type: "file", id: c.open };
+  await c.w.write(c.open, "A client. Elena Rivera is a client.");
+  await c.w.call(c.ctx, "files.marks.add", { target, kind: "highlight", shape: "span", text: "client", occurrence: 1 });
+  await c.w.write(c.open, "The client list. A client. Elena Rivera is a client.");
+  await hide(c, c.open, "Elena Rivera");
+  await c.w.write(c.open, "The client list. A client. Elena Rivera is a client. So is Dana Wolfe.");
+  assert.equal((await c.read(c.open)).output.text, "The ==client== list. A ==client==. [REDACTED] is a ==client==.");
   c.w.done();
 });

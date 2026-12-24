@@ -7,6 +7,8 @@
 // DECISION: a number that is not in this Space, or was released, refuses the hook (validation.not_found); Twilio then plays its own error rather than ringing a stranger.
 // DECISION: texts with pictures are stored without them: the pictures live behind Twilio's address and need its credentials, which only the twilio module holds.
 // DECISION: a call that could not ring anyone and was not sent to voicemail is `missed` at once; one sent to voicemail stays `voicemail` until the recording arrives or the caller hangs up.
+import { chargeTool, priceMicros } from "../../../lib/tool-prices.ts";
+import { isSystemCall } from "../../../lib/trust.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
 import {
   codeOf,
@@ -362,6 +364,19 @@ async function applyCall(
         ...(durationSec !== undefined ? { durationSec } : {}),
         announce: true,
       });
+      // an outbound call that ran is billed by the minute (a started minute counts): recorded once, here, because a call already finished returns above (lib/tool-prices.ts)
+      // only the provider's verified callback (the Twilio hook, a call of the server) says how long a call ran: a person who may edit calls cannot make a charge by naming a duration
+      if (!inbound && durationSec !== undefined && durationSec > 0 && isSystemCall(ctx as Parameters<typeof isSystemCall>[0])) {
+        // the chat that placed the call (kept by telephony.dial), so the charge lands on its project; the Twilio call SID makes a repeated callback record once
+        const placed = getState(ctx, `callthread:${str(row, "id")}`);
+        await chargeTool(
+          { call: (cap, i) => ctx.call(cap, i), ...(placed ? { thread: placed } : {}), log: (ctx as { log?: { warn(m: string, a?: Record<string, unknown>): void } }).log },
+          "twilio",
+          priceMicros("twilio_voice", Math.ceil(durationSec / 60)),
+          true,
+          sid,
+        );
+      }
     } else {
       finishCall(ctx, row, { state: "missed", durationSec: 0, announce: true });
     }

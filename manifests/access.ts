@@ -25,6 +25,7 @@ import {
   ok,
   pageIn,
   pageOut,
+  principalId,
   principalRef,
   resourceRef,
   resourceType,
@@ -32,7 +33,7 @@ import {
 } from "./_common.ts";
 
 const V = { level: "view" } as const;
-const pid = t.str({ pattern: "^(usr|agt|act|svc)_[a-z0-9]+$", examples: ["usr_a1b2c3"] });
+const pid = principalId;
 const section = t.enm("personal", "shared", "space", "starred", "following");
 const via = t.enm("owner", "grant", "folder", "space");
 
@@ -44,6 +45,8 @@ const conditions = t.obj({
   expiresAt: t.opt(t.ts()),
   export: t.opt(t.bool()),
   reshare: t.opt(t.bool()),
+  // narrowing (DESIGN-threads-data H1): on a grant whose resource is a child thing, the grant gives nobody access; whoever reaches the thing through a grant above must also be in `only`
+  narrower: t.opt(t.obj({ only: t.arr(pid) })),
 });
 const audience = t.enm("space", "added", "me");
 // permission exceptions (owner, 3 Nov 2026): a person or group differs from their role; handlers/exceptions.ts
@@ -292,7 +295,15 @@ export default defineManifest({
       subject: ["entity", "/resource/id"],
     }),
     ev("access.requested", "Someone asked for access to a resource", {
-      p: { requestId: t.id("arq"), resource: resourceRef, level, requester: t.str(), taskId: id.task },
+      p: {
+        requestId: t.id("arq"),
+        resource: resourceRef,
+        level,
+        requester: t.str(),
+        taskId: id.task,
+        threadId: t.opt(id.thread),
+        agentId: t.opt(id.agent),
+      },
       subject: ["entity", "/requestId"],
       notify: "access.requested",
       trigger: { title: "Someone asks for access" },
@@ -372,6 +383,13 @@ export default defineManifest({
       },
     ),
 
+    read("access.company_holds", "Whether the whole company holds an agent, yes or no, for a screen that may read no sharing list", {
+      level: "member",
+      in: { agentId: t.str() },
+      out: { holds: t.bool() },
+      label: "check",
+    }),
+
     // ---- roles
     read("access.roles.list", "List roles with their permissions, clearance and holder counts", {
       ...V,
@@ -441,6 +459,7 @@ export default defineManifest({
     }),
     write("access.roles.delete", "Delete a custom role; blocked while anyone holds it", {
       ...V,
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { roleId: id.role },
       out: { deleted: t.bool() },
       perm: "access.manage",
@@ -482,10 +501,11 @@ export default defineManifest({
       emits: ["access.changed"],
       audit: "always",
       tool: "engineer",
-      errors: ["validation.precondition_failed"],
+      errors: ["validation.precondition_failed", "permission.limit"],
     }),
     write("access.roles.unassign", "Take a role away from a person, group or agent", {
       ...V,
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { subject: roleHolderRef, roleId: id.role },
       out: { roles: t.arr(id.role) },
       perm: "access.manage",
@@ -511,6 +531,7 @@ export default defineManifest({
     write("access.groups.create", "Create a group of people and agents", {
       ...V,
       idem: "key",
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { name: t.str(), members: t.opt(t.arr(principalRef)), managers: t.opt(t.arr(principalRef)) },
       out: { group: groupRow },
       perm: "access.manage",
@@ -521,6 +542,7 @@ export default defineManifest({
     }),
     write("access.groups.update", "Rename a group or change its managers", {
       ...V,
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { groupId: id.group, name: t.opt(t.str()), managers: t.opt(t.arr(principalRef)) },
       out: { group: groupRow },
       perm: "access.manage",
@@ -531,6 +553,7 @@ export default defineManifest({
     }),
     write("access.groups.delete", "Delete a group; grants given to it go with it", {
       ...V,
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { groupId: id.group },
       out: { deleted: t.bool() },
       perm: "access.manage",
@@ -548,10 +571,11 @@ export default defineManifest({
       emits: ["access.changed"],
       audit: "always",
       tool: "engineer",
-      errors: ["validation.precondition_failed"],
+      errors: ["validation.precondition_failed", "permission.limit"],
     }),
     write("access.groups.remove_member", "Remove a person or agent from a group", {
       ...V,
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { groupId: id.group, member: principalRef },
       out: { group: groupRow },
       perm: "access.manage",
@@ -604,6 +628,7 @@ export default defineManifest({
       "Remove a permission exception: the person or group goes back to what their role gives",
       {
         ...V,
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: { exceptionId: t.id("exc") },
         out: { removed: t.bool() },
         perm: "access.manage",
@@ -646,6 +671,7 @@ export default defineManifest({
       "Replace the default grants of the Everyone group; the sheet shows who gains what, then applies",
       {
         ...V,
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: { grants: t.arr(t.obj({ resource: resourceRef, level })) },
         out: { groupId: id.group, grants: t.arr(t.obj({ resource: resourceRef, level })) },
         perm: "access.manage",
@@ -679,13 +705,13 @@ export default defineManifest({
               { message: t.opt(t.str()) },
               {
                 description:
-                  'Tell the person: a notification and an Inbox line ("Imran shared Dex with you"), with this optional message',
+                  'Tell the person: a notification and an Inbox line ("Ilian shared Dex with you"), with this optional message',
               },
             ),
           ),
         },
         out: { grant: grantRow },
-        gate: { act: "access", when: "gate.vault_share_by_actor(input)" },
+        gate: { act: "access", when: "access.share_gives(input)" },
         emits: ["grant.created", "access.changed", "folder.shared", "access.shared_with"],
         audit: "always",
         tool: "meta",
@@ -698,7 +724,20 @@ export default defineManifest({
       "A person's press gives a Space Automation use of the mailboxes and numbers its send steps name, inside that person's own access, and takes back what no step names any more",
       {
         ...V,
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: { automationId: id.automation, give: t.arr(resourceRef), keep: t.arr(resourceRef) },
+        out: { granted: t.arr(grantRow), revoked: t.int({ minimum: 0 }), refused: t.arr(resourceRef) },
+        emits: ["grant.created", "grant.revoked", "access.changed"],
+        audit: "always",
+      },
+    ),
+    write(
+      "access.tv_lists",
+      "A person's press gives a TV view of the lists its slides are counted from, inside that person's own access, and takes back the rest",
+      {
+        ...V,
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
+        in: { screenId: t.str({ minLength: 1, maxLength: 60 }), lists: t.arr(t.str()) },
         out: { granted: t.arr(grantRow), revoked: t.int({ minimum: 0 }), refused: t.arr(resourceRef) },
         emits: ["grant.created", "grant.revoked", "access.changed"],
         audit: "always",
@@ -709,6 +748,7 @@ export default defineManifest({
       "System: the join step of an invite that picked an agent; the new member gets the level as the inviter's act, while the inviter could still give it",
       {
         ...V,
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: {
           resource: resourceRef,
           person: id.user,
@@ -724,6 +764,7 @@ export default defineManifest({
     ),
     write("access.unshare", "Remove a grant, or every grant of one source on a resource", {
       ...V,
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: {
         grantId: t.opt(id.grant),
         resource: t.opt(resourceRef),
@@ -766,6 +807,7 @@ export default defineManifest({
       "A person with Manage on an agent says whether other agents in the Space may hand work to it (On unless turned Off)",
       {
         ...V,
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: { agentId: id.agent, on: t.bool() },
         out: { on: t.bool() },
         emits: ["access.changed"],
@@ -807,6 +849,7 @@ export default defineManifest({
       "Choose who a record type or one record is open to: everyone, only people added or only me; a type also says who may export; a record's Files folder can follow its record",
       {
         ...V,
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: {
           resource: resourceRef,
           audience: t.opt(audience),
@@ -832,6 +875,20 @@ export default defineManifest({
         emits: ["grant.created", "grant.revoked", "access.changed"],
         audit: "always",
         errors: ["permission.no_grant"],
+      },
+    ),
+    write(
+      "access.reach_grant",
+      "System: the server lets people into a chat narrowed to some people, or takes them out again; use on one thread only, never called by a person or an agent",
+      {
+        ...V,
+        in: { threadId: id.thread, give: t.opt(t.arr(id.user)), revoke: t.opt(t.arr(id.user)) },
+        out: { given: t.int({ minimum: 0 }), taken: t.int({ minimum: 0 }) },
+        emits: ["grant.created", "grant.revoked", "access.changed"],
+        audit: "always",
+        agent: false,
+        gate: { act: "none", reason: "system only: it gives and takes use on one thread for the people seated in it, nothing else" },
+        errors: ["permission.no_grant", "validation.not_found"],
       },
     ),
     read(
@@ -862,6 +919,16 @@ export default defineManifest({
         in: { principal: principalRef, target: resourceRef },
         out: { clears: t.bool() },
         tool: "meta",
+        errors: ["validation.not_found"],
+      },
+    ),
+    read(
+      "access.client_link",
+      "Whether a link that hands a resource to somebody outside the company may work: its maker still sees it, nothing above it is Confidential or Restricted, and the public link setting allows them. Server only",
+      {
+        ...V,
+        in: { madeBy: t.str(), actingFor: t.opt(t.str()), target: resourceRef },
+        out: { ok: t.bool(), why: t.opt(t.enm("sees", "label", "setting")) },
         errors: ["validation.not_found"],
       },
     ),
@@ -925,7 +992,7 @@ export default defineManifest({
       "Ask the Manage holders of a resource (or the admins, for a permission) for access; one open request per person and resource",
       {
         // Any member may ask for any resource id (space: true binds the Space, not the thing asked for): a link to something you cannot see must still let you ask. The answer is the same whether or not
-        // the resource exists or the asker can view it, and the handler rate-limits each requester across real and made-up ids alike.
+        // the resource exists, a second ask is the same request, and the handler rate-limits each requester across real and made-up ids alike.
         // level 'member' (ruling 69): view on the Space is not needed to ask, any role or grant is, so a guest or temp whose only grant is one folder can still ask for another thing.
         ...V,
         level: "member",
@@ -935,7 +1002,7 @@ export default defineManifest({
         out: { request: requestRow },
         emits: ["access.requested"],
         tool: "meta",
-        errors: ["permission.guest_cannot_request", "validation.duplicate", "rate_limit.exceeded"],
+        errors: ["permission.guest_cannot_request", "rate_limit.exceeded"],
         team: true,
       },
     ),
@@ -1043,6 +1110,7 @@ export default defineManifest({
     }),
     write("access.policies.reset", "Reset a policy to its default", {
       ...V,
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { key: t.str(), scope: t.str({ examples: ["space"] }) },
       out: ok,
       perm: "policy.manage",
@@ -1070,6 +1138,7 @@ export default defineManifest({
       "Set the sensitivity label of a folder, channel, inbox or other container (items inherit unless set)",
       {
         ...V,
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: { resource: resourceRef, label },
         out: ok,
         perm: "policy.manage",
@@ -1114,7 +1183,9 @@ export default defineManifest({
       {
         ...V,
         caller: "anonymous",
-        rate: { n: 20, perSeconds: 60, scope: "space" },
+        // per source (an anonymous caller's principal is a hash of its address), and per token, so one caller cannot use up the Space's redeems and one token cannot be tried from many sources
+        rate: { n: 20, perSeconds: 60, scope: "principal" },
+        rateByInput: { pointer: "/token", n: 5, perSeconds: 60 },
         in: { token: t.str() },
         out: { actorId: id.actor, credential: t.str({ description: "Long-lived actor credential, returned once" }) },
         emits: ["access.changed"],
@@ -1125,6 +1196,7 @@ export default defineManifest({
     ),
     write("access.actors.update", "Change the roles or declared provider of an outside actor", {
       ...V,
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { actorId: id.actor, roleIds: t.opt(t.arr(id.role)), provider: t.opt(t.str()) },
       out: { actor: actorRow },
       perm: "access.manage",
@@ -1135,6 +1207,7 @@ export default defineManifest({
     }),
     write("access.actors.revoke", "Revoke the token of an outside actor in one click", {
       ...V,
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { actorId: id.actor },
       out: ok,
       perm: "access.manage",
@@ -1145,6 +1218,7 @@ export default defineManifest({
     }),
     write("access.actors.set_engineer_mcp", "Allow or stop an outside actor using the Engineer MCP toolset", {
       ...V,
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { actorId: id.actor, enabled: t.bool() },
       out: { actor: actorRow },
       perm: "access.manage",
@@ -1193,6 +1267,7 @@ export default defineManifest({
     }),
     write("access.reviews.decide", "Keep a grant or remove it in one click", {
       ...V,
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { reviewId: t.id("rvw"), grantId: id.grant, decision: t.enm("keep", "remove") },
       out: ok,
       perm: "access.manage",
@@ -1237,6 +1312,7 @@ export default defineManifest({
       offline: "queue",
     }),
     write("folders.move", "Move a folder under another folder, or to the top", {
+      gate: { act: "authority", scope: "access", when: "files.move_widens(input)" },
       in: { folderId: id.folder, parentId: t.nullable(id.folder) },
       out: { folder: folderRow },
       on: ["folder", "/folderId"],
@@ -1256,6 +1332,7 @@ export default defineManifest({
       offline: "queue",
     }),
     write("folders.place", "Put an item in a folder; a shared folder shares it, nothing is copied", {
+      gate: { act: "authority", scope: "access", when: "folders.place_widens(input)" },
       ...V,
       in: { resource: resourceRef, folderId: id.folder },
       out: ok,

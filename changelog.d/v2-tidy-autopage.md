@@ -1,0 +1,5 @@
+- An automation page shows its real steps and its last five runs. Changing steps and reading a run open the old page.
+- Every window now has a More button for what the new screens cannot do yet. Each line opens the old page for that job, with Back to Vyre 2.0.
+- An automation row now says when planned times passed without a run, and how often it failed in a row.
+- On a phone, screens now have More, the same list as on a computer, and Back from those pages returns to where you were.
+- Members are no longer offered to delete or export records, or to change columns.

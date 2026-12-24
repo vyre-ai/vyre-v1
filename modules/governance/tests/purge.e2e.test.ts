@@ -394,3 +394,13 @@ test("holds keep data out of an age purge: held files and threads are passed by 
     "logs have a hold of their own in the logs module",
   );
 });
+
+test("the copy made before an upgrade is never the backup that stays and never one that goes", async () => {
+  const s = stores();
+  s.backups.clear();
+  s.backups.set("bkp_preup_pre_upgrade_format_1_to_2", { at: NOW - 1 * DAY, verified: false });
+  s.backups.set("bkp_only0001", { at: NOW - 50 * DAY, verified: false });
+  const out = await purgeKind(world(s), "backups", NOW + DAY, "d");
+  assert.deepEqual(out, { kind: "backups", status: "purged", removed: 0 }, "the one real backup is the one that stays, though the copy is newer");
+  assert.deepEqual([...s.backups.keys()].sort(), ["bkp_only0001", "bkp_preup_pre_upgrade_format_1_to_2"]);
+});

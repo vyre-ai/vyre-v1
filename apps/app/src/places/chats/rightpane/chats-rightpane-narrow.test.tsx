@@ -137,7 +137,7 @@ test("the routine page offers Run Now beside Change by Asking", () => {
 test("Delegate lists the Space's people from the shared picker, without the current owner", () => {
   const out = routineView(createSample(), "r3", "delegate");
   assert.ok(has(out, ">Give this routine to<"));
-  assert.ok(has(out, 'data-testid="row-delegate-usr_imran"') && has(out, ">Imran Ibarra<"));
+  assert.ok(has(out, 'data-testid="row-delegate-usr_ilian"') && has(out, ">Ilian Ibarra<"));
   assert.ok(has(out, 'data-testid="row-delegate-usr_maya"') && has(out, ">Maya Chen<"));
   assert.ok(!has(out, 'data-testid="row-delegate-usr_omar"'), "the owner is not offered");
   assert.ok(has(out, 'data-testid="delegate-cancel"'));
@@ -163,7 +163,7 @@ test("delegating changes the owner, says so, and Undo gives it back", async () =
   const r = routinesNow(s).find((x) => x.routineId === "r3")!;
   assert.equal(await delegateRoutine(d, r, "usr_maya", "Maya Chen"), true);
   assert.equal(routinesNow(s).find((x) => x.routineId === "r3")!.ownerId, "usr_maya");
-  assert.equal(notes.at(-1)?.text, `${r.title} now belongs to Maya Chen`);
+  assert.equal(notes.at(-1)?.text, `${r.title} now belongs to Maya Chen. It is off until they switch it on.`);
   await notes.at(-1)!.undo!();
   assert.equal(routinesNow(s).find((x) => x.routineId === "r3")!.ownerId, "usr_omar");
 });

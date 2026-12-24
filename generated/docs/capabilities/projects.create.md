@@ -54,6 +54,7 @@ type Out = {
   recordId: string;
   channelId: string;
   folderId: string;
+  note?: string;
 };
 ```
 
@@ -97,6 +98,7 @@ type Out = {
   "output": {
     "channelId": "chn_a1b2c3",
     "folderId": "fld_a1b2c3",
+    "note": "example",
     "projectId": "prj_a1b2c3",
     "recordId": "rec_a1b2c3"
   }

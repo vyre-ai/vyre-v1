@@ -178,3 +178,75 @@ test("the desktop shell's own CSP lets its artifact viewer frame a Space's addre
   );
   assert.ok(!/frame-src[^;]*\*(?:\s|;|$)/.test(csp.replace(/:\*/g, "")), "no bare wildcard");
 });
+
+test("a guest's huddle page keeps its own origin, for the microphone, and nothing else is let through: no popups, forms or downloads; every other public page stays sandboxed without it", async () => {
+  const hits: string[] = [];
+  const route = createPublicPathRoute({
+    forms: () => null,
+    origin: () => null,
+    huddle: () => ({
+      handle(_req, res, token) {
+        hits.push(token);
+        res.writeHead(200, { "content-security-policy": "default-src 'none'" });
+        res.end("page");
+      },
+    }),
+    sign: () => ({
+      handle(_req, res) {
+        res.writeHead(200);
+        res.end("sign");
+      },
+    }),
+  });
+  const server = http.createServer((req, res) => void route.handle(req, res));
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    const h = await fetch(`${base}/p/huddle/${"A".repeat(43)}/`);
+    const csp = String(h.headers.get("content-security-policy"));
+    assert.ok(/sandbox allow-scripts allow-same-origin(,|$)/.test(csp), csp);
+    assert.ok(!/allow-popups|allow-forms|allow-downloads/.test(csp), csp);
+    assert.ok(csp.includes("default-src 'none'"), "its own policy is kept beside the sandbox");
+    const s = await fetch(`${base}/p/sign/${"B".repeat(43)}/`);
+    const scsp = String(s.headers.get("content-security-policy"));
+    assert.ok(scsp.includes(PUBLIC_SANDBOX) && !scsp.includes("allow-same-origin"), scsp);
+    assert.deepEqual(hits, ["A".repeat(43)]);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test("a server reached directly answers the browser's question before a form, upload or booking is sent, and for no other address", async () => {
+  const asked: string[] = [];
+  const route = createPublicPathRoute({
+    forms: () => ({ handle: (req: http.IncomingMessage) => (asked.push(req.url ?? ""), false) }),
+    origin: () => "https://forms.example.com",
+  });
+  const server = http.createServer((req, res) => {
+    if (!route.handle(req, res)) {
+      res.writeHead(599);
+      res.end();
+    }
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    for (const p of ["/p/forms/quote?op=submit", "/p/forms/quote?op=upload", "/p/forms/book/meet?op=create"]) {
+      const r = await fetch(at + p, { method: "OPTIONS", headers: { origin: "null" } });
+      assert.equal(r.status, 204, p);
+      assert.equal(r.headers.get("access-control-allow-origin"), "*", p);
+      assert.equal(r.headers.get("access-control-allow-methods"), "GET, HEAD, POST, OPTIONS", p);
+      assert.equal(r.headers.get("access-control-allow-headers"), "content-type, x-file-name", p);
+      assert.equal(r.headers.get("access-control-allow-credentials"), null, p);
+    }
+    assert.deepEqual(asked, [], "the question itself reaches no form");
+    for (const p of ["/v1/identity/whoami", "/f/submit", "/p/some-site/api"]) {
+      const r = await fetch(at + p, { method: "OPTIONS", headers: { origin: "null" } });
+      assert.equal(r.headers.get("access-control-allow-methods"), null, p);
+    }
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});

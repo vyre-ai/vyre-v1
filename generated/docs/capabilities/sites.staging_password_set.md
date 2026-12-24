@@ -11,7 +11,7 @@ Choose the sealed Vault key protecting staging (shared by its previews)
 | Grant level | edit |
 | Risk | medium |
 | Resource | site (/siteId) |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

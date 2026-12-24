@@ -130,7 +130,7 @@ test("the day is the person's own: in Karachi, the next times of the evening rou
   assert.equal(
     h.calls.find((c) => c.cap === "scheduler.next_times")!.input.tz,
     "UTC",
-    "a routine's cron is saved in UTC (the agent skill says so), so its times are asked in UTC; the person's zone only draws the day",
+    "a routine from 1.0 has no zone and stays on UTC; the person's zone only draws the day",
   );
 });
 
@@ -172,6 +172,23 @@ test("a routine saved at 04:00 UTC reads 09:00 for a person in Karachi, today", 
   );
 });
 
+test("a routine that keeps a zone is asked for on that clock, whatever the zone of the person who looks", async () => {
+  const h = harness();
+  world(h, { tz: "Asia/Karachi" });
+  h.callee("agents.routines.list", (i) => ({
+    routines:
+      i.agentId === intake
+        ? [{ routineId: rtn(1), agentId: intake, title: "Numbers", cron: "0 9 * * *", tz: "America/New_York", prompt: "x", enabled: true }]
+        : [],
+  }));
+  h.callee("scheduler.next_times", (i) => ({ times: i.tz === "America/New_York" ? [Date.UTC(2025, 9, 9, 13, 0)] : [] }));
+  const r = await h.call("home.routines_today", {}, alice);
+  assert.deepEqual(
+    r.routines.map((x: { at: number }) => x.at),
+    [Date.UTC(2025, 9, 9, 13, 0)],
+  );
+});
+
 test("an unreadable time zone setting does not stop Home: UTC is used", async () => {
   const h = harness();
   world(h);
@@ -195,13 +212,67 @@ const steps = (done: string[], dismissed = false) => ({
   ].map(([key, title]) => ({ key, title, done: done.includes(key!) })),
 });
 
+const ai = (h: ReturnType<typeof harness>, providers: unknown[], people: { status: string }[]) => {
+  h.callee("providers.list", () => ({ providers }));
+  h.callee("members.list", () => ({ people }));
+};
+
+test("checklist: AI account first and Invite someone last, each done from what exists", async () => {
+  const h = harness();
+  h.callee("spaces.onboarding.get", () => steps([]));
+  ai(h, [], [{ status: "active" }]);
+  let r = await h.call("home.checklist", {}, alice);
+  assert.deepEqual(
+    r.items.map((i: { key: string; done: boolean }) => `${i.key}:${i.done}`),
+    [
+      "connect_ai_account:false",
+      "photo_and_title:false",
+      "connect_mailbox_and_calendar:false",
+      "meet_assistant:false",
+      "open_first_project:false",
+      "import:false",
+      "invite_someone:false",
+    ],
+  );
+  assert.equal(r.items[0].title, "Connect an AI account");
+  ai(h, [{ scope: "shared" }], [{ status: "active" }, { status: "invited" }]);
+  r = await h.call("home.checklist", {}, alice);
+  assert.equal(r.items[0].done, true, "a key the Space shares counts");
+  assert.equal(r.items.at(-1).done, false, "an invited person is not yet a second person");
+  ai(h, [{ scope: "mine" }], [{ status: "active" }, { status: "active" }]);
+  r = await h.call("home.checklist", {}, alice);
+  assert.equal(r.items[0].done && r.items.at(-1).done, true);
+});
+
+test("checklist: meeting the Assistant and a first project tick by themselves once they have happened", async () => {
+  const h = harness();
+  ai(h, [], []);
+  h.callee("spaces.onboarding.get", () => steps([]));
+  h.callee("agents.list", () => ({ agents: [{ agentId: "agt_mine", ownerId: "usr_a", kind: "assistant" }] }));
+  let talked: { lastMessageAt?: number; agents: { agentId: string }[] }[] = [{ agents: [{ agentId: "agt_mine" }] }, { lastMessageAt: 5, agents: [{ agentId: "agt_other" }] }];
+  let projects: unknown[] = [];
+  h.callee("threads.list", () => ({ threads: talked }));
+  h.callee("projects.list", () => ({ projects }));
+  const done = async () => {
+    const r = await h.call("home.checklist", {}, alice);
+    return r.items.filter((i: { key: string; done: boolean }) => i.done).map((i: { key: string }) => i.key);
+  };
+  assert.deepEqual(await done(), [], "an empty chat and somebody else's agent do not count");
+  talked = [{ lastMessageAt: 7, agents: [{ agentId: "agt_mine" }] }];
+  projects = [{ projectId: "prj_1" }];
+  assert.deepEqual(await done(), ["meet_assistant", "open_first_project"]);
+});
+
 test("checklist: the five steps in the spec's order, visible until all are done or it is dismissed", async () => {
   const h = harness();
+  ai(h, [], []);
   h.callee("spaces.onboarding.get", () => steps(["photo_title", "meet_assistant"]));
   const r = await h.call("home.checklist", {}, alice);
   assert.equal(r.visible, true);
   assert.deepEqual(
-    r.items.map((i: { key: string; done: boolean }) => `${i.key}:${i.done}`),
+    r.items
+      .filter((i: { key: string }) => i.key !== "connect_ai_account" && i.key !== "invite_someone")
+      .map((i: { key: string; done: boolean }) => `${i.key}:${i.done}`),
     [
       "photo_and_title:true",
       "connect_mailbox_and_calendar:false",
@@ -210,6 +281,7 @@ test("checklist: the five steps in the spec's order, visible until all are done 
       "import:false",
     ],
   );
+  ai(h, [{ scope: "mine" }], [{ status: "active" }, { status: "active" }]);
   h.callee("spaces.onboarding.get", () =>
     steps(["photo_title", "connect_mailbox", "meet_assistant", "first_project", "import"]),
   );
@@ -225,12 +297,14 @@ test("dismiss: hides it once and says why; dismissing a hidden checklist says no
     dismissed.push(i);
     return { ok: true };
   });
+  ai(h, [], []);
   h.callee("spaces.onboarding.get", () => steps(["import"]));
   assert.deepEqual(await h.call("home.dismiss_checklist", {}, alice), { ok: true });
   assert.equal(dismissed.length, 1);
   assert.deepEqual(h.allEvents.at(-1)!.payload, { person: alice.id, reason: "dismissed" });
   assert.equal(h.allEvents.at(-1)!.name, "checklist.dismissed");
 
+  ai(h, [{ scope: "mine" }], [{ status: "active" }, { status: "active" }]);
   h.callee("spaces.onboarding.get", () =>
     steps(["photo_title", "connect_mailbox", "meet_assistant", "first_project", "import"]),
   );
@@ -246,4 +320,53 @@ test("dismiss: hides it once and says why; dismissing a hidden checklist says no
 
 test("NOW sits where the tests say it does", () => {
   assert.ok(NOW > MIDNIGHT + 8 * HOUR && NOW < MIDNIGHT + 9 * HOUR);
+});
+
+test("checklist: a Space with no license says so first, to the owner and admins only, and stops saying it once it has one", async () => {
+  const h = harness();
+  h.callee("spaces.onboarding.get", () => steps([]));
+  ai(h, [], [{ status: "active" }]);
+  let state = "none";
+  // whoami answers with role names and permissions, not role ids (host, identity.whoami)
+  let who: { roles: string[]; permissions?: string[] } = { roles: ["Owner"] };
+  h.callee("license.status", () => ({ state }));
+  h.callee("identity.whoami", () => who);
+  h.callee("members.list", () => ({ people: [{ id: "usr_o", name: "Olivia Owner", status: "active", roles: ["rol_owner"] }] }));
+  const items = async () => ((await h.call("home.checklist", {}, alice)) as { items: { key: string; title: string }[] }).items;
+  const keys = async () => (await items()).map((i) => i.key);
+  assert.deepEqual((await keys()).slice(0, 2), ["enter_license", "connect_ai_account"]);
+  who = { roles: ["Admin"] };
+  assert.equal((await keys())[0], "enter_license");
+  who = { roles: ["Builder"], permissions: ["server.update"] };
+  assert.equal((await keys())[0], "enter_license", "the permission decides, whatever the role is called");
+  who = { roles: ["Member"], permissions: [] };
+  assert.ok(!(await keys()).includes("enter_license"), "a member cannot enter a code, so is not asked");
+  assert.deepEqual((await items())[0], { key: "license_other", title: "Olivia Owner can enter the license code. No agent works without one.", done: false, ask: "usr_o", askName: "Olivia Owner" }, "a member reads who can, and can ask them");
+  who = { roles: ["Owner"] };
+  state = "lapsed";
+  assert.equal((await keys())[0], "enter_license");
+  for (const fine of ["active", "grace", "dev"]) {
+    state = fine;
+    assert.ok(!(await keys()).includes("enter_license"), fine);
+  }
+  // the 14 extra days: whoever can renew reads that they are running, in the license's own words
+  state = "grace";
+  const running = "License ended on 1 December. Agents keep working for 6 more days.";
+  h.callee("license.status", () => ({ state, customer: "Fresh Co", notice: running }));
+  assert.deepEqual((await items()).find((i) => i.key === "license_grace"), { key: "license_grace", title: running, done: false });
+  who = { roles: ["Member"], permissions: [] };
+  assert.ok(!(await keys()).includes("license_grace"), "a member has nothing to renew");
+  who = { roles: ["Owner"] };
+  // the 30 days of a company that came from 1.x (no license of its own): one short line with the day
+  const came = "This Space came from Vyre 1. Everything keeps working until 22 January 2027. Enter your license code in Settings, under General, before then to keep agents and automations running.";
+  h.callee("license.status", () => ({ state, notice: came }));
+  assert.equal((await items()).find((i) => i.key === "license_grace")?.title, "Enter your license code by 22 January 2027");
+  h.callee("license.status", () => ({ state }));
+  // somebody who hid the checklist still reads it, alone, until the code is in
+  h.callee("spaces.onboarding.get", () => steps([], true));
+  state = "none";
+  const hidden = (await h.call("home.checklist", {}, alice)) as { visible: boolean; items: { key: string }[] };
+  assert.deepEqual([hidden.visible, hidden.items.map((i) => i.key)], [true, ["enter_license"]]);
+  state = "active";
+  assert.equal(((await h.call("home.checklist", {}, alice)) as { visible: boolean }).visible, false);
 });

@@ -11,7 +11,7 @@ An owner or admin makes a shared provider a Space AI account: what it may pay fo
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (money) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

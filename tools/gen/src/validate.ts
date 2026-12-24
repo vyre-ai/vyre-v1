@@ -9,6 +9,9 @@ import {
 } from "../../../packages/contracts/src/index.ts";
 import type { Loaded } from "./load.ts";
 import { pascal } from "./schema-ts.ts";
+
+/** What a change of authority is about: who may get in (access), what costs money (money), what may run (rules), keys and sign-in (keys), agents and what they are told (agents), what the public sees (public), what is deleted or kept (data), the server itself (system), and code, hooks and MCP servers that will run (code, which no rule frees for an agent). */
+export const AUTHORITY_SCOPES: readonly string[] = ["access", "money", "rules", "keys", "agents", "public", "data", "system", "code"];
 import { ENTITY_RESERVED, RT_RESERVED } from "./ddl.ts";
 
 export interface LaneTable {
@@ -120,6 +123,9 @@ export function validateAll(loaded: Loaded[], table: LaneTable): string[] {
   for (const m of ms) {
     for (const c of m.capabilities ?? []) {
       const k = `${c.name}@${c.v}`;
+      // the chat module owns the names chat.* and threads.*: access.reach_grant lets a call through by the name of the capability that made it, so no other module may declare one
+      if (/^(chat|threads)\./.test(c.name) && m.id !== "chat")
+        err(`[${m.id}] capability ${c.name} uses a name only the chat module may declare (chat.* and threads.*)`);
       dupe("capability", caps, k, m.id);
       caps.set(k, { ...c, module: m.id });
     }
@@ -214,6 +220,10 @@ export function validateAll(loaded: Loaded[], table: LaneTable): string[] {
       if (c.gate.act === "none") {
         if (!c.gate.reason) err(`${w} gate act none needs a reason`);
       } else if (!sets.gateActs.has(c.gate.act)) err(`${w} unknown gate act ${c.gate.act}`);
+      // authority has scopes, so a person can free one kind of change without freeing the rest
+      if (c.gate.act === "authority" && !AUTHORITY_SCOPES.includes(c.gate.scope ?? ""))
+        err(`${w} gate act authority needs a scope: ${AUTHORITY_SCOPES.join(", ")}`);
+      if (c.gate.act !== "authority" && c.gate.scope !== undefined) err(`${w} only gate act authority has a scope`);
     }
     if (c.idempotency === "key" && !(c.input.required ?? []).includes("idempotencyKey"))
       err(`${w} idempotency key but input does not require idempotencyKey`);

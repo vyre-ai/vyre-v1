@@ -4,6 +4,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bootNav } from "./r32-nav-kit.test.ts";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+/** Mail reaches a shared mailbox from a provider, and no live test has one. While `send` runs, the shared boxes count as their maker's own; then they are shared again. The Space runs in its own process, so its file is written. */
+async function mailArrives<T>(dir: string, send: () => Promise<T>): Promise<T> {
+  const db = new DatabaseSync(path.join(dir, "modules.db"), { timeout: 5_000 });
+  const boxes = db.prepare("SELECT id FROM mail_mailbox WHERE kind = 'shared'").all() as { id: string }[];
+  const mark = (kind: "shared" | "personal"): void => {
+    for (const box of boxes) db.prepare("UPDATE mail_mailbox SET kind = ? WHERE id = ?").run(kind, box.id);
+  };
+  mark("personal");
+  try {
+    return await send();
+  } finally {
+    mark("shared");
+    db.close();
+  }
+}
 
 const SCREENS = `[...document.querySelectorAll('[data-testid^="screen-"]')].map((e) => e.getAttribute("data-testid")).join(",")`;
 
@@ -56,19 +74,21 @@ test("phone: #screen=inbox.unmatched opens the Unmatched list, and one tap on a 
         idempotencyKey: "r41-box",
       })
     ).mailbox as { id: string };
-    const ingested = (await api("mail.ingest", {
-      source: "imap",
-      mailboxId: box.id,
-      providerId: "prov-r41",
-      rfcMessageId: "<dana-r41@fox.test>",
-      direction: "in",
-      from: { address: "dana@fox.test", name: "Dana Fox" },
-      to: [{ address: "hello@acme.test" }],
-      subject: "Engagement papers",
-      text: "Please find my papers attached.",
-      receivedAt: Date.now(),
-      idempotencyKey: "r41-ingest",
-    })) as { linked: string };
+    const ingested = (await mailArrives(k.space.dir, () =>
+      api("mail.ingest", {
+        source: "imap",
+        mailboxId: box.id,
+        providerId: "prov-r41",
+        rfcMessageId: "<dana-r41@fox.test>",
+        direction: "in",
+        from: { address: "dana@fox.test", name: "Dana Fox" },
+        to: [{ address: "hello@acme.test" }],
+        subject: "Engagement papers",
+        text: "Please find my papers attached.",
+        receivedAt: Date.now(),
+        idempotencyKey: "r41-ingest",
+      }),
+    )) as { linked: string };
     assert.equal(ingested.linked, "none", "a stranger stays unmatched");
     await page.addInitScript(`(function () {
       window.__sidebarFrames = 0;

@@ -17,7 +17,7 @@ test("replies that name a tool or an id are caught, plain replies are not", () =
     "thr_01a1a3a5",
   ]);
   assert.deepEqual(
-    internalNames("The pricing page lists three plans. I handed in the result and asked Aliza about the last one."),
+    internalNames("The pricing page lists three plans. I handed in the result and asked Alina about the last one."),
     [],
   );
   assert.deepEqual(

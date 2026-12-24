@@ -1,6 +1,6 @@
 # mounts.sheet_tabs
 
-List the tabs of a mounted Google Sheet, with their names and sizes, so every tab can be read and edited
+List a mounted Google Sheet's tabs and sizes
 
 | | |
 |---|---|

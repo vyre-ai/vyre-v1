@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: chat, engine, mcp, memory, notes, runs, terminal.
 
-## Capabilities (114)
+## Capabilities (121)
 
 - [agents.assistant_of](../capabilities/agents.assistant_of.md): A person's own Assistant, for the server's modules that work for them; only the server and the person themself are answered
 - [agents.builtin_skill.get](../capabilities/agents.builtin_skill.get.md): Read one built-in skill by name, the full SKILL.md: Working in Vyre, the focus skill of a place (focus-records, focus-files, focus-automations, focus-vault, focus-inbox, focus-apps, focus-console), agent-loops, agent-computer
@@ -16,17 +16,23 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [agents.delete](../capabilities/agents.delete.md): Move an agent to Trash (its folder and memory follow the folder rules)
 - [agents.delete_for_good](../capabilities/agents.delete_for_good.md): Delete an agent in Trash for good: its memory, its one-to-one chats, its computer, its folder, its access and what it ran are erased; what others built that names it asks them to choose another agent. Not an Assistant
 - [agents.delete_preview](../capabilities/agents.delete_preview.md): What deleting this agent for good would remove, with real counts, and what made by others names it and needs someone
+- [agents.draft](../capabilities/agents.draft.md): Who is joining: a role, a team and first duties drafted from one sentence, with the agents you already have that are close to it. Makes nothing
 - [agents.erased](../capabilities/agents.erased.md): The agents deleted for good, by the name they had, for the places that still show what they said (a chat or channel shows the name with a quiet deleted mark). Never a person's Assistant
+- [agents.exists](../capabilities/agents.exists.md): Whether an id is an agent the whole company holds, yes or no, for a screen that may see none of them
 - [agents.get](../capabilities/agents.get.md): Read one agent: record, status, limits and the effective configuration
 - [agents.guide.get](../capabilities/agents.guide.get.md): The Vyre agent guide (.vyre/guide.md): version and text, rewritten by app updates, loaded into every chat before VYRE.md
 - [agents.instruction.append](../capabilities/agents.instruction.append.md): Make a lesson an instruction: one line added to the agent's AGENT.md under Lessons from corrections, as a new version with an inline Undo; needs Edit on the agent
+- [agents.instruction.list](../capabilities/agents.instruction.list.md): The things a person taught an agent by correcting it, one line each
+- [agents.instruction.remove](../capabilities/agents.instruction.remove.md): Take back one thing an agent was taught: the line leaves AGENT.md as a new version with an inline Undo; needs Edit on the agent
 - [agents.limits.get](../capabilities/agents.limits.get.md): Effective limits of an agent: agent.toml capped by Space caps
+- [agents.line](../capabilities/agents.line.md): An agent and every maker above it, with the money limit on each, for the server that adds up what a family of helpers spends
 - [agents.list](../capabilities/agents.list.md): List agents you are in or that are shared with you (admins may toggle All in the Space)
 - [agents.memory_key.get](../capabilities/agents.memory_key.get.md): The Vault handle that pays for an agent memory upkeep, for the memory module and the nightly job (the server reads it without seeing the agent page)
-- [agents.next](../capabilities/agents.next.md): Take your next job: a mention or a task. It names the chat to work in; what you do afterwards shows there. Nothing waiting answers job null. Only an outside agent has a queue
+- [agents.next](../capabilities/agents.next.md): Take your next job, a mention or a task. It names the chat to work in; what you do shows there. job null: none. wait: up to 45 s for one. Outside agents only
 - [agents.outside.connect](../capabilities/agents.outside.connect.md): System: make the agent an app becomes when a person allows it. Called by mcp.oauth.allow, never by a client
 - [agents.outside.enqueue](../capabilities/agents.outside.enqueue.md): System: a mention or a task for an outside agent waits in its queue until it asks
-- [agents.outside.seen](../capabilities/agents.outside.seen.md): System: an outside agent called a tool: its status follows
+- [agents.outside.give_back](../capabilities/agents.outside.give_back.md): System: an outside agent left before the job it took reached it; it waits again
+- [agents.outside.seen](../capabilities/agents.outside.seen.md): System: an outside agent called a tool, or waits for a job: its status follows
 - [agents.outside.usable](../capabilities/agents.outside.usable.md): May the person asking give this agent work (a task, an automation step, a crew)? An outside agent takes work from its owner only; any other agent needs Can use on it (Can chat with is not enough); a person's Assistant is theirs alone
 - [agents.pause](../capabilities/agents.pause.md): Pause an agent with a reason; the status shows who paused it
 - [agents.pause_person](../capabilities/agents.pause_person.md): Pause every agent of one person, or let them run again. Audited, and the person is told. Answers how many changed, never which
@@ -38,7 +44,7 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [agents.routine.delegate](../capabilities/agents.routine.delegate.md): Hand a routine to another person or agent (a person becomes its owner, an agent runs it); undo (no `to`) hands it back to the previous owner and agent
 - [agents.routine.delete](../capabilities/agents.routine.delete.md): Delete a routine
 - [agents.routine.fire](../capabilities/agents.routine.fire.md): System: a routine's time has come (its wake made the fire): start its Run under its owner with the routine's key, only if the routine still exists, is on, is not paused and still agrees with the fire. Says why when it starts nothing
-- [agents.routine.run_now](../capabilities/agents.routine.run_now.md): Run a routine now. The run starts as the routine owner, never as the caller, so its reach and its "Sent by <agent> on a routine <person> set" line are the owner's
+- [agents.routine.run_now](../capabilities/agents.routine.run_now.md): Run one of your own routines now. The run starts as you, the routine owner, so its reach and its "Sent by <agent> on a routine <person> set" line are the owner's
 - [agents.routine.save](../capabilities/agents.routine.save.md): Create or change a routine, a schedule (cron) or a watcher (kind watch: runs on each new message in a channel); messages it causes carry "Sent by <agent> on a routine <person> set"
 - [agents.routines.list](../capabilities/agents.routines.list.md): Routines of an agent (schedules set by the owner)
 - [agents.set_owner](../capabilities/agents.set_owner.md): Hand an agent to another active person: its home folder and the agent change owner with it and the previous owner keeps nothing on them
@@ -50,6 +56,7 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [agents.suggestion.propose](../capabilities/agents.suggestion.propose.md): Propose a change to AGENT.md as a diff; people without Edit see Suggest to <owner>; personal preferences go to private memory instead
 - [agents.suggestions.list](../capabilities/agents.suggestions.list.md): Open suggestions for an agent: AGENT.md diffs from the agent and template suggestions
 - [agents.summary](../capabilities/agents.summary.md): The agent page strip: chats this week, open tasks, runs today, spend against limit, memory facts, proposed facts, Working on, Linked
+- [agents.team.set](../capabilities/agents.team.set.md): Put an agent on a team, or on none; its face takes the team colour; needs Edit on the agent
 - [agents.template.apply](../capabilities/agents.template.apply.md): Apply the template: adds, never removes or overwrites; changed files become suggestions; widening ones need admin approval; try one agent first
 - [agents.template.get](../capabilities/agents.template.get.md): The Agent template: version, files, and the propagation mode
 - [agents.template.preview](../capabilities/agents.template.preview.md): Preview propagation before applying ("12 agents, 3 folders added, 2 suggestions")
@@ -110,7 +117,7 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [skills.policy.set](../capabilities/skills.policy.set.md): Console: who may add skills that run scripts or start tool servers (everyone, the default, or only admins)
 - [skills.preview](../capabilities/skills.preview.md): Read the skills in a link (a SKILL.md, a GitHub repo or folder, a zip), a dropped folder or a zip, with what each can touch. Nothing is saved
 - [skills.remove](../capabilities/skills.remove.md): Remove a skill from the Space library, or from one agent
-- [skills.save](../capabilities/skills.save.md): Write a skill as its owner (the person, or an agent they own; an agent writes its own) or as an agent given edit: a new skill, or a new version of one. Every save is a version
+- [skills.save](../capabilities/skills.save.md): Write a new skill or a new version, as its owner (a person or their agent; an agent writes its own) or an agent given edit. Every save is a version
 - [skills.set_enabled](../capabilities/skills.set_enabled.md): Turn a Space or agent skill off or on without removing it
 - [skills.share](../capabilities/skills.share.md): Share one of your skills with chosen people in this Space, or with everyone here. Each of them gets a card and decides
 - [skills.shared.decide](../capabilities/skills.shared.decide.md): Add a skill shared with you, so it applies to you and your agents, or say Not now

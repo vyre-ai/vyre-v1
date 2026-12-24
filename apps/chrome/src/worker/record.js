@@ -10,6 +10,7 @@
 
 import { maskedShot } from "./shot.js";
 import { BridgeFailure } from "./protocol.js";
+import { RECORDING } from "../ui/recording.js";
 import { applyEdits, buildSkill, cleanUrl, inputsOf, words } from "./skill.js";
 
 export const MAX_STEPS = 60;
@@ -36,7 +37,7 @@ function hostOf(u) {
 }
 
 /**
- * @param {{ ext: any, bridge: { invoke(c: string, i?: any): Promise<any>, op(o: string, i?: any): Promise<any> }, privacy: { of(tab: any): Promise<any> }, now?: () => number, shot?: typeof maskedShot, sleep?: (ms: number) => Promise<void> }} deps
+ * @param {{ ext: any, bridge: { invoke(c: string, i?: any): Promise<any>, op(o: string, i?: any): Promise<any> }, privacy: { of(tab: any): Promise<any> }, now?: () => number, shot?: typeof maskedShot, on?: boolean, sleep?: (ms: number) => Promise<void> }} deps
  */
 export function createRecorder({
   ext,
@@ -44,6 +45,7 @@ export function createRecorder({
   privacy,
   now = Date.now,
   shot = maskedShot,
+  on = RECORDING,
   sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)),
 }) {
   const area = ext.storage && ext.storage.session ? ext.storage.session : null;
@@ -253,6 +255,7 @@ export function createRecorder({
      * @param {any} tab @param {{ name?: string }} [o]
      */
     async start(tab, o = {}) {
+      if (!on) throw new BridgeFailure("recording_off", "");
       await load();
       if (live) throw new BridgeFailure("not_allowed", "A recording is already running.");
       const may = await privacy.of(tab);

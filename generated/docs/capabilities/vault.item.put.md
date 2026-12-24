@@ -11,7 +11,7 @@ Add an item: a name plus KEY=value fields (a pasted .env or an app template beco
 | Grant level | edit |
 | Risk | medium |
 | Resource | vault_folder (/folderId) |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | sensitive |
@@ -36,6 +36,14 @@ type In = {
   template?: string;
   spaceOnly?: boolean;
   injectIntoDeployments?: boolean;
+  allowedHosts?: Array<string>;
+  allowedPaths?: Array<string>;
+  allowedMethods?: Array<string>;
+  allowedPlaces?: Array<string>;
+  generate?: {
+    length: number;
+    symbols?: boolean;
+  };
   rotateEveryDays?: number;
   idempotencyKey: string;
 };
@@ -56,6 +64,11 @@ type Out = {
     handle: string;
     spaceOnly: boolean;
     injectIntoDeployments: boolean;
+    allowedHosts?: Array<string>;
+    allowedPaths?: Array<string>;
+    allowedMethods?: Array<string>;
+    allowedPlaces?: Array<string>;
+    onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
     lastUsedAt?: number;
@@ -83,6 +96,18 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "allowedHosts": [
+      "example"
+    ],
+    "allowedMethods": [
+      "example"
+    ],
+    "allowedPaths": [
+      "example"
+    ],
+    "allowedPlaces": [
+      "example"
+    ],
     "fields": [
       {
         "key": "api_key",
@@ -91,6 +116,10 @@ type Out = {
       }
     ],
     "folderId": "vfd_a1b2c3",
+    "generate": {
+      "length": 12,
+      "symbols": true
+    },
     "idempotencyKey": "idem_1",
     "injectIntoDeployments": true,
     "kind": "login",
@@ -101,6 +130,18 @@ type Out = {
   },
   "output": {
     "item": {
+      "allowedHosts": [
+        "example"
+      ],
+      "allowedMethods": [
+        "example"
+      ],
+      "allowedPaths": [
+        "example"
+      ],
+      "allowedPlaces": [
+        "example"
+      ],
       "createdAt": 1760000000000,
       "fieldKeys": [
         "api_key"
@@ -114,6 +155,7 @@ type Out = {
       "lastRotatedAt": 1760000000000,
       "lastUsedAt": 1760000000000,
       "name": "example",
+      "onlyFor": "example",
       "owner": "usr_a1b2c3",
       "rotateEveryDays": 1,
       "scope": "mine",

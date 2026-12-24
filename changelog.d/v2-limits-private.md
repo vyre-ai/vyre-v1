@@ -1,0 +1,4 @@
+- An automation no longer posts words an agent took from something that not everyone in the chat may open. A yes from the person the agent works for lets them out.
+- That also holds for an automation of the company. Vyre itself now says who reads an open chat, and when it can not say, the chat counts as closed.
+- A copy an agent makes of an automation keeps what was read for the first one, and what an agent read for one person is not let out by the yes of another.
+- What is made from a template keeps what an agent had read when it wrote the automation, also for templates saved before.

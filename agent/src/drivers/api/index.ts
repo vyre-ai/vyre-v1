@@ -16,7 +16,7 @@ export { custom, local, openai, openrouter, opencodeGo, withV1, xai } from "./op
 export { parseSse, createSseParser } from "./sse.ts";
 export { createPrefixTracker, fingerprint, orderSystem, prefixHash, sortTools } from "./prefix.ts";
 export type { PrefixStats, PrefixTracker } from "./prefix.ts";
-export { COMPACT_AT, compact, extractive, threadMessages } from "./messages.ts";
+export { COMPACT_TRIGGERS, compact, compactTrigger, extractive, threadMessages } from "./messages.ts";
 export { classify, retryAfterMs, scrub } from "./errors.ts";
 export { API_IDS, COMPAT_IDS, PROVIDER_IDS } from "./types.ts";
 export type {

@@ -15,7 +15,7 @@ import { createSitesHost } from "../../../host/src/seams/sites-host.ts";
 import { createSiteHostRoute, inSubnets } from "../../../host/src/routes/site-host.ts";
 import { createSitesRunner } from "../../../host/src/sites-runner/server.ts";
 import { configureRoutes, containerAddress, routeByHost, routeByTicket } from "../handlers/route.ts";
-import { checkPassword, newTicket, SESSION_MS, siteSubnets } from "../handlers/release.ts";
+import { checkPassword, newTicket, SESSION_MS, siteSubnets, spendSigninLink } from "../handlers/release.ts";
 import { handlers } from "../impl.ts";
 
 export const HEAVY = process.env["VYRE_HEAVY_DOCKER"] === "1";
@@ -135,6 +135,7 @@ export function deployWorld(o: { vault?: Record<string, string>; members?: strin
     own: (x) => x === "space.test",
     site: (x) => routeByHost({ db: sdb }, x, DOMAIN),
     ticket: async (id, t) => (await routeByTicket({ db: sdb }, id, t, Date.now()))?.principal ?? null,
+    spendLink: (id, t) => spendSigninLink(sdb, id, t, Date.now()),
     may: (p, s) => p === s.owner || (s.access !== "private" && members.has(p)),
     checkPassword,
     newSession: (id, p) => newTicket(sdb, id, p, SESSION_MS, Date.now()),

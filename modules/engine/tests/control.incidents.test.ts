@@ -15,6 +15,13 @@ import { assertEventsConform, codeOf, contractErrors, harness } from "../fixture
 
 test("an incident goes from open to assigned to resolved, with its notes, and every answer fits the contract", () => {
   const h = harness();
+  const about = { kind: "person_report", title: "About a reply", turnId: "trn_abc123" } as const;
+  assert.throws(() => incidentOpen(h.ctx, about), (e) => codeOf(e) === "validation.not_found", "nobody has that reply, so there is nothing to report");
+  assert.equal(incidentsList(h.ctx, {}).incidents.length, 0);
+  h.ctx.db.run(
+    `INSERT INTO engine_turns (turn_id, thread_id, agent_id, asker, engine, model, placement, state, trace_id, qseq, started_at, tokens_in, tokens_out, cost_micros)
+     VALUES ('trn_abc123', 'thr_a', 'agt_intake', 'usr_a', 'claude', 'm', 'mac', 'done', 'x', 1, 1, 0, 0, 0)`,
+  );
   const opened = incidentOpen(h.ctx, {
     kind: "person_report",
     title: "Intake quoted a fee we do not charge",

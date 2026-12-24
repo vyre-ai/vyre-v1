@@ -43,7 +43,7 @@ export interface SchedulerOptions {
   log?: Logger;
   /**
    * Give each job a stable phase of up to STAGGER_MS after its interval (a hash of its name), so the dozens of jobs added at one moment do not all fall due in the same second at every 10-minute
-   * boundary (one burst held the loop 2.7 s on a Meier-sized Space). Off by default: a test with a fake clock wants nextAt to be exactly now + everyMs.
+   * boundary (one burst held the loop 2.7 s on a Larkin-sized Space). Off by default: a test with a fake clock wants nextAt to be exactly now + everyMs.
    */
   stagger?: boolean;
   /** called after every run; the daemon turns these into log rows */

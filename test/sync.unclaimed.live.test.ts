@@ -34,7 +34,7 @@ test("the Space the firm's is tonight: the Vault never unlocked. What the real V
     const settled = await waitFor(
       async () => {
         await pump(w.d);
-        const p = (await rowsOf(w.d, "person")).find((x) => JSON.stringify(x).includes("Imran"));
+        const p = (await rowsOf(w.d, "person")).find((x) => JSON.stringify(x).includes("Ilian"));
         const st = (await call(w.d, "sync_types.status", { type: "person" })).data;
         return p && ((p.fields["ssn"] as { present?: boolean } | undefined)?.present === true || st.sealedWaiting)
           ? { p, st }
@@ -43,9 +43,9 @@ test("the Space the firm's is tonight: the Vault never unlocked. What the real V
       115_000,
       () => hostLog(w.d),
     );
-    const imran = settled.p;
+    const ilian = settled.p;
     const status = settled.st;
-    outcome["ssnField"] = imran.fields["ssn"] ?? null;
+    outcome["ssnField"] = ilian.fields["ssn"] ?? null;
     outcome["status"] = { state: status.state, sealedWaiting: status.sealedWaiting ?? null };
     outcome["firstWhy"] = (
       (await call(w.d, "sync_types.log", { type: "person" })).data.entries as Array<{ kind: string; summary: string }>
@@ -60,7 +60,7 @@ test("the Space the firm's is tonight: the Vault never unlocked. What the real V
     // does the Vault seal with nobody signed in and no unlock, once the record can be seen? (the pass looks again after 10 seconds)
     const filledAlone = await waitFor(async () => {
       await pump(w.d);
-      const p = (await rowsOf(w.d, "person")).find((x) => JSON.stringify(x).includes("Imran"));
+      const p = (await rowsOf(w.d, "person")).find((x) => JSON.stringify(x).includes("Ilian"));
       return (p?.fields["ssn"] as { present?: boolean } | undefined)?.present === true ? { yes: true } : null;
     }, 50_000).catch(() => ({ yes: false }));
     outcome["sealedWithoutUnlock"] = filledAlone.yes;
@@ -81,7 +81,7 @@ test("the Space the firm's is tonight: the Vault never unlocked. What the real V
       await waitFor(
         async () => {
           await pump(w.d);
-          const p = (await rowsOf(w.d, "person")).find((x) => JSON.stringify(x).includes("Imran"));
+          const p = (await rowsOf(w.d, "person")).find((x) => JSON.stringify(x).includes("Ilian"));
           return (p?.fields["ssn"] as { present?: boolean } | undefined)?.present === true ? true : null;
         },
         115_000,

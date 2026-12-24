@@ -17,6 +17,7 @@ import { createMcpServer } from "../../agent/src/mcp/server.ts";
 import { modePair } from "../../agent/src/tools/local.ts";
 import { recordWork, sessionWorkKey } from "../../agent/src/tools/work-cards.ts";
 import type { McpCaller, McpServer, McpServerDeps } from "../../agent/src/mcp/types.ts";
+import { rulesOf } from "../../agent/src/tools/access.ts";
 import type { Invoke } from "../../host/src/invoke.ts";
 import { handlers as table } from "./handlers/index.ts";
 import { createGuardedFetch } from "../../lib/net-guard.ts";
@@ -31,17 +32,19 @@ import {
   boundServer,
   driverForToken,
   ensure,
-  hasSetup,
   insertSession,
   isLive,
   loadGenerated,
   mintId,
+  keepThread,
+  lastThread,
   outsideCaller,
   sessionBy,
   touchSession,
 } from "./projections.ts";
 import type { Db, Endpoint, McpCtx } from "./projections.ts";
 import { allowTab, refusalPage } from "./allow-page.ts";
+import { noteSetupUse, setupGrantFor } from "./setup-grant.ts";
 import {
   beginAuthorize,
   challenge,
@@ -65,6 +68,8 @@ export interface RuntimeOptions {
   endpoint?: Endpoint | (() => Endpoint);
   /** Are this agent and the person it acts for still active members? Read on every request, so a person removed or suspended ends their agents at once. Unset means no. */
   active?: (agentId: string, person: string) => boolean;
+  /** Does this person still hold the rights to give a setup grant (Owner or Admin)? Read on every call, so a giver who was moved down gives the agent nothing more. Unset: the person's own access is still checked when the call runs. */
+  manages?: (person: string) => boolean;
   /** How a client metadata document is read (tests give their own); default is the guarded fetch that refuses private addresses. */
   clientDocGet?: Parameters<typeof fetchDoc>[1];
   /** The Space's name, for the page a client opens. */
@@ -143,7 +148,7 @@ export async function withChatMode(o: RuntimeOptions, caller: McpCaller): Promis
         ? (setting.output as { row?: { value?: unknown; floor?: unknown } } | null)?.row
         : undefined;
     if (row) caller = { ...caller, localFloor: modePair(row, o.space) };
-    if (mode === "ask" || mode === "auto" || mode === "plan")
+    if (mode === "ask" || mode === "auto" || mode === "plan" || mode === "never")
       return { ...caller, ...facts, mode, planMode: mode === "plan", ...preload };
     if ("preload" in preload || facts.threadKind !== undefined) return { ...caller, ...facts, ...preload };
   } catch {
@@ -176,6 +181,7 @@ const NO_STEP: ReadonlySet<string> = new Set([
   "agents.next",
   "mcp.tool.search",
   "mcp.tool.describe",
+  "mcp.script.run",
   "mcp.tools.list",
   "mcp.toolsets.list",
 ]);
@@ -234,6 +240,11 @@ export function createMcpRuntime(o: RuntimeOptions): McpRuntimeServer {
   const g = loadGenerated();
   const lastSeen = new Map<string, number>();
   const steps = new Map<string, Steps>();
+
+  /** The agents module hears that an outside agent is there. A note that is missed is told again at its next call, not a while later. */
+  const seen = (agentId: string, how: { waiting?: true } = {}): void => {
+    void o.system?.("agents.outside.seen", { agentId, ...how }).catch(() => lastSeen.delete(agentId));
+  };
 
   const flush = (sessionId: string): Promise<void> => {
     const s = steps.get(sessionId);
@@ -334,7 +345,7 @@ export function createMcpRuntime(o: RuntimeOptions): McpRuntimeServer {
         caller.principal.id,
         KEEP_ACTIVITY,
       );
-      void o.system?.("agents.outside.seen", { agentId: caller.principal.id }).catch(() => undefined);
+      seen(caller.principal.id);
     }
     noteStep(caller, tool, outcome, detail);
   }
@@ -346,11 +357,14 @@ export function createMcpRuntime(o: RuntimeOptions): McpRuntimeServer {
     let s = grant.sessionId ? sessionBy(o.db, "session_id", grant.sessionId) : null;
     if (!s || s.closedAt !== undefined) {
       const at = now();
+      // an app that signs in again is still in the chat of its job: without it, it would read every project its person may open
+      const threadId = lastThread(o.db, grant.agentId, grant.person);
       s = {
         sessionId: mintId("ses", at),
         kind: "outside",
         principal: grant.agentId,
         actingFor: grant.person,
+        ...(threadId ? { threadId } : {}),
         name: (clientName ?? grant.clientName).slice(0, 120),
         startedAt: at,
         calls: 0,
@@ -390,12 +404,29 @@ export function createMcpRuntime(o: RuntimeOptions): McpRuntimeServer {
       if ("refused" in r) return null;
       return withChatMode(o, r.caller);
     },
+    // Anything but an answer refuses the request: a limit that cannot be read is not "no limit". An outside agent is read by the server, which may see it; an engine's session as the agent itself,
+    // which is how a private assistant is seen. The daemon always gives `system`; a bare runtime without it has no agents to read.
+    async rulesFor(caller) {
+      type Held = { agent?: Parameters<typeof rulesOf>[0] };
+      const ask = { agentId: caller.principal.id };
+      if (caller.kind === "outside") return o.system ? rulesOf(((await o.system("agents.get", ask)) as Held).agent) : {};
+      const r = await o.invoke("agents.get", ask, {
+        space: o.space,
+        principal: caller.principal,
+        ...(caller.actingFor ? { actingFor: caller.actingFor } : {}),
+        origin: "mcp",
+      });
+      if (r.status !== "ok") throw new Error("the agent's tool limits could not be read");
+      return rulesOf((r.output as Held).agent);
+    },
     async stillValid(caller) {
       const s = sessionBy(o.db, "session_id", caller.sessionId);
       return s !== null && isLive(o.db, s, now());
     },
     onCall(caller, tool, outcome, detail) {
       touchSession(o.db, caller.sessionId, now());
+      // an act that ran under the setup grant goes on the giver's list, named (it never throws: a missing line is not a failed call)
+      noteSetupUse({ db: o.db, now, manages: o.manages, system: o.system }, caller, tool, outcome, detail?.cap);
       // the call is done and on the audit log: a row that cannot be written must not turn its answer into an error
       if (caller.kind === "outside" && detail) {
         try {
@@ -409,10 +440,7 @@ export function createMcpRuntime(o: RuntimeOptions): McpRuntimeServer {
         recordWork(sessionWorkKey(detail.threadId, caller.principal.id), detail.card);
     },
     // the setup grant (owner ruling 3 Nov): read on every call, so taking it back in Settings or the Console counts at the next one
-    setupGrant: (caller) =>
-      caller.kind === "outside" &&
-      caller.actingFor !== undefined &&
-      hasSetup(o.db, caller.principal.id, caller.actingFor),
+    setupGrant: (caller) => setupGrantFor({ db: o.db, now, manages: o.manages }, caller),
     async bindThread(caller, threadId) {
       const read = await withChatMode(o, { ...caller, kind: "driver", threadId });
       return {
@@ -422,6 +450,12 @@ export function createMcpRuntime(o: RuntimeOptions): McpRuntimeServer {
         ...(read.scope ? { scope: read.scope } : {}),
       };
     },
+    // on the line for a job: there, and not working
+    onWaiting: (caller) => seen(caller.principal.id, { waiting: true }),
+    async giveBack(caller, jobId) {
+      await o.system?.("agents.outside.give_back", { agentId: caller.principal.id, jobId });
+    },
+    keepThread: (caller, threadId) => keepThread(o.db, caller.sessionId, threadId),
     onClose(caller) {
       void flush(caller.sessionId);
       o.db.run(
@@ -530,7 +564,7 @@ export function createMcpRuntime(o: RuntimeOptions): McpRuntimeServer {
           return { status: 503, headers: { ...full.headers }, body: full.body };
         }
       }
-      const begun = beginAuthorize(o.db, q, origin, at);
+      const begun = beginAuthorize(o.db, q, origin, at, req.visitor);
       if (begun.kind === "refuse") {
         const page = refusalPage(begun.title, begun.text);
         return { status: 400, headers: { ...page.headers }, body: page.body };
@@ -546,7 +580,7 @@ export function createMcpRuntime(o: RuntimeOptions): McpRuntimeServer {
         origin,
         ...(begun.redirectHost ? { redirectHost: begun.redirectHost } : {}),
         ...(isDocId(begun.client.clientId) ? { clientHost: new URL(begun.client.clientId).host } : {}),
-        ...(o.webApp ? { webApp: o.webApp } : {}),
+        ...(o.webApp === undefined ? {} : { webApp: o.webApp }),
       });
       return { status: 200, headers: { ...page.headers }, body: page.body };
     }
@@ -605,6 +639,14 @@ export const consumers = {
       return [];
     },
   },
+  /** A mention, a task or an answer waits for an outside agent: if it is on the line, it hears now. */
+  "mcp.job_queued": {
+    on: ["agent.job_queued"],
+    run: (_ctx: McpCtx, event: { payload: { agentId?: unknown } }): string[] => {
+      if (typeof event.payload.agentId === "string") boundServer()?.jobQueued(event.payload.agentId);
+      return [];
+    },
+  },
   /** A person answered a call an outside agent was held on. */
   "mcp.hold_answered": {
     on: ["gate.approved", "gate.denied", "gate.expired"],
@@ -638,6 +680,8 @@ export const hostCalls = {
     ["mcp_oauth_grants", "agent_id"],
     ["mcp_activity", "agent_id"],
     ["mcp_setup_grants", "agent_id"],
+    ["mcp_setup_terms", "agent_id"],
+    ["mcp_setup_log", "agent_id"],
     ["mcp_tokens", "actor_id"],
     ["mcp_sessions", "principal"],
   ]),

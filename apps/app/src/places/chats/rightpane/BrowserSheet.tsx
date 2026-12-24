@@ -81,6 +81,7 @@ export function BrowserSheet({
   const maxH = Math.max(160, win.height - (wide ? 190 : 150));
   const width = Math.min(win.width - (wide ? 2 * SHEET_INSET + 32 : 32), maxH * RATIO);
   const bar = barOf(view, name, mine, Date.now() - t0.current, failure, false, false, denied);
+  const setupFor = useSetup(data, bar.action === "setup");
   // while someone else has taken the browser over, nobody but them gets a picture of it (the server refuses it too)
   const live = view.state === "open" || (view.state === "takeover" && mine);
   return (

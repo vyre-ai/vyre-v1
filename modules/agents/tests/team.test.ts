@@ -1,0 +1,102 @@
+// Who an agent is in the team: no two faces alike, one colour per team, what it was taught can be taken back, and a new one is drafted from a sentence without making anything.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { handlers } from "../impl.ts";
+import { codeOf, contractErrors, harness, MAYA } from "../fixtures/harness.ts";
+import type { Harness } from "../fixtures/harness.ts";
+import { recipeOf } from "../../../lib/faces.ts";
+import { closeTo, parseDraft } from "../handlers/team.ts";
+
+interface Agent { agentId: string; face: string; name: string; [field: string]: unknown }
+interface Answer { agent: Agent; agents: Agent[]; drafted: boolean; role: string; similar: Agent[]; [field: string]: unknown }
+const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: unknown) => Promise<unknown>>;
+let n = 0;
+const call = async (hn: Harness, cap: string, input: Record<string, unknown>): Promise<Answer> => {
+  const withKey = cap === "agents.create" ? { idempotencyKey: `t${++n}`, ...input } : input;
+  assert.deepEqual(contractErrors(cap, "in", withKey), [], `${cap}: input`);
+  const out = (await h[cap]!(hn.ctx, withKey)) as Answer;
+  assert.deepEqual(contractErrors(cap, "out", out), [], `${cap}: output`);
+  return out;
+};
+const make = async (hn: Harness, name: string, more: Record<string, unknown> = {}): Promise<Agent> => (await call(hn, "agents.create", { name, ...more })).agent;
+const look = (face: string): string => JSON.stringify(recipeOf(face));
+
+test("no two agents look the same, even when their names would give one face", async () => {
+  const hn = harness();
+  const faces: string[] = [];
+  // enough names that two of them would have shared a face by chance alone
+  for (let i = 0; i < 80; i++) faces.push((await make(hn, `Helper ${i}`)).face);
+  assert.equal(new Set(faces.map(look)).size, 80);
+});
+
+test("agents on one team wear its colour, another team wears another, and moving keeps the shape", async () => {
+  const hn = harness();
+  const a = await make(hn, "Intake", { team: "Coders" });
+  const b = await make(hn, "Reviewer", { team: "coders " });
+  const c = await make(hn, "Writer", { team: "Marketing" });
+  assert.equal(a.team, "Coders");
+  assert.equal(recipeOf(b.face).colour, recipeOf(a.face).colour);
+  assert.notEqual(recipeOf(c.face).colour, recipeOf(a.face).colour);
+  const moved = (await call(hn, "agents.team.set", { agentId: c.agentId, team: "Coders" })).agent;
+  assert.equal(recipeOf(moved.face).colour, recipeOf(a.face).colour);
+  assert.equal(recipeOf(moved.face).shape, recipeOf(c.face).shape);
+  assert.equal(recipeOf(moved.face).feature, recipeOf(c.face).feature);
+  const left = (await call(hn, "agents.team.set", { agentId: c.agentId, team: "" })).agent;
+  assert.equal(left.team, undefined);
+  assert.equal(left.face, moved.face, "leaving a team changes nothing about the look");
+  assert.equal((await call(hn, "agents.get", { agentId: a.agentId })).agent.team, "Coders");
+});
+
+test("a rename does not change the face", async () => {
+  const hn = harness();
+  const a = await make(hn, "Intake");
+  const after = (await call(hn, "agents.update", { agentId: a.agentId, patch: { name: "Front desk" } })).agent;
+  assert.equal(after.face, a.face);
+});
+
+test("what an agent was taught is listed and can be taken back, one line at a time", async () => {
+  const hn = harness();
+  const a = await make(hn, "Intake");
+  await call(hn, "agents.instruction.append", { agentId: a.agentId, line: "Reply in two lines." });
+  await call(hn, "agents.instruction.append", { agentId: a.agentId, line: "Never promise a date." });
+  assert.deepEqual((await call(hn, "agents.instruction.list", { agentId: a.agentId })).lines, ["Reply in two lines.", "Never promise a date."]);
+  const gone = await call(hn, "agents.instruction.remove", { agentId: a.agentId, line: "Reply in two lines." });
+  assert.equal(gone.removed, true);
+  assert.ok(gone.undoVersionId);
+  assert.deepEqual((await call(hn, "agents.instruction.list", { agentId: a.agentId })).lines, ["Never promise a date."]);
+  assert.equal((await call(hn, "agents.instruction.remove", { agentId: a.agentId, line: "not there" })).removed, false);
+});
+
+test("someone who may not edit an agent cannot move it or take lines out", async () => {
+  const hn = harness();
+  const a = await make(hn, "Intake");
+  await call(hn, "agents.instruction.append", { agentId: a.agentId, line: "Reply in two lines." });
+  hn.allowOnly(() => false);
+  const other = hn.person(MAYA);
+  for (const [cap, input] of [
+    ["agents.team.set", { agentId: a.agentId, team: "Coders" }],
+    ["agents.instruction.remove", { agentId: a.agentId, line: "Reply in two lines." }],
+  ] as const)
+    await assert.rejects(() => h[cap]!(other, input), (e) => ["permission.no_grant", "validation.not_found", "permission.not_found"].includes(codeOf(e)), cap);
+});
+
+test("a draft without an AI account uses the sentence, names no one, makes nothing, and points at a close agent", async () => {
+  const hn = harness();
+  await make(hn, "Developer", { role: "Developer who supports the dev team" });
+  const before = (await call(hn, "agents.list", {})).agents.length;
+  const d = await call(hn, "agents.draft", { sentence: "a developer to support the dev team" });
+  assert.equal(d.drafted, false);
+  assert.equal(d.role, "a developer to support the dev team");
+  assert.deepEqual(d.similar.map((s) => s.name), ["Developer"]);
+  assert.equal((await call(hn, "agents.list", {})).agents.length, before);
+});
+
+test("a model answer is read as plain lines, and nothing else in it counts", () => {
+  assert.deepEqual(parseDraft("Sure!\nRole: Fix bugs.\nTeam: Coders\nDoes:\n- Read reports\n- Open a change\nName: Bob"), {
+    role: "Fix bugs.",
+    team: "Coders",
+    instructions: "- Read reports\n- Open a change",
+  });
+  assert.equal(parseDraft("I cannot help with that."), undefined);
+  assert.deepEqual(closeTo("someone to run our channel", [{ agentId: "a", name: "Ledger", role: "Keeps the books" }]), []);
+});

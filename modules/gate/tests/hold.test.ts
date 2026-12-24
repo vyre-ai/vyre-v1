@@ -334,7 +334,7 @@ test("rules: scope checks, never loosening, the defaults list, one event", async
   const all = (await h.call("gate.rules.list", {}, owner)).rules;
   assert.equal(
     all.filter((x: { scope: string }) => x.scope === "space").length,
-    19,
+    20,
     "every act has a Space rule, stored or default",
   );
   assert.equal(all.find((x: { act: string; scope: string }) => x.act === "send" && x.scope === "space").afterHours, 8);
@@ -347,7 +347,7 @@ test("rules: scope checks, never loosening, the defaults list, one event", async
     [bot.id],
   );
   assert.deepEqual((await h.call("gate.rules.list", { scope: "agent", agentId: bot2.id }, owner)).rules, []);
-  assert.equal((await h.call("gate.acts.list", {}, owner)).acts.length, 19); // 20 Nov 2026: deploy (running code with a site's production keys); 19 Nov 2026: admit and access; 16 Nov 2026: agent_erase (delete an agent for good) is the sixteenth
+  assert.equal((await h.call("gate.acts.list", {}, owner)).acts.length, 20); // 18 Dec 2026: authority (what changes who may do what or how much); 20 Nov 2026: deploy (running code with a site's production keys); 19 Nov 2026: admit and access; 16 Nov 2026: agent_erase (delete an agent for good) is the sixteenth
 });
 
 test("the gate settings change the defaults", async () => {
@@ -409,6 +409,7 @@ test("a crash mid-send puts the hold back to held and marks it possibly sent", a
   const t = h.calls.length;
   h.sqlite.prepare("UPDATE gate_holds SET sending_at = ? WHERE id = ?").run(NOW, r.holdId);
   assert.equal(findHold(h.db, r.holdId)!.sendingAt, NOW);
+  h.callee("tasks.held_revise", () => ({ ok: true }));
   const again = await recover(h.ctxFor(null, svc));
   assert.deepEqual(again, [r.holdId]);
   const hold = findHold(h.db, r.holdId)!;
@@ -418,6 +419,10 @@ test("a crash mid-send puts the hold back to held and marks it possibly sent", a
   assert.match(hold.error ?? "", /may have gone out/);
   const note = h.calls.slice(t).find((c) => c.cap === "tasks.working_notes.set")!;
   assert.deepEqual([note.input.taskId, note.input.key], [r.taskId, "possibly_sent"]);
+  const card = h.calls.slice(t).find((c) => c.cap === "tasks.held_revise")!.input;
+  assert.equal(card.taskId, r.taskId);
+  assert.equal(card.payloadHash, hold.payloadHash, "the approval is still bound to the same call");
+  assert.match(card.blocks[0].data.note, /may already have happened/);
   assert.deepEqual(await recover(h.ctxFor(null, svc)), [], "nothing left to recover");
 });
 

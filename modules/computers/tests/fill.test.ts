@@ -312,3 +312,23 @@ test("without a Vault channel a computer wakes as before and gets no fill settin
     setComputersFill(null);
   }
 });
+
+test("an item that names hosts hands them to agentd with the value, so a page on another host is not typed into; one that names none says nothing", async () => {
+  const w = world();
+  w.items["#Stripe.api_key"] = {
+    kind: "value",
+    itemId: "vit_stripe",
+    value: SECRET,
+    spaceOnly: false,
+    injectIntoDeployments: false,
+    allowedHosts: ["dashboard.stripe.com"],
+  } as never;
+  const g = await w.svc.issue({ computerId: "cmp_1", agentId: "agt_1", asker: "usr_dana" });
+  const s = await serve(w.svc);
+  try {
+    const r = await post(s.url, g.fillToken, { handle: "Stripe", field: "api_key", computerId: "cmp_1" });
+    assert.deepEqual(r.json["hosts"], ["dashboard.stripe.com"]);
+  } finally {
+    await s.close();
+  }
+});

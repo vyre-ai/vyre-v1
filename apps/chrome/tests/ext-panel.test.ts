@@ -3,15 +3,16 @@
 // The same parts in a real Chromium with the unpacked extension are in ext-panel.e2e.test.ts.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { RECORDING } from "../src/ui/recording.js";
 import { DEFAULT, allowed, createPrivacy, privacyFor } from "../src/worker/privacy.js";
 import { scaleRects } from "../src/worker/shot.js";
-import { createPanel, outgoing } from "../src/worker/panel.js";
+import { createPanel, heldPush, outgoing } from "../src/worker/panel.js";
 import { MENU, intent } from "../src/worker/menus.js";
 import { createNotes, imageOf } from "../src/worker/notes.js";
 import { ago, applyDelta, chips, groupThreads, modelGroups, modelLabel, suggestions } from "../src/panel/model.js";
 import { BRIDGE_OPS, CAPABILITIES, parseIncoming, request } from "../src/worker/protocol.js";
 import { createStore } from "../src/worker/store.js";
-import { CHROME_CAPABILITIES, KEYED, createChromeApp, gatewayCall, routeOf } from "../../../lib/chrome-app.ts";
+import { CHROME_CAPABILITIES, CHROME_OWN_DECISIONS, KEYED, createChromeApp, gatewayCall, routeOf } from "../../../lib/chrome-app.ts";
 import { routes } from "../../../generated/routes.ts";
 
 function memoryArea() {
@@ -153,6 +154,7 @@ function fakePanelWorld(o: { incognito?: boolean; url?: string; privacy?: any[] 
     },
     async invoke(cap: string, input: any = {}) {
       invokes.push({ cap, input });
+      if (cap === "computers.chrome.held") return { connected: true, cards: [{ id: "hld_ext1", holdId: "hld_1", taskId: "tsk_5", kind: "send" }] };
       if (cap === "engine.models.list")
         return {
           models: [
@@ -342,12 +344,13 @@ test("the right-click items: Save and Ask about the selection or the page, Watch
       "Ask Vyre about this",
       "Ask Vyre about this page",
       "Watch this with Vyre",
-      "Show Vyre how",
+      ...(RECORDING ? ["Show Vyre how"] : []),
     ],
   );
   assert.deepEqual(intent("vyre-save-sel", { selectionText: " hi " }), { do: "clip", selection: "hi" });
   assert.deepEqual(intent("vyre-ask-page", {}), { do: "ask", selection: "" });
   assert.deepEqual(intent("vyre-watch", {}), { do: "panel", view: "watch" });
+  assert.deepEqual(intent("vyre-show", {}), RECORDING ? { do: "panel", view: "show" } : null);
   assert.equal(intent("other", {}), null);
 });
 
@@ -507,8 +510,12 @@ test("the new pushes are understood and checked, and every new call is on the ex
   for (const op of ["chat.ask", "chat.search", "chat.thread", "records.match"]) assert.ok(op in BRIDGE_OPS, op);
   assert.deepEqual(
     Object.keys(CAPABILITIES).sort(),
-    [...CHROME_CAPABILITIES].sort(),
-    "the app allows exactly what the extension may call",
+    [...CHROME_CAPABILITIES, ...CHROME_OWN_DECISIONS].sort(),
+    "the app allows what the extension may call, and the Space's socket the two decisions on its own held sends",
+  );
+  assert.deepEqual(
+    [...CHROME_OWN_DECISIONS],
+    ["tasks.act", "gate.deny"],
   );
   assert.throws(() => request("r1", "invoke", "notes.delete", {}), /may not call/);
 });
@@ -552,7 +559,7 @@ function fakeApp(o: { signedIn?: boolean } = {}) {
               ? [{ id: "usr_me", name: "Me Myself" }]
               : [
                   { id: "usr_noah", name: "Noah" },
-                  { id: "usr_aliza", name: "Aliza" },
+                  { id: "usr_alina", name: "Alina" },
                 ],
         };
       if (cap === "channels.list")
@@ -666,7 +673,7 @@ test("every call runs with the picked Space's own session; with nobody signed in
   await f.app.invoke("notes.clip", { url: "https://a.test" });
   assert.equal(f.calls.at(-1)!.as, "vst_mine", "the clip goes with the picked Space's session");
   await assert.rejects(f.app.op("space.select", { id: "spc_other" }), (e: any) => e.code === "validation.not_found");
-  await assert.rejects(f.app.invoke("records.delete", {}), (e: any) => e.code === "not_allowed");
+  await assert.rejects(f.app.invoke("records.delete", {}), (e: unknown) => (e as { code?: string }).code === "not_allowed");
   const out = fakeApp({ signedIn: false });
   assert.deepEqual(await out.app.op("hello", {}), {
     version: "1",
@@ -703,6 +710,8 @@ test("agents, record matches and app.open", async () => {
     goals: [],
   });
   await assert.rejects(f.app.op("app.open", {}), (e: any) => e.code === "not_available");
+  for (const cap of CHROME_OWN_DECISIONS)
+    await assert.rejects(f.app.invoke(cap, { taskId: "tsk_1", action: "approve" }), (e: { code?: string }) => e.code === "not_allowed", `${cap}: the desktop app's path never decides a send`);
 });
 
 test("the gateway call: the capability's route, the person's bearer session, a key where the route takes one, and the Space's own error codes", async () => {
@@ -766,14 +775,14 @@ test("the pickers: people and channels, and the person's goals with a number, ar
   const pick: any = await f.app.op("people.list", {});
   assert.deepEqual(pick.people, [
     { id: "usr_noah", name: "Noah" },
-    { id: "usr_aliza", name: "Aliza" },
+    { id: "usr_alina", name: "Alina" },
   ]);
   assert.deepEqual(
     pick.channels,
     [{ id: "chn_mkt", threadId: "thr_mkt", name: "marketing" }],
     "an archived channel is not offered",
   );
-  assert.deepEqual(((await f.app.op("people.list", { q: "ali" })) as any).people, [{ id: "usr_aliza", name: "Aliza" }]);
+  assert.deepEqual(((await f.app.op("people.list", { q: "ali" })) as { people: unknown }).people, [{ id: "usr_alina", name: "Alina" }]);
   const goals: any = await f.app.op("goals.pick", {});
   assert.deepEqual(
     goals.goals,
@@ -920,4 +929,25 @@ test("the worker takes over only a real artifact link, opens what the Space gave
   });
   assert.deepEqual(await bad.open({ id: "sit_abc123" }), { handled: false, why: "bad_address" });
   assert.equal(tabs.length, 2);
+});
+
+test("the panel is told of a held card and of its withdrawal, in the words the card has and nothing more", () => {
+  const e = { event: "held", id: "hld_1", kind: "send", why: "The page sends in script.", summary: "Mira's press on a.test is about to send 2 requests", name: "Mira", agent: "agt_mira", space: "spc_a", tab: 7, thread: "thr_x", card: { requests: "POST a.test/cart\nPUT b.test/x (another site)", body: "card=4242" } };
+  assert.deepEqual(heldPush(e), {
+    type: "held",
+    card: { event: "held", id: "hld_1", kind: "send", why: "The page sends in script.", summary: "Mira's press on a.test is about to send 2 requests", name: "Mira", card: { requests: ["POST a.test/cart", "PUT b.test/x (another site)"] } },
+  });
+  assert.equal(JSON.stringify(heldPush(e)).includes("4242"), false);
+  assert.equal(JSON.stringify(heldPush(e)).includes("thr_x"), false);
+  // a press hold has no requests: the card says so by leaving them out
+  assert.equal("card" in (heldPush({ ...e, card: undefined }) as { card: object }).card, false);
+  // once the agent asked to send it: the ids it is decided with, and the structured rows its fingerprint is made from
+  const asked = heldPush({ ...e, rows: [{ method: "POST", host: "a.test", path: "/cart", other: false }, { method: "PUT", host: "b.test", path: "/x", other: true, body: "never" }], taskId: "tsk_1", holdId: "hld_gate1" }) as { card: Record<string, unknown> };
+  assert.equal(asked.card["taskId"], "tsk_1");
+  assert.equal(asked.card["holdId"], "hld_gate1");
+  assert.deepEqual(asked.card["rows"], [{ method: "POST", host: "a.test", path: "/cart", other: false }, { method: "PUT", host: "b.test", path: "/x", other: true }]);
+  assert.equal("taskId" in (heldPush(e) as { card: object }).card, false, "no ids before the agent asked");
+  assert.deepEqual(heldPush({ event: "held_gone", id: "hld_1", why: "decided" }), { type: "held_gone", id: "hld_1" });
+  assert.equal(heldPush({ event: "acted", id: "x" }), null);
+  assert.equal(heldPush({ event: "held" }), null);
 });

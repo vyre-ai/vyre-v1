@@ -111,6 +111,7 @@ export default defineManifest({
         sealFingerprint: t.opt(t.str()),
         signers: t.arr(
           t.obj({
+            index: t.opt(t.int()),
             name: t.str(),
             email: t.opt(t.str()),
             status,
@@ -183,6 +184,7 @@ export default defineManifest({
       tool: "files",
     }),
     write("esign.provider_set", "Choose the default provider; Automations do not change", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { provider },
       out: { ok: t.bool() },
       perm: "connectors.manage",

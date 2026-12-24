@@ -1,0 +1,1 @@
+- Three tests of a server stop wait for the event itself, not for a fixed moment, so a busy machine no longer fails them.

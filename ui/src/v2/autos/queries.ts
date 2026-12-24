@@ -1,0 +1,39 @@
+// Every read of the Automations list, as typed names. The sample provider and the live provider both answer exactly these.
+export interface Auto {
+  id: string;
+  name: string;
+  ownerId: string;
+  status: string;
+  /** what starts it, in words */
+  when: string;
+  /** what it does, in words; "" when its steps say nothing worth telling */
+  does: string;
+  usesAi: boolean;
+  keeper?: string;
+  /** when a schedule starts it in the next 24 hours */
+  next: number[];
+  /** how the last run ended; absent when it never ran */
+  last?: string;
+  /** planned times that passed without a run; count 0: the schedule cannot be read */
+  missed?: { count: number; why: string };
+  failedInRow?: number;
+}
+export interface Keeper {
+  id: string;
+  name: string;
+  face: string;
+  /** a person's own assistant, and whose */
+  assistant: boolean;
+  ownerId: string;
+}
+export interface Actions {
+  /** Your one chat with your assistant. */
+  "autos.main": { in: { agentId: string }; out: { threadId: string } };
+  "autos.say": { in: { threadId: string; text: string; key: string }; out: { ok: boolean } };
+}
+export interface Queries {
+  "autos.list": { in: Record<string, never>; out: { rows: Auto[]; total: number } };
+  "autos.keepers": { in: Record<string, never>; out: { keepers: Keeper[] } };
+  /** The person's own assistant; null when they have none. */
+  "autos.assistant": { in: Record<string, never>; out: { id: string; name: string } | null };
+}

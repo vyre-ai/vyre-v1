@@ -401,6 +401,7 @@ export const I = {
   check: svg('<path d="m5 12 5 5 9-10"/>'),
   chev: svg('<path d="m6 9 6 6 6-6"/>'),
   chevr: svg('<path d="m9 6 6 6-6 6"/>'),
+  onward: svg('<path d="m6 6 6 6-6 6M13 6l6 6-6 6"/>'),
   x: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
   mail: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
   text: svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'),

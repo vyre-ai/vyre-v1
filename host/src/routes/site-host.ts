@@ -6,6 +6,7 @@
 // Access is asked again on every request, so a removed member or an ended share is out at once. The cookie (__vyre_site) and any x-vyre-* header never reach the app; x-vyre-user tells it who
 // is asking on a Space or private site. On a server Caddy asks /__vyre/auth (forward auth) and proxies to the site's container itself, WebSockets included; this route answers 2xx with
 // x-vyre-user to let the visitor in, or the sign-in redirect, password form or refusal Caddy sends back. Where no Caddy is in front, this route proxies the request itself (no WebSockets).
+import { nextPathOf } from "../../../lib/next-path.ts";
 import http from "node:http";
 import { requestTargetOk, safeUrl } from "../safe-url.ts";
 import { clientOf } from "../daemon/proxy-trust.ts";
@@ -24,8 +25,10 @@ export interface SiteHostDeps {
   /** names that are the Space itself: never a site */
   own(host: string): boolean;
   site(host: string): HostSite | null;
-  /** who a ticket (link or cookie) belongs to, if it is good for this site now */
+  /** who a cookie belongs to, if it is good for this site now */
   ticket(siteId: string, token: string): Promise<string | null>;
+  /** who a sign-in link is for, if it is good for this site now; it is used up by asking */
+  spendLink(siteId: string, code: string): Promise<string | null>;
   /** may this person see this site now (an active member for space; the owner or a grant for private) */
   may(principal: string, site: HostSite): boolean;
   checkPassword(given: string, hash: string): Promise<boolean>;
@@ -191,8 +194,6 @@ function withoutOurs(header: string | undefined): string | undefined {
   return kept.length ? kept.join("; ") : undefined;
 }
 
-const safeNext = (raw: string | null): string =>
-  raw && raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/__vyre/") ? raw.slice(0, 2000) : "/";
 const setCookie = (token: string, maxAge: number): string =>
   `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 
@@ -289,7 +290,7 @@ export function createSiteHostRoute(d: SiteHostDeps) {
         }
         if (url.pathname === "/__vyre/signin" && method === "GET") {
           const t = url.searchParams.get("t") ?? "";
-          const who = TOKEN.test(t) ? await d.ticket(site.siteId, t) : null;
+          const who = TOKEN.test(t) ? await d.spendLink(site.siteId, t) : null;
           if (!who || !d.may(who, site)) {
             page(
               res,
@@ -301,7 +302,7 @@ export function createSiteHostRoute(d: SiteHostDeps) {
           }
           const token = await d.newSession(site.siteId, who);
           res.writeHead(302, {
-            location: safeNext(url.searchParams.get("next")),
+            location: nextPathOf(url.searchParams.get("next")),
             "set-cookie": setCookie(token, DAY_S),
             "cache-control": "no-store",
             "content-length": "0",
@@ -330,7 +331,7 @@ export function createSiteHostRoute(d: SiteHostDeps) {
         if (url.pathname === "/__vyre/password" && method === "POST" && site.access === "password") {
           const raw = await body(req, 16 * 1024);
           const form = new URLSearchParams(raw ?? "");
-          const next = safeNext(form.get("next"));
+          const next = nextPathOf(form.get("next"));
           if (!site.passwordHash || !(await d.checkPassword(form.get("password") ?? "", site.passwordHash))) {
             passwordForm(res, site, next, true);
             return;

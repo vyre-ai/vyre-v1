@@ -31,7 +31,7 @@ const ROWS = [
     region: { label: "Guest count" },
     everyMinutes: 30,
     agentId: "agt_ops",
-    tell: ["usr_aliza"],
+    tell: ["usr_alina"],
     tellThreads: ["thr_mkt"],
     goalId: "gol_lab8",
     runsOn: "computer",
@@ -101,7 +101,7 @@ export default function Mount(): ReactNode {
       clock: () => ({ now: NOW }),
       name: (id: string) =>
         (
-          ({ agt_ops: "Ops", agt_scout: "Scout", agt_research: "Research", usr_aliza: "Aliza" }) as Record<
+          ({ agt_ops: "Ops", agt_scout: "Scout", agt_research: "Research", usr_alina: "Alina" }) as Record<
             string,
             string
           >
@@ -116,9 +116,9 @@ export default function Mount(): ReactNode {
                     ROWS[3]!,
                     W({
                       watchId: "wch_5",
-                      title: "Weinberger intake form",
-                      url: "https://weinberger.example/intake",
-                      host: "weinberger.example",
+                      title: "Halloway intake form",
+                      url: "https://halloway.example/intake",
+                      host: "halloway.example",
                       mode: "page",
                       everyMinutes: 60,
                       agentId: "agt_scout",

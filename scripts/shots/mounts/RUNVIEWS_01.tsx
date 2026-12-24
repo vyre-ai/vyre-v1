@@ -25,6 +25,17 @@ const Card = ({ label, children, id }: { label: string; children: ReactNode; id:
   </View>
 );
 
+/** Work in a private chat the person is no longer in: the agent, the cost and Stop. */
+const SHUT = {
+  runId: "run_shut",
+  rootRun: "run_shut",
+  kind: "private",
+  name: "Numa",
+  status: "running" as const,
+  shut: { usdMicros: 420_000 },
+  startedAt: 0,
+};
+
 export default function Mount(): ReactNode {
   const [open, setOpen] = useState(true);
   return (
@@ -48,7 +59,7 @@ export default function Mount(): ReactNode {
           />
         </Card>
         <Card id="rv-activity" label="Everything running or asleep">
-          <ActivityList rows={ACTIVITY} when={when} onOpen={() => undefined} onNudge={() => undefined} />
+          <ActivityList rows={[...ACTIVITY, SHUT]} when={when} onOpen={() => undefined} onNudge={() => undefined} onStop={() => undefined} />
         </Card>
         <Card id="rv-at" label="@name">
           <AtMenu nodes={NODES} query="" index={1} onPick={() => undefined} />

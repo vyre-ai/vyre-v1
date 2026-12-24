@@ -1,6 +1,8 @@
 // Space AI accounts (owner, 3 Nov; north star prototype/vyre-vault.html, #vault,space:team,at:ai-space): the AI keys the Space pays with, any number, each saying what it pays for. A row: the
 // provider's mark, its name, health and a "Used for" line. Its sheet: Team chats (with Who), Automations, Goals, Agents' own work (with Which), and a monthly cap, saved with
 // providers.uses.set (l-vaultfix). Admins change them; everyone else sees them read-only. People's own accounts always come first in their own chats.
+import { whoName } from "../../../../../../lib/who.ts";
+import { nameOr } from "../../chats/names.ts";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -80,7 +82,7 @@ export function SpaceAiAccounts({ mayManage }: { mayManage: boolean }): ReactEle
   useEffect(() => {
     setNames(Object.fromEntries([...groups, ...agents].map((x) => [x.id, x.name])));
   }, [groups, agents]);
-  const nameOf = (id: string): string => names[id] ?? id;
+  const nameOf = (id: string): string => nameOr(names[id], id);
   return (
     <View testID="space-ai-accounts">
       {rows === null ? (
@@ -186,7 +188,7 @@ function UsesSheet({
     );
   };
   const named = (ids: string[], list: Array<{ id: string; name: string }>, all: string): string =>
-    ids.length ? ids.map((id) => list.find((x) => x.id === id)?.name ?? id).join(", ") : all;
+    ids.length ? ids.map((id) => whoName(id, list.find((x) => x.id === id)?.name)).join(", ") : all;
   const save = async (): Promise<void> => {
     const out = usesOf(f);
     if (!out) {

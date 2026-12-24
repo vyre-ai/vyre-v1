@@ -9,7 +9,7 @@ import type { Block, Inline } from "../../../../../../ui/src/stream/markdown.ts"
 import { LinkPiece, preview } from "./attachments.tsx";
 import { resolveExternal } from "./external-ref.ts";
 export { resolveExternal } from "./external-ref.ts";
-import type { ConversationData } from "./model.ts";
+import type { ConversationData } from "./data.tsx";
 
 type Data = Pick<ConversationData, "call" | "nav">;
 

@@ -19,6 +19,7 @@ import { launchChrome } from "./chrome.ts";
 import type { ChromeState } from "./chrome.ts";
 import { fileTools } from "./files.ts";
 import { fillArgs, scrubUsed, setFiller } from "./vault.ts";
+import { pageMayTake } from "./page-hosts.ts";
 import { createFrameHub } from "./frames.ts";
 import { createRecorder } from "./record.ts";
 import { screenTools } from "./screen.ts";
@@ -159,6 +160,25 @@ async function runTool(args: Args): Promise<Args> {
   // Only the tools that type or fill take #Handle.field: a CSS selector such as #main.content in a script is not one.
   const typing = name === "screen_type" || name === "chrome_type" || name === "chrome_fill" || name === "chrome_act";
   const filled = typing ? await fillArgs(a) : { args: a, used: [] };
+  // a value whose item names hosts is typed only into a page on one of them; the desktop (screen_type) has no page to look at, so it takes none of them
+  for (const u of filled.used) {
+    if (!u.hosts || u.hosts.length === 0) continue;
+    let page: string | null = null;
+    if (isChrome) {
+      try {
+        const tabs = (await chrome.tool("chrome_tabs", { action: "list" }, state)) as {
+          tabs?: Array<{ tabId?: string; url?: string; active?: boolean }>;
+        };
+        const want = typeof a["tabId"] === "string" ? a["tabId"] : null;
+        const t = tabs.tabs?.find((x) => (want !== null ? x.tabId === want : x.active === true));
+        page = typeof t?.url === "string" ? t.url : null;
+      } catch {
+        page = null;
+      }
+    }
+    if (!pageMayTake(u.hosts, page))
+      throw badInput(`${u.handle} may only be typed into a page on ${u.hosts.join(", ")}. Nothing was typed.`);
+  }
   state.busy += 1;
   try {
     const raw = await within(ms, name, async () => {
@@ -167,15 +187,18 @@ async function runTool(args: Args): Promise<Args> {
       return filesApi.run(name, filled.args);
     });
     const out = filled.used.length > 0 ? { ...scrubUsed(raw, filled.used), used: filled.used } : raw;
-    state.caption = name.replace(/_/g, " ");
-    recorder.note({ by: byPerson ? "person" : "agent", type: "tool", tool: name });
+    // a question about what an act is (judge.js) is not a step: no caption, no line in the recording, no frame
+    const probe = name === "chrome_judge" || name === "chrome_judge_screen" || name === "screen_app";
+    if (!probe) state.caption = name.replace(/_/g, " ");
+    if (!probe) recorder.note({ by: byPerson ? "person" : "agent", type: "tool", tool: name });
     // The picture after the step is the timeline's frame. A look at the screen is its own picture.
     if (
       name !== "screen_screenshot" &&
       name !== "chrome_screenshot" &&
       !isFiles &&
       name !== "chrome_status" &&
-      name !== "screen_wait"
+      name !== "screen_wait" &&
+      !probe
     ) {
       try {
         return { ...out, frame: (await screenshotPng(screen)).toString("base64") };

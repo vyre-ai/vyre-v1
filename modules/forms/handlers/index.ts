@@ -5,6 +5,7 @@
 
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import type { FieldMode, FormKind } from "../projections.ts";
+import { mustPublishIfLive } from "./publisher.ts";
 import {
   fail,
   fieldsOf,
@@ -123,6 +124,7 @@ async function list(ctx: Ctx, input: unknown) {
 async function update(ctx: Ctx, input: unknown) {
   const o = rec(ctx, input);
   const form = mustForm(ctx, reqStr(ctx, o, "formId"));
+  mustPublishIfLive(ctx, form);
   const sets: [string, unknown][] = [];
   const name = optStr(ctx, o, "name");
   if (name !== undefined) {
@@ -182,6 +184,7 @@ async function update(ctx: Ctx, input: unknown) {
 async function fieldsSet(ctx: Ctx, input: unknown) {
   const o = rec(ctx, input);
   const form = mustForm(ctx, reqStr(ctx, o, "formId"));
+  mustPublishIfLive(ctx, form);
   const fields = o.fields;
   if (!Array.isArray(fields) || fields.length > 200)
     fail(ctx, "validation.bad_input", "The fields are not valid.", { field: "fields" });
@@ -243,6 +246,7 @@ function safeTarget(url: string): boolean {
 async function designSet(ctx: Ctx, input: unknown) {
   const o = rec(ctx, input);
   const form = mustForm(ctx, reqStr(ctx, o, "formId"));
+  mustPublishIfLive(ctx, form);
   const sets: [string, unknown][] = [];
   if (o.theme !== undefined && o.theme !== null) {
     if (!isRec(o.theme)) fail(ctx, "validation.bad_input", "The theme is not valid.", { field: "theme" });
@@ -323,6 +327,8 @@ async function publish(ctx: Ctx, input: unknown) {
   } else if (!fieldsOf(ctx, str(form.id)).some((f) => f.mode === "ask")) {
     fail(ctx, "validation.precondition_failed", "Ask for at least one field before publishing.");
   }
+  if (form.kind === "booking")
+    ctx.db.run("UPDATE forms_booking_page SET published_by = ?, published_name = ? WHERE form_id = ?", ctx.actingFor ?? ctx.principal.id, str(form.name), str(form.id));
   if (form.state !== "published") {
     ctx.db.run("UPDATE forms_form SET state = ?, updated_at = ? WHERE id = ?", "published", ctx.now(), str(form.id));
     ctx.emit("form.published", `form/${str(form.id)}`, { formId: str(form.id), slug: str(form.slug) });

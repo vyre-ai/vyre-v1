@@ -28,10 +28,10 @@ test("a relay Space opened in the browser says the browser will show its sign-in
   try {
     const root = await mount(
       createRoot,
-      <InBrowser space="Meier Law Firm" onAgain={() => undefined} onBack={() => undefined} />,
+      <InBrowser space="Larkin Law Firm" onAgain={() => undefined} onBack={() => undefined} />,
     );
     const text = textOf(find(root, "step-in-browser") as never);
-    assert.match(text, /Meier Law Firm is open in your browser/);
+    assert.match(text, /Larkin Law Firm is open in your browser/);
     assert.match(text, /Sign in there with your username and password/);
     assert.match(text, /It stays in Your Spaces/);
     assert.ok(find(root, "in-browser-again"), "Open again is still there");

@@ -261,7 +261,7 @@ export async function claimedSpace(
   standIn: OpenSession,
   name = "Crew Co",
   extra: Record<string, unknown> = {},
-): Promise<{ d: Daemon; api: Api; owner: string; assistant: string }> {
+): Promise<{ d: Daemon; api: Api; owner: string; assistant: string; token: string; personKey: Uint8Array }> {
   const { makeBundle } = await import("../../client/src/crypto/keys.ts");
   const { holdKeyOnOwnNode } = await import("../../client/src/gateway/local-key.ts");
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-claimed-")));
@@ -328,7 +328,7 @@ export async function claimedSpace(
     const r = await api("agents.assistant_of", { personId: owner });
     return typeof r.agentId === "string" ? (r.agentId as string) : null;
   }, 40_000);
-  return { d, api, owner, assistant };
+  return { d, api, owner, assistant, token, personKey: made.personKey };
 }
 
 /**

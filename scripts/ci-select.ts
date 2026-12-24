@@ -115,7 +115,7 @@ export function selectAffected({ changed, tracked, read }: Input): Selection {
   const readDyn = (f: string): string => {
     const hit = cache.get(f);
     if (hit !== undefined) return hit;
-    const src = read(f);
+    const src = tracked.has(f) ? read(f) : ""; // a deleted file is a node with nothing in it
     let extra = "";
     if (CODE.test(f) && /\bimport\(\s*[`'"]/.test(src)) {
       for (const dir of dynamicDirs(f, src))

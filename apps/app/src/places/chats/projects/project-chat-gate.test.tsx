@@ -1,4 +1,4 @@
-// A project's Chat tab for someone who is not in its chat: calm words, no Retry, no error; a Space admin may join, anyone else is told who adds them.
+// A project's Chat tab for someone who is not in its chat: calm words, no Retry, no error; the owner of the company may join, anyone else is told who adds them.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRoot } from "test-renderer";
@@ -6,7 +6,7 @@ import { installDom, mount, press, find, flush, textOf } from "../../../onboardi
 import { ProjectChatGate } from "./ProjectChatGate.tsx";
 
 const draw = async (
-  admin: boolean,
+  owner: boolean,
   call: (cap: string, input: unknown) => Promise<unknown>,
   onJoined = (): void => undefined,
 ) => {
@@ -14,7 +14,7 @@ const draw = async (
   try {
     const root = await mount(
       createRoot,
-      <ProjectChatGate projectId="prj_1" me="usr_ada" admin={admin} call={call} onJoined={onJoined} />,
+      <ProjectChatGate projectId="prj_1" me="usr_ada" owner={owner} call={call} onJoined={onJoined} />,
     );
     await flush();
     return { root, off };
@@ -30,13 +30,13 @@ test("someone who may not join is told who can add them: one plain line, no Retr
   });
   const t = textOf(find(root, "project-chat-gate"));
   assert.match(t, /You're not in this project's chat/);
-  assert.match(t, /The project's Lead can add you\./);
+  assert.match(t, /Somebody in the chat can add you\./);
   assert.equal(find(root, "project-chat-join"), null);
   assert.ok(!/Retry|Couldn't load/.test(t));
   off();
 });
 
-test("a Space admin outside the chat has Join chat, which makes them a Member of the project and reopens the chat", async () => {
+test("the owner of the company outside the chat has Join chat, which makes them a Member of the project and reopens the chat", async () => {
   const calls: { cap: string; input: unknown }[] = [];
   let joined = 0;
   const { root, off } = await draw(

@@ -11,7 +11,7 @@ Bring a folder back from Trash
 | Grant level | edit |
 | Risk | medium |
 | Resource | folder (/folderId) |
-| Gate | none |
+| Gate | authority (access) when files.folder_back_asks(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

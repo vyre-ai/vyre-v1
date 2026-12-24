@@ -45,6 +45,23 @@ export interface StepRef {
   nodeId: string;
   defHash: string;
   ask?: boolean;
+  /** a person wrote every step and no agent started the Run; absent means no */
+  byPerson?: boolean;
+  /** nobody kept who wrote it, and a person can say on its page that it is theirs */
+  unkept?: boolean;
+  /** the Run filled in part of where this call goes, or what the code was given (gate.grants.take) */
+  filled?: boolean;
+  /** an agent filled in what this step sends: it goes by that agent's own rules */
+  chosen?: { agentId?: string; person?: string; threadId?: string };
+  /** an agent typed in what this step holds, and no person has said yes to it: an address it puts on a record is that agent's choice */
+  wrote?: { agentId?: string; person?: string; threadId?: string };
+  /** what the agents behind this step had read when they chose its words. For the server alone: the Gate, the log and a card never get it (gate-hook.ts) */
+  read?: readonly StepRead[];
+}
+/** What an agent had read in a chat, working for this person, when it filled in or wrote a step. */
+export interface StepRead {
+  person: string;
+  reads: readonly { type: string; id: string | null }[];
 }
 /**
  * asCaller: this call forwards a capability someone else chose (a stored schedule, a template's step), so it runs with that caller's own standing, not as this module's code: the called
@@ -58,6 +75,8 @@ export interface CallOpts {
   gate?: "admin_only";
   step?: StepRef;
   asCaller?: boolean;
+  /** The things the words of this write were made from, such as the rows of a saved list: if any came from outside, so does what is written (kernel law 6). It only labels. */
+  madeFrom?: readonly string[];
 }
 export interface Logger {
   debug(msg: string, attrs?: Record<string, unknown>): void;
@@ -98,8 +117,14 @@ export interface Ctx {
   space: string;
   principal: Principal;
   actingFor?: string;
+  /** The agent that filled in or wrote the automation step this call comes from. The pipeline sets it from the step itself; no caller can. */
+  byAgent?: string;
+  /** What the agents behind that step had read when they chose its words, and no person has said yes to since. Set by the pipeline from the step itself; no caller can. */
+  stepRead?: readonly StepRead[];
   /** Set only on the engine's post of a turn a key of the Space paid for. */
   sharedKey?: boolean;
+  /** Set only on the engine's own post of an agent's turn, never on a call an agent's tool or a person makes. It does not follow nested calls. */
+  enginePost?: boolean;
   trace: TraceContext;
   run?: string;
   thread?: string;
@@ -117,6 +142,8 @@ export interface Ctx {
   forwarded?: boolean;
   /** On a nested call: the capability whose handler made it (the pipeline sets it; a caller cannot). */
   callerCap?: string;
+  /** the module that owns callerCap (set by the pipeline on a nested call, never by a caller) */
+  callerModule?: string;
   device?: string;
   now(): number;
   db: ScopedDb;
@@ -132,6 +159,17 @@ export interface Ctx {
    * open (lib/audience.ts). Answers yes or no only. Present on a booted daemon; a hand-built test ctx may omit it.
    */
   mayAll?(people: readonly string[], action: { perm: string | null; level: Level }, resource: ResourceRef): boolean;
+  /** May every one of these people read this chat now? A chat answers this itself: an open channel gives nobody a grant of their own. */
+  readsChat?(people: readonly string[], chat: ResourceRef): boolean;
+  /** Was this chat always this person's alone, with agents? Nobody else ever a member or an author there, or in a chat it came from. Present on a booted daemon; a hand-built test ctx may omit it. */
+  aloneIn?(person: string, threadId: string): boolean;
+  /**
+   * Every active person of the company, whoever asks: for a check that must hold for all of them. Never an answer to a caller, who may not see everybody. Throws while access is being read again.
+   * Present on a booted daemon; a hand-built test ctx may omit it.
+   */
+  everyone?(): readonly string[];
+  /** Is this principal in the group or role right now (lib/seat.ts)? Being allowed to use a thing is not holding its role. Present on a booted daemon; a hand-built test ctx may omit it. */
+  inSeat?(seat: { kind: "group" | "role"; id: string }, id: string): boolean;
   /**
    * Which fields of one record this person may see, as a test on a field name (the rule `records.get` applies to them), or null when they may not see the record or it is gone, or "later" when the access snapshot does not know the record yet (it waited a bounded while for it: the caller tries again, it does not treat it as not visible). With `deleted` the record is a trashed one (a deletion's event). For a module that hands
    * record values to something that runs for a person without that person's own call (an Automation's trigger). Present on a booted daemon; a hand-built test ctx may omit it.
@@ -150,6 +188,17 @@ export interface Ctx {
     url: string,
     init?: { method?: string; headers?: Record<string, string>; body?: string },
   ) => Promise<{ status: number; text(): Promise<string> }>;
+  /** The calls that began and never said how they ended (their repeat key is started), and freeing one a person has checked. Offered to the Gate module's keys capabilities only. */
+  /** The person who pressed yes on a held call that now runs (the releaser), never the caller it runs as. Set only on the Gate's resume path; absent on any other call. A handler that must refuse an agent without a person's approval reads it. */
+  approvedBy?: string;
+  /** A read made as another caller, served to the gate module only: what a held call points at is read as whoever asked. */
+  readAs?(who: { principal: { kind: string; id: string }; actingFor?: string | undefined }, cap: string, input: unknown): Promise<unknown>;
+  /** The tasks this call would open to somebody who may not open what their words were made from, for the person who is asked. Served to the gate module only. */
+  wordsAlong?(person: string, cap: string, input: unknown): Promise<{ id: string; title: string | null; from: string[] }[]>;
+  keys?: {
+    started(): Promise<Array<{ key: string; principal: string; cap: string; at: number }>>;
+    release(key: string): Promise<boolean>;
+  };
   log: Logger;
   /**
    * Run a capability later as the principal that asks. `as` (a person's id) is for the server's own jobs only: the job then runs as that person, whose right to act is checked when it is

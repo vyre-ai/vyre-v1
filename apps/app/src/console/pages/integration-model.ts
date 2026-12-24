@@ -31,7 +31,6 @@ export function selectedVaultHandles(
     if (!value) continue;
     const allowed = items.some(
       (item) =>
-        item.yourLevel !== "view" &&
         (value === item.handle ||
           item.fieldKeys.some((key) => /^[A-Za-z0-9_]+$/.test(key) && value === item.handle + "." + key)),
     );

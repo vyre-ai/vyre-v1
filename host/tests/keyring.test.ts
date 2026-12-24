@@ -84,18 +84,18 @@ test("after a restart the key reopens for a person still signed in through a pro
     live: (id) => live.has(id),
     reopen: (p) => {
       asked.push(p);
-      return p === "usr_rubab" ? { key: Uint8Array.from(wrap), sessions: ["ses_google"] } : null;
+      return p === "usr_rhoda" ? { key: Uint8Array.from(wrap), sessions: ["ses_google"] } : null;
     },
   });
   assert.equal(ring.get("usr_sara"), null, "no provider session, no wrap: nothing opens");
-  const k = ring.get("usr_rubab");
+  const k = ring.get("usr_rhoda");
   assert.deepEqual(k && [...k], [...wrap]);
-  assert.equal(ring.holds("usr_rubab"), true);
-  ring.get("usr_rubab");
-  assert.deepEqual(asked, ["usr_sara", "usr_rubab"], "opened once, then held");
+  assert.equal(ring.holds("usr_rhoda"), true);
+  ring.get("usr_rhoda");
+  assert.deepEqual(asked, ["usr_sara", "usr_rhoda"], "opened once, then held");
   // her Google session ends: the reopened key goes with it, like any other
   live.delete("ses_google");
-  assert.equal(ring.get("usr_rubab"), null);
+  assert.equal(ring.get("usr_rhoda"), null);
 });
 
 test("Lock (Cmd-L) forgets the key and keeps it forgotten, even for a provider session the wrap could reopen; an unlock or a provider session made after the lock brings it back", () => {

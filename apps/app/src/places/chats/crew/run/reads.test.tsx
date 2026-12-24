@@ -636,3 +636,29 @@ test("the Crew pane being on screen, however it opened, turns the runtime read o
   await flush();
   assert.equal(asked.filter((c) => c.startsWith("runs.")).length, 0, "the pane closed: reading stops");
 });
+
+test("their own work in a private chat they are not in: which agent, what it cost and Stop, nothing to open, and it goes when it is stopped", async () => {
+  const asked: unknown[] = [];
+  let refuse = true;
+  const line = { runId: "run_p", agentId: "agt_n", agentName: "Numa", startedAt: 1, usdMicros: 420_000 };
+  const call = async (cap: string, input: unknown): Promise<unknown> => {
+    if (cap === "runs.activity.list") return { rows: [], inPrivateChats: [line, null, { agentName: "no id" }] };
+    if (cap !== "runs.node.control") return {};
+    asked.push(input);
+    if (refuse) throw new Error("no");
+    return { nodes: [] };
+  };
+  const root = await mount(createRoot, <CrewTabs call={call} threadId="thr_0" helpers={HELP} />);
+  await flush();
+  assert.match(textOf(find(root, "activity-private")), /In private chats[\s\S]*Numa[\s\S]*0\.42[\s\S]*Stop/);
+  assert.equal(find(root, "activity-row-run_p"), null, "nothing to open");
+  await press(find(root, "activity-stop-run_p"));
+  await flush();
+  assert.match(textOf(find(root, "crew-activity-note")), /could not be stopped/);
+  assert.ok(find(root, "activity-stop-run_p"), "still there to press again");
+  refuse = false;
+  await press(find(root, "activity-stop-run_p"));
+  await flush();
+  assert.deepEqual(asked, [{ runId: "run_p", action: "stop" }, { runId: "run_p", action: "stop" }]);
+  assert.equal(find(root, "activity-private"), null);
+});

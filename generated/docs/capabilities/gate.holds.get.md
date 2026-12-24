@@ -35,7 +35,8 @@ type In = {
 type Out = {
   hold: {
     id: string;
-    act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+    heldId?: string;
+    act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
     capName: string;
     taskId: string;
     runId?: string;
@@ -82,6 +83,7 @@ type Out = {
       "capName": "mail.send",
       "createdAt": 1760000000000,
       "expiresAt": 1760000000000,
+      "heldId": "example",
       "id": "hld_a1b2c3",
       "payloadHash": "example",
       "principal": {

@@ -8,6 +8,7 @@ import { AutomationsDataProvider } from "../canvas/data.tsx";
 import type { AutomationsData } from "../canvas/data.tsx";
 import { createSampleAutomations, harbor, northwind } from "../sidebar/sample.ts";
 import { FirstPage } from "./FirstPage.tsx";
+import { ListHead } from "../sidebar/AutomationsSidebarSlot.tsx";
 import { ShellRuntimeProvider } from "../../../shell/providers/runtime.tsx";
 import { sampleRuntime } from "../../../shell/providers/misc-test-runtime.tsx";
 import AutomationsPlace from "../../../shell/providers/automations.tsx";
@@ -215,4 +216,39 @@ test("a paused Automation's card says the reason its builder head says, and offe
   const card = textOf(find(root, "fp-fix-aut_lead")?.parent ?? root);
   assert.ok(card.includes("Needs the Twilio key"), card);
   assert.equal(find(root, "fp-run-aut_lead"), null, "no See the run for a pause with its own reason");
+});
+
+const REFUSED = "This Space has no Vyre license yet. Tasks, projects, agents and automations start once an owner or admin adds one.";
+const refusing = (): AutomationsData => {
+  const { data } = wired();
+  return {
+    ...data,
+    call: async (cap, input) => {
+      if (cap === "automations.create") throw new Error(REFUSED);
+      return data.call(cap, input);
+    },
+  };
+};
+
+test("New automation that the server refuses says why, on the empty first page", async () => {
+  const root = await page(refusing());
+  await flush();
+  assert.ok(find(root, "first-page-empty"));
+  await press(find(root, "fp-new"));
+  await flush();
+  assert.equal(textOf(find(root, "fp-note")), REFUSED);
+});
+
+test("New automation that the server refuses says why, in the sidebar; Automations reads as the current page when it is", async () => {
+  const root = await mount(
+    createRoot,
+    <AutomationsDataProvider value={refusing()}>
+      <ListHead atHome />
+    </AutomationsDataProvider>,
+  );
+  await flush();
+  assert.equal(find(root, "automations-home")?.props["aria-current"], "page");
+  await press(find(root, "al-new"));
+  await flush();
+  assert.equal(textOf(find(root, "al-note")), REFUSED);
 });

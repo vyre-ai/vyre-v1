@@ -115,6 +115,7 @@ function sleepJob(): { t: Tally; note: string } {
   const model = "claude-sonnet-5-5";
   // the person's turn, then 40 minutes of waiting
   const startConvo = 3000;
+  // with `sleep` the job is the two calls the real mechanism makes: the turn that starts the command and waits (runs.wait_for with a note), and the wake turn (modules/runs/tests/engine.waits.process.test.ts, modules/terminal/tests/line-watch.test.ts)
   if (F.has("sleep")) {
     call(t, model, SYSTEM + TOOLS + startConvo, SYSTEM + TOOLS, 0, 200); // starts the job and sleeps: zero tokens while asleep
     // wake: a new turn in the same chat (the park is the existing wait_for; an exit or a log line is an event it waits on)

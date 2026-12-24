@@ -21,6 +21,7 @@ import {
 } from "./engine.ts";
 import { stepIo } from "./step-io.ts";
 import {
+  askAboutNode,
   nodeFind,
   budgetSet,
   nodeLabel,
@@ -48,9 +49,11 @@ import { previewUndo, undo } from "./undo.ts";
 import { erase, purge } from "./purge.ts";
 import { compare, rerun, saveAsAgent } from "./rerun.ts";
 import { toolHandlers as opsTool } from "./ops-tool.ts";
+import { asksChats } from "../chat-door.ts";
+import type { RunsCtx } from "../projections.ts";
 import { agentsOfRun, withReversals } from "../../../lib/reversal.ts";
 
-const base = {
+const own = {
   "runs.activity.list": activityList,
   "runs.board.answer": boardAnswerCap,
   "runs.budget.set": budgetSet,
@@ -101,6 +104,21 @@ const base = {
   "runs.undo": undo,
   "runs.wait_for": waitFor,
 };
+
+type Handler = (ctx: RunsCtx, input: never) => Promise<unknown>;
+/** Every call that names a run asks the chat of that run first, so the handler can judge it (chat-door.ts). */
+function withChats<T extends Record<string, Handler>>(all: T): T {
+  const asks =
+    (h: Handler): Handler =>
+    async (ctx, input) => {
+      if (!asksChats(ctx)) return h(ctx, input);
+      for (const v of Object.values((input ?? {}) as Record<string, unknown>).flat())
+        if (typeof v === "string" && v.startsWith("run_")) await askAboutNode(ctx, v);
+      return h(ctx, input);
+    };
+  return Object.fromEntries(Object.entries(all).map(([name, h]) => [name, asks(h)])) as T;
+}
+const base = withChats(own);
 
 /** A person undoing what an agent's Run changed teaches that agent (lib/reversal.ts, memory.corrections.record): the agents that made the Run's writes, and the chat the Run came from. */
 export const handlers = withReversals(base, {

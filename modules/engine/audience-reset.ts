@@ -20,9 +20,9 @@ function ensure(db: Db): void {
   ready.add(db);
 }
 
-/** An audience as one comparable string: the Space, or its people sorted. */
+/** An audience as one comparable string: the Space, or its people sorted, with the project it is open to. */
 export const audienceMark = (a: Audience): string =>
-  a.space ? "space" : JSON.stringify([...new Set(a.people)].sort());
+  a.space ? "space" : JSON.stringify([...new Set(a.people)].sort()) + (a.project !== undefined ? ` ${a.project}` : "");
 
 /** Record the audience a session of this chat, agent and person opens under. True when it differs from the last one recorded (a first sight is not a change). */
 export function audienceChanged(

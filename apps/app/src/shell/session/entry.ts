@@ -1,4 +1,5 @@
 import { bareSpaceName, normalizeSpaceAddress } from "../../join/logic.ts";
+import { onV2Entry } from "../../v2/path.ts";
 import type { DesktopRoute } from "./desktop.ts";
 import { probeDirectSpace } from "./caps.ts";
 import { SHELL_PLACES } from "../places.ts";
@@ -38,20 +39,22 @@ export function entryTarget(raw: string): EntryTarget | null {
     return { kind: "signin", address, link: url.href };
   // an address copied from the browser while in the Space: the page it was on is not part of where the Space is
   if (ownPage(url.pathname)) return { kind: "signin", address };
-  const invite = /^\/join\/([A-Z0-9]{4}-[A-Z0-9]{4})\/?$/.exec(url.pathname);
+  const invite = /^\/join\/([A-Za-z0-9]{4}-[A-Za-z0-9]{4})\/?$/.exec(url.pathname);
   if (invite) {
     const fingerprint = new URLSearchParams(url.hash.slice(1)).get("fp");
     return fingerprint && /^[a-f0-9]{8,128}$/i.test(fingerprint) && !url.search
-      ? { kind: "join", address, code: invite[1]!, fingerprint }
+      ? { kind: "join", address, code: invite[1]!.toUpperCase(), fingerprint }
       : null;
   }
   // a phone address's invite keeps its code in the fragment (/join#c=<code>&k=<the invite's key>&fp=), which never reaches the relay
   if (/^\/join\/?$/.test(url.pathname) && !url.search) {
     const h = new URLSearchParams(url.hash.slice(1));
+    // m=request is the ask-to-join link: it has a page of its own (join/RequestAccess.tsx) and is no invite
+    if (h.get("m") === "request") return null;
     const code = h.get("c"),
       fingerprint = h.get("fp");
-    return code && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code) && fingerprint && /^[a-f0-9]{8,128}$/i.test(fingerprint)
-      ? { kind: "join", address, code, fingerprint, link: url.href }
+    return code && /^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$/.test(code) && fingerprint && /^[a-f0-9]{8,128}$/i.test(fingerprint)
+      ? { kind: "join", address, code: code.toUpperCase(), fingerprint, link: url.href }
       : null;
   }
   if (/^\/claim\/[A-Za-z0-9_-]{16,256}$/.test(url.pathname) && new URLSearchParams(url.hash.slice(1)).has("s"))
@@ -83,7 +86,7 @@ export function consumeBrowserInvite(
   const p = browser.location?.pathname ?? "";
   if (p === "/join" || p.startsWith("/join/")) {
     cameByInvite = true;
-    browser.history?.replaceState(null, "", "/chat");
+    browser.history?.replaceState(null, "", onV2Entry() ? "/v2" : "/chat");
   }
 }
 

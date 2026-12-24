@@ -1,5 +1,8 @@
 // Where the number of a goal comes from. Each reader asks the module that owns the data, through a capability, and answers a number or the honest reason it has none.
+// Every reader asks as the goal's owner, or the agent that started it for them (host.ts), never through ctx.call: that would lend the reader the rights of whoever set the read off.
 // Nothing here believes an agent: a report from the lead never moves the number. The owner's own number (manual) and a checklist live on the goal and change only by the owner's press or a finished task.
+import { ownerRead, startedBy } from "./host.ts";
+import type { OwnerRead } from "./host.ts";
 import type { Goal, GoalsCtx, Source } from "./projections.ts";
 
 export interface Reading {
@@ -39,9 +42,9 @@ export function numberAt(value: unknown, path: string | undefined): number | und
   return undefined;
 }
 
-async function readRecords(ctx: GoalsCtx, s: Source): Promise<Reading> {
+async function readRecords(read: OwnerRead, s: Source): Promise<Reading> {
   if (!s.type) return { ok: false, error: "the source names no record type" };
-  const out = (await ctx.call!("records.counts", {
+  const out = (await read("records.counts", {
     type: s.type,
     ...(s.filter !== undefined ? { filter: s.filter } : {}),
   })) as { count?: unknown };
@@ -49,23 +52,49 @@ async function readRecords(ctx: GoalsCtx, s: Source): Promise<Reading> {
     ? { ok: true, value: out.count }
     : { ok: false, error: `${s.type} gave no count` };
 }
-async function readConnection(ctx: GoalsCtx, s: Source): Promise<Reading> {
+type Named = { known?: boolean; value?: number; why?: string; ask?: string; version?: number };
+const askNumber = async (read: OwnerRead, s: Source): Promise<Named | undefined> =>
+  (await read("numbers.value", { name: s.number })) as Named | undefined;
+/** A shared number is changed by admins, not by the goal's owner, and the goal reads it as the owner. So the owner agrees to one version of what it means, here. */
+export async function agreeNumber(ctx: GoalsCtx, g: Goal): Promise<void> {
+  delete g.sourceVersion;
+  const s = g.finish.kind === "number" ? g.finish.source : undefined;
+  const read = ownerRead(ctx, g);
+  if (s?.kind !== "number" || !s.number || !read) return;
+  // one that cannot be asked is not agreed to: every reading says so until the owner saves the finish line again
+  const out = await askNumber(read, s).catch((e: unknown): Named => ({ known: false, why: why(e) }));
+  if (out?.version !== undefined) g.sourceVersion = out.version;
+}
+async function readNumber(read: OwnerRead, g: Goal, s: Source): Promise<Reading> {
+  if (!s.number) return { ok: false, error: "the source names no number" };
+  const out = await askNumber(read, s);
+  if (out?.version !== undefined && out.version !== g.sourceVersion)
+    return {
+      ok: false,
+      error: `what "${s.number}" means is new to this goal; its owner opens it and saves the finish line to accept it`,
+    };
+  return out?.known === true && typeof out.value === "number"
+    ? { ok: true, value: out.value }
+    : { ok: false, error: out?.why ?? out?.ask ?? `${s.number} is not known` };
+}
+async function readConnection(read: OwnerRead, s: Source, key: string): Promise<Reading> {
   if (!s.connector || !s.connectionId || !s.action)
     return { ok: false, error: "the source needs a connector, a connection and a read action" };
-  const out = (await ctx.call!("connectors.read", {
+  const out = (await read("connectors.read", {
     key: s.connector,
     action: s.action,
     connectionId: s.connectionId,
     input: s.input ?? {},
+    idempotencyKey: key,
   })) as { output?: unknown };
   const v = numberAt(out?.output, s.path);
   return v === undefined
     ? { ok: false, error: `no number at "${s.path ?? ""}" in what ${s.connector} answered` }
     : { ok: true, value: v };
 }
-async function readMcp(ctx: GoalsCtx, g: Goal, s: Source): Promise<Reading> {
+async function readMcp(read: OwnerRead, g: Goal, s: Source): Promise<Reading> {
   if (!s.server || !s.tool) return { ok: false, error: "the source needs an MCP server and tool" };
-  const out = (await ctx.call!("engine.mcp.read", {
+  const out = (await read("engine.mcp.read", {
     agentId: g.leadAgentId,
     server: s.server,
     tool: s.tool,
@@ -77,26 +106,42 @@ async function readMcp(ctx: GoalsCtx, g: Goal, s: Source): Promise<Reading> {
     numberAt(out?.text, undefined);
   return v === undefined ? { ok: false, error: `no number in what ${s.tool} answered` } : { ok: true, value: v };
 }
-async function readAutomation(ctx: GoalsCtx, s: Source): Promise<Reading> {
+/** What an automation answered: the result of the last step that succeeded in its newest successful run. A test run is another kind and never counts. */
+async function readAutomation(read: OwnerRead, s: Source): Promise<Reading> {
   if (!s.automationId) return { ok: false, error: "the source names no automation" };
-  const list = (await ctx.call!("runs.list", { automationId: s.automationId, status: ["succeeded"], limit: 1 })) as {
-    runs?: Array<{ runId?: string; id?: string; output?: unknown }>;
-  };
-  const run = list?.runs?.[0];
-  if (!run) return { ok: false, error: "the automation has no successful run yet" };
-  let output = run.output;
-  if (output === undefined)
-    output = ((await ctx.call!("runs.get", { runId: run.runId ?? run.id })) as { run?: { output?: unknown } })?.run
-      ?.output;
-  const v = numberAt(output, s.path);
+  const list = (await read("runs.list", {
+    scope: "subject",
+    subject: { type: "automation", id: s.automationId },
+    kinds: ["automation"],
+    statuses: ["succeeded"],
+    limit: 1,
+  })) as { runs?: Array<{ id: string }> };
+  const runId = list?.runs?.[0]?.id;
+  if (!runId) return { ok: false, error: "the automation has no successful run you can see yet" };
+  let last: string | undefined;
+  let cursor: string | undefined;
+  do {
+    const page = (await read("runs.steps", { runId, limit: 500, ...(cursor ? { cursor } : {}) })) as {
+      steps?: Array<{ step: string; state: string }>;
+      next?: string | null;
+    };
+    last = page.steps?.filter((x) => x.state === "succeeded").at(-1)?.step ?? last;
+    cursor = page.next ?? undefined;
+  } while (cursor);
+  if (!last) return { ok: false, error: "no step of the automation's last run gave a result" };
+  const io = (await read("runs.step_io", { runId, step: last })) as { output?: unknown; truncated?: boolean };
+  // a result that was cut comes back as text: a number found in half of it would be a guess
+  if (io.truncated && typeof io.output === "string")
+    return { ok: false, error: "the automation's result is too long to read a number from" };
+  const v = numberAt(io.output, s.path);
   return v === undefined
-    ? { ok: false, error: `no number at "${s.path ?? ""}" in the automation's output` }
+    ? { ok: false, error: `no number at "${s.path ?? ""}" in what the automation's last step gave` }
     : { ok: true, value: v };
 }
 
-async function readWatch(ctx: GoalsCtx, g: Goal, s: Source): Promise<Reading> {
+async function readWatch(read: OwnerRead, s: Source): Promise<Reading> {
   if (!s.watchId) return { ok: false, error: "the source names no watch" };
-  const out = (await ctx.call!("automations.watches.list", { watchId: s.watchId, person: g.owner })) as {
+  const out = (await read("automations.watches.list", { watchId: s.watchId })) as {
     watches?: Array<{ state?: string; value?: string; changes?: number; error?: string }>;
   };
   const w = out?.watches?.[0];
@@ -121,23 +166,53 @@ export async function readSource(ctx: GoalsCtx, g: Goal): Promise<Reading> {
     return g.value === undefined
       ? { ok: false, error: "waiting for the owner to set the number" }
       : { ok: true, value: g.value };
-  if (!ctx.call) return { ok: false, error: "the source cannot be reached from here" };
+  const agent = startedBy(g);
+  if (sendsOut(s) && g.sourceBy !== g.owner)
+    return {
+      ok: false,
+      error: "only the owner can choose a connected app or an outside tool, and they have not chosen this one themselves",
+    };
+  if (g.sourceBy !== g.owner && !agent)
+    return {
+      ok: false,
+      error: "the owner has not agreed yet to what this goal counts; they open it and save its finish line",
+    };
+  const read = ownerRead(ctx, g);
+  if (!read) return { ok: false, error: "the source cannot be reached from here" };
   try {
-    if (s.kind === "records") return await readRecords(ctx, s);
-    if (s.kind === "connection") return await readConnection(ctx, s);
-    if (s.kind === "mcp") return await readMcp(ctx, g, s);
-    if (s.kind === "automation") return await readAutomation(ctx, s);
-    if (s.kind === "watch") return await readWatch(ctx, g, s);
+    if (s.kind === "records") return await readRecords(read, s);
+    if (s.kind === "number") return await readNumber(read, g, s);
+    if (s.kind === "connection") return await readConnection(read, s, `goal-read:${g.id}:${ctx.now()}`); // a key of its own for each read, or an old number would come back
+    if (s.kind === "mcp") return await readMcp(read, g, s);
+    if (s.kind === "automation") return await readAutomation(read, s);
+    if (s.kind === "watch") return await readWatch(read, s);
     return { ok: false, error: `unknown source ${String((s as { kind: unknown }).kind)}` };
   } catch (e) {
-    return { ok: false, error: why(e) };
+    return {
+      ok: false,
+      error: agent
+        ? `the agent that started this goal could not read it (${why(e)}); to count it with the owner's access, ask the owner to open the goal and save its finish line`
+        : why(e),
+    };
   }
 }
+
+/** Whether reading this source sends its own text to somebody outside, with a key the one who wrote the text may not have: a connected app (the Space's) or an outside tool (the lead's). */
+export const sendsOut = (s: Source | undefined): boolean => s?.kind === "connection" || s?.kind === "mcp";
+/** The source as somebody else than the owner hands it in: Vyre writes its name, so the owner never agrees to a name that hides what is read. */
+export const namedByVyre = (s: Source): Source => {
+  const { label: _theirs, ...rest } = s;
+  return { ...rest, label: sourceWords(rest) };
+};
+/** Whether two sources read the same thing: the name they show does not count. */
+export const readsSame = (a: Source | undefined, b: Source | undefined): boolean =>
+  JSON.stringify({ ...a, label: undefined }) === JSON.stringify({ ...b, label: undefined });
 
 /** The source in words, for the brief, the card and the activity line. */
 export function sourceWords(s: Source | undefined): string {
   if (!s) return "no source";
   if (s.label) return s.label;
+  if (s.kind === "number") return s.number ?? "a number";
   if (s.kind === "records") return `the count of ${s.type ?? "records"}`;
   if (s.kind === "connection") return `${s.connector ?? "a connection"} (${s.action ?? "read"})`;
   if (s.kind === "mcp") return `${s.server ?? "an MCP server"} ${s.tool ?? ""}`.trim();

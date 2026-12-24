@@ -30,8 +30,9 @@ export { budgetRaise } from "./budget.ts";
 export * from "./handlers/alerts.ts";
 
 // The executor (P-L6_24): a Run that was started is driven, and driven again when a wait ends.
-import { get, resume, steps, stop } from "./handlers/engine.ts";
+import { get, resume, steps, stop, wake } from "./handlers/engine.ts";
 import { driveFromEvent, driveRun, interruptedIds, setRunsHost, SWEEP_EVERY_MS, sweep } from "./handlers/executor.ts";
+import { shutToMe, sightByMe } from "./private-work.ts";
 import type { SeamSetters } from "../../host/src/seams/index.ts";
 export { setRunsHost };
 export type { RunsHost, ResolvedRun } from "./handlers/executor.ts";
@@ -40,6 +41,12 @@ export const consumers = {
     on: ["automation.run_started", "run.resumed"],
     run: (ctx: Parameters<typeof driveFromEvent>[0], event: Parameters<typeof driveFromEvent>[1]) =>
       driveFromEvent(ctx, event),
+  },
+  /** "Pause all AI" was lifted: the Runs that met it go on. */
+  "runs.ai_resumed": {
+    on: ["spend.resumed"],
+    run: (ctx: Parameters<typeof wake>[0], event: { name: string; payload?: unknown }) =>
+      wake(ctx, { type: event.name, payload: event.payload }),
   },
 };
 import { NODE_SWEEP_MS, nodeSweep } from "./handlers/node.ts";
@@ -56,6 +63,9 @@ export const hostCalls = {
   "runs.steps": (ctx: Parameters<typeof steps>[0], i: { runId: string; limit?: number }) => steps(ctx, i),
   "runs.stop": (ctx: Parameters<typeof stop>[0], i: { runId: string; reason?: string }) => stop(ctx, i),
   "runs.resume": (ctx: Parameters<typeof resume>[0], i: { runId: string; reason?: string }) => resume(ctx, i),
+  /** Asked as the caller, not as the server. */
+  "runs.sight": (ctx: Parameters<typeof sightByMe>[0], i: Parameters<typeof sightByMe>[1]) => sightByMe(ctx, i),
+  "runs.shut_to_me": (ctx: Parameters<typeof shutToMe>[0], i: { runId: string }) => shutToMe(ctx, i.runId),
 };
 /** Where the host registers its half at boot (ruling 31). */
 export const hostSeams: SeamSetters = { setRunsHost };

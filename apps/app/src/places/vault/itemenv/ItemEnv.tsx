@@ -290,15 +290,25 @@ export function ItemEnv({
   };
 
   // Share: the one Access sheet. A Mine item is yours alone, so it says so instead.
-  const shareEntries: MenuEntry[] = [
-    { head: "A Mine item is yours alone. Move it to a Shared folder to share it." } as MenuEntry,
-    { label: "OK", onSelect: () => undefined },
-  ];
+  // An AI key is given to everyone by its switch in AI accounts, not by a folder, so it says that.
   const openShare = (e?: unknown): void => {
-    if ((item as { scope?: string }).scope === "mine") {
-      const r = rectOf(e);
-      menu.show(shareEntries, r.x, r.y, "other");
-    } else setSharing(true);
+    if ((item as { scope?: string }).scope !== "mine") return setSharing(true);
+    const r = rectOf(e);
+    void data
+      .call("providers.list", {})
+      .then(
+        (out) =>
+          ((out as { providers?: { itemId?: string; connection?: string }[] } | null)?.providers ?? []).some(
+            (p) => p.itemId === item.id && p.connection === "api_key",
+          ),
+        () => false,
+      )
+      .then((aiKey) => {
+        const head = aiKey
+          ? 'A Mine item is yours alone. To give this key to everyone, turn on "The Space can use this key" in AI accounts.'
+          : "A Mine item is yours alone. Move it to a Shared folder to share it.";
+        menu.show([{ head } as MenuEntry, { label: "OK", onSelect: () => undefined }], r.x, r.y, "other");
+      });
   };
   const moreItems: MenuEntry[] = [
     ...(canEdit ? [{ label: "Edit…", onSelect: onEdit }] : []),

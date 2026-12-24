@@ -3,14 +3,14 @@
 // person who may not use a site's sign-in never reaches the profile that holds it, and where their downloads go.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bindFill, bindKit, bindPersonalChrome } from "../projections.ts";
+import { bindFill, bindKit, bindPersonalChrome, ensure } from "../projections.ts";
 import { bindSpaceBrowser } from "../sbrowser/port.ts";
 import { resetAgentInfo } from "../sbrowser/agentinfo.ts";
 import type { BrowserToolCall, SpaceBrowser } from "../sbrowser/port.ts";
 import { PROFILE_ID as BROWSERD_PROFILE_ID } from "../../../images/space-browser/browserd/profiles.ts";
-import { PROFILE_ID, askerProfileId, profileIdOf } from "../sbrowser/policy.ts";
+import { PROFILE_ID, agentOfAskerProfile, askerProfileId, profileIdOf } from "../sbrowser/policy.ts";
 import { hasOwnPlace } from "../../../lib/asker-place.ts";
-import { harness } from "../fixtures/harness.ts";
+import { codeOf, harness } from "../fixtures/harness.ts";
 import { tool } from "./tools.fixture.ts";
 
 const AG = "agt_01a1d4e073004405af63151b48dcb667";
@@ -32,6 +32,11 @@ test("a profile id of a person on an agent is a valid profile id, the same every
   assert.ok(BROWSERD_PROFILE_ID.test(odd), odd);
   assert.notEqual(odd, askerProfileId(AG, `usr_${"x".repeat(79)}y`));
   assert.equal(askerProfileId("not a valid id!", ANA), null);
+  // and back: only for the person it belongs to
+  for (const p of [ANA, BEN, "usr_with-dash", `usr_${"x".repeat(80)}`])
+    assert.equal(agentOfAskerProfile(askerProfileId(AG, p)!, p), AG, p);
+  assert.equal(agentOfAskerProfile(a, BEN), null, "another person's profile");
+  assert.equal(agentOfAskerProfile(AG, ANA), null, "the agent's own profile");
 });
 
 test("who has a place of their own: everyone but the agent's owner, a person's Assistant, an outside agent and nobody", () => {
@@ -211,6 +216,63 @@ test("a person's own sign-in list is their own profile's: the agent's own for it
     const maya = await ask(MAYA);
     assert.equal(maya.profile, "agent");
     assert.match(maya.signIns[0].site, new RegExp(`site-of-${AG5.slice(-8)}`));
+  } finally {
+    off();
+  }
+});
+
+test("a browser service that does not answer is said as that: nobody is told they lack access, and an admin is never put on the owner's browser instead", async () => {
+  const touched: string[] = [];
+  const silent = async (): Promise<never> => {
+    throw new Error("connect ENOENT /run/browserd.sock");
+  };
+  const touch = (what: string) => async (a: unknown) => {
+    touched.push(`${what} ${JSON.stringify(a)}`);
+    return {};
+  };
+  bindSpaceBrowser({
+    profileUsed: silent,
+    tabs: silent,
+    profiles: async () => ({ profiles: [], maxRunning: 6 }),
+    health: async () => ({ ok: true }),
+    takeover: touch("takeover"),
+    screenshot: touch("screenshot"),
+    sessions: touch("sessions"),
+  } as unknown as SpaceBrowser);
+  const as = (manager: boolean, readable = true) => {
+    resetAgentInfo();
+    const h = harness({ principal: { kind: "person", id: ANA }, manager });
+    h.respond["agents.get"] = () => {
+      if (!readable) throw { error: { code: "validation.not_found", message: "No such agent." } };
+      return { agent: { agentId: AG, name: "Dex", folderId: "f", ownerId: MAYA, kind: "agent" } };
+    };
+    h.respond["agents.share_class"] = () => (readable ? { class: "space", ownerId: MAYA } : {});
+    ensure(h.ctx.db);
+    const step = "INSERT INTO computers_timeline (step_id, computer_id, idx, at, by_who, caption, tool) VALUES (?, ?, 1, 1, 'agent', ?, 'open')";
+    h.ctx.db.run(step, "s_owner", AG, "the owner's step");
+    h.ctx.db.run(step, "s_ana", askerProfileId(AG, ANA)!, "Ana's step");
+    return h.ctx;
+  };
+  try {
+    for (const manager of [false, true]) {
+      const who = manager ? "an admin" : "a member";
+      for (const cap of ["take_over", "stream", "preview", "pause", "resume", "sessions"]) {
+        await assert.rejects(
+          tool[`computers.browser.${cap}`]!(as(manager), { agentId: AG }),
+          (e: unknown) => {
+            assert.equal(codeOf(e), "provider.unavailable", `${cap} for ${who}: ${JSON.stringify(e)}`);
+            assert.doesNotMatch(JSON.stringify(e), /browserd|ENOENT|sock/, "no technical text");
+            return true;
+          },
+        );
+      }
+      const steps = await tool["computers.browser.timeline"]!(as(manager), { agentId: AG });
+      assert.deepEqual(steps.steps.map((x: { caption: string }) => x.caption), ["Ana's step"], `the steps ${who} sees`);
+      assert.deepEqual(await tool["computers.agent_tabs"]!(as(manager), { agentId: AG }), { tabs: [] });
+    }
+    // an agent this person cannot see stays unseen
+    await assert.rejects(tool["computers.browser.stream"]!(as(false, false), { agentId: AG }), (e: unknown) => codeOf(e) === "validation.not_found");
+    assert.deepEqual(touched, [], "no browser was touched");
   } finally {
     off();
   }

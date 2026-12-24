@@ -208,6 +208,13 @@ export async function skillsSave(ctx: AgentsCtx, input: In) {
     ) as Row[]
   )[0];
   if (same) need(ctx, str(same["id"]), "edit");
+  // `keep` is for a copy from somewhere else: it never takes the place of one that says something different, or has files the copy does not
+  if (same && input.keep === true && (ownOf(same).text.trim() !== input.text.trim() || Object.keys(ownOf(same).files).length > 0))
+    raise(
+      ctx,
+      "validation.precondition_failed",
+      `You already have a different skill called ${str(same["name"])}, and saving this one would replace it. Remove or rename yours first.`,
+    );
   const made = saveFor(ctx, {
     owner,
     text: input.text,

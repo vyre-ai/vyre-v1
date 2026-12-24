@@ -12,6 +12,8 @@ function withThreads(): Harness {
   h.callee("chat.start", (i: { scopeId: string }) => ({ thread: { threadId: `thr_${i.scopeId.slice(4)}` } }));
   h.callee("threads.members.add", () => ({}));
   h.callee("threads.add_agent", () => ({}));
+  // the real chat says which task a chat belongs to: only that chat has its members changed by the task
+  h.callee("threads.get", (i: { threadId: string }) => ({ thread: { scopeType: "task", scopeId: `tsk_${i.threadId.slice(4)}` } }));
   return h;
 }
 
@@ -32,8 +34,8 @@ test("a new task gets a thread named by the task, with its agents, and the peopl
   assert.deepEqual(people.sort(), [bob.id, cara.id].sort());
   assert.deepEqual(
     h.calls.map((c) => c.cap),
-    ["access.principals.get", "agents.outside.usable", "agents.get"],
-    "nothing but the owner lookup, the check that this agent takes work from the asker, and the check that the asker may know of it (12 Nov 2026: an agent a private chat made is unknown to others)",
+    ["access.principals.get", "agents.get", "agents.outside.usable"],
+    "nothing but the owner lookup, the check that the asker may know of this agent (first, or the next answer would say that it exists), and the check that it takes work from the asker",
   );
 });
 

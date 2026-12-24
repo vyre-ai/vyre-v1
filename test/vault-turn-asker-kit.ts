@@ -57,14 +57,14 @@ export const providerFetch = (async () =>
     headers: { "content-type": "application/json" },
   })) as never;
 
-export async function world() {
+export async function world(device = "mac") {
   // each seeded person signs in as themselves ("Bearer usr_..."); the daemon's own token is Olivia, as before
   const session = (h: Record<string, string | undefined>) => {
     const id = String(h["authorization"] ?? "").replace(/^Bearer /, "");
     return {
       space: "spc_core",
       principal: { kind: "person", id: PEOPLE.includes(id) ? id : "usr_olivia" },
-      device: "mac",
+      device,
     };
   };
   const d = await boot(seededDir(), looks, undefined, { providerFetch, session } as never);

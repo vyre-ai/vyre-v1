@@ -17,7 +17,7 @@ import {
 } from "../projections.ts";
 import type { ImportCtx, In, RowError, Session } from "../projections.ts";
 import type { FieldInfo } from "../mapping.ts";
-import { buildRows, compileAll, planBase, tokenFor } from "./preview.ts";
+import { buildRows, classify, compileAll, tokenFor } from "./preview.ts";
 import { fieldsOf } from "./parse.ts";
 
 export const BATCH = 500;
@@ -114,7 +114,7 @@ export async function commit(ctx: ImportCtx, input: In): Promise<unknown> {
   const plan = s.plan;
   if (!plan || !s.previewToken)
     raise(ctx, "validation.precondition_failed", "Preview the import before writing it.", { reason: "no_preview" });
-  if (input.previewToken !== s.previewToken || tokenFor(s, planBase(plan)) !== s.previewToken) {
+  if (input.previewToken !== s.previewToken || tokenFor(s, plan) !== s.previewToken) {
     raise(ctx, "validation.precondition_failed", "The preview is out of date. Preview again.", {
       reason: "stale_preview",
     });
@@ -132,6 +132,18 @@ export async function commit(ctx: ImportCtx, input: In): Promise<unknown> {
   const rows = buildRows(table, plan.mapping, fields, compileAll(ctx, plan.mapping));
   if (rows.length !== plan.actions.length)
     raise(ctx, "validation.precondition_failed", "The preview is out of date. Preview again.", {
+      reason: "stale_preview",
+    });
+  // what was previewed (and asked about) has to still be true: the file is the same version, and each row would still do the same
+  if (table.fileId !== undefined && table.fileVersion !== undefined) {
+    const now = await tolerant<{ file?: { version?: number } }>(ctx, "files.get", { fileId: table.fileId }, {});
+    if (now.file?.version !== undefined && now.file.version !== table.fileVersion)
+      raise(ctx, "validation.precondition_failed", "The file changed since it was read. Read it again.", {
+        reason: "stale_preview",
+      });
+  }
+  if (plan.match.length > 0 && (await classify(ctx, plan.type, plan.match, plan.onMatch, rows)) !== plan.actions)
+    raise(ctx, "validation.precondition_failed", "The records changed since the preview. Preview again.", {
       reason: "stale_preview",
     });
   const runAutomations = input.runAutomations ?? plan.runAutomations;
@@ -165,6 +177,8 @@ export async function commit(ctx: ImportCtx, input: In): Promise<unknown> {
   let created = 0,
     updated = 0,
     skipped = skippedByPlan;
+  // "create", or no column to tell rows apart (the preview then counts every row as new): every row is a new record
+  const fresh = plan.onMatch === "create" || plan.match.length === 0;
   writing.add(s.importId);
   try {
     if (plan.newFields.length > 0) {
@@ -201,10 +215,10 @@ export async function commit(ctx: ImportCtx, input: In): Promise<unknown> {
         {
           type: plan.type,
           rows: todo.slice(at, at + BATCH),
-          match: plan.onMatch === "create" ? [] : plan.match,
+          match: fresh ? [] : plan.match,
           runAutomations: runAutomations === true,
-          ...(plan.onMatch === "create" ? { createOnly: true } : {}),
-          ...(plan.onMatch === "skip" ? { skipExisting: true } : {}), // "create": every row is a new record
+          ...(fresh ? { createOnly: true } : {}),
+          ...(plan.onMatch === "skip" ? { skipExisting: true } : {}),
         },
         { idempotencyKey: `imp:${s.importId}:${n}` },
       );
@@ -226,8 +240,11 @@ export async function commit(ctx: ImportCtx, input: In): Promise<unknown> {
     }
   } catch (e) {
     writing.delete(s.importId);
+    // an import that stopped is not waiting for anybody, whatever the refused step's own words say
     const message =
-      e instanceof Error ? e.message : ((e as { error?: { message?: string } } | null)?.error?.message ?? codeOf(e));
+      codeOf(e) === "permission.needs_approval"
+        ? "A rule asks a person before these rows are written, and an import can not wait partway. A person can import the file."
+        : e instanceof Error ? e.message : ((e as { error?: { message?: string } } | null)?.error?.message ?? codeOf(e));
     Object.assign(s, {
       state: "failed",
       created,

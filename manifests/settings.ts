@@ -10,6 +10,9 @@ import { id } from "./_common.ts";
 const V = { level: "view" } as const;
 const contactChannel = t.enm("email", "phone");
 const contactState = t.obj({ verified: t.bool(), canVerify: t.bool(), pending: t.bool() });
+// The Vyre license (LICENSING.md): the check is in the kernel at the door; these three calls only show it and feed it. They are
+// always open at the door (the "license." prefix), so a lapsed Space can still be renewed. Changing it is the same authority as updating the server.
+const licenseState = t.enm("none", "active", "grace", "lapsed", "dev");
 const scope = t.enm("space", "person");
 const settingRow = t.obj({
   key: t.str({ examples: ["profile.timezone"] }),
@@ -33,6 +36,11 @@ export default defineManifest({
   owner: "L7a",
 
   events: [
+    ev("license.changed", "A license was entered or installed (the state only, never the code or the file)", {
+      p: { state: t.str({ maxLength: 16 }) },
+      subject: ["entity", "/state"],
+      retention: "audit",
+    }),
     ev("settings.changed", "A setting changed (settings hold no secrets)", {
       p: { key: t.str(), scope, person: t.opt(id.user), before: t.json(), after: t.json(), by: t.str() },
       subject: ["entity", "/key"],
@@ -69,6 +77,45 @@ export default defineManifest({
   ],
 
   capabilities: [
+    read("license.status", "The Space's license: state, who it is for, seats, when it ends, the notice to show, and what activation sends", {
+      out: {
+        state: licenseState,
+        customer: t.opt(t.str()),
+        seats: t.opt(t.int()),
+        features: t.arr(t.str()),
+        expiresAt: t.opt(t.ts()),
+        graceDaysLeft: t.opt(t.int()),
+        notice: t.opt(t.str({ description: "A plain sentence to show everyone while the license is not active; absent when it is" })),
+        spaceKey: t.str({ description: "The Space's public key. Support asks for it to make a file for an offline Space" }),
+        sends: t.str({ description: "What activation and renewal send to Vyre, in words to show next to the license" }),
+        lastTry: t.opt(t.obj({ at: t.ts(), ok: t.bool(), text: t.str() })),
+      },
+      perm: null,
+    }),
+    write("license.activate", "Activate this Space with a license code from Vyre (sends only the code, the Space's public key, the seat count and the version)", {
+      gate: { act: "authority", scope: "system", when: "gate.by_actor(input)" },
+      in: { code: t.str({ minLength: 16, maxLength: 64 }) },
+      out: { state: licenseState },
+      // Activating again with the same code is safe: the service gives the same Space the same license, so a repeat is a refresh, not a second activation.
+      idem: "natural",
+      perm: "server.update",
+      level: "manage",
+      risk: "medium",
+      audit: "always",
+      emits: ["license.changed"],
+    }),
+    write("license.install", "Install a license file Vyre sent, for a Space that cannot reach Vyre", {
+      gate: { act: "authority", scope: "system", when: "gate.by_actor(input)" },
+      in: { file: t.str({ minLength: 2, maxLength: 16384 }) },
+      out: { state: licenseState },
+      // Installing the same file twice leaves the same license: it is checked and kept by what it says, not by how often it is sent.
+      idem: "natural",
+      perm: "server.update",
+      level: "manage",
+      risk: "medium",
+      audit: "always",
+      emits: ["license.changed"],
+    }),
     read(
       "settings.contact.status",
       "Whether my email and phone are verified, whether a code is waiting, and whether this Space can send one (no phone line: no Verify)",
@@ -127,6 +174,7 @@ export default defineManifest({
       "settings.set",
       "Change one of my settings; saves as made and returns the previous value so Undo is one call",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         ...V,
         in: { key, value: t.json() },
         out: { row: settingRow, previous: t.json() },
@@ -137,6 +185,7 @@ export default defineManifest({
       },
     ),
     write("settings.reset", "Put one of my settings back to the Space default", {
+      gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
       ...V,
       in: { key },
       out: { row: settingRow },
@@ -155,8 +204,8 @@ export default defineManifest({
         emits: ["settings.changed"],
         audit: "always",
         tool: "engineer",
-        // the setting that decides how the whole Space sends email (mail.provider) is held for an agent; every other setting is as before
-        gate: { act: "send", when: "mail.is_provider_setting(input.key)" },
+        // the settings that decide how the whole Space sends email (mail.provider) how much its agents may spend (engine.space_budget) and whether they may work without asking (gate.work_without_asking) are held for an agent; every other setting is as before
+        gate: { act: "authority", scope: "money", when: "settings.agent_changes_held(input)" },
         errors: ["validation.field_locked"],
       },
     ),
@@ -168,7 +217,7 @@ export default defineManifest({
       emits: ["settings.changed"],
       audit: "always",
       tool: "engineer",
-      gate: { act: "send", when: "mail.is_provider_setting(input.key)" },
+      gate: { act: "authority", scope: "money", when: "settings.agent_changes_held(input)" },
     }),
     read("settings.search", "Find settings rows by words (Cmd-F)", {
       ...V,
@@ -180,6 +229,7 @@ export default defineManifest({
       "settings.floor_set",
       "Owner floor: set the least strict value anyone in the Space may choose for a floorable setting",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         ...V,
         in: { key, floor: t.json() },
         out: { row: settingRow },
@@ -257,6 +307,7 @@ export default defineManifest({
       offline: "queue",
     }),
     write("settings.kit.set_space", "Choose the Kit for the whole Space", {
+      gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
       ...V,
       in: { kitId: id.kit },
       out: { kit: kitChoice },

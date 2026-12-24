@@ -11,7 +11,7 @@ System: make the agent an app becomes when a person allows it. Called by mcp.oau
 | Grant level | edit |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | none |
 | Offline | online |
 | Audit | always |

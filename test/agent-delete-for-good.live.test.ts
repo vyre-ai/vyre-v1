@@ -140,9 +140,16 @@ test("an agent deleted for good leaves its canaries nowhere but the shared chann
     assert.equal(await lines(), 1, "after delete for good the channel still shows the line once");
     const t = await call(d, "tasks.get", { taskId });
     results["task"] = t.data;
+    assert.equal(t.status, 200, `the task was handed on, so the owner can still open it (${JSON.stringify(t.data)})`);
     assert.ok(!JSON.stringify(t.data).includes(`"id":"${agentId}"`), "the task no longer names the agent");
     assert.equal((await call(d, "agents.get", { agentId })).status, 404, "the id resolves to nothing");
     await d.stop();
+
+    // the task of an agent not everybody could use is its owner's alone now: it does not open to the Space because the agent is gone
+    const md = new DatabaseSync(path.join(dir, "modules.db"), { readOnly: true });
+    const filed = md.prepare("SELECT parent_id, owner_id FROM access_resources WHERE id = ?").get(taskId) as { parent_id: string | null; owner_id: string };
+    md.close();
+    assert.deepEqual([filed.parent_id, filed.owner_id], ["spc_core", "usr_olivia"], "everybody could use the agent, so its task stays in the Space");
 
     // the log: no event payload names the agent any more, so a replay of any projection (access grants, chat, engine) cannot bring its grants or its name back (kernel isErased makes an erased payload a no-op)
     const ev = new DatabaseSync(path.join(dir, "events.db"), { readOnly: true });
@@ -175,6 +182,31 @@ test("an agent deleted for good leaves its canaries nowhere but the shared chann
     if (process.env["TMPDIR"])
       fs.writeFileSync(path.join(process.env["TMPDIR"], "agdel-hits.json"), JSON.stringify(results, null, 1));
     await d.stop().catch(() => undefined);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the task of an agent that was one person's own goes to that person alone when the agent is deleted for good, not to everyone", async () => {
+  const dir = seededDir();
+  const d = await boot(dir, model);
+  try {
+    await connect(d);
+    const made = await call(d, "agents.create", { name: "Mine", role: "Helps", sharing: "me", idempotencyKey: "own1" });
+    assert.equal(made.status, 200, JSON.stringify(made.data));
+    const agentId = made.data.agent.agentId as string;
+    const task = await call(d, "tasks.create", { title: "Private desk", assigned: { kind: "agent", id: agentId }, idempotencyKey: "own2" });
+    assert.equal(task.status, 200, JSON.stringify(task.data));
+    const taskId = task.data.task?.taskId ?? task.data.taskId ?? task.data.task?.id;
+    assert.equal((await call(d, "agents.delete", { agentId })).status, 200);
+    assert.equal((await call(d, "agents.delete_for_good", { agentId })).status, 200);
+    await waitFor(async () => ((await call(d, "agents.trash.list", {})).data.agents?.some((a: { agentId: string }) => a.agentId === agentId) ? null : true), 60_000);
+    assert.equal((await call(d, "tasks.get", { taskId })).status, 200, "its person can still open it");
+    const md = new DatabaseSync(path.join(dir, "modules.db"), { readOnly: true });
+    const filed = md.prepare("SELECT parent_id, owner_id FROM access_resources WHERE id = ?").get(taskId) as { parent_id: string | null; owner_id: string };
+    md.close();
+    assert.deepEqual([filed.parent_id, filed.owner_id], [null, "usr_olivia"], "filed under its person alone");
+  } finally {
+    await d.stop();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

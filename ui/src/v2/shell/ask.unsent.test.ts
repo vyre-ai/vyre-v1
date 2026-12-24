@@ -1,0 +1,64 @@
+// A sentence typed in the Home bar that a reload cut off, before there was even a chat for it, still goes out: once, with the same key.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { unsent, keepIn } from "../outbox.ts";
+import type { App } from "./app.ts";
+import { installAsk } from "./ask.ts";
+
+test("after a reload it finds the chat and posts the sentence with the key it had", async () => {
+  const m = new Map<string, string>([["vyre.unsent", JSON.stringify([{ key: "the-same-try", me: "usr_a", thread: "", text: "Draft the Friday email", at: 1000 }])]]);
+  keepIn({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) });
+  const made: unknown[] = [];
+  const answers: Record<string, unknown> = { "session.me": { id: "usr_a", name: "Ada" }, "shell.assistant": { agentId: "agt_a", name: "Mira" } };
+  const act = async (a: string, i: unknown): Promise<unknown> => (made.push([a, i]), a === "shell.chat.main" ? { threadId: "th_1" } : { ok: true });
+  const app = { ctx: { now: () => 2000, data: { act } }, get: async (q: string) => answers[q] ?? null, field: {} } as unknown as App;
+  installAsk(app);
+  for (let i = 0; i < 50; i++) await Promise.resolve();
+  assert.deepEqual(made, [
+    ["shell.chat.main", { agentId: "agt_a" }],
+    ["shell.chat.post", { threadId: "th_1", text: "Draft the Friday email", key: "the-same-try" }],
+  ]);
+  assert.deepEqual(unsent("th_1", "usr_a"), []);
+});
+
+test("a browser that cannot keep it leaves the sentence in the Home bar until it is in the chat", async () => {
+  keepIn(null);
+  let answer = (): void => undefined;
+  const act = async (a: string): Promise<unknown> => (a === "shell.chat.main" ? { threadId: "th_1" } : new Promise<void>((r) => (answer = r)));
+  const field = { value: "" };
+  const notes: string[] = [];
+  const sg = { querySelector: () => null, insertAdjacentHTML: (_w: string, html: string) => void notes.push(html) };
+  const answers: Record<string, unknown> = { "session.me": { id: "usr_a" }, "shell.assistant": { agentId: "agt_a", name: "Mira" }, "shell.accounts": { count: 1 } };
+  const app = { ctx: { now: () => 2000, data: { act } }, get: async (q: string) => answers[q] ?? null, field, sg, S: { stage: { panes: [], focus: null } }, go: () => undefined } as unknown as App;
+  installAsk(app);
+  const going = app.ask("Draft the Friday email");
+  for (let i = 0; i < 50; i++) await Promise.resolve();
+  assert.equal(field.value, "Draft the Friday email");
+  assert.match(notes.join(""), /keep this/);
+  answer();
+  await going;
+  assert.equal(field.value, "");
+});
+
+test('a sentence written with no line is still in the Home bar after a reload', async () => {
+  const m = new Map<string, string>();
+  const disk = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  keepIn(disk);
+  let line = true;
+  const get = async (q: string): Promise<unknown> => { if (q === 'session.me') return { id: 'usr_a' }; if (!line) throw new Error('offline'); return null; };
+  const sg = { querySelector: () => null, insertAdjacentHTML: () => undefined };
+  const boot = (field: { value: string }): App => {
+    const app = { ctx: { now: () => 2000, data: { act: async () => assert.fail('nothing can be sent') } }, get, field, sg, S: { stage: { panes: [], focus: null } }, go: () => undefined } as unknown as App;
+    installAsk(app);
+    return app;
+  };
+  const first = boot({ value: '' });
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  line = false;
+  await first.ask('Draft the Friday email');
+  keepIn(disk);
+  const field = { value: '' };
+  boot(field);
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  assert.equal(field.value, 'Draft the Friday email');
+});

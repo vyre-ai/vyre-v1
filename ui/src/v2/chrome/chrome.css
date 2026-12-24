@@ -1,0 +1,308 @@
+/* Vyre for Chrome (Vyre 2.0 surface). Ported from prototypes/next-chrome/chrome.css. Colours come from ui/src/v2/tokens.css; the host element carries class "v2 v2-chrome". */
+.v2-chrome{--pg:var(--main);--pgi:var(--ink);--pgi2:var(--ink2);--pgi3:var(--ink3);--pgl:var(--line);--dim:var(--hover);--frame:var(--floor);--bar:var(--main);--field:var(--screen2);--amber-line:var(--amber);--glass:var(--screen);--glass-line:var(--line2);--glass-sh:var(--shadow2);--tl:var(--track);--ink4:var(--ink3);--ui:var(--font);--vf-surf:var(--main);--vf-ring:var(--main);position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;background:var(--bar);color:var(--ink);font:14px/20px var(--font)}
+
+.v2-chrome *{box-sizing:border-box}
+
+:where(.v2-chrome) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:default;text-align:inherit}
+
+:where(.v2-chrome) input{font:inherit;color:inherit}
+
+.v2-chrome p{margin:0}
+.v2-chrome ul{list-style:none;margin:0;padding:0}
+
+.v2-chrome .vf{display:inline-flex;flex:none;line-height:0}
+.v2-chrome .vf svg{display:block}
+
+.v2-chrome .vcx-grey{color:var(--ink3)}
+.v2-chrome .vcx-am{color:var(--amber)}
+
+.v2-chrome .vcx-gap{flex:1}
+
+
+/* words you can press: ink with a hairline underline */
+.v2-chrome .vcx-w{color:var(--ink);text-decoration:underline;text-decoration-color:var(--line2);text-decoration-thickness:1px;text-underline-offset:4px;cursor:pointer;border-radius:4px}
+
+.v2-chrome .vcx-w:hover{text-decoration-color:var(--ink)}
+
+.v2-chrome .vcx-pri{height:32px;padding:0 16px;border-radius:16px;background:var(--act);color:var(--act-ink);font-weight:600;cursor:pointer;white-space:nowrap}
+
+.v2-chrome .vcx-pri:hover{opacity:.9}
+
+
+/* ---------- Chrome's own frame ---------- */
+.v2-chrome .vcx-strip{flex:none;height:40px;display:flex;align-items:flex-end;padding:0 12px 0 84px;position:relative;overflow:hidden}
+
+
+/* ---------- pages (the web's own look, in the page's own tokens) ---------- */
+.v2-chrome .vcx-pg-inst{display:grid;grid-template-columns:208px minmax(0,1fr);height:100%}
+
+.v2-chrome table.vcx-t{width:100%;border-collapse:collapse;font-size:14px}
+
+.v2-chrome .vcx-t th{text-align:left;font-weight:500;font-size:12px;line-height:16px;color:var(--pgi3);padding:0 16px 12px 0;box-shadow:0 1px 0 var(--pgl)}
+
+.v2-chrome .vcx-t td{padding:0 16px 0 0;height:52px;box-shadow:0 1px 0 var(--pgl);color:var(--pgi2)}
+
+.v2-chrome .vcx-t td:first-child{color:var(--pgi);font-weight:500}
+.v2-chrome .vcx-t tfoot td{font-weight:600;color:var(--pgi)}
+
+
+/* ---------- the Vyre layer ---------- */
+.v2-chrome .vcx-ring{position:absolute;border-radius:12px;box-shadow:0 0 0 1.5px var(--ink),0 0 0 5px color-mix(in srgb,var(--ink) 10%,transparent),0 0 0 100vmax var(--dim);pointer-events:none;z-index:4;animation:vcxfade .5s ease-out both}
+
+.v2-chrome .vcx-glass{background:var(--glass);-webkit-backdrop-filter:blur(28px) saturate(1.7);backdrop-filter:blur(28px) saturate(1.7);box-shadow:0 0 0 .5px var(--glass-line),var(--glass-sh)}
+
+.v2-chrome .vcx-cap{position:absolute;left:50%;bottom:28px;width:min(640px,calc(100% - 48px));height:52px;margin-left:calc(min(640px,calc(100% - 48px))/-2);border-radius:26px;display:flex;align-items:center;gap:12px;padding:0 8px 0 12px;z-index:8}
+
+.v2-chrome .vcx-cap .vf{width:28px;justify-content:center}
+
+.v2-chrome .vcx-cap .vcx-lb{flex:none;color:var(--ink2);white-space:nowrap}
+
+.v2-chrome .vcx-cap .vcx-lb .vcx-w{color:var(--ink)}
+
+.v2-chrome .vcx-cap .vcx-hr{flex:none;width:1px;height:20px;background:var(--line2)}
+
+.v2-chrome .vcx-cap input{flex:1;min-width:0;height:36px;border:0;outline:0;background:none;font-size:14px}
+
+.v2-chrome .vcx-cap input::placeholder{color:var(--ink3)}
+
+.v2-chrome .vcx-cap .vcx-tx{flex:1;min-width:0;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.v2-chrome .vcx-cap .vcx-rt{flex:none;display:flex;align-items:center;gap:16px;padding-right:8px;font-size:12px;line-height:16px;color:var(--ink3);white-space:nowrap}
+
+.v2-chrome .vcx-cap .vcx-rt .vcx-w{font-size:14px}
+
+.v2-chrome .vcx-cap .vcx-rt .vcx-stop{color:var(--ink);font-weight:600;font-size:14px;cursor:pointer}
+
+.v2-chrome .vcx-cap.vcx-held{padding-right:8px}
+.v2-chrome .vcx-cap.vcx-held .vcx-tx{white-space:normal;line-height:20px}
+
+.v2-chrome .vcx-cap .vcx-rt.vcx-hb{gap:16px;padding-right:0}
+
+@keyframes vcxlvl{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
+
+
+@keyframes vcxrise{from{opacity:0;transform:translateY(8px)}}
+
+@keyframes vcxfade{from{opacity:0}}
+
+@keyframes vcxslide{from{opacity:0;transform:translateX(16px)}}
+
+
+.v2-chrome .vcx-cap{flex:none}
+.v2-chrome .vcx-cap .vcx-tx{flex:1 1 auto;min-width:0}
+.v2-chrome .vcx-cap .vcx-rt{flex:none}
+
+
+/* ---------- round 21: the side, the drawer, the new pages ---------- */
+.v2-chrome .vcx-grab{position:absolute;left:50%;top:-12px;width:48px;height:12px;margin-left:-24px;cursor:pointer}
+
+
+.v2-chrome .vcx-side{flex:none;width:400px;background:var(--bar);box-shadow:-1px 0 0 var(--line);display:flex;flex-direction:column;position:relative;z-index:5;min-height:0;animation:vcxslide .35s cubic-bezier(.3,.1,.2,1) both}
+
+.v2-chrome .vcx-sdh{flex:none;padding:20px 24px 12px}
+
+.v2-chrome .vcx-sdh1{display:flex;align-items:center;gap:16px;font-size:16px;line-height:24px;font-weight:600}
+
+.v2-chrome .vcx-sdh1 .vcx-w{font-weight:600}
+
+.v2-chrome .vcx-sdn{font-weight:600}
+
+.v2-chrome .vcx-cv{flex:1;min-height:0;overflow:auto;padding:24px 24px 16px;display:flex;flex-direction:column;gap:20px}
+
+.v2-chrome .vcx-m .vcx-mh2{display:flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--ink3);margin-bottom:4px}
+
+.v2-chrome .vcx-m .vcx-mh2 b{color:var(--ink);font-weight:600;font-size:14px;line-height:20px}
+.v2-chrome .vcx-m .vcx-mh2 .vcx-t{margin-left:auto}
+
+.v2-chrome .vcx-m p{color:var(--ink);text-wrap:pretty}
+
+.v2-chrome .vcx-m .vcx-bt{display:flex;gap:24px;align-items:center;margin-top:12px}
+
+.v2-chrome .vcx-need{font-size:12px;line-height:16px;color:var(--amber);margin-top:12px}
+
+.v2-chrome .vcx-sc{flex:none;padding:12px 16px 16px;box-shadow:0 -1px 0 var(--line)}
+
+.v2-chrome .vcx-sf{display:flex;align-items:center;height:48px;border-radius:24px;background:var(--field);padding:0 8px 0 20px;gap:8px}
+
+.v2-chrome .vcx-sf input{flex:1;min-width:0;height:36px;border:0;outline:0;background:none;font-size:14px}
+.v2-chrome .vcx-sf input::placeholder{color:var(--ink3)}
+
+.v2-chrome .vcx-go{flex:none;width:32px;height:32px;border-radius:16px;background:var(--act);color:var(--act-ink);display:flex;align-items:center;justify-content:center;cursor:pointer}
+
+.v2-chrome .vcx-sw{display:flex;align-items:center;gap:16px;margin:12px 8px 0;font-size:12px;line-height:16px;color:var(--ink3)}
+
+.v2-chrome .vcx-sw span{cursor:pointer}
+.v2-chrome .vcx-sw span:hover{color:var(--ink)}
+.v2-chrome .vcx-sw .vcx-gap{flex:1}
+
+.v2-chrome .vcx-sw .vcx-stop{font-size:14px;line-height:20px;color:var(--ink)}
+
+.v2-chrome .vcx-lab{font-size:12px;line-height:16px;color:var(--ink3);margin-bottom:8px}
+
+
+.v2-chrome .vcx-cap.vcx-glass{background:color-mix(in srgb,var(--bar) 96%,transparent);box-shadow:0 0 0 1px var(--line2),var(--glass-sh)}
+
+.v2-chrome .vcx-sw{margin-top:8px}
+.v2-chrome .vcx-sf{height:48px}
+
+/* r68: ground under an open sheet so page text never shows between the sheet and the capsule; soft top edge on the side transcript */
+.v2-chrome .vcx-stg:has(.vcx-sht)::after{content:'';position:absolute;left:50%;bottom:0;width:min(640px,calc(100% - 48px));margin-left:calc(min(640px,calc(100% - 48px))/-2);height:128px;background:var(--pg);border-radius:24px 24px 0 0;z-index:6;pointer-events:none}
+
+.v2-chrome .vcx-cv{-webkit-mask-image:linear-gradient(to bottom,transparent 0,var(--ink) 28px);mask-image:linear-gradient(to bottom,transparent 0,var(--ink) 28px)}
+
+
+/* ---------- round 81 ---------- */
+.v2-chrome .vcx-bk{flex:none;width:28px;height:28px;margin:0 -4px 0 -8px;border-radius:14px;display:flex;align-items:center;justify-content:center;color:var(--ink2);cursor:pointer}
+
+.v2-chrome .vcx-sc{position:relative}
+
+.v2-chrome .vcx-ov2 .vcx-ovs{padding:16px 0;box-shadow:0 -1px 0 var(--line)}
+.v2-chrome .vcx-ov2 .vcx-ovs:first-child{padding-top:0;box-shadow:none}
+
+.v2-chrome .vcx-ovs p{color:var(--ink);text-wrap:pretty}
+.v2-chrome .vcx-ovs p+p{margin-top:4px}
+
+.v2-chrome .vcx-ovp{font-size:16px;line-height:24px;font-weight:600}
+
+.v2-chrome .vcx-bar2{height:4px;border-radius:2px;background:var(--line2);margin-top:12px;overflow:hidden}
+.v2-chrome .vcx-bar2 i{display:block;height:4px;border-radius:2px;background:var(--ink)}
+
+.v2-chrome .vcx-wl+.vcx-wl{margin-top:12px}
+.v2-chrome .vcx-wl span{display:block;font-size:12px;line-height:16px;color:var(--ink3);margin-top:2px}
+.v2-chrome .vcx-wl div{margin-top:8px}
+
+.v2-chrome .vcx-amb{color:var(--amber)}
+
+.v2-chrome .vcx-spf{padding:8px 12px 4px;font-size:12px;line-height:16px;color:var(--ink3)}
+
+@keyframes vcxtrail{to{opacity:0}}
+
+
+/* ---------- round 83: controls are icons (L56), words are for content and state ---------- */
+.v2-chrome .vcx-ib{flex:none;position:relative;min-width:28px;height:28px;padding:0 6px;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:2px;color:var(--ink3);cursor:pointer}
+
+.v2-chrome .vcx-ib:hover,.v2-chrome .vcx-ib.vcx-on{background:var(--hover);color:var(--ink)}
+
+.v2-chrome .vcx-ico{width:16px;height:16px;display:block;flex:none}
+
+.v2-chrome .vcx-cap .vcx-ib{margin-right:0}
+
+.v2-chrome .vcx-sdh{height:44px;padding:0 12px 0 20px;display:flex;align-items:center;box-shadow:0 1px 0 var(--line)}
+
+.v2-chrome .vcx-sdh1{display:flex;align-items:center;gap:0;width:100%}
+
+.v2-chrome .vcx-sdh1 .vcx-w,.v2-chrome .vcx-sdn{font-size:16px;line-height:24px;font-weight:600}
+
+.v2-chrome .vcx-sdh1 .vcx-ib{padding:0}
+
+.v2-chrome .vcx-sdh1 .vcx-ib + .vcx-ib{margin-left:0}
+
+.v2-chrome .vcx-sdh1 .vcx-w + .vcx-ib{margin-left:2px}
+
+.v2-chrome .vcx-cv{padding:20px 20px 12px;gap:16px}
+
+.v2-chrome .vcx-m p{font-size:15px;line-height:22px}
+
+.v2-chrome .vcx-m .vcx-mh2 b{font-size:14px}
+
+.v2-chrome .vcx-sc{padding:8px 12px 12px}
+
+.v2-chrome .vcx-sf{height:48px;padding:0 8px 0 10px;gap:8px}
+
+.v2-chrome .vcx-sf .vf{width:28px;justify-content:center}
+
+.v2-chrome .vcx-sfi{display:flex;align-items:center;gap:0;flex:none}
+
+.v2-chrome .vcx-sw{margin:4px 8px 0}
+
+.v2-chrome .vcx-cap .vcx-hr + input{flex:1}
+
+.v2-chrome .vcx-side .vcx-cv{min-height:0;overflow-y:auto}
+
+
+/* round 87: one form (COMPONENTS 4, 5, 6, 9) */
+.v2-chrome .vcx-pri{height:36px;border-radius:10px}
+
+
+.v2-chrome .vcx-row{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}
+
+.v2-chrome .vcx-row:hover{background:var(--hover);margin:0 -8px;padding-left:8px;padding-right:8px;border-radius:10px}
+
+.v2-chrome .vcx-chev{color:var(--ink3);display:flex}
+
+
+.v2-chrome .vcx-brk{padding-top:0;box-shadow:none}
+
+.v2-chrome .vcx-bl{display:flex;justify-content:space-between;height:36px;align-items:center;box-shadow:0 -1px 0 var(--line);font-size:14px}
+
+.v2-chrome .vcx-bl:first-child{box-shadow:none}
+.v2-chrome .vcx-bl b{font-weight:500;font-variant-numeric:tabular-nums}
+
+.v2-chrome .vcx-up{transform:rotate(180deg)}
+
+
+/* round 106: threads (L61) */
+.v2-chrome .vcx-sep{margin:0 8px;color:var(--ink4);font-weight:400;font-size:16px}
+
+.v2-chrome .vcx-thn{display:inline-flex;align-items:center;gap:2px;font-size:16px;line-height:24px;font-weight:400;color:var(--ink2);cursor:pointer;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.v2-chrome .vcx-thn:hover{color:var(--ink)}
+
+.v2-chrome .vcx-thn .vcx-ico{margin-left:4px}
+
+.v2-chrome .vcx-sdh{position:relative}
+
+.v2-chrome .vcx-thm{position:absolute;left:12px;right:12px;top:48px;background:var(--bar);border-radius:16px;box-shadow:0 0 0 1px var(--line2),var(--glass-sh);padding:8px;z-index:12;max-height:calc(100vh - 220px);overflow:auto;animation:vcxrise .2s ease-out both}
+
+.v2-chrome .vcx-thq{display:flex;align-items:center;gap:4px;padding:4px 4px 8px 12px;box-shadow:0 1px 0 var(--line);margin-bottom:4px}
+
+.v2-chrome .vcx-thq input{flex:1;min-width:0;height:28px;border:0;outline:0;background:none;font-size:14px}
+.v2-chrome .vcx-thq input::placeholder{color:var(--ink3)}
+
+.v2-chrome .vcx-tr2{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;min-height:48px;padding:6px 12px;border-radius:10px;cursor:pointer}
+
+.v2-chrome .vcx-tr2:hover,.v2-chrome .vcx-cur2{background:var(--hover)}
+
+.v2-chrome .vcx-trl{display:flex;flex-direction:column;min-width:0}
+.v2-chrome .vcx-trl b{font-weight:600;font-size:14px;line-height:20px}
+
+.v2-chrome .vcx-trl span{font-size:12px;line-height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.v2-chrome .vcx-trf{display:flex;gap:-4px}
+.v2-chrome .vcx-trf .vf+.vf{margin-left:-6px}
+
+.v2-chrome .vcx-trw{font-size:12px;color:var(--ink3);width:56px;text-align:right}
+
+.v2-chrome .vcx-thd{display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 12px;font-size:12px;color:var(--ink3);cursor:pointer;box-shadow:0 -1px 0 var(--line);margin-top:4px}
+
+.v2-chrome .vcx-thf{margin-top:0;padding:8px 12px 4px;box-shadow:0 -1px 0 var(--line)}
+.v2-chrome .vcx-thf span{cursor:pointer}
+
+.v2-chrome .vcx-m .vcx-mh2 .vcx-t{margin-left:auto}
+
+.v2-chrome .vcx-ref{padding:12px 16px;border-radius:12px;background:var(--field);color:var(--ink2);font-size:14px}
+
+.v2-chrome .vcx-tabs2{display:flex;gap:28px;margin-bottom:8px;font-size:14px}
+
+.v2-chrome .vcx-tabs2 .vcx-cur{font-weight:600;text-decoration-color:var(--ink);text-decoration-thickness:2px}
+
+.v2-chrome .vcx-trw{width:auto;white-space:nowrap;min-width:64px}
+.v2-chrome .vcx-thf{display:none}
+
+.v2-chrome .vcx-trl .vcx-tq{white-space:normal;overflow:visible;text-overflow:clip}
+.v2-chrome .vcx-thm{max-height:calc(100vh - 200px)}
+
+.v2-chrome .vcx-trl span{white-space:normal;overflow:visible;text-overflow:clip}
+
+/* additions of the product port: the side fills the panel at any width from 360 to 520, the capsule is a plain row (the page places it), the stand-in face */
+.v2-chrome.v-side .vcx-side{width:100%;height:100%;box-shadow:none}
+.v2-chrome.v-capsule{height:auto;overflow:visible;background:none}
+.v2-chrome.v-capsule .vcx-cap{position:static;width:100%;margin-left:0}
+.v2-chrome .vf-fb{display:inline-grid;place-items:center;width:var(--s,24px);height:var(--s,24px);border-radius:50%;background:var(--sel);color:var(--ink2);font-size:calc(var(--s,24px) * .42);font-weight:600;line-height:1}
+.v2-chrome .vcx-held{padding-top:4px}
+.v2-chrome .vcx-ovp{font-weight:400}.v2-chrome .vcx-ovp b{font-weight:600}
+.v2-chrome .vcx-ag{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.v2-chrome .vcx-sw2{flex:none;position:relative;width:40px;height:24px;border-radius:12px;background:var(--track)}
+.v2-chrome .vcx-sw2 i{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--main);box-shadow:var(--shadow);transition:transform var(--t-fast)}
+.v2-chrome .vcx-sw2[aria-checked="true"]{background:var(--act)}
+.v2-chrome .vcx-sw2[aria-checked="true"] i{transform:translateX(16px);background:var(--act-ink)}

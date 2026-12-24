@@ -1,0 +1,154 @@
+// Mounts a registered Vyre 2.0 surface by name. Over a signed-in Space it reads and acts through that Space's runtime (the live provider); with no runtime it runs on the surface's sample.
+// The surface draws into one element this component owns; React never renders inside it, and it is emptied when the surface goes.
+import { createElement, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactElement } from "react";
+import { LOAD_PLACE } from "../../../../ui/src/v2/keep-loading.ts";
+import type { Clock } from "../../../../ui/src/v2/clock.ts";
+import { registry as appRegistry } from "../../../../ui/src/v2/registry.ts";
+import type { Registry } from "../../../../ui/src/v2/registry.ts";
+import { createLiveProvider } from "../../../../ui/src/v2/provider/live.ts";
+import { createSampleProvider } from "../../../../ui/src/v2/provider/sample.ts";
+import type { DataProvider, LiveClient } from "../../../../ui/src/v2/provider/types.ts";
+import type { SurfaceAction, SurfaceTarget } from "../../../../ui/src/v2/surface.ts";
+import { errorSentence } from "../errors/details.ts";
+import { refusedBySpace } from "../shell/session/kept.ts";
+import { useOptionalShellRuntime } from "../shell/providers/runtime.tsx";
+import { createAppClock } from "./clock.ts";
+import { openSocket } from "./socket.ts";
+import { createSurfaceHost } from "./host.ts";
+import { createOlder } from "./older.ts";
+import type { HostController, HostState } from "./host.ts";
+import { sessionOf } from "./session.ts";
+
+export interface V2SurfaceProps {
+  name: string;
+  view?: string;
+  id?: string;
+  /** The shell's place; a change goes to the surface as an update. */
+  place?: string;
+  theme?: "light" | "dark";
+  start?: string[];
+  /** See SurfaceCtx.draft. */
+  draft?: string;
+  /** See SurfaceCtx.drafts. */
+  drafts?: Map<string, string>;
+  onAction?: (a: SurfaceAction) => void;
+  onOpen?: (t: SurfaceTarget) => void;
+  /** Called once, when the surface has drawn or failed to open: the host lifts the app's opening screen then. */
+  onReady?: () => void;
+  /** Only tests and the harness pass a registry; the app uses its own. */
+  registry?: Registry;
+  /** Force the sample data even in a signed-in Space (the /v2 list's "sample" link). */
+  sample?: boolean;
+  /** The data a surface gets, for a host that has no signed-in Space to read through (the door and the claim page, before anyone is in). */
+  provider?: (clock: Clock) => DataProvider;
+  /** Only tests pass a clock; the app uses the runtime's. */
+  clock?: Clock;
+}
+
+/** The theme the page is in: the page's own attribute first, then the system's. */
+export function pageTheme(): "light" | "dark" {
+  const d = (globalThis as { document?: { documentElement?: { getAttribute(n: string): string | null } } }).document;
+  const a = d?.documentElement?.getAttribute("data-theme");
+  if (a === "dark" || a === "light") return a;
+  const mm = (globalThis as { matchMedia?: (q: string) => { matches: boolean } }).matchMedia;
+  return mm?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+export function V2Surface(props: V2SurfaceProps): ReactElement {
+  const rt = useOptionalShellRuntime();
+  const theme = props.theme ?? pageTheme();
+  const [failure, setFailure] = useState<string | null>(null);
+  const ref = useRef<HTMLDivElement | null>(null);
+  const ctl = useRef<HostController | null>(null);
+  const latest = useRef(props);
+  latest.current = props;
+  const client = useMemo<LiveClient | null>(
+    () =>
+      rt && !props.sample
+        ? {
+            call: (cap, input) => rt.call(cap, input),
+            sentence: (e) => errorSentence(e),
+            ...(rt.putBlob ? { putBlob: (url: string, bytes: Uint8Array) => rt.putBlob!(url, bytes) } : {}),
+            socket: openSocket,
+            ...(rt.turns ? { turns: rt.turns } : {}),
+            ...(rt.frames ? { frames: rt.frames } : {}),
+            session: sessionOf(rt),
+            ...(rt.changes ? { changes: rt.changes } : {}),
+            ...(rt.recall ? { recall: (cap: string, input?: Record<string, unknown>) => rt.recall?.(cap, input) } : {}),
+            refused: refusedBySpace,
+            ...(rt.baseUrl ? { baseUrl: rt.baseUrl } : {}),
+          }
+        : null,
+    [rt, props.sample],
+  );
+  const clock = useMemo<Clock>(() => props.clock ?? createAppClock(rt), [rt, props.clock]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const p = latest.current;
+    const host = createSurfaceHost(
+      {
+        registry: p.registry ?? appRegistry,
+        ...(client && rt?.fetchBlobUrl ? { blobUrl: rt.fetchBlobUrl } : {}),
+        ...(client && rt?.putBlob ? { putBlob: rt.putBlob } : {}),
+        ...(client && rt ? { older: createOlder({ kind: rt.space.kind, permissions: rt.permissions, plain: rt.plainRole }) } : {}),
+        allowStart: client === null && !p.provider,
+        providerFor: (r, c) => (p.provider ? p.provider(c) : client ? createLiveProvider(r.client ? r.client(client) : client, r.maps, c) : createSampleProvider(r.sample, c)),
+        onState: (s: HostState, e) => {
+          setFailure(s === "waiting" ? e : s === "failed" ? `Couldn't open ${p.name}. ${e ?? "This part did not open"}` : null);
+          if (s === "mounted" || s === "waiting" || s === "failed") latest.current.onReady?.();
+        },
+      },
+      {
+        name: p.name,
+        theme,
+        clock,
+        ...(p.view !== undefined ? { view: p.view } : {}),
+        ...(p.id !== undefined ? { id: p.id } : {}),
+        ...(p.draft ? { draft: p.draft } : {}),
+        ...(p.drafts ? { drafts: p.drafts } : {}),
+        ...(p.place !== undefined ? { place: p.place } : {}),
+        ...(p.start !== undefined ? { start: p.start } : {}),
+        onAction: (a) => latest.current.onAction?.(a),
+        onOpen: (t) => latest.current.onOpen?.(t),
+      },
+    );
+    ctl.current = host;
+    host.attach(el);
+    return () => {
+      host.dispose();
+      ctl.current = null;
+    };
+    // a new name or a new data source is a new mount; view, id, theme and start go through update below
+  }, [props.name, client, clock]);
+
+  useEffect(() => {
+    ctl.current?.update({
+      theme,
+      ...(props.view !== undefined ? { view: props.view } : {}),
+      ...(props.id !== undefined ? { id: props.id } : {}),
+      ...(props.place !== undefined ? { place: props.place } : {}),
+      ...(props.start !== undefined ? { start: props.start } : {}),
+    });
+  }, [theme, props.view, props.id, props.place, props.start]);
+
+  return createElement(
+    "div",
+    {
+      className: "v2",
+      "data-theme": theme,
+      "data-testid": "v2-surface",
+      style: { position: "absolute", inset: 0, overflow: "hidden" },
+    },
+    createElement("div", { ref, style: { position: "absolute", inset: 0 } }),
+    failure !== null
+      ? createElement(
+          "p",
+          { role: "alert", style: LOAD_PLACE },
+          failure,
+        )
+      : null,
+  );
+}

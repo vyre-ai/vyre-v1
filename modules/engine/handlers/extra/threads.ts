@@ -122,13 +122,23 @@ export function turnAskedBy(
     routine = Number(run["routine"]) === 1;
   if (routine || (kind !== "message" && kind !== "interrupt")) return { kind, routine };
   // the row that started the turn, then the person's steering messages that were taken into it afterwards
+  const together = rows(
+    ctx,
+    "SELECT message_id FROM engine_thread_queue WHERE thread_id = ? AND folded_into = ? AND state = 'consumed' AND qseq < ? ORDER BY qseq ASC",
+    ctx.thread,
+    num(run["qseq"]),
+    num(run["qseq"]),
+  ).map((r) => optStr(r["message_id"]));
   const ids = [
     optStr(run["message_id"]),
+    // the messages that waited with it and are read in the same turn
+    ...together,
     ...rows(
       ctx,
-      "SELECT message_id FROM engine_thread_queue WHERE thread_id = ? AND agent_id = ? AND state = 'consumed' AND steer = 1 AND kind = 'message' AND qseq > ? AND message_id IS NOT NULL ORDER BY qseq ASC",
+      "SELECT message_id FROM engine_thread_queue WHERE thread_id = ? AND agent_id = ? AND state = 'consumed' AND steer = 1 AND kind = 'message' AND folded_into = ? AND qseq > ? AND message_id IS NOT NULL ORDER BY qseq ASC",
       ctx.thread,
       ctx.principal.id,
+      num(run["qseq"]),
       num(run["qseq"]),
     ).map((r) => optStr(r["message_id"])),
   ];
@@ -152,6 +162,8 @@ export function turnAskedBy(
   // the message that started the turn must itself be a person's: a turn an agent's message started is not asked for, whoever speaks for whom
   const first = ids[0] ? mine.find((m) => m.id === ids[0]) : undefined;
   if (!first || person === undefined || str(run["from_principal"]) !== person) return { kind, routine };
+  // one that the person did not type themselves is read in this turn too: then the turn as a whole is not what they asked for
+  if (together.some((id) => !mine.some((m) => m.id === id))) return { kind, routine };
   return {
     kind,
     routine,

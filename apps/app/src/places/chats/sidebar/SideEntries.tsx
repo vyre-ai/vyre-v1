@@ -456,7 +456,7 @@ function HeadPlus({
 }
 
 /** A section head: its label, a chevron, and when folded its count and the sum of its marks, so a folded Chats still says there is a mention in it. Sticky heads are the list's job.
- * A bare head (a section the person can add to, with nothing in it) is the label alone, dimmer and without a chevron: there is nothing to fold, so a press on it does what its "+" does. */
+ * A bare head (a section the person can add to, with nothing in it) is the label alone, in the head's own colour (it is a control) and without a chevron: there is nothing to fold, so a press on it does what its "+" does. */
 export function HeadView({
   entry,
   state,
@@ -493,7 +493,7 @@ export function HeadView({
           style={[s.headLabel, state.cursor && s.headCursor] as never}
         >
           {h.bare === true ? <View style={s.chevGap as never} /> : <Glyph name="chev" size={10} color="var(--ink-4)" />}
-          <Text style={[s.headText, h.bare === true && s.headBare] as never}>{h.label}</Text>
+          <Text style={[s.headText] as never}>{h.label}</Text>
           {h.folded ? (
             <>
               <Text testID={`count-${h.section}`} style={s.headCount as never}>
@@ -654,7 +654,6 @@ const s = StyleSheet.create({
   headLabel: { flexDirection: "row", alignItems: "center", gap: 6, height: 22, paddingHorizontal: 2, borderRadius: 6 },
   headCursor: { backgroundColor: "var(--hover)" as string },
   headText: { fontSize: 12, fontWeight: "600", color: "var(--ink-3)" as string },
-  headBare: { color: "var(--ink-4)" as string },
   chevGap: { width: 10, height: 10 },
   headCount: { fontSize: 12, color: "var(--ink-4)" as string, fontVariant: ["tabular-nums"] } as object,
   grow: { flex: 1, minWidth: 0 },

@@ -11,7 +11,7 @@ Send a sample signed event to the webhook URL and report the answer
 | Grant level | use |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | send |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

@@ -510,10 +510,10 @@ function Tab({ conversationId, contactId, ...props }: ContactTabProps): ReactEle
 
   // The card edits in place: on the draft's full stored text, for this draft only, never the thread's composer. Send goes with what the card holds (sendAgentDraft saves the edit first, since the server
   // sends the draft as stored); a refusal comes back as the card's own error.
-  const draftSend = async (card: DraftCard, text: string, subject: string): Promise<string> => {
+  const draftSend = async (card: DraftCard, text: string, subject: string, stamp?: string): Promise<string> => {
     let done = "";
     await withBusy(card.id, async () => {
-      done = await sendAgentDraft(data, card, conv, text, subject);
+      done = await sendAgentDraft(data, card, conv, text, subject, undefined, stamp);
     });
     return done;
   };
@@ -536,9 +536,8 @@ function Tab({ conversationId, contactId, ...props }: ContactTabProps): ReactEle
       }
     });
   };
-  const draftText = async (card: DraftCard): Promise<string> => (await loadDraft(data, card.id)).text;
-  const draftSave = (card: DraftCard, text: string, subject: string): Promise<void> =>
-    saveDraft(data, card, { text, subject });
+  const draftSave = (card: DraftCard, text: string, subject: string, stamp?: string): Promise<void> =>
+    saveDraft(data, card, { text, subject }, undefined, stamp);
 
   const showFollow = (x: number, y: number): void => {
     if (!conv.contactId) return;
@@ -915,10 +914,10 @@ function Tab({ conversationId, contactId, ...props }: ContactTabProps): ReactEle
             nameOf={(a) =>
               a.includes("@") ? names.get(a.toLowerCase()) : conv.contactId ? conv.displayName : undefined
             }
-            onSend={(text, subject) => draftSend(d, text, subject)}
+            onSend={(text, subject, stamp) => draftSend(d, text, subject, stamp)}
             onDrop={(reason) => draftDrop(d, reason)}
-            loadText={() => draftText(d)}
-            onSave={(text, subject) => draftSave(d, text, subject)}
+            load={() => loadDraft(data, d.id)}
+            onSave={(text, subject, stamp) => draftSave(d, text, subject, stamp)}
           />
         ))}
       </ScrollView>

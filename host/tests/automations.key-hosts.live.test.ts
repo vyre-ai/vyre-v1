@@ -310,7 +310,9 @@ test("an agent's test read sends a Vault key only to a host a person approved fo
       "a second item never takes the handle",
     );
     const approved9 = await post(OWNER, "/v1/tasks/act", { taskId: String(held9.data["taskId"]), action: "approve" });
-    assert.equal(approved9.status, 200, approved9.text);
+    // the key can not be read any more, so Vyre can not tell whether it is still what the person read: it says that nothing went
+    assert.equal(approved9.status, 422, approved9.text);
+    assert.match(approved9.text, /nothing was sent/);
     await new Promise((r) => setTimeout(r, 1500));
     assert.equal(
       seen.filter((x) => x.other).length,

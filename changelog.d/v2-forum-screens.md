@@ -1,0 +1,1 @@
+- A test that opens a screen now always runs, and a change to a screen runs every such test. Before, an old pass could be shown for a changed screen.

@@ -121,7 +121,7 @@ test("artifact tab: Share with a person shows it at once, the header line follow
 
     mode = "up";
     await openTab();
-    const frame = page.frameLocator("[data-testid='artifact-frame']");
+    const frame = page.frameLocator("[data-testid='artifact-frame']").frameLocator("iframe");
     await frame.locator("#hi").waitFor({ timeout: 30_000 });
     assert.match(await page.getByTestId("artifact-line").innerText(), /Private to you/);
     await page.screenshot({ path: path.join(shots, "1-before-share.png") });

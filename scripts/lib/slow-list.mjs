@@ -10,6 +10,48 @@ export const SLOW_PATTERNS = [
 ];
 export const BOOT_HELPERS = /\b(?:startDaemon|startSeeded|bootDaemon|bootFlowSpace|bootSmall|bootPerf|bootPrototype)\b/;
 export const PATTERN_CAP_SEC = 120;
+// These passed on the build box but took two minutes or more there (22 to 24 Dec 2026), so the 120 s cap could stop them on GitHub for being slow, not for a fault. Only they get more.
+export const LONG_CAP_SEC = 300;
+export const LONG = new Set([
+  "host/tests/artifact-adopt.live.test.ts",
+  "host/tests/automations.ai.live.test.ts",
+  "host/tests/automations.exec.live.test.ts",
+  "host/tests/trust.forwarded.live.test.ts",
+  "modules/access/tests/share.incremental.test.ts",
+  "modules/access/tests/share.masks.test.ts",
+  "modules/access/tests/sync.incremental.test.ts",
+  "test/agent-cleans-up.live.test.ts",
+  "test/agent-dm.team.live.test.ts",
+  "test/agent-first-save.cli.live.test.ts",
+  "test/agent-handed-on.killed.live.test.ts",
+  "test/artifact-host.own-address.live.test.ts",
+  "test/bigspace.live.test.ts",
+  "test/chat-brain.bench.no-context.live.test.ts",
+  "test/chat-brain.live.test.ts",
+  "test/chat-brain.sessions.live.test.ts",
+  "test/chat.agents-together.live.test.ts",
+  "test/connect.services.safe.live.test.ts",
+  "test/connector.export.live.test.ts",
+  "test/handoffs-thousand.killed.live.test.ts",
+  "test/message-kept.killed.live.test.ts",
+  "test/month-leaver-crash.live.test.ts",
+  "test/month-leaver.live.test.ts",
+  "test/month.live.test.ts",
+  "test/mounts.drive.restart2.live.test.ts",
+  "test/mounts.drive.rules.live.test.ts",
+  "test/mounts.drive.safety.live.test.ts",
+  "test/own-work.live.test.ts",
+  "test/paid-key-others.person.live.test.ts",
+  "test/person-leaves.automations.live.test.ts",
+  "test/person-leaves.killed-late.live.test.ts",
+  "test/person-only-takeover.live.test.ts",
+  "test/schema.trash-purge.live.test.ts",
+  "test/search.scrub-removed-fields.live.test.ts",
+  "test/spend-answer-gone.live.test.ts",
+]);
+
+/** What a file is told in VYRE_TEST_CAP_TIMES, so a test with a limit of its own (month.live) stretches it as well. @param {number} capMs */
+export const capTimesFor = (capMs) => String(Math.max(1, capMs / (PATTERN_CAP_SEC * 1000)));
 
 const isTest = (f) => /\.test\.[cm]?[jt]sx?$/.test(f);
 
@@ -35,5 +77,8 @@ export function withPatternSlow(files, slow, read) {
       owner: "L11",
       reason: "boots a daemon (slow by rule, scripts/lib/slow-list.mjs)",
     }));
-  return extra.length ? [...slow, ...extra] : slow;
+  const all = extra.length ? [...slow, ...extra] : slow;
+  return all.some((e) => LONG.has(e.file))
+    ? all.map((e) => (LONG.has(e.file) ? { ...e, capSec: LONG_CAP_SEC } : e))
+    : all;
 }

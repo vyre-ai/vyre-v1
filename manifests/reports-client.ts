@@ -104,10 +104,7 @@ export default defineManifest({
     outward("reports.send_to_vyre", "POST the redacted bundle to reports.vyre.run when policy reports.vyre is On", {
       in: { reportId: reportRef },
       out: { issueNumber: t.opt(t.int()), stored: t.bool() },
-      gate: {
-        act: "none",
-        reason: "governed by the Space policy reports.vyre; the user previewed the exact bundle before sending",
-      },
+      gate: { act: "send" },
       emits: ["report.sent_to_vyre"],
       errors: ["rate_limit.exceeded"],
     }),
@@ -141,6 +138,7 @@ export default defineManifest({
       "reports.policy_set",
       "Set the policy to On, Ask or Off; what is captured never changes, only the destination",
       {
+        gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
         in: { policy },
         out: { ok: t.bool() },
         perm: "policy.manage",

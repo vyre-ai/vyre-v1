@@ -4,6 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { world } from "./guest-channel-kit.ts";
 
+/** The channel this guest was let into. */
+const own = (w: Awaited<ReturnType<typeof world>>, t: string) => (t === w.priv.mainThreadId ? w.priv : w.pub);
 const REFUSED_FOR_BOTH: Array<
   [string, (w: Awaited<ReturnType<typeof world>>, t: string, m: string) => Record<string, unknown>]
 > = [
@@ -34,9 +36,9 @@ const REFUSED_FOR_BOTH: Array<
   ["threads.invite_guest", (_w, t) => ({ threadId: t, email: "x@example.com", level: "reply" })],
   ["threads.agent.configure", (w, t) => ({ threadId: t, agentId: w.agent })],
   ["terminal.request", (_w, t) => ({ threadId: t, command: "ls", why: "look" })],
-  ["channels.update", (w, _t) => ({ channelId: w.pub.channelId, name: "renamed" })],
-  ["channels.members.add", (w, _t) => ({ channelId: w.pub.channelId, personIds: [w.maya.personId] })],
-  ["channels.archive", (w, _t) => ({ channelId: w.pub.channelId })],
+  ["channels.update", (w, t) => ({ channelId: own(w, t).channelId, name: "renamed" })],
+  ["channels.members.add", (w, t) => ({ channelId: own(w, t).channelId, personIds: [w.maya.personId] })],
+  ["channels.archive", (w, t) => ({ channelId: own(w, t).channelId })],
 ];
 
 test("a reply guest and a view guest get what the table says from the daemon, and the rest is refused in plain words", async () => {
@@ -129,6 +131,14 @@ test("a reply guest and a view guest get what the table says from the daemon, an
           `${who} guest: ${cap} refused with a message`,
         );
       }
+    // a channel they were not let into is not there for them, also when it is open to every member
+    for (const [who, g, ch] of [
+      ["reply", reply, w.priv],
+      ["view", view, w.pub],
+    ] as const) {
+      const r = await g.call("channels.update", { channelId: ch.channelId, name: "renamed" });
+      assert.equal(r.status, 404, `${who} guest, another channel -> ${r.status} ${JSON.stringify(r.data).slice(0, 200)}`);
+    }
   } finally {
     await w.stop();
   }

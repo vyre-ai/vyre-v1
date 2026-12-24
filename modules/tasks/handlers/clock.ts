@@ -13,12 +13,13 @@ import {
   findTask,
   raise,
   startOfDayIn,
-  touch,
+  touchAndTell,
   tzOf,
   whoIs,
 } from "../projections.ts";
 import type { Assignee, Task, TasksCtx } from "../projections.ts";
 import { findStuck } from "./act.ts";
+import { nudgeUnseen } from "./unseen.ts";
 import { cannotArchive, putAway } from "./archive.ts";
 import { NOT_ASKED, archiveUnanswered, askUntouched, momentWords, putOnCard, rotate } from "./still.ts";
 
@@ -96,8 +97,7 @@ export function wakeSnoozed(ctx: TasksCtx): number {
     ctx.now(),
   ).slice(0, MAX)) {
     delete t.snoozedUntil;
-    touch(ctx, ctx.db, t);
-    emitTask(ctx, ctx.db, "task.snoozed", t, { until: null }, { type: "woke", by: ctx.principal.id });
+    touchAndTell(ctx, ctx.db, "task.snoozed", t, { until: null }, { type: "woke", by: ctx.principal.id });
     n += 1;
   }
   return n;
@@ -122,9 +122,13 @@ export function nudgeStuck(ctx: TasksCtx, o: { idleMs?: number } = {}): number {
         ctx.db,
         "m.parent_task = ? AND m.kind = 'unblock' AND c.state NOT IN ('done', 'canceled')",
         t.id,
-      )[0];
-      if (ask?.assigned.kind === "person") notify = ask.assigned.id;
+      );
+      // one reminder for each request: it goes to the one that request is for
+      const one = ask.find((a) => a.updatedAt === s.since) ?? ask[0];
+      if (one?.assigned.kind === "person") notify = one.assigned.id;
     }
+    // handlers/unseen.ts reads this: a person told here is not told again there
+    ctx.db.run("INSERT OR REPLACE INTO tasks_said (task_id, what, at) VALUES (?, ?, ?)", t.id, `stuck_told:${notify}`, ctx.now());
     emitTask(
       ctx,
       ctx.db,
@@ -181,8 +185,14 @@ export function tick(ctx: TasksCtx): { due: number; woke: number; nudged: number
   return { due: sayDue(ctx), woke, nudged: nudgeStuck(ctx), passed: archivePassed(ctx), asked: askUntouched(ctx) };
 }
 
+/** The pass, then what has to ask another module: tasks waiting for somebody who has not been here. */
+export async function beat(ctx: TasksCtx): Promise<ReturnType<typeof tick>> {
+  const done = tick(ctx);
+  return { ...done, nudged: done.nudged + (await nudgeUnseen(ctx)) };
+}
+
 /** tasks.clock: the same pass, for the server only (the periodic job runs it every minute). */
 export async function clock(ctx: TasksCtx, _input: In): Promise<unknown> {
   if (!isTrustedService(whoIs(ctx))) raise(ctx, "permission.no_grant", "Only the server runs the clock.");
-  return tick(ctx);
+  return beat(ctx);
 }

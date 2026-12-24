@@ -1,6 +1,16 @@
 // schema read side (spec 2.9): describe, types.list/get, map, field_types, view_kinds, changes.list, trash.list, views.list/get, layout.get, gap_rules.list, sensitivity.scan.
 // Every answer comes from sc_types (definitions) and the registry (field types, view kinds), never from a copy kept in the handler.
-import { allDefs, ensureTables, nowOf, oneDef, refuse, rowCount, seedManifestTypes } from "../projections.ts";
+import {
+  allDefs,
+  ensureTables,
+  makersOf,
+  nowOf,
+  oneDef,
+  refuse,
+  rowCount,
+  seedManifestTypes,
+  trashedCount,
+} from "../projections.ts";
 import type { FieldDefT, Label, SchemaCtx, SchemaDeps, TypeDefT } from "../projections.ts";
 
 export interface TypeDetail extends Omit<TypeDefT, "scope"> {
@@ -55,7 +65,7 @@ export interface DescribeHandlers {
     ctx: SchemaCtx,
     input: { type?: string; hops?: number },
   ): Promise<{
-    nodes: { type: string; title: string; rowCount: number }[];
+    nodes: { type: string; title: string; rowCount: number; trashed?: number; madeBy?: string }[];
     edges: { from: string; to: string; field: string; inverse?: string }[];
   }>;
   "schema.field_types"(
@@ -196,6 +206,10 @@ const textual = (f: FieldDefT): boolean => ["text", "longtext", "ai", "email", "
 
 export function createDescribeHandlers(deps: SchemaDeps): DescribeHandlers {
   const { tx } = deps;
+  const trashedOf = (type: string): { trashed?: number } => {
+    const n = trashedCount(tx, type);
+    return n === undefined ? {} : { trashed: n };
+  };
   // after start() the types are already persisted and a read must not write; a handle never started (tests, standalone) seeds on first read
   const ready = async (): Promise<Map<string, TypeDefT>> => {
     await (deps.started ?? seedManifestTypes(deps));
@@ -268,6 +282,7 @@ export function createDescribeHandlers(deps: SchemaDeps): DescribeHandlers {
         ...(d.syncedFrom !== undefined ? { syncedFrom: d.syncedFrom } : {}),
         ...(d.scope !== undefined ? { scope: d.scope } : {}),
         rowCount: rowCount(tx, d.key),
+        ...trashedOf(d.key),
         fieldCount: d.fields.length,
       }));
       return { types, ...(start + limit < rows.length ? { next: String(start + limit) } : {}), total: rows.length };
@@ -313,10 +328,21 @@ export function createDescribeHandlers(deps: SchemaDeps): DescribeHandlers {
           }
         }
       }
+      ensureTables(tx);
+      const makers = makersOf(tx);
       return {
         nodes: [...defs.values()]
           .filter((d) => keep.has(d.key))
-          .map((d) => ({ type: d.key, title: d.title, rowCount: rowCount(tx, d.key) })),
+          .map((d) => {
+            const madeBy = makers.get(d.key);
+            return {
+              type: d.key,
+              title: d.title,
+              rowCount: rowCount(tx, d.key),
+              ...trashedOf(d.key),
+              ...(madeBy !== undefined ? { madeBy } : {}),
+            };
+          }),
         edges: edges.filter((e) => keep.has(e.from) && keep.has(e.to)),
       };
     },

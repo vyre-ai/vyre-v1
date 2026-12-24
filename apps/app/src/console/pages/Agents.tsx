@@ -470,6 +470,8 @@ function AgentObject({
   const [handover, setHandover] = useState(false);
   const [pauseReason, setPauseReason] = useState("");
   const [pausing, setPausing] = useState(false);
+  // the sheet covers the page's note, so after a press on Save it says why nothing was saved
+  const [tried, setTried] = useState(false);
   const seq = useRef(0);
   const share = useShareSheet({
     call: consoleData.call,
@@ -620,7 +622,10 @@ function AgentObject({
         onAction={run}
         sheetOpen={editing}
         sheetTitle="Quick edit agent"
-        onCloseSheet={() => setEditing(false)}
+        onCloseSheet={() => {
+          setTried(false);
+          setEditing(false);
+        }}
         sheet={
           <View testID="agent-edit-sheet">
             <TextBox label="Name" value={name} onChange={setName} />
@@ -646,7 +651,8 @@ function AgentObject({
               testID="agent-save"
               disabled={busy || !name.trim() || (accountPolicy === "key" && !accountKey.trim())}
               why={!name.trim() ? "Name the agent first" : undefined}
-              onPress={() =>
+              onPress={() => {
+                setTried(true);
                 void onRun(
                   "agents.update",
                   {
@@ -665,9 +671,10 @@ function AgentObject({
                   "Agent updated",
                 ).then((out) => {
                   if (out) setEditing(false);
-                })
-              }
+                });
+              }}
             />
+            {tried && note ? <Note>{note}</Note> : null}
             {people.data ? (
               <>
                 <Select

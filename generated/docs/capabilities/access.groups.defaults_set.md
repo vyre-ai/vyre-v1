@@ -11,7 +11,7 @@ Replace the default grants of the Everyone group; the sheet shows who gains what
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

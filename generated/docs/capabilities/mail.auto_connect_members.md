@@ -11,7 +11,7 @@ Create Pending mail connections for every mapped member when delegation is set a
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

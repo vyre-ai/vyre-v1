@@ -1,0 +1,83 @@
+// A held message is allowed only on the words the person read: tasks.get and tasks.needs_you hand out a digest of the card, and Allow hands it back.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { harness, codeOf, reasonOf } from "../fixtures/db.ts";
+import type { Harness } from "../fixtures/db.ts";
+import { alice, newTask, owner } from "../fixtures/seed.ts";
+
+const svc = { id: "svc_host", kind: "service" as const };
+const asAlice = { id: alice.id, device: "dev_1" };
+const card = (body: string, over: Record<string, unknown> = {}) => [{ type: "email_preview", v: 1, data: { input: { draftId: "eml_1" }, outward: { subject: "Fee", body }, ...over } }];
+
+async function held(h: Harness, blocks: unknown[]): Promise<string> {
+  h.callee("gate.release", () => ({ result: {} }));
+  const made = await h.call("tasks.create", newTask({ kind: "approve", title: "Send the email?", assigned: alice, approver: alice, source: { kind: "gate", id: "hld_1" }, blocks }), svc);
+  const id = made.task.id as string;
+  await h.call("tasks.working_notes.set", { taskId: id, key: "decision_id", value: "dec_1" }, svc);
+  await h.call("tasks.working_notes.set", { taskId: id, key: "payload_hash", value: "h_1" }, svc);
+  return id;
+}
+const read = async (h: Harness, id: string): Promise<string | undefined> => (await h.call("tasks.get", { taskId: id }, asAlice)).task.digest;
+const allow = (h: Harness, id: string, digest?: string) => h.call("tasks.act", { taskId: id, action: "approve", ...(digest ? { digest } : {}) }, asAlice);
+const released = (h: Harness): number => h.calls.filter((c) => c.cap === "gate.release").length;
+const changed = (e: unknown): boolean => (assert.equal(codeOf(e), "validation.precondition_failed"), assert.equal(reasonOf(e), "changed"), true);
+const revise = (h: Harness, id: string, body: string, payloadHash: string) => h.call("tasks.held_revise", { taskId: id, blocks: card(body), payloadHash }, svc);
+
+test("a held draft carries a digest on the task and in Needs you, and Allow with it sends", async () => {
+  const h = harness();
+  const id = await held(h, card("The fee is 90."));
+  const digest = await read(h, id);
+  assert.ok(digest);
+  const needs = await h.call("tasks.needs_you", {}, asAlice);
+  assert.equal((needs.items as { task: { id: string; digest?: string } }[]).find((i) => i.task.id === id)!.task.digest, digest);
+  assert.equal((await allow(h, id, digest)).task.state, "done");
+  assert.equal(released(h), 1);
+});
+
+test("Allow that says nothing about what was read sends nothing", async () => {
+  const h = harness();
+  const id = await held(h, card("The fee is 90."));
+  await assert.rejects(allow(h, id), changed);
+  assert.equal(released(h), 0);
+});
+
+test("a page that still shows the old words cannot send the new ones", async () => {
+  const h = harness();
+  const id = await held(h, card("The fee is 90."));
+  const old = await read(h, id);
+  await revise(h, id, "The fee is 900.", "h_2");
+  await assert.rejects(allow(h, id, old), changed);
+  assert.equal(released(h), 0);
+  await allow(h, id, await read(h, id));
+  assert.equal(released(h), 1);
+});
+
+test("a change the card does not spell out, such as another file under the same name, changes the digest too", async () => {
+  const h = harness();
+  const id = await held(h, card("The fee is 90."));
+  const old = await read(h, id);
+  await revise(h, id, "The fee is 90.", "h_2");
+  assert.notEqual(await read(h, id), old);
+});
+
+test("a held act whose words cannot change has no digest and is allowed as before", async () => {
+  const h = harness();
+  const id = await held(h, [{ type: "table", data: { rows: [["To", "client@example.com"]] }, v: 1 }]);
+  assert.equal(await read(h, id), undefined);
+  await allow(h, id);
+  assert.equal(released(h), 1);
+});
+
+test("the chat a held act was asked in is named only to someone who may open it, and the note itself is never handed out", async () => {
+  const h = harness();
+  const id = await held(h, card("The fee is 90."));
+  await h.call("tasks.working_notes.set", { taskId: id, key: "gate.asked_in", value: "thr_1" }, { ...svc, callerCap: "gate.hold" } as typeof svc);
+  h.callee("threads.get", () => ({ result: {} }));
+  const open = (await h.call("tasks.get", { taskId: id }, asAlice)).task;
+  assert.equal(open.askThreadId, "thr_1");
+  assert.equal(open.workingNotes?.["gate.asked_in"], undefined);
+  h.callee("threads.get", () => {
+    throw new Error("not yours");
+  });
+  assert.equal((await h.call("tasks.get", { taskId: id }, asAlice)).task.askThreadId, undefined);
+});

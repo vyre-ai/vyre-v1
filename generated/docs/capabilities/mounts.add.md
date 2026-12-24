@@ -1,6 +1,6 @@
 # mounts.add
 
-Mount a Google, SharePoint, OneDrive or Dropbox folder, a folder on your computer or a GitHub repository into a folder of the tree; the first sync is a Run
+Mount a Drive, SharePoint, OneDrive, Dropbox, local or GitHub folder into the tree; first sync is a Run
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@ Mount a Google, SharePoint, OneDrive or Dropbox folder, a folder on your compute
 | Grant level | edit |
 | Risk | medium |
 | Resource | folder (create under /into) |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

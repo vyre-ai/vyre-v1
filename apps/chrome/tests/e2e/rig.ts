@@ -245,6 +245,17 @@ export async function launch(
     url,
     extUrl: (p: string) => `chrome-extension://${EXT_ID}/${p}`,
     waitFor,
+    /**
+     * Set the page's size, window and all. Playwright's viewport alone is only an emulation: a picture taken through the extension's debugger drops it, the page falls back to the
+     * window's own size and everything fixed to the bottom moves, between a test finding a button and pressing it.
+     */
+    async resize(page: { setViewportSize(s: { width: number; height: number }): Promise<void> }, size: { width: number; height: number }) {
+      await page.setViewportSize(size);
+      const cdp = await context.newCDPSession(page);
+      const { windowId } = await cdp.send("Browser.getWindowForTarget");
+      await cdp.send("Browser.setContentsSize", { windowId, ...size });
+      await cdp.detach();
+    },
     /** The calls made to one bridge operation or capability. */
     callsTo: (name: string) => calls.filter((c) => c.name === name),
     async shot(page: any, name: string) {

@@ -21,6 +21,7 @@ import {
   toolProxyEnv,
 } from "../../sandbox/src/index.ts";
 import type { EgressEvent, EgressRule, EngineAccess, Roots, SandboxSpec } from "../../sandbox/src/index.ts";
+import type { SecretEdge } from "../../sandbox/src/egress-secrets.ts";
 import { toWslPath, wslExe } from "../../sandbox/src/wsl/wsl.ts";
 import type { AgentOptions, WslAgent } from "../../sandbox/src/wsl/wsl.ts";
 import type { LocalLauncherOptions } from "../../agent/src/drivers/cli/launcher.ts";
@@ -72,6 +73,8 @@ export interface SandboxPlan {
   openWall?: (
     egress: { allow: string[]; rule: EgressRule },
     onEvent?: (e: EgressEvent) => void,
+    /** Keys held at this wall's edge (sandbox/src/egress-secrets.ts): the wall's proxy fills them for the hosts they allow. A wall that cannot refuses. */
+    secrets?: SecretEdge,
   ) => Promise<{ sandbox: EngineSandbox; close(): Promise<void> }>;
 }
 

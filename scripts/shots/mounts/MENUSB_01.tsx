@@ -190,9 +190,9 @@ export default function Mount(): ReactNode {
           goalId="gol_lab8"
           call={goalCall}
           changes={undefined}
-          me="usr_imran"
+          me="usr_ilian"
           nameOf={(id) =>
-            (({ usr_imran: "Imran Ibarra", agt_labdesk: "Lab Desk" }) as Record<string, string>)[id] ?? id
+            (({ usr_ilian: "Ilian Ibarra", agt_labdesk: "Lab Desk" }) as Record<string, string>)[id] ?? id
           }
           clock={() => ({ now: NOW, offsetMin: 300 })}
           conversationFor={() => ({}) as ConversationData}

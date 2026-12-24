@@ -42,7 +42,7 @@ export const VYRE_SEED = {
     domain: "northwind.example",
     kind: "team",
     people: [
-      { id: "imran", name: "Imran Ibarra", role: "owner", email: "imran@northwind.example" },
+      { id: "ilian", name: "Ilian Ibarra", role: "owner", email: "ilian@northwind.example" },
       { id: "maya", name: "Maya Chen", role: "admin", email: "maya@northwind.example" },
       { id: "omar", name: "Omar Haddad", role: "member", email: "omar@northwind.example" },
       { id: "lena", name: "Lena Ortiz", role: "member", email: "lena@northwind.example" },
@@ -116,7 +116,7 @@ export const VYRE_SEED = {
     name: "Personal",
     domain: "",
     kind: "personal",
-    people: [{ id: "imran", name: "Imran Ibarra", role: "owner", email: "imran@northwind.example" }],
+    people: [{ id: "ilian", name: "Ilian Ibarra", role: "owner", email: "ilian@northwind.example" }],
     clients: [],
     agents: ["Assistant"],
   },

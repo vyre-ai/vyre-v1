@@ -2,11 +2,28 @@
 // Approving goes through tasks.act, which mints a sealed approval token bound to this task, this hold, its decision id and payload hash, the approver and the device, valid 10 minutes.
 // gate.release opens that token with ctx.seal, checks every claim against the hold, then re-invokes the parked call as its original caller with the token (the host lets exactly this payload through).
 // Held -> sending is one guarded UPDATE, so two taps send once. A failed send goes back to held with its error: the person approved it and may try again.
-import { actOf, cut, getHold, holdsWhere, raise, saveHold, sha } from "../projections.ts";
+import { actOf, cut, getHold, holdsWhere, raise, saveHold, sha, withAbout } from "../projections.ts";
 import type { Assignee, GateCtx, Hold } from "../projections.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 import { addStepTargets } from "./grants.ts";
 import { linkedHold } from "./linked.ts";
+import { standsFor } from "../stands.ts";
+import { pinFiles } from "../../../lib/pinned-files.ts";
+import type { Pin } from "../../../lib/pinned-files.ts";
+import { pinWords } from "../../../lib/pinned-words.ts";
+import type { Words } from "../../../lib/pinned-words.ts";
+import { rewriteHeld } from "../stands-mail.ts";
+import { registry } from "../../../generated/registry.ts";
+
+/** What a person reads when they allow something this version of Vyre no longer does: the request is older than the change. */
+const GONE: Record<string, string> = {
+  "files.share_external":
+    "Vyre no longer makes links to files for people outside. Send the file by mail instead. Press Deny to close this request.",
+};
+const goneWords = (cap: string): string =>
+  GONE[cap] ?? "Vyre no longer does this, so nothing was sent. Press Deny to close this request.";
+/** Every capability this version serves. A held request for any other was made before an update: nothing can send it. */
+const SERVED = new Set<string>(registry.capabilities.map((c) => c.name));
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -74,14 +91,14 @@ function settle(ctx: GateCtx, h: Hold, state: "approved" | "denied" | "expired",
   saveHold(ctx.db, h);
 }
 
-// the chat the held call came from and the agent that made it, recorded at hold time, so an answer wakes that agent there (modules/engine held-notes.ts) without looking for it afterwards
+// The agent that made the held call, so an answer wakes it (modules/engine held-notes.ts). Never the chat it came from: the people on the card may not be in that chat, and the note would tell them it is there.
+// The server asks gate.holds.chat for it
 const payloadOf = (h: Hold, extra: Record<string, unknown>): Record<string, unknown> => ({
   holdId: h.id,
   act: h.act,
   taskId: h.taskId,
   capName: h.capName,
   ...(h.askedBy ? { askedBy: h.askedBy } : {}),
-  ...(h.threadId ? { threadId: h.threadId } : {}),
   ...(h.principal.kind === "agent" ? { agentId: h.principal.id } : {}),
   ...(h.actingFor ? { actingFor: h.actingFor } : {}),
   ...extra,
@@ -112,7 +129,7 @@ export async function syncApprover(
   const to = asAssignee(how === "delegated" ? p["passedTo"] : p["to"]);
   if (!to) return [];
   const h = holdsWhere(ctx.db, "task_id = ? AND state = 'held'", taskId)[0];
-  if (!h || actOf(h.act).personOnly || (h.approver.kind === to.kind && h.approver.id === to.id)) return [];
+  if (!h || h.rule.personOnly || actOf(h.act).personOnly || (h.approver.kind === to.kind && h.approver.id === to.id)) return [];
   const by = typeof p["by"] === "string" ? p["by"] : typeof p["from"] === "string" ? p["from"] : undefined;
   // only a move made by someone who may decide the hold is followed (a member with Edit on the task can write the slot, but that does not hand them the approval); a move onto the mover needs the same
   if (!(await mayMove(ctx, h, by))) {
@@ -148,11 +165,12 @@ async function mayMove(ctx: GateCtx, h: Hold, by: string | undefined): Promise<b
     }
     const d = (await ctx.call("access.check", {
       principal: { kind: "person", id: by },
-      action: { perm: null, level: "manage" },
+      action: { level: "manage" },
       resource: { type: "task", id: h.taskId },
     })) as { decision?: { effect?: string } } | null;
     return d?.decision?.effect === "allow";
-  } catch {
+  } catch (e) {
+    ctx.log?.warn("gate.approver_move_unchecked", { holdId: h.id, taskId: h.taskId, by, error: e instanceof Error ? e.message : "unknown" });
     return false;
   }
 }
@@ -185,6 +203,46 @@ async function decides(ctx: GateCtx, h: Hold, claims: Claims): Promise<boolean> 
     ctx.authorize({ perm: null, level: "manage" }, { type: "task", id: h.taskId }).effect === "allow"
   );
 }
+
+// ---- what the person read is what goes out ----
+
+const CHANGED = "This changed while it waited, so nothing was sent. Read it again, then allow it.";
+const UNCHECKED = "Vyre can not check whether this changed, so nothing was sent. You may not be able to open something it carries: ask its owner to share it with you, then allow it again, or deny this.";
+const BEFORE_UPDATE = "This was asked before an update, so nothing was sent yet. Read it again, then allow it.";
+
+/** Read the things the held call points at again. If any differs from what the card showed, the card is redrawn to say so and nothing is sent; the next Allow is on what they see then. */
+async function sameAsRead(ctx: GateCtx, h: Hold): Promise<{ files: Pin[]; words: Words[] }> {
+  const now = await standsFor(ctx, h.capName, h.input, h);
+  // a request from before marks were kept: nothing says what the person read, so anything it points at is shown once more
+  const points = now.unread || now.about.length > 0 || now.files.length > 0 || now.words.length > 0;
+  if (h.stands ? !now.unread && now.mark === h.stands : !points) return now;
+  const why = h.stands ? CHANGED : BEFORE_UPDATE;
+  let { unread, mark } = now;
+  let rewritten = false;
+  // the words of a draft changed: the held call is written out again from the draft, and the card with it
+  if (!unread && mark.split(".")[1] !== h.stands?.split(".")[1]) {
+    rewritten = await rewriteHeld(ctx, h, why);
+    if (rewritten) mark = (await standsFor(ctx, h.capName, h.input, h)).mark;
+    else unread = true;
+  }
+  const note = unread ? UNCHECKED : why;
+  if (!rewritten) {
+    const got = (await ctx.call?.("tasks.get", { taskId: h.taskId })) as { task?: { blocks?: Array<{ type: string; v: number; data: unknown }> } } | null;
+    await ctx.call?.("tasks.held_revise", { taskId: h.taskId, blocks: withAbout(got?.task?.blocks ?? [], now.about, note), payloadHash: h.payloadHash });
+  }
+  // an unread look keeps the old mark, so that once it can be read it is compared with what the card showed
+  ctx.db.run("UPDATE gate_holds SET stands = ?, error = ? WHERE id = ? AND state = 'held'", unread ? (h.stands ?? null) : mark, note, h.id);
+  raise(ctx, "validation.precondition_failed", note, { reason: unread ? "unchecked" : "changed" });
+}
+
+/** Refusals that are about who may, not about this attempt. */
+const RIGHTS = new Set(["permission.no_grant", "permission.role_lacks_permission", "permission.not_contained"]);
+// a share is refused for what was asked, not for how things stand this minute: the same press fails the same way every time
+const SHARING = new Set(["access.share", "access.unshare", "vault.share", "vault.unshare"]);
+const neverWorks = (cap: string, code: string): boolean =>
+  RIGHTS.has(code) || (SHARING.has(cap) && (code.startsWith("permission.") || code.startsWith("validation."))) ||
+  // an import whose preview, file or records moved on since it was asked about can never go as shown: it is asked again from a new preview
+  (cap === "import.commit" && code === "validation.precondition_failed");
 
 // ---- gate.release ----
 
@@ -220,7 +278,7 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
     });
   // an act that is the person's alone (a session using their GitHub): only the person it was asked of, from their own session, and never as someone acting for them. Whatever the task's slots say now.
   if (
-    actOf(h.act).personOnly &&
+    (h.rule.personOnly || actOf(h.act).personOnly) &&
     (ctx.principal.kind !== "person" ||
       h.approver.kind !== "person" ||
       claims.by !== h.approver.id ||
@@ -257,6 +315,13 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
     raise(ctx, "internal.unexpected", "The held act changed after it was parked.", { reason: "tampered" });
   if (!ctx.call) raise(ctx, "internal.unavailable", "Approvals are not available right now.", { service: "call" });
 
+  // said before the look: there is nothing to read again for a thing that can not be done any more
+  if (!SERVED.has(h.capName)) {
+    const words = goneWords(h.capName);
+    ctx.db.run("UPDATE gate_holds SET error = ? WHERE id = ? AND state = 'held'", words, h.id);
+    raise(ctx, "validation.precondition_failed", words, { reason: "gone" });
+  }
+
   // held -> sending, once
   const at = ctx.now();
   const won =
@@ -268,7 +333,17 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
       h.approver.id,
     ).changes === 1;
   if (!won) raise(ctx, "validation.precondition_failed", "This is being sent right now.", { reason: "sending" });
+  // read once the hold is taken, right before it goes: the less time between the look and the send, the less can change between them
+  let read: { files: Pin[]; words: Words[] };
+  try {
+    read = await sameAsRead(ctx, h);
+  } catch (e) {
+    ctx.db.run("UPDATE gate_holds SET sending_at = NULL WHERE id = ?", h.id);
+    throw e;
+  }
   let result: unknown;
+  const unpins = [pinFiles(read.files), pinWords(read.words)];
+  const unpin = (): void => unpins.forEach((u) => u());
   try {
     result = await ctx.call(h.capName, h.input, {
       approvalToken: token,
@@ -285,7 +360,18 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
       200,
     );
     ctx.db.run("UPDATE gate_holds SET sending_at = NULL, error = ? WHERE id = ?", msg, h.id);
+    unpin();
+    // refused for good: no later press can do better, so the question closes and says why instead of waiting for ever
+    if (neverWorks(h.capName, (e as { error?: { code?: string } })?.error?.code ?? "")) {
+      const why = `${/[.!?]$/.test(msg) ? msg : `${msg}.`} This question is closed.`;
+      // the ordinary drop, so the task closes and whoever asked is told, as for any no
+      await ctx.call("gate.deny", { holdId: h.id, taskId: h.taskId, mode: "drop", note: why });
+      raise(ctx, "permission.no_grant", why, { reason: "closed" });
+    }
+    await sameAsRead(ctx, h); // a file that moved under the send: say that, and show it as it is now
     throw e;
+  } finally {
+    unpin();
   }
   delete h.error;
   const kept = result === undefined || result === null ? undefined : JSON.stringify(result);
@@ -296,9 +382,22 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
   addStepTargets(ctx, h);
   await cancelSchedules(ctx, h);
   saveHold(ctx.db, h);
+  await noteLeaves(ctx, h, result);
   emitGate(ctx, "gate.approved", h, { by: claims.by, forPerson: claims.forPerson ?? undefined });
   await resumeRun(ctx, h);
   return { result: result ?? null };
+}
+
+/** Mail the sending window or a set time keeps back has not gone yet: the card's task says when it leaves, so it never reads "Sent". */
+async function noteLeaves(ctx: GateCtx, h: Hold, result: unknown): Promise<void> {
+  const r = result as { status?: unknown; holdUntil?: unknown } | null | undefined;
+  if (r?.status !== "queued" || typeof r.holdUntil !== "number" || r.holdUntil <= ctx.now()) return;
+  try {
+    await ctx.call("tasks.working_notes.set", { taskId: h.taskId, key: "gate.leaves_at", value: String(r.holdUntil) });
+  } catch {
+    // the send is already queued: a note that could not be written must not turn the yes into a failure
+    ctx.log?.warn("gate.leaves_note_failed", { holdId: h.id });
+  }
 }
 
 // ---- gate.deny ----
@@ -320,7 +419,8 @@ export async function deny(ctx: GateCtx, input: In): Promise<unknown> {
   // a send-back keeps the task for the requester's thread (tasks.act moves it); a drop closes it
   if (mode === "drop" && ctx.call) await ctx.call("tasks.withdraw", { taskId: h.taskId, note: note ?? "Dropped." });
   emitGate(ctx, "gate.denied", h, { by: ctx.principal.id, mode, note });
-  await learnFromDenial(ctx, h, note);
+  // closed because the yes could not work: nobody turned the agent down, so there is nothing to learn
+  if (ctx.callerCap !== "gate.release") await learnFromDenial(ctx, h, note);
   await resumeRun(ctx, h);
   return { ok: true };
 }

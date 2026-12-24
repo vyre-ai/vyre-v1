@@ -17,12 +17,13 @@ import { createContext } from "./context.js";
 import { createMenus } from "./menus.js";
 import { createNotes } from "./notes.js";
 import { createArtifacts } from "./artifacts.js";
-import { createPanel, PANEL_PORT } from "./panel.js";
+import { createPanel, heldPush, PANEL_PORT } from "./panel.js";
 import { createPrivacy } from "./privacy.js";
 import { createRecorder } from "./record.js";
 import { createWatches } from "./watch.js";
 // Agent control (P-L10_06): starts itself in the extension when Chrome has granted the optional debugger permission, and does nothing otherwise.
 import "../agent/index.js";
+import { onAgentEvent } from "../agent/index.js";
 
 /** What a page in an incognito window may still ask for: the fill the person clicks. Everything else is off there. */
 const INCOGNITO_OK = new Set(["vyre.fill", "vyre.accounts"]);
@@ -70,6 +71,11 @@ export function createWorker(ext) {
   const artifacts = createArtifacts({ ext, bridge, store });
   artifacts.watchTabs();
   const panel = createPanel({ ext, bridge, store, privacy, context, views, artifacts, link });
+  // what the agent holds in this Chrome, and each hold's withdrawal, goes to the side panel as it happens
+  onAgentEvent((e) => {
+    const m = heldPush(e);
+    if (m) panel.tell(m);
+  });
   const notes = createNotes({ ext, bridge, privacy, context });
   const menus = createMenus({ ext, notes, panel, views, privacy });
   const recorder = createRecorder({ ext, bridge, privacy });

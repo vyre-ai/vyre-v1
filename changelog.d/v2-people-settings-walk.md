@@ -1,0 +1,2 @@
+- In Settings, Back from an older screen returns to the part you were in, not to the top of Settings. On a phone, a line whose screen only works on a computer says so instead of opening it.
+- Settings: Back from an older page reopens the part you came from, on a computer too.

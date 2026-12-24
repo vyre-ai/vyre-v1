@@ -138,17 +138,17 @@ export function AddExceptionSheet({
       : [];
   const sel = what.startsWith("area:") ? { area: what.slice(5) } : { perms: keys };
   const ownOffered = keys.length > 0 && offersOwnOnly(sel);
-  const effective: Effect = (effect === "own" && !ownOffered) || (effect === "ask" && guestPicked) ? "allow" : effect;
-  const give = mayGive(effective, keys, mine, ownOffered ? ownOnly(pairsFor(sel)).allow : []);
-  const ownerPicked = who.startsWith("person:") && owners.has(who.slice(7));
   const picked = who.startsWith("person:")
     ? (people.data?.principals ?? []).find((p) => p.id === who.slice(7))
     : undefined;
+  // a Guest cannot ask for more (access.request), so Ask an admin is offered only where the role side can show it
+  const guestPicked = !!picked && picked.roles.length > 0 && picked.roles.every((r) => r === "rol_guest");
+  const effective: Effect = (effect === "own" && !ownOffered) || (effect === "ask" && guestPicked) ? "allow" : effect;
+  const give = mayGive(effective, keys, mine, ownOffered ? ownOnly(pairsFor(sel)).allow : []);
+  const ownerPicked = who.startsWith("person:") && owners.has(who.slice(7));
   const pickedGroup = who.startsWith("group:")
     ? (groups.data?.groups ?? []).find((g) => g.id === who.slice(6))
     : undefined;
-  // a Guest cannot ask for more (access.request), so Ask an admin is offered only where the role side can show it
-  const guestPicked = !!picked && picked.roles.length > 0 && picked.roles.every((r) => r === "rol_guest");
   const subjectName = picked
     ? (picked.name.split(" ")[0] ?? picked.name)
     : pickedGroup

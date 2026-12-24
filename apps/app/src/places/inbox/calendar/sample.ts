@@ -8,13 +8,13 @@ import type { SampleInbox, SampleSpace } from "../contactlist/sample.ts";
 import { DAY, HOUR, MIN, STEP } from "./model.ts";
 import type { Busy, EventRow, Slot } from "./model.ts";
 
-export const ME = "imran@northwind.example";
+export const ME = "ilian@northwind.example";
 export interface Person {
   email: string;
   name: string;
 }
 export const TEAM: readonly Person[] = [
-  { email: ME, name: "Imran Ibarra" },
+  { email: ME, name: "Ilian Ibarra" },
   { email: "maya@northwind.example", name: "Maya Chen" },
   { email: "omar@northwind.example", name: "Omar Haddad" },
   { email: "lena@northwind.example", name: "Lena Ortiz" },

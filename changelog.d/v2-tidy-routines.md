@@ -1,0 +1,1 @@
+- A routine can no longer listen to, or post into, a closed channel you are not in. Somebody removed from a channel stops hearing it.

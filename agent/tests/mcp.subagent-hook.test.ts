@@ -51,9 +51,9 @@ test("a call with an agent_id asks the gate for that subagent; a call with none 
     const told = await hook(rig.url, INNER);
     assert.deepEqual(asked.at(-1), { subagent: "a3a1aa893f5f8d8fc", tool: "Bash" });
     assert.deepEqual(told.notes, ["Pine sent you a note"]);
-    refuse = "Stopped: Rubab asked it to stop.";
+    refuse = "Stopped: Rhoda asked it to stop.";
     const stopped = await hook(rig.url, INNER);
-    assert.equal(stopped.block, "Stopped: Rubab asked it to stop.");
+    assert.equal(stopped.block, "Stopped: Rhoda asked it to stop.");
   } finally {
     bindSubagentGate(null);
     await rig.close();

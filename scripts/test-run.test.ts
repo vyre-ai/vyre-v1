@@ -42,6 +42,15 @@ test("a listed slow file passes up to its capSec", async () => {
   assert.equal(r.breakdown[0].name, "takes a while");
   assert.ok(r.breakdown[0].ms >= 1500);
 });
+test("a file that gets more than two minutes is told how much more, one with less is not", async () => {
+  const f = path.join(dir, "told.test.mjs");
+  fs.writeFileSync(
+    f,
+    `import test from "node:test";\ntest("told", (t) => t.diagnostic("times=" + process.env.VYRE_TEST_CAP_TIMES));\n`,
+  );
+  assert.match((await runFile(f, { cwd: dir, capMs: 300_000 })).out, /times=2\.5/);
+  assert.match((await runFile(f, { cwd: dir, capMs: 30_000 })).out, /times=1\b/);
+});
 test("skippedOf counts a file's skipped tests and keeps their reasons (--no-skip fails on them)", async () => {
   const f = path.join(dir, "skips.test.mjs");
   fs.writeFileSync(

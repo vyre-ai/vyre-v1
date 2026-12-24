@@ -232,7 +232,8 @@ test("a private mailbox cannot be named by another person; a shared inbox and th
     );
     const before = (d.db!.all(`SELECT COUNT(*) AS n FROM mail_message`) as { n: number }[])[0]!.n;
     const run = await raw(d, "/v1/automations/run", { automationId: own.id, idempotencyKey: "rr" }, NOAH);
-    assert.match(run.text, /runs only as its owner/, "a Personal automation is run by its owner alone");
+    assert.notEqual(run.status, 200, "a Personal automation is run by its owner alone");
+    assert.match(run.text, /permission\.not_found/, "somebody who was not let in does not learn that it is there");
     await new Promise((r) => setTimeout(r, 3000));
     assert.equal(
       (d.db!.all(`SELECT COUNT(*) AS n FROM mail_message`) as { n: number }[])[0]!.n,

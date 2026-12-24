@@ -26,7 +26,7 @@ test(
     >);
     try {
       const port = new URL(d.url).port;
-      const rubab = await join(d, "rubab");
+      const rhoda = await join(d, "rhoda");
       const service = `127.0.0.1:${upPort}`;
       const before = await api(d, d.token, "sites.create", { name: "Studio", service, idempotencyKey: "ap-0" });
       assert.ok(before.status >= 400 && before.status < 500, `not approved yet: ${JSON.stringify(before.data)}`);
@@ -48,7 +48,7 @@ test(
       const id = made.site.siteId as string;
       await ok(d, d.token, "sites.publish", { siteId: id, idempotencyKey: "ap-pub" });
       const HOST = `docs.s.localhost:${port}`;
-      const opened = await ok(d, rubab.token, "sites.artifact_open", { artifactId: id, idempotencyKey: "ap-open" });
+      const opened = await ok(d, rhoda.token, "sites.artifact_open", { artifactId: id, idempotencyKey: "ap-open" });
       const ask = (
         path: string,
         headers: Record<string, string> = {},

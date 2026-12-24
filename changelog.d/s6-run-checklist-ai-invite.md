@@ -1,0 +1,1 @@
+- The first-run checklist now starts with Connect an AI account and ends with Invite someone. The first is done when the person has an AI account or the Space shares one; the second when the Space has a second active person.

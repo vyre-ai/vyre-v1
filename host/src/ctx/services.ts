@@ -12,6 +12,12 @@ export interface HostServicesOptions {
   /** The blob store behind ctx.blobs; each call gets the handle for the module that owns the capability. Omitted: ctx.blobs is absent. */
   blobs?: BlobStore;
   /** The Vault's filler for one call (spec 2.20). Omitted: ctx.vault keeps refusing, which is right until the Vault module is live. */
+  /** The started keys of the repeat store and the release of one. Omitted: ctx.keys is absent. */
+  keys?: Ctx["keys"];
+  /** Reading as the one who asked, for the gate module alone (host/src/daemon/read-as.ts). */
+  readAs?: Ctx["readAs"];
+  /** The tasks with closed words a call would open, for the gate module alone. */
+  wordsAlong?: Ctx["wordsAlong"];
   vault?: (seed: CtxSeed, cap: Parameters<NonNullable<InvokeDeps["services"]>>[1]) => Ctx["vault"];
 }
 
@@ -26,6 +32,9 @@ export function hostServices(o: HostServicesOptions): NonNullable<InvokeDeps["se
         }
       : {}),
     ...(o.vault ? { vault: o.vault(seed, cap) } : {}),
+    ...(o.keys ? { keys: o.keys } : {}),
+    ...(o.readAs && (cap as { module?: string }).module === "gate" ? { readAs: o.readAs } : {}),
+    ...(o.wordsAlong && (cap as { module?: string }).module === "gate" ? { wordsAlong: o.wordsAlong } : {}),
   });
 }
 
@@ -39,6 +48,7 @@ export function invokeRunner(invoke: Invoke): (call: ScheduledCall) => Promise<v
       actingFor: call.actingFor,
       ...(call.traceId ? { trace: { traceId: call.traceId, spanId: "0".repeat(16) } } : {}),
       origin: "schedule",
+      ...(call.yes ? { laterYes: call.yes } : {}),
     });
   };
 }

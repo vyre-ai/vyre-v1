@@ -1,0 +1,481 @@
+// Every press on the phone, by its data-a name. The surface hands over what the handlers may touch.
+import { addAbsent } from '../room/absent.ts';
+import { startInBox } from '../begin.ts';
+import { openHit } from './send.ts';
+import { mailLeave, mailSend, mailUnsend } from './mail-send.ts';
+import { copyContext } from '../copy-context.ts';
+import type { SurfaceCtx } from '../surface.ts';
+import type { Data, Ui } from './screens.ts';
+import type { AskUi } from './ask.ts';
+import type { FindResult, Mail, ProjectState, Thread } from './types.ts';
+import type { PauseState } from '../pause.ts';
+import { noteDraft } from '../start.ts';
+import type { MailUi } from './mail.ts';
+import type { SkillsUi } from './skills.ts';
+import { makeClickMore } from './click2.ts';
+import { makeChatMenuClick } from './chatmenu.ts';
+import { keepNames } from './threads.ts';
+
+export interface Host {
+  el: HTMLElement;
+  ctx(): SurfaceCtx;
+  D: Data;
+  u: Ui;
+  undoCancel: Record<string, () => void>;
+  render(): void;
+  view(): string;
+  reloadAsks(): Promise<void>;
+  send(): void;
+  /** A search result that has to be looked up before it opens. */
+  hit(to: { kind?: unknown; id?: unknown }): void;
+  /** A new chat in a project: it opens, or the screen says why not. */
+  newChat(project: string): void;
+  off(): void;
+  setOff(fn: () => void): void;
+}
+void (null as unknown as [AskUi, MailUi, SkillsUi, FindResult, Mail]);
+
+export function makeClick(h: Host): (e: MouseEvent) => void {
+  const more = makeClickMore(h);
+  const menu = makeChatMenuClick(h);
+  const first = makeClickFirst(h);
+  return (e) => {
+    first(e);
+    menu(e);
+    more(e);
+  };
+}
+
+function makeClickFirst(h: Host): (e: MouseEvent) => void {
+  const { el, D, u, undoCancel, render, view, reloadAsks, send } = h;
+  void [view, reloadAsks, send];
+  const kindOf = (id: string): string | undefined => D.asks?.asks.find((x) => x.id === id)?.kind;
+  /** One answer at a time. The next question comes up under the same finger, so its buttons rest a moment first. */
+  const answer = (sent: Promise<unknown>, landed: (r: unknown) => void): void => {
+    const rest = (): void => void h.ctx().later(600, () => {
+      u.ask.hold = false;
+      render();
+    });
+    u.ask.hold = true;
+    u.ask.err = '';
+    render();
+    void sent.then((r) => {
+      landed(r);
+      u.ask.id = '';
+      return reloadAsks();
+    }).then(rest, (e: unknown) => {
+      u.ask.err = e instanceof Error ? e.message : String(e);
+      u.ask.sent = '';
+      render();
+      rest();
+    });
+  };
+  return (e: MouseEvent): void => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
+      if (!b || !el.contains(b)) return;
+      const id = b.dataset['id'] ?? '';
+      switch (b.dataset['a']) {
+        case 'goal':
+        case 'room':
+          h.ctx().onOpen({ kind: b.dataset['a'] === 'goal' ? 'goal' : 'project', id });
+          break;
+        case 'ask':
+          h.ctx().onOpen({ kind: 'ask', id, view: b.dataset['job'] ?? '' });
+          break;
+        case 'asks':
+          h.ctx().onOpen({ kind: 'asks' });
+          break;
+        case 'mail':
+          h.ctx().onOpen({ kind: 'mail' });
+          break;
+        case 'search':
+          h.ctx().onOpen({ kind: 'find' });
+          break;
+        case 'me':
+          u.meOpen = !u.meOpen;
+          render();
+          break;
+        case 'me-go': {
+          const to = b.dataset['to'] ?? '';
+          u.meOpen = false;
+          // a project by its name: the sentence is started in the box, and the Assistant makes it
+          if (to === 'newproject') {
+            u.draft = 'Start a project called ';
+            render();
+            const box = el.querySelector<HTMLInputElement>('input[data-in=draft]');
+            box?.focus();
+            box?.setSelectionRange(u.draft.length, u.draft.length);
+            break;
+          }
+          render();
+          h.ctx().onOpen(to === 'members' ? { kind: 'settings', view: 'members' } : { kind: to });
+          break;
+        }
+        case 'begin': {
+          const way = b.dataset['b'] ?? '';
+          if (way === 'team') {
+            h.ctx().onOpen({ kind: 'team' });
+            break;
+          }
+          // an agent named on Home opens your chat with them, the way every door does
+          if (way === 'meet') {
+            void openHit({ ctx: () => h.ctx(), view: () => 'home', failed: (_words, why) => { u.note = why; render(); } }, { kind: 'agent', id: b.dataset['id'] ?? '' });
+            break;
+          }
+          if (way === 'files') {
+            h.ctx().onOpen({ kind: 'files' });
+            break;
+          }
+          u.draft = startInBox(way, u.draft);
+          render();
+          const box = el.querySelector<HTMLInputElement>('input[data-in=draft]');
+          box?.focus();
+          box?.setSelectionRange(u.draft.length, u.draft.length);
+          break;
+        }
+        // the Space name opens your Spaces where there is more than one to choose from, else this Space's page
+        case 'space':
+          void h.ctx().data.get('session.spaces', {}).then((s) => (Array.isArray(s) && s.length > 1 ? 'spaces' : 'space'), () => 'space').then((kind) => h.ctx().onOpen({ kind }));
+          break;
+        case 'send':
+          send();
+          break;
+        // a chat takes no files yet: the press says so, in the computer's words
+        case 'plus':
+          u.note = 'Files can be added to Forum posts so far.';
+          render();
+          break;
+        case 'thread':
+        case 'thread-note':
+          h.ctx().onOpen({ kind: 'thread', id: b.dataset['a'] === 'thread-note' ? `${(h.ctx().id ?? '').split(':')[0]}:${id}` : id });
+          break;
+        case 'addabsent': {
+          const a = D.thread?.absent;
+          if (!a?.mayAdd) break;
+          b.setAttribute('disabled', '');
+          void addAbsent(h.ctx().data, a).then(() => {
+            u.note = '';
+            if (D.thread?.thread.id === a.thread) D.thread = { ...D.thread, absent: null };
+            render();
+          }, (e: unknown) => {
+            b.removeAttribute('disabled');
+            u.note = (e as { sentence?: string }).sentence ?? (e instanceof Error ? e.message : String(e));
+            render();
+          });
+          break;
+        }
+        case 'retry': {
+          const thread = h.ctx().id ?? '';
+          b.setAttribute('disabled', '');
+          // the failure goes when it is tried again: read the chat at once rather than at the next change
+          void h.ctx().data.act('phone.retry', { turn: b.dataset['turn'] ?? '' })
+            .then(() => h.ctx().data.get('phone.thread', { id: thread }))
+            .then((t) => {
+              u.note = '';
+              if (h.ctx().id === thread) D.thread = keepNames(t as Thread, D.thread);
+              render();
+            }, (e: unknown) => {
+              u.note = (e as { sentence?: string }).sentence ?? (e instanceof Error ? e.message : String(e));
+              render();
+            });
+          break;
+        }
+        case 'goalstart': {
+          const at = h.ctx().id ?? '';
+          const { data } = h.ctx();
+          b.setAttribute('disabled', '');
+          void data.act('phone.goalStart', { id })
+            .then(() => (view() === 'project' ? data.get('phone.project', { id: at }) : data.get('phone.pause', { project: id })))
+            .then((x) => {
+              u.note = '';
+              if (h.ctx().id === at && view() === 'project') D.project = x as ProjectState;
+              else if (h.ctx().id === at && D.thread) D.thread = { ...D.thread, drafts: noteDraft(D.thread.drafts ?? {}, id, x as PauseState | null) };
+              render();
+            }, (e: unknown) => {
+              u.note = (e as { sentence?: string }).sentence ?? (e instanceof Error ? e.message : String(e));
+              render();
+            });
+          break;
+        }
+        case 'askowner': {
+          const c = h.ctx();
+          const person = b.dataset['person'] ?? '';
+          b.setAttribute('disabled', '');
+          void c.data.act('phone.chatStart', { personId: person, key: `phone:ask:${person}:${c.now()}` })
+            .then(async (made) => {
+              const thread = (made as { threadId: string }).threadId;
+              await c.data.act('phone.askLicense', { thread });
+              c.onOpen({ kind: 'chat', id: thread });
+            })
+            .catch((e: unknown) => {
+              u.note = (e as { sentence?: string }).sentence ?? (e instanceof Error ? e.message : String(e));
+              render();
+            });
+          break;
+        }
+        case 'done':
+          u.doneOpen = !u.doneOpen;
+          render();
+          break;
+        case 'more': {
+          const k = b.dataset['key'] ?? '';
+          u.open[k] = !u.open[k];
+          render();
+          break;
+        }
+        case 'copyctx': {
+          const c = h.ctx();
+          void copyContext({ anchor: b, copy: c.copy, later: (ms, fn) => c.later(ms, fn), page: async () => String((await c.data.get('phone.brief', { id: c.id ?? '' })) ?? '') });
+          break;
+        }
+        case 'back':
+          h.ctx().onOpen({ kind: 'back' });
+          break;
+        case 'ui': {
+          const f = b.dataset['f'] as 'ev' | 'more' | 'how';
+          u.ask[f] = !u.ask[f];
+          render();
+          break;
+        }
+        case 'pick':
+          u.ask.pick[id] = Number(b.dataset['i']);
+          render();
+          break;
+        case 'say':
+          u.ask.say = true;
+          render();
+          el.querySelector<HTMLInputElement>('input[data-in=note]')?.focus();
+          break;
+        case 'sayno':
+          u.ask.say = false;
+          render();
+          break;
+        case 'saysend': {
+          const text = (u.ask.notes[id] ?? '').trim();
+          if (!text || u.ask.hold) break;
+          h.ctx().onAction({ type: 'say', id, text });
+          u.ask.sent = id;
+          // the words stay in the box until the server has them
+          answer(h.ctx().data.act('phone.reply', { id, text }), () => {
+            u.ask.notes[id] = '';
+            u.ask.say = false;
+          });
+          break;
+        }
+        case 'start':
+          h.ctx().onAction({ type: 'start', id });
+          void h.ctx().data.act('phone.goalStart', { id }).then(() => {
+            D.starts = D.starts?.filter((x) => x.start !== id) ?? [];
+            render();
+          }, (e: unknown) => {
+            u.note = (e as { sentence?: string }).sentence ?? (e instanceof Error ? e.message : String(e));
+            render();
+          });
+          break;
+        case 'approve': {
+          if (u.ask.hold) break;
+          const start = D.starts?.find((x) => x.id === id);
+          if (start) {
+            h.ctx().onAction({ type: 'start', id: start.start });
+            u.ask.sent = id;
+            answer(h.ctx().data.act('phone.goalStart', { id: start.start! }), () => {
+              u.ask.done = start.done;
+              D.starts = D.starts?.filter((x) => x.id !== id) ?? [];
+            });
+            break;
+          }
+          const a = D.asks?.asks.find((x) => x.id === id);
+          const choice = u.ask.pick[id] ?? Math.max(0, (a?.ch ?? []).findIndex((c) => c[2]));
+          const no = choice === a?.no;
+          h.ctx().onAction({ type: no ? 'reject' : 'approve', id, choice });
+          u.ask.sent = id;
+          answer(h.ctx().data.act(a?.kind === 'work' ? 'phone.decide' : 'phone.approve', { id, choice, kind: a?.kind, no, ...(no ? { note: u.ask.notes[id] ?? '' } : {}) }), (r) => {
+            u.ask.done = (r as { done: string }).done;
+            u.ask.ev = u.ask.more = u.ask.how = false;
+            u.ask.notes[id] = '';
+          });
+          break;
+        }
+        case 'askread': {
+          const to = D.asks?.asks.find((x) => x.id === id)?.open;
+          if (to?.kind === 'link') globalThis.open(to.id, '_blank', 'noopener');
+          else if (to) h.ctx().onOpen({ kind: to.kind, id: to.id });
+          break;
+        }
+        case 'nextask':
+          u.ask.id = '';
+          u.ask.say = false;
+          render();
+          break;
+        case 'loopopen':
+          h.ctx().onOpen({ kind: 'loop', id });
+          break;
+        case 'fopen': {
+          const f = D.find?.groups.flatMap((g) => g.items)[Number(b.dataset['n'])];
+          const to = f?.open as { kind?: unknown; id?: unknown } | undefined;
+          if (to && (to.kind === 'agent' || to.kind === 'person' || to.kind === 'goal')) h.hit(to);
+          else if (f) h.ctx().onOpen(f.open);
+          break;
+        }
+        case 'mtab':
+          u.mail.channel = (b.dataset['k'] as 'mail' | 'texts') ?? 'mail';
+          u.mail.open = u.mail.aopen = '';
+          u.mail.filter = '';
+          u.mail.more = false;
+          h.off();
+          void h.ctx().data.get(u.mail.channel === 'texts' ? 'phone.texts' : 'phone.mail', {}).then((x) => {
+            D.mail = x as Mail;
+            h.setOff(h.ctx().data.watch(u.mail.channel === 'texts' ? 'phone.texts' : 'phone.mail', {}, (y) => {
+              D.mail = y as Mail;
+              render();
+            }));
+            render();
+          });
+          break;
+        case 'mopen':
+          u.mail.open = u.mail.open === id ? '' : id;
+          render();
+          break;
+        case 'maopen':
+          u.mail.aopen = u.mail.aopen === id ? '' : id;
+          render();
+          break;
+        case 'mmore':
+          u.mail.more = true;
+          render();
+          break;
+        case 'mfilter':
+          u.mail.filter = (b.dataset['k'] ?? '') as MailUi['filter'];
+          render();
+          break;
+        case 'msend':
+          void mailSend(h, undoCancel, id);
+          break;
+        case 'munsend':
+          void mailUnsend(h, undoCancel, id);
+          break;
+        case 'mleave':
+          mailLeave(h, id);
+          break;
+        case 'munleave':
+          void h.ctx().data.act('phone.mailUnleave', { id });
+          break;
+        case 'bsx':
+          if (view() === 'settings') {
+            u.settings.part = u.settings.sub = u.settings.choice = '';
+            render();
+          } else h.ctx().onOpen({ kind: 'back' });
+          break;
+        case 'setp':
+          if (b.dataset['p'] === 'customize' || b.dataset['p'] === 'activity') h.ctx().onOpen({ kind: b.dataset['p'] });
+          else {
+            u.settings.part = b.dataset['p'] ?? '';
+            u.settings.sub = u.settings.choice = '';
+            render();
+          }
+          break;
+        case 'setc':
+          u.settings.choice = b.dataset['c'] ?? '';
+          render();
+          break;
+        case 'setsub':
+          u.settings.sub = b.dataset['s'] ?? '';
+          render();
+          break;
+        case 'setback':
+          if (u.settings.choice) u.settings.choice = '';
+          else u.settings.sub = '';
+          render();
+          break;
+        case 'setpick': {
+          const cid = b.dataset['c'] ?? '';
+          const value = b.dataset['v'] ?? '';
+          h.ctx().onAction({ type: 'setting', id: cid, value });
+          u.settings.choice = '';
+          void h.ctx().data.act('phone.setSetting', { id: cid, value });
+          break;
+        }
+        case 'settg': {
+          const tid = b.dataset['t'] ?? '';
+          const cur = (b.textContent ?? '').trim();
+          const value = cur === 'on' ? 'off' : 'on';
+          h.ctx().onAction({ type: 'setting', id: tid, value });
+          void h.ctx().data.act('phone.setSetting', { id: tid, value });
+          break;
+        }
+        case 'setact':
+          h.ctx().onAction({ type: 'settingsAct', id });
+          void h.ctx().data.act('phone.settingsAct', { id });
+          break;
+        case 'switchspace':
+          if (D.account?.spaces.find((s) => s.id === id)?.here) {
+            h.ctx().onAction({ type: 'open-space', id, here: true });
+            return;
+          }
+          void h.ctx().data.act('phone.switchSpace', { id }).then(() => h.ctx().onAction({ type: 'space', id }), () => undefined);
+          break;
+        case 'newspace':
+          h.ctx().onOpen({ kind: 'space', view: 'new' });
+          break;
+        case 'acct-go':
+          h.ctx().onOpen({ kind: b.dataset['to'] === 'skills' ? 'skills' : 'settings', id: b.dataset['to'] ?? '' });
+          break;
+        case 'customize':
+          h.ctx().onOpen({ kind: 'customize' });
+          break;
+        case 'settings':
+          h.ctx().onOpen({ kind: 'settings' });
+          break;
+        case 'away': {
+          const on = !(D.account?.away ?? false);
+          h.ctx().onAction({ type: 'away', value: on });
+          void h.ctx().data.act(on ? 'phone.setAway' : 'phone.clearAway', on ? { away: true } : {});
+          break;
+        }
+        case 'signout':
+          h.ctx().onAction({ type: 'signout' });
+          void h.ctx().data.act('phone.signOut', {});
+          break;
+        case 'lkx':
+          u.lockOpen = !u.lockOpen;
+          render();
+          break;
+        case 'lkok':
+          h.ctx().onAction({ type: 'approve', id, choice: 0 });
+          void h.ctx().data.act(kindOf(id) === 'work' ? 'phone.decide' : 'phone.approve', { id, choice: 0, kind: kindOf(id) }).then(undefined, (e: unknown) => {
+            u.ask.err = e instanceof Error ? e.message : String(e);
+            render();
+          });
+          break;
+        case 'lkrej':
+          h.ctx().onAction({ type: 'reject', id });
+          void h.ctx().data.act(kindOf(id) === 'work' ? 'phone.rejectWork' : 'phone.reject', { id, kind: kindOf(id) }).then(undefined, (e: unknown) => {
+            u.ask.err = e instanceof Error ? e.message : String(e);
+            render();
+          });
+          break;
+        case 'lkopen':
+          h.ctx().onOpen({ kind: 'ask', id });
+          break;
+        case 'lkhome':
+          h.ctx().onOpen({ kind: 'home' });
+          break;
+        case 'cuopen':
+          h.ctx().onOpen({ kind: 'ask', id });
+          break;
+        case 'cuundo':
+          h.ctx().onAction({ type: 'undo', id });
+          void h.ctx().data.act('phone.undoDone', { id });
+          break;
+        case 'curead':
+          h.ctx().onAction({ type: 'read' });
+          void h.ctx().data.act('phone.catchRead', { ...(D.catchup?.id ? { id: D.catchup.id } : {}) });
+          break;
+        case 'newthread':
+          h.newChat(id);
+          break;
+        default:
+          break;
+      }
+    };
+}

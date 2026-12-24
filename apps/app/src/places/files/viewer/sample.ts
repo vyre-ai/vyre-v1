@@ -125,7 +125,7 @@ export function createSampleViewer(): SampleViewer {
   const names: Record<string, string> = {
     usr_maya: "Maya Chen",
     usr_omar: "Omar Haddad",
-    usr_imran: "Imran Ibarra",
+    usr_ilian: "Ilian Ibarra",
     agt_intake: "Intake",
     assistant: "Assistant",
   };
@@ -179,7 +179,7 @@ export function createSampleViewer(): SampleViewer {
             anchor,
             ...(pin ? { pin } : {}),
             text: String(i["text"]),
-            by: "usr_imran",
+            by: "usr_ilian",
             at: SAMPLE_NOW,
             resolved: false,
             mentions: [],
@@ -200,7 +200,7 @@ export function createSampleViewer(): SampleViewer {
             text: String(i["text"]),
             file: { ...r.data.file, version: r.data.file.version + 1, updatedAt: SAMPLE_NOW },
           };
-          return { file: { version: r.data.file.version } };
+          return { n: r.data.file.version, versionId: `v${r.data.file.version}` }; // the real shape of files.save
         }
         default:
           throw new Error(`no handler for ${cap}`);

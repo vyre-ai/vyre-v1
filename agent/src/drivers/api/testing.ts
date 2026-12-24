@@ -217,6 +217,12 @@ export function fakeClock(): Clock & { sleeps: number[] } {
   };
 }
 
+/** The same context with only its stable blocks: no clock block, so a request carries no operator message. For the tests that read the end of a request. */
+export const quiet = (over: Partial<SessionContext> = {}): SessionContext => {
+  const c = ctx(over);
+  return { ...c, system: c.system.filter((b) => b.stable) };
+};
+
 export const ctx = (over: Partial<SessionContext> = {}): SessionContext => ({
   system: [
     { text: "You are Intake, an agent in this Space.", stable: true },
@@ -252,6 +258,8 @@ export const agent = (model: string, extra: Partial<EngineAgent> = {}): EngineAg
 });
 export const spec = (model: string, extra: Partial<EngineAgent> = {}): SessionSpec => ({
   threadId: "T1",
+  turnId: "turn1",
+  traceId: "trace1",
   agent: agent(model, extra),
   asker: "dana",
 });

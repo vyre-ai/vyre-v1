@@ -34,6 +34,7 @@ import {
   text,
   strOrUndef,
 } from "../projections.ts";
+import { meetingCalendar, type PickableCalendar } from "../../../lib/meeting-calendar.ts";
 import type { Json, Link, MeetCtx, Provider } from "../projections.ts";
 
 const WINDOW_MS = 15 * 60_000;
@@ -555,8 +556,9 @@ export async function schedule(
   let calendarId = input.calendarId;
   if (!calendarId) {
     const cals = list(obj(await ctx.call("calendar.list_calendars", { scope: "mine" }))["calendars"]).map(obj);
-    calendarId = text((cals.find((c) => c["personal"] === true) ?? cals[0])?.["id"]) || undefined;
-    if (!calendarId) refuse(ctx, "You have no calendar to put the meeting in. Connect one first.");
+    const pick = meetingCalendar(cals as unknown as PickableCalendar[], input.provider);
+    if ("why" in pick) refuse(ctx, pick.why);
+    calendarId = pick.id;
   }
   let zoom: Json | null = null;
   if (input.provider === "zoom") {
@@ -586,6 +588,8 @@ export async function schedule(
           ...(a.contactId ? { contactId: a.contactId } : {}),
         })),
         joinProvider: input.provider,
+        // the invitation carries the Zoom link; Meet and Teams links come from the provider with the event
+        ...(zoom ? { location: text(zoom["joinUrl"]) } : {}),
         ...(input.agenda ? { agenda: input.agenda } : {}),
         idempotencyKey: `${key}:event`,
       }),

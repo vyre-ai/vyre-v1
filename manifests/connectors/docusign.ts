@@ -17,6 +17,7 @@ export default defineManifest({
   ],
   capabilities: [
     write("docusign.create", "Create an envelope at DocuSign", {
+      gate: { act: "send" },
       in: { fileId: id.file, signers: t.arr(t.obj({ name: t.str(), email: t.str() })) },
       out: { remoteId: t.str() },
       perm: "connectors.manage",
@@ -24,6 +25,7 @@ export default defineManifest({
     }),
     read("docusign.status", "Envelope status at DocuSign", { in: { remoteId: t.str() }, out: { status: t.str() } }),
     write("docusign.cancel", "Cancel an envelope at DocuSign", {
+      gate: { act: "send" },
       in: { remoteId: t.str() },
       out: { cancelled: t.bool() },
       perm: "connectors.manage",

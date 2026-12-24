@@ -15,9 +15,13 @@ import type { AccountRow, AccountStatus, ProbeResult, SpaceUses, Trigger } from 
 import { costTier } from "../../../agent/src/accounts/cost.ts";
 import { savedTested } from "../live-models.ts";
 import { unavailableFor } from "../model-health.ts";
-import { applyRememberedPick, stateOf } from "./control.ts";
+import { stateOf } from "./control.ts";
+import { myModel } from "../my-model.ts";
+import { eitherModel } from "../second-model.ts";
+import { ruleRefusal, spaceAllows } from "../space-rule.ts";
+import { modelLimits } from "./usage.ts";
 import { raise } from "../projections.ts";
-import { defaultModelFor } from "../first-model.ts";
+import { defaultModelFor, listedName } from "../first-model.ts";
 import { PROVIDER_DEFAULT_DRIVERS, PROVIDER_DEFAULT_WORDS, providerDefaultBlocked } from "./extra/config.ts";
 
 interface ProviderRow {
@@ -53,16 +57,19 @@ interface ThreadOut {
   thread: {
     label?: string;
     starter: string;
-    agents: Array<{ agentId: string; accountRef?: string; provider?: string; model?: string }>;
+    agents: Array<{ agentId: string; accountRef?: string; accountPickedBy?: string; provider?: string; model?: string }>;
   };
 }
 interface AgentOut {
   agent: {
     accountPolicy: "asker" | "key";
     accountKey?: string;
+    accountPickedBy?: string;
+    workPickedBy?: string;
     workKey?: string;
     accountFallback?: string[];
     model?: string;
+    fallbackModel?: string;
   };
 }
 interface PolicyOut {
@@ -271,7 +278,15 @@ const TRIGGER: Readonly<Record<TurnKind, Trigger>> = {
   agent_work: "routine",
 };
 
-export async function accountResolve(
+/** A person's own key that somebody else chose pays only after its owner said yes. Only a caller that stops the turn and asks is told about one (`mayAsk`); everyone else gets the next account. */
+export async function accountResolve(ctx: Ctx, input: Parameters<typeof resolveFor>[1] & { mayAsk?: boolean }): ReturnType<typeof resolveFor> {
+  const out = await resolveFor(ctx, input);
+  if (!out.needsYes || !out.accountRef || input.mayAsk === true || input.dry === true) return out;
+  const yes = ctx.db.all("SELECT 1 AS x FROM engine_paid_ok WHERE thread_id = ? AND agent_id = ? AND ref = ?", input.threadId, input.agentId, out.accountRef);
+  return yes.length > 0 ? out : accountResolve(ctx, { ...input, unavailable: [...(input.unavailable ?? []), out.accountRef] });
+}
+
+async function resolveFor(
   ctx: Ctx,
   input: {
     threadId: string;
@@ -306,10 +321,6 @@ export async function accountResolve(
       return undefined;
     }
   })();
-  // a new chat starts on the model its person last picked (last-pick.ts), as this chat's own pick
-  if (!member?.model && !chosen && (input.kind === undefined || input.kind === "chat") && input.askerId)
-    chosen = await applyRememberedPick(ctx as never, input.threadId, input.agentId, input.askerId);
-  const provider = member?.provider ?? providerOfModel(member?.model ?? chosen ?? a.agent.model);
   // a Personal Space runs on the person's own computer, so a turn on its host is a turn on their computer: their sign-in needs no "the Space may use it" switch there
   const personal = await (ctx.call("spaces.get", {}) as Promise<{ space?: { kind?: string } }>).then(
     (r) => r.space?.kind === "personal",
@@ -336,45 +347,130 @@ export async function accountResolve(
     }
   }
   const trigger: Trigger = input.stepKey ? "task" : TRIGGER[input.kind ?? "chat"];
-  // an empty model is no model (a record that kept "" must not hide the agent's own)
-  const model = member?.model || chosen || a.agent.model || undefined;
   // the composer's check before sending: the caller is the one who would ask (their own accounts, their team chats)
   const asker = input.askerId ?? (input.dry === true ? (ctx.actingFor ?? ctx.principal.id) : undefined);
-  const res = resolveAccount({
-    starter: t.thread.starter,
-    ...(asker ? { steerer: asker } : {}),
-    trigger,
-    ...(trigger === "routine" ? { routineOwner: input.askerId ?? t.thread.starter } : {}),
-    ...(model ? { model } : {}),
-    // the person chose the chat's account and its model together: a list that does not have the model fails the turn rather than run elsewhere
-    ...(member?.accountRef && member?.model ? { modelPinned: true } : {}),
-    ...(member?.model || chosen ? { modelPicked: true } : {}),
-    ...(member?.accountRef ? { threadAccountRef: c(member.accountRef) } : {}),
-    agent: {
-      agentId: input.agentId,
-      accountPolicy: a.agent.accountPolicy,
-      ...(a.agent.accountKey ? { accountKey: c(a.agent.accountKey) } : {}),
-      ...(a.agent.workKey ? { workKey: c(a.agent.workKey) } : {}),
-      ...(a.agent.accountFallback?.length ? { accountFallback: a.agent.accountFallback.map(c) } : {}),
-      ...(provider ? { provider } : {}),
-    },
-    ...(input.stepKey ? { stepKey: c(input.stepKey) } : {}),
-    backupRefs: defaults.fallback.flatMap((f) => (f.accountRef ? [c(f.accountRef)] : [])),
-    policy: policy.allowedAccounts,
-    accounts: accounts.rows,
-    onServer: placement.placement !== "device" && !personal,
-    // a thread with Restricted data runs only on an account that keeps nothing: every other account is passed over
-    ...(input.unavailable?.length || t.thread.label === "restricted"
-      ? {
-          unavailable: [
-            ...(input.unavailable ?? []).map(c),
-            ...(t.thread.label === "restricted"
-              ? accounts.rows.filter((r) => r.keepsNothing !== true).map((r) => r.ref)
-              : []),
-          ],
-        }
-      : {}),
-  });
+  // which model answers (design part 26): what was kept for this chat, else the person's own choice for this agent, else what the agent starts with. An empty model is no model.
+  const kept = chosen || member?.model || undefined;
+  const asked = !input.stepKey && (input.kind === undefined || input.kind === "chat" || input.kind === "wake");
+  const saved = !kept && asked && asker ? (myModel(ctx.db as never, asker, input.agentId) ?? undefined) : undefined;
+  // a choice saved before the Space stopped allowing it is left alone; its company is checked here by the model's own name
+  const mine =
+    saved &&
+    spaceAllows(policy, {
+      label: t.thread.label,
+      model: saved.model,
+      company: saved.provider ?? providerOfModel(saved.model),
+    })
+      ? saved
+      : undefined;
+  const named = kept || mine?.model || a.agent.model || undefined;
+  const usual = named && listedName(named, accounts.rows);
+  const pay = (
+    model: string | undefined,
+    provider: string | undefined,
+    picked: boolean,
+    passed: readonly string[] = [],
+    unpinned: ReadonlySet<string> = new Set(),
+  ) => {
+    const chatRef = member?.accountRef && !unpinned.has(c(member.accountRef)) ? c(member.accountRef) : undefined;
+    const keyed = !(a.agent.accountKey && unpinned.has(c(a.agent.accountKey)));
+    const unavailable = [
+      ...(input.unavailable ?? []).map(c),
+      ...passed,
+      // a thread with Restricted data runs only on an account that keeps nothing: every other account is passed over
+      ...(t.thread.label === "restricted"
+        ? accounts.rows.filter((r) => r.keepsNothing !== true).map((r) => r.ref)
+        : []),
+    ];
+    return resolveAccount({
+      starter: t.thread.starter,
+      ...(asker ? { steerer: asker } : {}),
+      trigger,
+      ...(trigger === "routine" ? { routineOwner: input.askerId ?? t.thread.starter } : {}),
+      ...(model ? { model } : {}),
+      // the person chose the chat's account and its model together: a list that does not have the model fails the turn rather than run elsewhere
+      ...(chatRef && member?.model ? { modelPinned: true } : {}),
+      ...(picked ? { modelPicked: true } : {}),
+      ...(chatRef ? { threadAccountRef: chatRef } : {}),
+      ...(chatRef && member?.accountPickedBy ? { threadAccountBy: member.accountPickedBy } : {}),
+      agent: {
+        agentId: input.agentId,
+        accountPolicy: keyed ? a.agent.accountPolicy : "asker",
+        ...(a.agent.accountKey && keyed ? { accountKey: c(a.agent.accountKey) } : {}),
+        ...(a.agent.workKey ? { workKey: c(a.agent.workKey) } : {}),
+        ...(a.agent.accountPickedBy ? { accountKeyBy: a.agent.accountPickedBy } : {}),
+        ...(a.agent.workPickedBy ? { workKeyBy: a.agent.workPickedBy } : {}),
+        ...(a.agent.accountFallback?.length ? { accountFallback: a.agent.accountFallback.map(c) } : {}),
+        ...(provider ? { provider } : {}),
+      },
+      ...(input.stepKey ? { stepKey: c(input.stepKey) } : {}),
+      backupRefs: defaults.fallback.flatMap((f) => (f.accountRef ? [c(f.accountRef)] : [])),
+      policy: policy.allowedAccounts,
+      accounts: accounts.rows,
+      onServer: placement.placement !== "device" && !personal,
+      ...(unavailable.length ? { unavailable } : {}),
+    });
+  };
+  const providerFor = (model: string): string | undefined =>
+    (model === mine?.model ? (mine.provider ?? undefined) : undefined) ?? providerOfModel(model);
+
+  // a model nobody kept for this chat moves to the agent's second model when no account can serve the usual one, or it is full
+  const second = a.agent.fallbackModel || undefined;
+  const choice =
+    !kept && usual && second && second !== usual
+      ? eitherModel({
+          usual,
+          second,
+          accounts: accounts.rows,
+          makerOf: providerFor,
+          spent: (ref, m) => modelLimits(ctx.db as never, ref, ctx.now()).has(m),
+          pay: (m, passed, unpinned) => pay(m, providerFor(m), true, passed, unpinned),
+          pinned: [member?.accountRef, a.agent.accountKey].flatMap((ref) => (ref ? [c(ref)] : [])),
+          allowed: (m, company) => spaceAllows(policy, { label: t.thread.label, model: m, company }),
+        })
+      : undefined;
+  let res = choice?.res;
+  const model = choice?.model ?? usual;
+  const full = choice?.full ?? false;
+  // neither can run, or there is no second model: the usual one, with the resolver's own words and swaps
+  // where the Space's rule kept the second model out, the resolver's own swap to an account's default stays out too
+  const picked = Boolean(member?.model || chosen || mine || choice?.refused);
+  const asUsual = (passed: readonly string[]) =>
+    pay(usual, member?.provider ?? (usual ? providerFor(usual) : undefined), picked, passed);
+  res ??= asUsual([]);
+  // the Space's rule on whoever would answer: an account it does not allow is passed over, and when none is left the person reads why
+  const rowOf = (ref: string | null) => accounts.rows.find((r) => r.ref === ref);
+  const rule = (m: string | undefined, company: string | undefined) =>
+    ruleRefusal(policy, { label: t.thread.label, model: m, company });
+  /** The model an account would swap in for the chat's: its first one the rule allows, else its first one. */
+  const swapOf = (r: NonNullable<typeof res>): string | undefined => {
+    const row = rowOf(r.accountRef);
+    return row?.models?.find((m) => rule(m, row.provider) === null) ?? row?.models?.[0];
+  };
+  // only a swap that has somewhere to go: a model the account lists, or a provider that runs one of its own (OpenRouter). An ordinary key with no list keeps the chat's model.
+  const swaps = (r: NonNullable<typeof res>): boolean =>
+    Boolean(r.modelFallback) && (swapOf(r) !== undefined || PROVIDER_DEFAULT_DRIVERS.has(rowOf(r.accountRef)?.driver ?? ""));
+  let stopped: string | null = null;
+  const passed: string[] = [];
+  while (res.allowed && res.accountRef && !passed.includes(res.accountRef)) {
+    const why = rule(swaps(res) ? swapOf(res) : model, rowOf(res.accountRef)?.provider);
+    if (why === null) break;
+    stopped ??= why;
+    passed.push(res.accountRef);
+    res = asUsual(passed);
+  }
+  // the models a refusal offers are only ones the rule allows
+  const served = res.servedModels?.filter((m) =>
+    accounts.rows.some((r) => r.models?.includes(m) && rule(m, r.provider) === null),
+  );
+  if (res.noModel && res.servedModels?.length && !served?.length)
+    stopped ??= rule(
+      res.servedModels[0],
+      accounts.rows.find((r) => r.models?.includes(res!.servedModels![0]!))?.provider,
+    );
+  if (stopped !== null && (!res.allowed || passed.includes(res.accountRef ?? "")))
+    raise(ctx as never, "permission.provider_label", stopped, { reason: "policy_model" });
+  const toSecond = model !== usual;
   // nothing names a model, and the paying key's provider runs on its own default (OpenRouter): the Space policy is checked first, since the model is not known before the turn runs
   const payingRow = res.allowed && res.accountRef ? accounts.rows.find((r) => r.ref === res.accountRef) : undefined;
   if (model === undefined && payingRow && PROVIDER_DEFAULT_DRIVERS.has(payingRow.driver)) {
@@ -427,6 +523,7 @@ export async function accountResolve(
     allowed: res.allowed,
     ...(itemId ? { itemId } : {}),
     ...(fellBack ? { fellBack: true } : {}),
+    ...(res.needsYes ? { needsYes: true } : {}),
     ...(res.pin ? { pin: res.pin } : {}),
     ...(fellBack
       ? (() => {
@@ -436,20 +533,18 @@ export async function accountResolve(
       : {}),
     ...(res.via && ["chat_key", "thread", "work", "step", "space", "backup"].includes(res.via) ? { via: res.via } : {}),
     ...(res.allowed && runModel ? { model: runModel } : {}),
+    // the chat opened on the agent's own model; a turn that runs the person's choice has to say which
+    ...(res.allowed && usual && !toSecond && !res.modelFallback && (usual !== named || (mine && mine.model !== a.agent.model))
+      ? { useModel: usual }
+      : {}),
     ...(!res.allowed && res.noModel
-      ? { why: "no_model" as const, ...(model ? { model } : {}), servedModels: res.servedModels ?? [] }
+      ? { why: "no_model" as const, ...(model ? { model } : {}), servedModels: served ?? [] }
       : !res.allowed && res.unblock
         ? { why: res.unblock.why }
         : {}),
-    ...(res.modelFallback && res.accountRef && model
-      ? {
-          modelFallback: {
-            from: model,
-            ...(accounts.rows.find((r) => r.ref === res.accountRef)?.models?.[0]
-              ? { to: accounts.rows.find((r) => r.ref === res.accountRef)!.models![0]! }
-              : {}),
-          },
-        }
+    ...(toSecond ? { modelFallback: { from: usual!, to: model!, ...(full ? { why: "full" as const } : {}) } } : {}),
+    ...(swaps(res) && res.accountRef && model
+      ? { modelFallback: { from: model, ...(swapOf(res) ? { to: swapOf(res)! } : {}) } }
       : {}),
   };
 }

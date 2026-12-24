@@ -11,7 +11,7 @@ Set retention for one kind (for example 90d, 2y, forever), or for one record typ
 | Grant level | view |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (data) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

@@ -1,0 +1,4 @@
+/* The page a guest gets on 2.0 (apps/app/src/v2/GuestRoute.tsx): the list of what was shared with them beside the open chat. */
+.v2-guest { position: absolute; inset: 0; display: flex; background: var(--main); color: var(--ink); }
+.v2-guest > nav { background: var(--strip); }
+.v2-guest .quiet { color: var(--ink3); }

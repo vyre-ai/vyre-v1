@@ -1,5 +1,5 @@
 // Gemini streamGenerateContent over server-sent events. Gemini sends a function call whole, never in pieces, and gives no call id, so the decoder makes one that is stable within the turn.
-import { orderSystem, sortTools } from "./prefix.ts";
+import { operatorBlock, orderSystem, sortTools } from "./prefix.ts";
 import type {
   CallRequest,
   Decoded,
@@ -42,8 +42,10 @@ function wireContents(req: CallRequest): unknown[] {
     else out.push({ role, parts: [part] });
   };
   for (const m of req.messages) {
-    if (m.role === "user") push("user", { text: m.text });
-    else if (m.role === "tool")
+    if (m.role === "user") {
+      for (const i of m.images ?? []) push("user", { inlineData: { mimeType: i.mediaType, data: i.data } });
+      push("user", { text: m.text });
+    } else if (m.role === "tool")
       push("user", {
         functionResponse: { name: m.name, response: m.ok ? { result: m.content } : { error: m.content } },
       });
@@ -53,6 +55,7 @@ function wireContents(req: CallRequest): unknown[] {
       if (!m.text && m.calls.length === 0) push("model", { text: "(no reply)" });
     }
   }
+  if (req.operator) push("user", { text: operatorBlock(req.operator, req.operatorTag) });
   return out;
 }
 
@@ -132,6 +135,7 @@ export const google: ProviderAdapter = {
   defaultBase: "https://generativelanguage.googleapis.com",
   defaultMaxOutput: 16_384,
   inputIncludesCache: true,
+  images: true,
   modelName: (m) =>
     m.startsWith("google/") ? m.slice("google/".length) : m.startsWith("models/") ? m.slice("models/".length) : m,
   request(req: CallRequest): WireRequest {

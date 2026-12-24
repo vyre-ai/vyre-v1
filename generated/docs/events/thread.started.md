@@ -25,5 +25,7 @@ type Payload = {
   channelId?: string;
   scopeType?: string;
   scopeId?: string;
+  projectId?: string;
+  reach?: "project" | "people";
 };
 ```

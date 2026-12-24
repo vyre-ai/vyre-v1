@@ -299,6 +299,7 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
       ...(deps.mode !== undefined ? { mode: deps.mode } : {}),
       ...(deps.effort !== undefined ? { effort: deps.effort } : {}),
       ...(deps.noTools ? { noTools: true } : {}),
+      ...(spec.builtinsOff?.length ? { builtinsOff: spec.builtinsOff } : {}),
       workFolder: deps.workFolder,
       system: a.systemFlag || deps.lean === true ? deps.system : null,
       ...(deps.lean ? { lean: true } : {}),
@@ -546,7 +547,7 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
               ? {
                   type: "block",
                   kind: "tool_call",
-                  payload: { id: item.id, name: item.name, ...(item.parent ? { parent: item.parent } : {}) },
+                  payload: { id: item.id, name: item.name, own: true, ...(item.parent ? { parent: item.parent } : {}) },
                 }
               : item.phase === "input"
                 ? {

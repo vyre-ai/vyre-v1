@@ -41,6 +41,7 @@ type Out = {
   sealed?: boolean;
   sealFingerprint?: string;
   signers: Array<{
+      index?: number;
       name: string;
       email?: string;
       status: "sent" | "viewed" | "signed" | "declined" | "cancelled" | "expired";
@@ -76,6 +77,7 @@ type Out = {
     "signers": [
       {
         "email": "example",
+        "index": 1,
         "name": "example",
         "openedAt": 1760000000000,
         "order": 1,

@@ -237,7 +237,7 @@ test("an agent made in an invite-only channel's thread: what a never-member can 
       const out = new Map<string, string>();
       for (const [door, cap, input] of reachDoors) {
         const real = await api(d, who.token, cap, input(agentId));
-        const none = await api(d, who.token, cap, input(ghostAgent));
+        const none = await api(d, who.token, cap, input(`agt_${globalThis.crypto.randomUUID().replaceAll("-", "")}`)); // one that never was
         out.set(
           door,
           real.status === 200
@@ -282,7 +282,8 @@ test("an agent made in an invite-only channel's thread: what a never-member can 
     );
     assert.match(audHidden, /^404 /, "and it is a not found");
     const admin = await join(d, "adele", undefined, "Admin");
-    const [carolReach, anaReach, adminReach] = [await reach(carol), await reach(ana), await reach(admin)];
+    // Ana last: her @mention brings the agent into the lobby, and from then on everybody in the lobby knows of it
+    const [carolReach, adminReach, anaReach] = [await reach(carol), await reach(admin), await reach(ana)];
     for (const [door] of carolReach)
       note(
         `reach: ${door}`,
@@ -291,8 +292,7 @@ test("an agent made in an invite-only channel's thread: what a never-member can 
     for (const [door, v] of carolReach) assert.equal(v, "as if it did not exist", `Carol, never in #legal: ${door}`);
     for (const door of ["agents.get", "chat.start with it", "agents.list (the Agents list and every picker)"])
       assert.equal(anaReach.get(door), "reaches", `Ana, a reader: ${door}`);
-    for (const door of ["agents.get", "agents.list (the Agents list and every picker)"])
-      assert.equal(adminReach.get(door), "reaches", `an admin manages it by role: ${door}`);
+    for (const [door, v] of adminReach) assert.equal(v, "as if it did not exist", `an admin who is not in #legal: ${door}`);
 
     // ---- Carol, never in #legal
     const get = await api(d, carol.token, "agents.get", { agentId });
@@ -388,12 +388,6 @@ test("an agent made in an invite-only channel's thread: what a never-member can 
       ["files.list of the folder (section space, folder)", "files.list", { section: "space", folder: folderId }, names],
       ["files.list deep over the Space", "files.list", { section: "space", deep: true, q: "Code" }, names],
       ["the right pane's agent folder (files.list as the pane calls it)", "files.list", { folder: folderId }, names],
-      [
-        "files.share_external (a link for outside the Space)",
-        "files.share_external",
-        { fileId, idempotencyKey: `ext-${Date.now()}-${Math.random()}` },
-        (r) => r.status === 200,
-      ],
       ["files.external_links", "files.external_links", { fileId }, (r) => r.status === 200],
       ["files.folder.get of the folder", "files.folder.get", { folderId }, (r) => r.status === 200],
       ["files.folder.search in the folder", "files.folder.search", { folderId, q: "Code" }, names],
@@ -633,11 +627,11 @@ test("an agent made in an invite-only channel's thread: what a never-member can 
       "Ana leaves #legal: the note the agent wrote in her turn",
       `files.read ${anaOwn.status}; holds the fact: ${has(anaOwn)}`,
     );
-    // out of the chat, Ana reads the agent as Carol does: as if it did not exist
+    // out of the chat, Ana reaches the agent by no door. She brought it into the lobby herself and still reads that chat, so she knows of it and a refusal may be worded for that
     const leftReach = await reach(ana);
     for (const [door, v] of leftReach) {
       note(`reach: Ana after leaving #legal: ${door}`, v);
-      assert.equal(v, "as if it did not exist", `Ana, out of #legal: ${door}`);
+      assert.match(v, /^(as if it did not exist|refused differently)/, `Ana, out of #legal: ${door}`);
     }
     assert.equal(has(anaOwn), false, "the agent's note is the agent's: Ana, out of the chat, no longer reads it");
     assert.equal(has(anaDl), false, "leaving the home chat takes the folder in the same call");

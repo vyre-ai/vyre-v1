@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Budget</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1b1d21;--muted:#5d636e;--line:#d9dce2;--head:#f3f4f7;--accent:#2f5fd0}
+@media (prefers-color-scheme: dark){:root{--bg:#15171b;--fg:#e8eaee;--muted:#a0a6b1;--line:#353a43;--head:#21242a;--accent:#8fb0ff}}
+body{margin:0;padding:20px 12px;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
+h1{font-size:1.3rem;margin:0 0 4px}
+p{color:var(--muted);margin:0 0 12px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;min-width:100%}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;min-width:5rem}
+thead th,tfoot td{background:var(--head);font-weight:600}
+td:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+button{margin-top:12px;font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:none;color:inherit;cursor:pointer}
+</style>
+<h1>Budget</h1>
+<p>Type in any cell. Totals update as you type. Changes are not saved: they are gone when the page reloads.</p>
+<div class="scroll"><table><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+<button id="add">Add row</button>
+<script>
+// EDIT: column names and rows. The first column is the label; the others are added up.
+const COLUMNS = ["Item", "January", "February"];
+const ROWS = [
+  ["Rent", "2000", "2000"],
+  ["Software", "340", "365"],
+  ["Travel", "120", "480"],
+];
+// EDIT ends
+
+const table = document.querySelector("table");
+const body = table.tBodies[0];
+const make = (tag, text) => {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  return el;
+};
+function totals() {
+  const row = make("tr", "");
+  row.append(make("td", "Total"));
+  for (let c = 1; c < COLUMNS.length; c++) {
+    let sum = 0, skipped = 0;
+    for (const tr of body.rows) {
+      const raw = tr.cells[c].textContent.replace(/[,$\s]/g, "");
+      if (raw === "") continue;
+      if (Number.isFinite(Number(raw))) sum += Number(raw);
+      else skipped++;
+    }
+    const shown = sum.toLocaleString("en-US", { maximumFractionDigits: 4 });
+    row.append(make("td", skipped ? shown + " (" + skipped + " not a number)" : shown));
+  }
+  table.tFoot.replaceChildren(row);
+}
+function addRow(values) {
+  const tr = body.insertRow();
+  COLUMNS.forEach((name, c) => {
+    const td = make("td", values[c] ?? "");
+    td.setAttribute("contenteditable", "plaintext-only");
+    td.setAttribute("aria-label", name + ", row " + body.rows.length);
+    tr.append(td);
+  });
+}
+const head = table.tHead.insertRow();
+for (const name of COLUMNS) head.append(make("th", name));
+ROWS.forEach(addRow);
+body.addEventListener("input", totals);
+// Enter moves down a row, Shift and Enter moves up. Tab moves across.
+body.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const next = body.rows[e.target.parentElement.sectionRowIndex + (e.shiftKey ? -1 : 1)];
+  if (next) next.cells[e.target.cellIndex].focus();
+});
+document.getElementById("add").addEventListener("click", () => {
+  addRow([]);
+  totals();
+  body.rows[body.rows.length - 1].cells[0].focus();
+});
+totals();
+</script>
+</html>

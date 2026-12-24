@@ -31,6 +31,9 @@ export interface CallLog {
 export interface Caller {
   id: string;
   kind?: "person" | "agent" | "actor" | "service";
+  actingFor?: string;
+  /** the chat an agent's call comes from */
+  thread?: string;
 }
 type Callee = (input: any) => unknown; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -59,6 +62,8 @@ export function kit(key: string, title: string, items: FakeKit["items"], over: P
 
 export interface HarnessOptions {
   now?: number;
+  /** a thing the door closes to this person; without it everybody may open everything */
+  closed?: (who: string, resource: { type: string; id: string | null }) => boolean;
 }
 
 export function harness(o: HarnessOptions = {}) {
@@ -84,6 +89,11 @@ export function harness(o: HarnessOptions = {}) {
     return {
       space: "spc_test",
       principal: { kind: who.kind ?? "person", id: who.id },
+      ...(who.actingFor ? { actingFor: who.actingFor } : {}),
+      ...(who.thread ? { thread: who.thread } : {}),
+      mayAll: (people, _action, resource) => !people.some((id) => o.closed?.(id, resource)),
+      readsChat: () => true, // this harness has no chats of its own: `closed` says it all
+      everyone: () => ["usr_admin", "usr_alice", "usr_bob"],
       trace: { traceId: TRACE, spanId: "0123456789abcdef" },
       origin: "user",
       depth: 0,

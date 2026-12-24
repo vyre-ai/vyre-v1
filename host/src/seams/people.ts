@@ -1,3 +1,6 @@
+import type { EventLogPort } from "./events-ports.ts";
+import { invitedProjectFor } from "./invited-project.ts";
+import { mayAddToChannelFor, mayGiveRolesFor } from "./inviter-rights.ts";
 import { DEFAULT_SIGN_IN_POLICY, parseSignInPolicy } from "../../../lib/sign-in-policy.ts";
 // The extras identity, members and spaces expect on their ctx besides what the invoke pipeline builds (ruling 31/32): the host reads them from the access projection and the module tables, or hands the work to the
 // module that owns it. Each is a plain object on the ctx of that module's capabilities; a module without the extra answers the way its handler says (empty directory, no invites wired).
@@ -13,7 +16,15 @@ import { DEFAULT_SIGN_IN_POLICY, parseSignInPolicy } from "../../../lib/sign-in-
 //   spaces.directory    the role name shown in the switcher
 //   agents.directory    the groups of the person asking, for connections shared with groups (handlers/connections.ts)
 //   spaces.attention    Needs you from tasks (tasks.attention) and unread from chat (chat.attention), asked as the person
+import { guestKeptOut } from "./guest-sees.ts";
 import { pinIssuer } from "../../../lib/oidc-issuer.ts";
+import { ifLive } from "../../../lib/host-call.ts";
+import { codeOf, handOn, handOnClosedAgents, moveAccess, nextForClosed, twice } from "./chat-agents.ts";
+import { namedPeople } from "./named-agents.ts";
+import type { NamedAgent } from "./named-agents.ts";
+import { routinesFor, type RoutineOn } from "./left-routines.ts";
+import { namesFor, type OwnedName } from "./owned-names.ts";
+import { belongsToOnePerson, givenToOthers } from "../../../lib/agent-home.ts";
 import type { AccessSnapshot } from "../../../kernel/src/authorize/snapshot.ts";
 import type { Keyring } from "./keyring.ts";
 import type { GithubTickets } from "./github-tickets.ts";
@@ -25,6 +36,9 @@ import type { RecoveryCommit } from "../../../packages/contracts/src/identity-re
 export interface PeopleDeps {
   recoveryCommit?: RecoveryCommit;
   access(): AccessSnapshot;
+  now(): number;
+  /** the event log, which already leaves out what the reader may not see; null while there is none */
+  events?(): Pick<EventLogPort, "head" | "since"> | null;
   db: { all(sql: string, ...args: unknown[]): unknown[]; run?(sql: string, ...args: unknown[]): unknown };
   /** run a module's host call as that module */
   call(
@@ -32,6 +46,20 @@ export interface PeopleDeps {
     input: unknown,
     as?: { principal: { kind: "person" | "agent" | "service"; id: string } },
   ): Promise<unknown>;
+  /** true when this read, made through the door as that principal, is answered */
+  reads?(
+    cap: string,
+    input: Record<string, unknown>,
+    as: { principal: { kind: "person" | "agent" | "service"; id: string } },
+  ): Promise<boolean>;
+  /** one call through the door as this person, with only the rights they hold at that moment; a call that waits for approval is a failure */
+  asPerson?(cap: string, input: unknown, person: string): Promise<unknown>;
+  /** a line in the log for something that went wrong and stops nobody */
+  warn?(msg: string, attrs?: Record<string, unknown>): void;
+  /** somebody left by themselves and an automation of theirs could not be handed on: it is tried again until it is */
+  leftBehind?(person: string): void;
+  /** The license's places (license-places.ts). */
+  places?: { full(role: string): number | null; toInvite(role: string): number | null; fullFor(personId: string): number | null; fullForGuests(personIds: readonly string[]): number | null };
   /** GitHub sign-in; omitted: identity answers that it is not set up on this server */
   github?: GithubOAuth | null | (() => GithubOAuth | null);
   /** what connecting GitHub and signing in with GitHub hand each other (seams/github-tickets.ts) */
@@ -292,7 +320,7 @@ export function createPeopleExtras(
   d: PeopleDeps,
 ): (
   module: string,
-  ctx: { device?: string; principal?: { kind: string; id: string } },
+  ctx: { device?: string; principal?: { kind: string; id: string }; approvedBy?: string },
 ) => Record<string, unknown> | null {
   const spaceOwner = (): string | null => {
     const roots = [...d.access().allResources()].filter((row) => row.type === "space");
@@ -367,80 +395,189 @@ export function createPeopleExtras(
   };
   const ALSO: Record<string, string[]> = { mailbox_connections: ["google", "microsoft"] };
   const ownedFor = (as: { principal: { kind: "person" | "agent" | "service"; id: string } } | undefined) => {
+    // An admin's removal stops on a failure, and a second try finishes it. Somebody who leaves by themselves (nobody asks for them, so no `as`) has no second try: they get out, and what could not move pauses.
+    const strict = as !== undefined;
     const gather = async (personId: string) => {
-      const out: Record<string, { count: number; sample: unknown[]; ids?: string[] }> = {};
+      const out: Record<string, { count: number; sample: unknown[]; ids?: string[]; on?: RoutineOn[] }> = {};
       for (const module of new Set(Object.values(OWNERS))) {
-        try {
-          Object.assign(out, (await d.call(`${module}.owned_by`, { person: personId }, as)) as object);
-        } catch {
-          /* module not live */
-        }
+        Object.assign(out, await ifLive<object>(d.call(`${module}.owned_by`, { person: personId }, as), {}));
       }
       return out;
     };
+    // Which of a person's agents are for others too, and which are theirs alone. Asked before anything moves: afterwards the grants no longer say it.
+    const agentsOf = async (personId: string) => {
+      const all = await ifLive<
+        {
+          agentId: string;
+          folderId: string;
+          name: string;
+          kind: string;
+          runtime: string;
+          paused: boolean;
+          madeFor?: string;
+          chatId?: string;
+        }[]
+      >(d.call("agents.folders_of", { person: personId }, as), []);
+      const closed = await nextForClosed(d, personId, all, strict); // a private chat's, or shared by name: handed on among those people, and never named here
+      const alone = (a: (typeof all)[number]): boolean =>
+        closed.has(a.agentId) ||
+        belongsToOnePerson({
+          ...a,
+          sharedBeyondOwner: givenToOthers(d.access().grantsOn(a.agentId) ?? [], personId, a.agentId).length > 0,
+        });
+      return {
+        team: all.filter((a) => !alone(a)),
+        own: all.filter(alone).map((a) => a.agentId),
+        // nobody is left who can take these over, so they stop when the person goes
+        stops: all.filter((a) => alone(a) && !a.paused && !closed.get(a.agentId)?.length).length,
+      };
+    };
+    /** One automation at a time: off and its results closed, then who may open it, and its own row last, so what a stop halfway leaves is found again (modules/automations/handed-on.ts). */
+    const handOnAutomations = async (person: string, to: string): Promise<number> => {
+      const tried = new Set<string>();
+      let moved = 0;
+      for (;;) {
+        const owned = await ifLive<{ automations?: { ids?: string[] } }>(d.call("automations.owned_by", { person }, as), {});
+        const next = (owned.automations?.ids ?? []).filter((id) => !tried.has(id));
+        if (next.length === 0) return moved;
+        for (const id of next) {
+          tried.add(id);
+          const step = (at: "rest" | "row") =>
+            d.call("automations.reassign_owned", { person, kind: "automations", action: "reassign", to, id, step: at }, as);
+          try {
+            await step("rest");
+            await d.call("access.transfer_ownership", { resource: { type: "automation", id }, from: person, to }, as);
+            moved += Number(await step("row"));
+          } catch (e) {
+            if (strict) throw e;
+            // nobody is kept from leaving over it
+            d.warn?.("people: an automation could not be handed on", { automationId: id, code: codeOf(e) });
+            d.leftBehind?.(person);
+          }
+        }
+      }
+    };
+    /** The team's agents go to `to`: the names of those that moved, and of those that stayed behind. Only for the person who gets them. */
+    const handTeamAgents = async (personId: string, to: string): Promise<{ names: string[]; stayed: string[] }> => {
+      const { team, own } = await agentsOf(personId);
+      const done = { names: [] as string[], stayed: [] as string[] };
+      // ruling 88: an agent's folder follows its owner. One agent at a time, its own row last: the row says it still has to move, so what a stop halfway leaves is found again.
+      for (const a of team) {
+        const keep = [...own, ...team.filter((x) => x !== a).map((x) => x.agentId)];
+        const moved = await handOn(d, a.agentId, strict, async () => {
+          await moveAccess(d, a, personId, to, as);
+          await d.call("agents.reassign_owned", { person: personId, kind: "agents", action: "reassign", to, keep }, as);
+        });
+        (moved ? done.names : done.stayed).push(a.name);
+      }
+      return done;
+    };
     return {
-      async of(personId: string) {
+      /** before the plan: agents only some people know go to who is left among those people */
+      handOnClosedAgents: (personId: string, missed?: () => void) => handOnClosedAgents({ ...d, ...(missed ? { missed } : {}) }, personId, strict),
+      /** how many private agents pause when the person goes. The number is all an admin is told */
+      async pausesPrivate(personId: string): Promise<number> {
+        try {
+          return (await agentsOf(personId)).stops;
+        } catch (e) {
+          // the agents module is not live, or did not answer: the plan still opens, without this line
+          d.warn?.("people: how many private agents pause is not known", {
+            person: personId,
+            code: codeOf(e),
+          });
+          return 0;
+        }
+      },
+      handTeamAgents,
+      /** how many of each kind; `names` adds a few names, only of things the one asking could open */
+      async of(personId: string, o: { names?: boolean } = {}) {
         const all = await gather(personId);
-        return Object.fromEntries(Object.entries(all).map(([k, v]) => [k, { count: v.count, sample: v.sample }]));
+        if ((all["agents"]?.count ?? 0) > 0) {
+          // what they kept to themselves is not anybody's to hand on, so neither its name nor its number is shown
+          const { team } = await agentsOf(personId);
+          const sample = team.slice(0, 5).map((a) => ({ type: "agent", id: a.agentId, title: a.name }));
+          all["agents"] = { count: team.length, sample };
+        }
+        const on = all["routines"]?.on ?? [];
+        // the same for a routine only they knew: it stops with them
+        if (on.length > 0) all["routines"] = { count: (await routinesFor(d, as, on)).length, sample: [] };
+        const shown = async (kind: string, sample: unknown[]): Promise<OwnedName[]> =>
+          o.names ? namesFor(d, as, kind, sample as OwnedName[]) : [];
+        return Object.fromEntries(
+          await Promise.all(
+            Object.entries(all).map(
+              async ([k, v]) => [k, { count: v.count, sample: await shown(k, v.sample) }] as const,
+            ),
+          ),
+        );
       },
       /** items the person owns that are on legal hold (governance answers; a hold on the person counts) */
       async holds(personId: string) {
         const ids = Object.values(await gather(personId)).flatMap((v) => v.ids ?? []);
-        try {
-          return Number(await d.call("governance.held_among", { person: personId, ids }, as));
-        } catch {
-          return 0;
-        }
+        return Number(await ifLive<unknown>(d.call("governance.held_among", { person: personId, ids }, as), 0));
       },
+      /** their own memories go with them whatever the plan says: is any of it on legal hold? */
+      async emptiesHeld(personId: string): Promise<boolean> {
+        return (await ifLive<unknown>(d.call("memory.owned_held", { person: personId }, as), false)) !== false;
+      },
+      /** One kind of what they own, done as the plan says. A failure is an error, never "nothing to do": the removal stops, the person stays out, and a second yes finishes what is left. */
       async apply(personId: string, kind: string, action: string, to?: string) {
         const module = OWNERS[kind];
         if (!module) return 0;
-        // ruling 88: an agent's folder follows its owner. The folders are read before the reassign (the rows still name the old owner), then ownership of each moves and the old owner keeps nothing on it.
-        let owned: { agentId: string; folderId: string }[] = [];
-        if (kind === "agents" && action === "reassign" && to) {
-          try {
-            owned = (await d.call("agents.folders_of", { person: personId }, as)) as {
-              agentId: string;
-              folderId: string;
-            }[];
-          } catch {
-            owned = [];
-          }
-        }
-        let moved = 0;
-        try {
-          moved = Number(
-            await d.call(`${module}.reassign_owned`, { person: personId, kind, action, ...(to ? { to } : {}) }, as),
+        const reassign = async (by: string, keep: string[] = []): Promise<number> =>
+          Number(
+            await ifLive<unknown>(
+              d.call(
+                `${by}.reassign_owned`,
+                { person: personId, kind, action, ...(to ? { to } : {}), ...(keep.length ? { keep } : {}) },
+                as,
+              ),
+              0,
+            ),
           );
-        } catch {
-          return 0;
+        if (kind === "agents") {
+          if (action === "reassign" && to) return (await handTeamAgents(personId, to)).names.length;
+          return reassign(module, (await agentsOf(personId)).own);
         }
-        // modules that hold the sign-ins behind a kind end them with it (a mailbox connection made by a person's own Google or Microsoft sign-in keeps a sealed token there)
-        for (const other of ALSO[kind] ?? []) {
-          try {
-            await d.call(`${other}.reassign_owned`, { person: personId, kind, action, ...(to ? { to } : {}) }, as);
-          } catch {
-            /* module not live */
-          }
+        if (kind === "automations" && action === "reassign") return to ? handOnAutomations(personId, to) : 0;
+        if (kind === "channels" && action === "reassign" && to) {
+          // a closed channel goes to somebody who is in it, never to an admin from outside (modules/chat/handlers/hand-on-channels.ts). Its own row goes last, so a second try finds what is left
+          const { heirs } = await ifLive<{ heirs: Record<string, string> }>(
+            d.call("chat.owned_by", { person: personId, heirs: { to, owner: spaceOwner() } }, as),
+            { heirs: {} },
+          );
+          for (const [id, next] of Object.entries(heirs))
+            await d.call("access.transfer_ownership", { resource: { type: "channel", id }, from: personId, to: next }, as);
+          return Number(await ifLive<unknown>(d.call("chat.reassign_owned", { person: personId, kind, action, to, heirs }, as), 0));
         }
-        for (const a of owned) {
-          for (const resource of [
-            { type: "folder", id: a.folderId },
-            { type: "agent", id: a.agentId },
-          ]) {
-            try {
-              await d.call("access.transfer_ownership", { resource, from: personId, to }, as);
-            } catch {
-              /* the resource is gone or access is not live: the reassign itself stands */
-            }
-          }
+        if (kind === "files" && action === "reassign" && to) {
+          // who may open a thing is access's answer: it hears of the new owner first, and Files' own rows go last, so a second try finds what is left
+          const resources = await ifLive<Array<{ type: string; id: string }>>(d.call("files.owned_things", { person: personId }, as), []);
+          if (resources.length) await d.call("access.transfer_ownership", { resources, from: personId, to }, as);
+          return reassign(module);
         }
+        let keep: string[] = [];
+        if (kind === "routines") {
+          // a routine nobody else may be given stays as it is, and stops when its person is gone
+          const on = (await gather(personId))["routines"]?.on ?? [];
+          const may = await routinesFor(d, to ? { principal: { kind: "person", id: to } } : as, on, strict);
+          keep = on.map((r) => r.routineId).filter((id) => !may.includes(id));
+        }
+        // modules that hold the sign-ins behind a kind end them with it (a mailbox connection made by a person's own Google or Microsoft sign-in keeps a sealed token there). The kind's own rows go last: while they
+        // are there, a second try still finds something to do here
+        for (const other of ALSO[kind] ?? []) await reassign(other);
+        const moved = await reassign(module, keep);
         return moved;
       },
     };
   };
+  // the chat module answers for its own chats and channels, as the person (a host call: d.call here is not the capability pipeline). A failure of the call is an error, never "not visible".
+  const chatOpens = async (who: { kind: "person" | "agent" | "service"; id: string }, r: { type: "thread" | "channel"; id: string }): Promise<boolean> =>
+    !guestKeptOut(d.access(), who.id, r, d.now()) && (await d.call("chat.visible_to_me", r, { principal: who })) === true;
+  const chatSees = (personId: string, r: { type: "thread" | "channel"; id: string }): Promise<boolean> => chatOpens({ kind: "person", id: personId }, r);
   const extras: Record<string, Record<string, unknown>> = {
     identity: {
+      ...(d.places ? { places: d.places } : {}),
       ...(d.recoveryCommit ? { recoveryCommit: d.recoveryCommit } : {}),
       signInPolicy: { current: currentSignInPolicy, methods: signInMethods },
       spaceOwner,
@@ -525,6 +662,7 @@ export function createPeopleExtras(
       },
     },
     members: {
+      ...(d.places ? { places: d.places } : {}),
       signInMethods,
       spaceOwner,
       breakGlass: {
@@ -543,21 +681,24 @@ export function createPeopleExtras(
       },
       owned: ownedFor(undefined),
       ...(d.phoneInvite ? { phoneInvite: d.phoneInvite } : {}),
+      invitedProject: invitedProjectFor(d),
+      mayGiveRoles: mayGiveRolesFor(d),
+      mayAddToChannel: mayAddToChannelFor(d, chatSees),
+    },
+    // access.check asks the chat module about a chat, as the person it checks: grants alone do not say who is in it
+    access: {
+      ...(d.places ? { places: d.places } : {}),
+      chatLetsIn: async (
+        who: { kind: "person" | "service"; id: string },
+        r: { type: "thread" | "channel"; id: string },
+      ): Promise<boolean> => chatOpens(who, r),
     },
     spaces: {
       directory,
       // a chat or a channel is seen by its own people: starring or following one the person cannot read is "not found". Any other kind is as visible as before.
       async visible(personId: string, r: { type: string; id: string }) {
         const type = r.type === "channel" ? "channel" : r.type === "thread" || r.type === "chat" ? "thread" : null;
-        if (type === null) return true;
-        // the chat module answers for its own chats and channels, as the person (a host call: d.call here is not the capability pipeline). A failure of the call is an error, never "not visible".
-        return (
-          (await d.call(
-            "chat.visible_to_me",
-            { type, id: r.id },
-            { principal: { kind: "person" as const, id: personId } },
-          )) === true
-        );
+        return type === null ? true : chatSees(personId, { type, id: r.id });
       },
       // the tile's counts come from the modules that own them, asked as the person: tasks (Ready requests waiting on them) and chat (unread messages in their chats); a module that is not live counts nothing
       attention: {
@@ -575,7 +716,50 @@ export function createPeopleExtras(
       },
     },
     // Vault > Connections: a Space connection shared with groups reaches only their members; the groups come from the access projection, never from what a caller says
-    agents: { directory },
+    // a routine that listens to a channel asks the chat too
+    agents: {
+      directory,
+      chatSees,
+      // an agent that was shared by name, whose person left (modules/agents/left-behind.ts)
+      left: {
+        spaceOwner,
+        named: (gone: string, a: NamedAgent) => namedPeople(d.access(), gone, a),
+        stands: (id: string) => d.access().info(id)?.p.status,
+        // asked as that person, through the read the folder's own screen makes; not known counts as no, and they are told all of it
+        readsFiles: async (id: string, folderId: string): Promise<boolean> => {
+          try {
+            return (await d.reads?.("files.folder.get", { folderId }, { principal: { kind: "person", id } })) === true;
+          } catch {
+            d.warn?.("people: whether somebody can open an agent's files is not known", { folderId });
+            return false;
+          }
+        },
+        move: (a: { agentId: string; folderId: string }, from: string, to: string) => moveAccess(d, a, from, to),
+      },
+    },
+    // a run about a chat is as closed as the chat: the tree says which chat, and the chat says who is in it
+    runs: {
+      // a wait for something to happen reads the log as whoever waits
+      get runEvents() {
+        return d.events?.() ?? undefined;
+      },
+      runChats: {
+        of(runId: string): string | null {
+          const snap = d.access();
+          let at = snap.resource(runId)?.parent_id ?? null;
+          for (let n = 0; at !== null && n < 32; n++) {
+            const r = snap.resource(at);
+            if (r?.type === "thread") return r.id;
+            at = r?.parent_id ?? null;
+          }
+          return null;
+        },
+        opens: async (
+          who: { kind: "person" | "agent" | "service"; id: string },
+          threadId: string,
+        ): Promise<boolean> => chatOpens(who, { type: "thread", id: threadId }),
+      },
+    },
   };
   return (module, ctx) => {
     const base = extras[module];
@@ -586,20 +770,53 @@ export function createPeopleExtras(
         ctx.principal && ctx.principal.kind !== undefined
           ? { kind: ctx.principal.kind as "person" | "agent" | "service", id: ctx.principal.id }
           : undefined;
+      // an agent's change a person approved is filed in the Vault as that person: they said yes to this act, so their own Vault rights apply and the Vault is not asked a second time
+      const filer =
+        ctx.approvedBy !== undefined && ctx.approvedBy.startsWith("usr_")
+          ? { kind: "person" as const, id: ctx.approvedBy }
+          : as;
       const app = d.githubApp;
       return {
         ...base,
-        owned: ownedFor(as ? { principal: as } : undefined),
+        // the same for a removal: what the person had is handed on or ended by who said yes to it, and none of it is asked a second time
+        owned: ownedFor(filer ? { principal: filer } : undefined),
         ...(app && as
           ? {
               githubApp: {
                 envClientId: app.envClientId,
                 callbackUrl: app.callbackUrl,
-                storeSecret: (secret: string) => app.storeSecret(secret, as),
+                storeSecret: (secret: string) => app.storeSecret(secret, filer ?? as),
                 reload: app.reload,
               },
             }
           : {}),
+      };
+    }
+    if (module === "spaces") {
+      // Leave this Space: the person's own press hands their team agents on, as an admin's removal does. Whose agents is the signed-in person, never something the call names
+      if (ctx.principal?.kind !== "person") return base;
+      const person = ctx.principal.id;
+      return {
+        ...base,
+        handMyAgentsTo: async (to: string): Promise<{ count: number; names: string[]; stayed: string[]; unknown?: true }> => {
+          const mine = ownedFor(undefined);
+          let unknown = false;
+          try {
+            await twice(() => mine.handOnClosedAgents(person, () => (unknown = true)));
+            const { names, stayed } = await twice(() => mine.handTeamAgents(person, to));
+            return { count: names.length, names, stayed, ...(unknown ? { unknown: true as const } : {}) };
+          } catch (e) {
+            // which agents they have is not known: nobody is kept from leaving over it, the owner is told, and the agents pause when the agents module hears they left
+            d.warn?.("people: the agents of a person who leaves could not be handed on", { person, code: codeOf(e) });
+            return { count: 0, names: [], stayed: [], unknown: true };
+          } finally {
+            // after the agents, so an automation that asks one of them finds it with its new owner; and also when the agents failed
+            await mine.apply(person, "automations", "reassign", to).catch((e: unknown) => {
+              d.warn?.("people: the automations of a person who leaves could not be handed on", { person, code: codeOf(e) });
+              d.leftBehind?.(person);
+            });
+          }
+        },
       };
     }
     if (module !== "identity") return base;

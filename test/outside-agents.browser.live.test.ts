@@ -100,11 +100,22 @@ test(
         () => /"request":"(oar_[a-z0-9]+)"/.exec(document.documentElement.innerHTML)?.[1] ?? "",
       );
       await page.goto(`${web.origin}/oauth/allow?request=${tabRequest}`);
+      const number = (await tab.locator("#code").innerText()).trim();
+      const typeIt = async (p: typeof page): Promise<void> => {
+        await p.getByTestId("allow-number-box").waitFor({ timeout: 20_000 });
+        await p.getByTestId("allow-number-box").fill(number);
+      };
+      await typeIt(page);
+      await shot("number");
+      await page.getByTestId("allow-continue").click();
       await page.getByTestId("allow-allow").waitFor({ timeout: 20_000 });
       await shot("allow");
       const small = await context.newPage();
       await small.setViewportSize({ width: 390, height: 780 });
       await small.goto(`${web.origin}/oauth/allow?request=${tabRequest}`);
+      await typeIt(small);
+      await small.screenshot({ path: path.join(OUT, "number-phone.png") });
+      await small.getByTestId("allow-continue").click();
       await small.getByTestId("allow-allow").waitFor({ timeout: 20_000 });
       await small.screenshot({ path: path.join(OUT, "allow-phone.png") });
       await small.close();

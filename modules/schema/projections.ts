@@ -166,6 +166,30 @@ export function rowCount(tx: Tx, type: string): number {
   }
 }
 
+/** How many records of a type are in Trash and can still come back. Nothing when it cannot be counted: "not known" is never "none". */
+export function trashedCount(tx: Tx, type: string): number | undefined {
+  if (!TYPE_KEY.test(type)) return undefined;
+  try {
+    return tx.get<{ n: number }>(`SELECT count(*) AS n FROM rt_${type} WHERE deleted_at IS NOT NULL`)?.n;
+  } catch {
+    return undefined; // no such table: the caller sees that the number is missing
+  }
+}
+
+/** Who made each type, from the change log: the last one to create it. A type that came with the product or a module has nobody. */
+export function makersOf(tx: Tx): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const r of tx.all<{ by: string; ops: string }>(
+    `SELECT by, ops FROM sc_changes WHERE ops LIKE '%"type.create"%' ORDER BY at, rowid`,
+  )) {
+    const ops: unknown = JSON.parse(r.ops);
+    if (!Array.isArray(ops)) continue;
+    for (const o of ops as { op?: unknown; type?: unknown }[])
+      if (o?.op === "type.create" && typeof o.type === "string") out.set(o.type, r.by);
+  }
+  return out;
+}
+
 // ---- mapping to the Store ----
 
 /** The kernel store's value kind for each field type (kernel/src/store/values.ts). Derived types are never written; they keep a harmless kind. */

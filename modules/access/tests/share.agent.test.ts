@@ -72,9 +72,6 @@ async function code(p: Promise<unknown>): Promise<string> {
   }
   return "no error";
 }
-const viaOf = (r: ReturnType<typeof rig>, person: string, id: string, type = "site") =>
-  myAccess(r.ctx, person).find((x) => x.id === id && x.type === type);
-
 const who = (id: string) => ({ kind: "person" as const, id });
 const agentRef = (id: string) => ({ type: "agent" as const, id });
 

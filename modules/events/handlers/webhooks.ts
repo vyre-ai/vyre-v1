@@ -1,6 +1,7 @@
 // @reads /generated/registry.json
 // Capability handlers of the events module (16): event log reads (events.list, get, since, types, replay) and outgoing webhooks (webhooks.*).
 // Reading the log and sending a request both go through the host ports (see projections.ts). The signing secret is shown once, kept sealed (ctx.seal), opened only to sign.
+import { isHostOwnService } from "../../../lib/trust.ts";
 import { readFileSync } from "node:fs";
 import { isHostService } from "../../../lib/trust.ts";
 import type { EventRow } from "../../../host/src/seams/events-ports.ts";
@@ -296,6 +297,11 @@ const sealSecret = (ctx: EventsCtx, value: string): string =>
   JSON.stringify(ctx.seal.seal(enc.encode(value), SEAL_SCOPE));
 const openSecret = (ctx: EventsCtx, sealed: string): string => dec.decode(ctx.seal.unseal(JSON.parse(sealed)));
 
+function makersOnly(ctx: EventsCtx, w: WebhookRec): void {
+  if (ctx.principal.id !== w.created_by)
+    raise(ctx, "permission.role_lacks_permission", "Only the person who made this webhook can change it. You can switch it off or delete it.");
+}
+
 export async function webhooksCreate(
   ctx: EventsCtx,
   input: { name: string; url: string; eventTypes: string[]; filter?: unknown },
@@ -374,6 +380,8 @@ export async function webhooksUpdate(
       args.push(0, 0);
     } // switching it back on starts clean
   }
+  // What a webhook sends is what its maker may see, so only the maker says where it goes and what it carries. Anyone who manages webhooks may still switch it off.
+  if (fields.some((f) => f !== "active" || input.active !== false)) makersOnly(ctx, w);
   if (sets.length > 0) {
     sets.push("version = ?", "updated_at = ?");
     args.push(w.version + 1, ctx.now());
@@ -401,6 +409,7 @@ export async function webhooksDelete(ctx: EventsCtx, input: { webhookId: string 
 
 export async function webhooksRotateSecret(ctx: EventsCtx, input: { webhookId: string }) {
   const w = mustWebhook(ctx, input.webhookId);
+  makersOnly(ctx, w);
   const secret = newSecret();
   ctx.db.run(
     `UPDATE events_webhook SET secret = ?, secret_hint = ?, version = ?, updated_at = ? WHERE id = ?`,
@@ -631,6 +640,9 @@ export async function webhooksSendDelivery(
   ctx: EventsCtx,
   input: { webhookId: string; eventId: string; attempt: number },
 ) {
+  // a delivery sends the maker's view of an event to the maker's address: the server starts it, from the event or from its retry schedule, and nobody else
+  if (!isHostOwnService(ctx.principal) || (ctx as { forwarded?: boolean }).forwarded === true)
+    raise(ctx, "permission.role_lacks_permission", "Only Vyre itself sends deliveries.");
   const w = mustWebhook(ctx, input.webhookId);
   let d = ctx.db.all(
     `SELECT * FROM events_delivery WHERE webhook_id = ? AND event_id = ? AND kind = ?`,
@@ -641,28 +653,20 @@ export async function webhooksSendDelivery(
   // a delivery already finished, or an attempt already made (a repeated call), changes nothing
   if (d && (["delivered", "failed", "gave_up"].includes(d.state) || input.attempt <= d.attempts))
     return { delivery: deliveryOut(d) };
-  if (!d || d.body === null) {
-    // the body is the event as the webhook's owner may read it; an event that is gone or no longer readable ends the delivery
-    const row = await hostPorts(ctx).events.get({ principal: w.created_by }, input.eventId);
-    // The event is read as the webhook's owner may read it (the events port cuts a record's fields to the ones they may see). The filter was matched on the whole event when it was queued; it is judged again on
-    // what the owner sees, so a filter on a field they cannot see tells them nothing. An event they cannot read, or that no longer matches what they see, was never theirs: its queued row goes and nothing
-    // is sent or logged (a row would say that the event exists).
-    const unseen = row !== null && w.filter !== null && !filterMatches(JSON.parse(w.filter), row.payload);
-    if (!d) {
-      if (!row) return raise(ctx, "validation.not_found", "no such event");
-      d = newDelivery(ctx, w, { eventId: row.id, eventType: row.type, kind: "event", body: deliveryBody(row, w.id) });
-    } else if (row && !unseen) d = { ...d, body: deliveryBody(row, w.id) };
-    else {
-      ctx.db.run(`DELETE FROM events_delivery WHERE id = ?`, d.id);
-      return {
-        delivery: deliveryOut({
-          ...d,
-          state: "failed",
-          next_attempt_at: null,
-          last_error: "The event can no longer be read.",
-        }),
-      };
-    }
+  // The body is the event as the webhook's maker may read it NOW, read again before every try: what they may see can change between tries. The filter was matched on the whole event when it was queued; it is
+  // judged again on what the maker sees, so a filter on a field they cannot see tells them nothing. An event they cannot read, or that no longer matches, is not sent. Never tried, its queued row goes (a row
+  // would say that the event exists); tried before, the row stays as failed, with nothing kept of the body.
+  const row = await hostPorts(ctx).events.get({ principal: w.created_by }, input.eventId);
+  const unseen = row !== null && w.filter !== null && !filterMatches(JSON.parse(w.filter), row.payload);
+  if (!d) {
+    if (!row) return raise(ctx, "validation.not_found", "no such event");
+    d = newDelivery(ctx, w, { eventId: row.id, eventType: row.type, kind: "event", body: deliveryBody(row, w.id) });
+  } else if (row && !unseen) d = { ...d, body: deliveryBody(row, w.id) };
+  else {
+    const ended: DeliveryRec = { ...d, state: "failed", next_attempt_at: null, last_error: "The event can no longer be read.", body: null };
+    if (d.attempts === 0) ctx.db.run(`DELETE FROM events_delivery WHERE id = ?`, d.id);
+    else saveDelivery(ctx, ended);
+    return { delivery: deliveryOut(ended) };
   }
   return { delivery: deliveryOut(await attempt(ctx, w, d, true)) };
 }
@@ -690,11 +694,19 @@ export async function webhooksReplayDelivery(ctx: EventsCtx, input: { deliveryId
   const w = mustWebhook(ctx, src.webhook_id);
   if (src.body === null)
     raise(ctx, "validation.bad_input", "That delivery was never sent, so there is nothing to send again.");
+  // Sent again, it is the maker's view as it is NOW, as for a retry: what they could see then is not what they may see today. A sample event has nothing of the Space in it.
+  let body = src.body;
+  if (src.event_type !== "webhook.test") {
+    const row = await hostPorts(ctx).events.get({ principal: w.created_by }, src.event_id);
+    if (!row || (w.filter !== null && !filterMatches(JSON.parse(w.filter), row.payload)))
+      return raise(ctx, "validation.not_found", "That event can no longer be read by the person who made this webhook. Nothing was sent.");
+    body = deliveryBody(row, w.id);
+  }
   const d = newDelivery(ctx, w, {
     eventId: src.event_id,
     eventType: src.event_type,
     kind: "replay",
-    body: src.body,
+    body,
     replayOf: src.id,
   });
   return { delivery: deliveryOut(await attempt(ctx, w, d, false)) };

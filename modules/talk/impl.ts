@@ -13,12 +13,19 @@ export const handlers: Record<string, Handler> = {
   "talk.connect": (ctx, i) => h.connect(ctx as never, i as never),
   "talk.disconnect": (ctx, i) => h.disconnect(ctx as never, i as never),
   "talk.session": (ctx, i) => h.session(ctx as never, i as never),
+  "talk.speak": (ctx, i) => h.speak(ctx as never, i as never),
+  "talk.session_end": (ctx, i) => h.sessionEnd(ctx as never, i as never),
   "talk.ask_key": (ctx, i) => h.askKey(ctx as never, i as never),
   "talk.space.status": (ctx, i) => h.spaceStatus(ctx as never, i as never),
   "talk.space.connect": (ctx, i) => h.spaceConnect(ctx as never, i as never),
   "talk.space.configure": (ctx, i) => h.spaceConfigure(ctx as never, i as never),
   "talk.space.check": (ctx, i) => h.spaceCheck(ctx as never, i as never),
   "talk.space.disconnect": (ctx, i) => h.spaceDisconnect(ctx as never, i as never),
+};
+
+/** Sessions the page never closed are closed and billed here (handlers/index.ts sweepSessions). */
+export const periodic = {
+  "talk.sweep_sessions": { everyMs: 10 * 60_000, run: (ctx: unknown) => h.sweepSessions(ctx as never) },
 };
 
 export const projections = { inline: {}, consumers: {} };

@@ -2,6 +2,8 @@ import { eraseTables, eraseWhere, tryAll, tryRun } from "../../lib/erase-agent.t
 import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 // Automations module (lane L6). The host loads these handlers once the manifest status is live (ARCH 12.4).
 // `consumeEvent` is the trigger consumer the host runs for every event; `loadRunPlan` is what the executor reads for a Run of an Automation.
+import { onRunEnded } from "./handlers/trouble.ts";
+import type { RunEnded } from "./handlers/trouble.ts";
 import { setDocumentNetwork } from "./document-network.ts";
 import { handlers } from "./handlers/index.ts";
 import { setHttpStepHost } from "./handlers/http-step.ts";
@@ -14,8 +16,8 @@ import { registry } from "../../generated/registry.ts";
 export { handlers };
 /** The Gate's condition for automations.try_read (host/src/daemon/gate-hook.ts): the host a test read would send a key to, and whether a person approved that host for the item. */
 export { keyHostApproved } from "./key-hosts.ts";
-import { setKeyRefResolver, setKeyUsableBy, setPublicBase } from "./key-ref-port.ts";
-import { backfillStepHosts } from "./key-steps.ts";
+import { setKeyChangeableBy, setKeyRefResolver, setKeyUsableBy, setPublicBase } from "./key-ref-port.ts";
+import { backfillStepHosts, repairKeyHosts } from "./key-steps.ts";
 
 export const hostSeams = {
   setDocumentNetwork,
@@ -23,10 +25,12 @@ export const hostSeams = {
   setHttpStepHost,
   setKeyRefResolver,
   setKeyUsableBy,
+  setKeyChangeableBy,
   setPublicBase,
 };
 export { accessDiff, canView, structuralIssues, validateDefinition, webhookSecretMatches } from "./handlers/defs.ts";
-import { acceptHook, adoptRun, consumeEvent, loadRunPlan, startRun } from "./handlers/triggers.ts";
+import { acceptHook, adoptRun, consumeEvent, loadRunPlan, setOffBy, startRun } from "./handlers/triggers.ts";
+import { causedBy } from "../../lib/run-origin.ts";
 export {
   consumeEvent,
   dropReason,
@@ -40,6 +44,10 @@ import { isCompanyKeyName } from "../../lib/company-keys.ts";
 import { recordSavedItem } from "./offer-store.ts";
 import type { OfferDb } from "./offer-store.ts";
 import { backfillGrants } from "./grants.ts";
+import { handOn } from "./handed-on.ts";
+import { tellNewOwners } from "./handed-task.ts";
+import { titlesTold } from "./name-told.ts";
+import { closeLicenseItems } from "../../lib/license-skip.ts";
 import { tick as watchesTick } from "./handlers/watches.ts";
 import {
   findAutomation,
@@ -50,20 +58,15 @@ import {
   saveRunLink,
   syncPolicy,
 } from "./projections.ts";
-import type { AutoCtx, RunScope } from "./projections.ts";
+import { agentChoices } from "./authors.ts";
+import type { AutoCtx, ChosenBy, RunScope } from "./projections.ts";
 
 /**
  * Host calls for the removal wizard (members.owned, host/src/seams/people.ts): what a person owns here and what happens to it. The host runs them with this module's ctx, so no other module reads these tables.
  * `owned_by` answers { <kind>: { count, sample } }; `reassign_owned` applies one wizard action to one kind and answers how many things it touched.
  */
 type Row = Record<string, unknown>;
-const rows = (ctx: Ctx, sql: string, ...a: unknown[]): Row[] => {
-  try {
-    return ctx.db.all(sql, ...a) as Row[];
-  } catch {
-    return [];
-  }
-};
+const rows = (ctx: Ctx, sql: string, ...a: unknown[]): Row[] => tryAll(ctx.db, sql, ...a);
 const kept = (r: Row[], type: string, title: string) => ({
   count: r.length,
   sample: r.slice(0, 5).map((x) => ({ type, id: String(x["id"]), title: String(x[title] ?? x["id"]) })),
@@ -96,17 +99,30 @@ export const consumers = {
     on: TRIGGER_EVENTS,
     async run(
       ctx: Ctx,
-      event: { id: string; name: string; payload: Record<string, unknown>; runId?: string; outsider?: boolean },
+      event: { id: string; name: string; payload: Record<string, unknown>; runId?: string; outsider?: boolean; byAgent?: ChosenBy },
     ): Promise<void> {
       const parent = event.runId ? loadRunPlan(ctx as unknown as AutoCtx, event.runId) : undefined;
+      // an agent made the change, or a step of a Run an agent filled in or wrote did
+      const chosenBy = event.byAgent ?? (parent && setOffBy(ctx.db, parent));
       await consumeEvent(ctx as unknown as AutoCtx, {
         id: event.id,
         type: event.name,
         payload: event.payload,
         ...(event.outsider === true ? { outsider: true } : {}),
-        ...(parent ? { origin: `automation:${parent.link.automationId}`, depth: (parent.link.depth ?? 0) + 1 } : {}),
+        ...(chosenBy ? { chosenBy } : {}),
+        ...(parent ? { origin: causedBy(parent.link.automationId, parent.byPerson), depth: (parent.link.depth ?? 0) + 1 } : {}),
       });
     },
+  },
+  /** A Run of an automation ended: when one that is on fails for the first or the third time in a row, its keeper has something to say. */
+  "automations.trouble": {
+    on: ["run.failed", "run.succeeded"],
+    run: (ctx: Ctx, event: RunEnded) => onRunEnded(ctx as unknown as AutoCtx, event),
+  },
+  /** The task about automations whose person left follows them: a line goes when its automation is on or deleted. */
+  "automations.handed_on": {
+    on: ["automation.enabled", "automation.deleted", "member.removed"],
+    run: (ctx: Ctx) => tellNewOwners(ctx as unknown as AutoCtx),
   },
   /** A Run retried or replayed from the Runs pages joins its Automation, so it actually runs. */
   "automations.run_retried": {
@@ -134,11 +150,25 @@ export const consumers = {
   },
 };
 export const periodic = {
+  /** Finishes what a stop or a failure left unsaid (handed-task.ts). */
+  "automations.handed_on_tell": {
+    everyMs: SCHEDULE_EVERY_MS * 15,
+    immediate: true,
+    run: (ctx: Ctx) => tellNewOwners(ctx as unknown as AutoCtx),
+  },
   // exact: a cron minute fires at its minute, not up to a minute later (the scheduler spreads the other jobs over the minute)
   "automations.schedule_tick": {
     everyMs: SCHEDULE_EVERY_MS,
     exact: true,
     run: (ctx: Ctx) => runDueSchedules(ctx as AutoCtx),
+  },
+  /** A license that is active again closes the item about the runs it stopped (lib/license-skip.ts). */
+  "automations.license_close": {
+    everyMs: 60_000,
+    run: async (ctx: Ctx) => {
+      const n = await closeLicenseItems(ctx as unknown as AutoCtx);
+      return n > 0 ? [`${n} closed`] : [];
+    },
   },
   "automations.watches_tick": { everyMs: 60_000, run: (ctx: Ctx) => watchesTick(ctx as unknown as AutoCtx) },
   "automations.grants_backfill": {
@@ -151,17 +181,23 @@ export const periodic = {
     immediate: true,
     run: (ctx: Ctx) => backfillStepHosts(ctx as unknown as AutoCtx),
   },
+  "automations.key_hosts_repair": {
+    everyMs: SCHEDULE_EVERY_MS,
+    immediate: true,
+    run: (ctx: Ctx) => repairKeyHosts(ctx as unknown as AutoCtx),
+  },
 };
 export const hostCalls = {
   /**
    * Delete for good (F77): its watchers go. An Automation whose steps name the agent is never silently broken: it is paused with "choose another agent" and listed on the confirm.
    */
-  "automations.erase_agent": (ctx: EraseCtx, i: EraseIn): Footprint => {
-    const named: NonNullable<Footprint["named"]> = tryAll(
+  "automations.erase_agent": async (ctx: EraseCtx, i: EraseIn): Promise<Footprint> => {
+    const found = tryAll(
       ctx.db,
-      `SELECT id, name FROM automations_defs WHERE deleted_at IS NULL AND definition LIKE ?`,
+      `SELECT id, name, version FROM automations_defs WHERE deleted_at IS NULL AND definition LIKE ?`,
       `%${i.agentId}%`,
-    ).map((r) => ({ kind: "automation" as const, id: String(r["id"]), title: String(r["name"]) }));
+    );
+    const named: NonNullable<Footprint["named"]> = (await titlesTold(ctx as unknown as AutoCtx, found)).map(({ type, ...x }) => ({ kind: type, ...x }));
     const watches = eraseWhere(ctx.db, i.agentId, [["automations_watches", "agent_id"]], i.dry === true);
     if (i.dry === true) return { named, routines: watches };
     for (const a of named)
@@ -185,6 +221,10 @@ export const hostCalls = {
           link: p.link,
           definition: p.definition,
           vault: p.vault,
+          byPerson: p.byPerson,
+          ...(p.unkept ? { unkept: true } : {}),
+          wrote: agentChoices(ctx.db, p.link, p.definition).steps,
+          ...(p.reads ? { reads: p.reads } : {}),
           checked: isChecked(ctx.db, p.link.automationId, p.link.version),
         }
       : null;
@@ -210,6 +250,7 @@ export const hostCalls = {
       key: i.key,
       principal: parent.link.principal,
       scope: i.scope,
+      chosenBy: parent.link.chosenBy,
       hold: i.hold === true,
     });
     return { runId };
@@ -228,45 +269,34 @@ export const hostCalls = {
     saveRunLink(ctx.db, { ...link, scope: i.scope });
     return { ok: true };
   },
-  "automations.owned_by": (ctx: Ctx, i: { person: string }) => ({
-    automations: kept(
-      rows(ctx, `SELECT "id", "name" FROM automations_defs WHERE "owner_id" = ? AND "deleted_at" IS NULL`, i.person),
-      "automation",
-      "name",
-    ),
-  }),
+  "automations.owned_by": async (ctx: Ctx, i: { person: string }) => {
+    const all = rows(ctx, `SELECT "id", "name", "version" FROM automations_defs WHERE "owner_id" = ? AND "deleted_at" IS NULL`, i.person);
+    return { automations: { ...kept(all, "automation", "name"), sample: await titlesTold(ctx as unknown as AutoCtx, all.slice(0, 5)) } };
+  },
   "automations.reassign_owned": (
     ctx: Ctx,
-    i: { person: string; kind: string; action: string; to?: string },
+    i: { person: string; kind: string; action: string; to?: string; id?: string; held?: string; step?: "rest" | "row" },
   ): number => {
     if (i.kind !== "automations") return 0;
     const now = ctx.now();
-    try {
-      if (i.action === "reassign" && i.to)
-        return ctx.db.run(
-          `UPDATE automations_defs SET "owner_id" = ?, "updated_at" = ? WHERE "owner_id" = ? AND "deleted_at" IS NULL`,
-          i.to,
-          now,
-          i.person,
-        ).changes;
-      if (i.action === "pause")
-        return ctx.db.run(
-          `UPDATE automations_defs SET "status" = 'paused', "paused_reason" = ?, "updated_at" = ? WHERE "owner_id" = ? AND "deleted_at" IS NULL AND "status" <> 'paused'`,
-          "The owner was removed",
-          now,
-          i.person,
-        ).changes;
-      if (i.action === "delete")
-        return ctx.db.run(
-          `UPDATE automations_defs SET "deleted_at" = ?, "updated_at" = ? WHERE "owner_id" = ? AND "deleted_at" IS NULL`,
-          now,
-          now,
-          i.person,
-        ).changes;
-      return 0;
-    } catch {
-      /* no table yet: nothing to move */
-    }
+    if (i.action === "reassign")
+      return i.to && i.id && i.step ? handOn(ctx, { person: i.person, ...(i.held ? { held: i.held } : {}), to: i.to, id: i.id, step: i.step }) : 0;
+    if (i.action === "pause")
+      return tryRun(
+        ctx.db,
+        `UPDATE automations_defs SET "status" = 'paused', "paused_reason" = ?, "updated_at" = ? WHERE "owner_id" = ? AND "deleted_at" IS NULL AND "status" <> 'paused'`,
+        "The owner was removed",
+        now,
+        i.person,
+      );
+    if (i.action === "delete")
+      return tryRun(
+        ctx.db,
+        `UPDATE automations_defs SET "deleted_at" = ?, "updated_at" = ? WHERE "owner_id" = ? AND "deleted_at" IS NULL`,
+        now,
+        now,
+        i.person,
+      );
     return 0;
   },
   /** Apply one schedule recovery choice. The Needs You request points here. */

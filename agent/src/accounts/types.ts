@@ -67,6 +67,9 @@ export interface AgentAccountConfig {
   accountFallback?: readonly string[];
   /** The AI account picked for the agent's own work (routines, watchers, helpers: turns nobody asked for). A Space account pays only when its "Used for" covers this agent's work and it is under its cap. */
   workKey?: string;
+  /** The person who picked accountKey or workKey themselves. */
+  accountKeyBy?: string;
+  workKeyBy?: string;
   /** Provider the agent's model needs, when known. Unset means any. */
   provider?: string;
 }
@@ -81,6 +84,7 @@ export interface ResolveRequest {
   routineOwner?: string;
   /** Account pinned for this agent in this thread (engine.set_model). */
   threadAccountRef?: string;
+  threadAccountBy?: string;
   agent: AgentAccountConfig;
   /** Tasks and Journey agent tasks: the key chosen on the step. */
   stepKey?: string;
@@ -134,6 +138,8 @@ export interface Resolution {
   accountRef: string | null;
   payer: string | null;
   reason: ResolveReason;
+  /** The account is the payer's own paid key and somebody else chose it for this turn: its owner says yes first. */
+  needsYes?: true;
   /** True when a usable account was found: the turn can run. */
   allowed: boolean;
   /** Which rule chose the account that paid. */

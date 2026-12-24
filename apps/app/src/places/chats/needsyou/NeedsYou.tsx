@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { Row } from "../../../../../../ui/src/Row/index.tsx";
-import { VirtualList } from "../../../../../../ui/src/VirtualList/index.tsx";
 import type { VirtualWindow } from "../../../../../../ui/src/VirtualList/index.tsx";
 import { States } from "../../../../../../ui/src/States/index.tsx";
 import { menuTrigger, useMenu } from "../../../../../../ui/src/Menu/index.tsx";
@@ -13,6 +12,8 @@ import type { MenuEntry } from "../../../../../../ui/src/Menu/index.tsx";
 import type { CapMap } from "../../../../../../generated/types.ts";
 import { act, pick, snooze, take } from "./actions.ts";
 import { HeldMailCard } from "./HeldMail.tsx";
+import { NeedList } from "./NeedList.tsx";
+import { useNotDone } from "./NotDone.tsx";
 import { HoldNote } from "../conversation/hold-note.tsx";
 import { heldMail, labelOf } from "./heldmail.ts";
 import type { NeedsDeps } from "./actions.ts";
@@ -29,6 +30,7 @@ import {
   footerHint,
   keyRequestOf,
   fromName,
+  requesterOf,
   hasComputer,
   originOf,
   blockView,
@@ -129,6 +131,7 @@ function NeedsView({ window, initialSelected }: { window?: VirtualWindow; initia
   const clock = data.clock();
   const itemsQ = useScreenQuery<ItemsOut>(NEEDS_SCREEN, "items", { limit: LIST_LIMIT });
   const countQ = useScreenQuery<CountOut>(NEEDS_SCREEN, "count", {});
+  const notDone = useNotDone(clock, menu, setLine);
   const deps: NeedsDeps = useMemo(() => ({ call: data.call, note: (text: string) => setLine(text) }), [data.call]);
 
   const failed = failureOf(itemsQ);
@@ -140,6 +143,7 @@ function NeedsView({ window, initialSelected }: { window?: VirtualWindow; initia
   const list = [...split.fresh, ...split.older];
   // Withdrawn requests sit in their own section below the list, only while every kind is showing.
   const withdrawn = filter === "all" ? splitWithdrawn(all).withdrawn : [];
+  const undone = filter === "all" ? notDone : [];
   const pool = [...list, ...withdrawn];
   const current: Item | undefined = pool.find((i) => i.task.id === selected) ?? list[0] ?? withdrawn[0];
   const count = countQ.status === "ready" ? countQ.data.count : itemsQ.data.total;
@@ -262,7 +266,7 @@ function NeedsView({ window, initialSelected }: { window?: VirtualWindow; initia
               {originOf(i.task) ? (
                 <OriginMark name={who(i.task)} size={26} />
               ) : (
-                <Face name={who(i.task)} seedId={i.task.createdBy} size={26} />
+                <Face name={who(i.task)} seedId={requesterOf(i.task)} size={26} />
               )}
             </View>
           }
@@ -305,7 +309,7 @@ function NeedsView({ window, initialSelected }: { window?: VirtualWindow; initia
         )}
         <Tool icon="filter" label="Filter" onPress={filterMenu} active={filter !== "all"} testID="needs-filter" />
       </View>
-      {list.length === 0 && withdrawn.length === 0 ? (
+      {list.length === 0 && withdrawn.length === 0 && undone.length === 0 ? (
         <View testID="needs-empty" style={{ flex: 1 }}>
           <States
             kind="empty"
@@ -322,6 +326,7 @@ function NeedsView({ window, initialSelected }: { window?: VirtualWindow; initia
           items={list}
           older={split.fresh.length > 0 ? split.older : []}
           withdrawn={withdrawn}
+          undone={undone}
           render={renderRow}
           {...(window ? { window } : {})}
         />
@@ -522,7 +527,7 @@ function Detail({
         </Pressable>
       ) : null}
       <View style={st.dTop}>
-        {system ? <OriginMark name={who} size={36} /> : <Face name={who} seedId={t.createdBy} size={36} />}
+        {system ? <OriginMark name={who} size={36} /> : <Face name={who} seedId={requesterOf(t)} size={36} />}
         <View style={st.dTopText}>
           <Text testID="needs-kind" style={[st.dKind, warn && { color: "var(--warn)" as string }]}>
             {gone ? "Withdrawn" : needsLine(t)}
@@ -556,7 +561,7 @@ function Detail({
       </View>
       {gone ? (
         <Text testID="needs-withdrawn" style={st.why}>
-          {t.workingNotes["withdrawn"] ?? `Withdrawn by ${data.nameOf(t.createdBy)}, nothing to do.`}
+          {t.workingNotes["withdrawn"] ?? `Withdrawn by ${data.nameOf(requesterOf(t))}, nothing to do.`}
         </Text>
       ) : null}
       {t.why ? (
@@ -939,8 +944,6 @@ const st = StyleSheet.create({
   people: { height: 24, paddingHorizontal: 6, borderRadius: 6, flexDirection: "row", alignItems: "center", gap: 4 },
   peopleN: { fontSize: 12, fontWeight: "600", color: "var(--accent)" as string },
   dimRow: { opacity: 0.6 },
-  nsec: { height: 44, justifyContent: "flex-end", paddingHorizontal: 10, paddingBottom: 6 },
-  nsecText: { fontSize: 11.5, fontWeight: "600", color: "var(--ink-3)" as string },
   qsrc: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 4 },
   qsrcText: { fontSize: 12, color: "var(--ink-3)" as string },
   blockLine: { fontSize: 12.5, color: "var(--ink-3)" as string },
@@ -948,58 +951,6 @@ const st = StyleSheet.create({
   skFace: { width: 26, height: 26, borderRadius: 8, backgroundColor: "var(--sunk)" as string },
   skBar: { height: 10, borderRadius: 5, backgroundColor: "var(--sunk)" as string },
 });
-
-function keyOfItem(i: Item): string {
-  return i.task.id;
-}
-
-/** The list of requests: ui/VirtualList over ui/Row, 44 high because every row has its second line. Withdrawn requests follow under their own label (same 44 px). */
-type Entry = { key: string; item: Item } | { key: string; label: string };
-function NeedList({
-  items,
-  older,
-  withdrawn,
-  render,
-  window,
-}: {
-  items: readonly Item[];
-  older: readonly Item[];
-  withdrawn: readonly Item[];
-  render: (i: Item) => ReactElement;
-  window?: VirtualWindow;
-}): ReactElement {
-  const entries: Entry[] = [];
-  for (const item of items) {
-    // what has waited days gets its own heading, only when something newer is above it
-    if (older.length > 0 && item === older[0]) entries.push({ key: "label:older", label: "Older" });
-    entries.push({ key: keyOfItem(item), item });
-  }
-  if (withdrawn.length > 0) {
-    entries.push({ key: "label:withdrawn", label: "Withdrawn" });
-    for (const item of withdrawn) entries.push({ key: keyOfItem(item), item });
-  }
-  const renderEntry = (e: Entry): ReactElement => ("item" in e ? render(e.item) : <WithdrawnLabel label={e.label} />);
-  return (
-    <VirtualList
-      data={entries}
-      rowHeight={44}
-      keyOf={(e) => e.key}
-      renderItem={renderEntry}
-      {...(window ? { window } : {})}
-    />
-  );
-}
-
-/** The quiet label above the withdrawn requests: a section heading, not a list item. */
-function WithdrawnLabel({ label }: { label: string }): ReactElement {
-  return (
-    <View testID="needs-withdrawn-label" style={st.nsec}>
-      <Text accessibilityRole="header" style={st.nsecText}>
-        {label}
-      </Text>
-    </View>
-  );
-}
 
 /** The end of a row: when it arrived and the quick action, always visible (lead, 19 Nov 2026: a Needs you action never waits for a hover). */
 function RowEnd({ time, quick }: { time: string; quick: ReactElement | null }): ReactElement {

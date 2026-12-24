@@ -11,7 +11,7 @@ Promote a fact to the agent, a project or the Space layer; a task for the right 
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

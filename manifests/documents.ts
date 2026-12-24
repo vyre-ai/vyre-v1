@@ -84,12 +84,14 @@ export default defineManifest({
         digest: t.str({
           description: "SHA-256 of every resolved value and of the template bytes they were read with",
         }),
+        printed: t.str({ description: "SHA-256 of all the document would print, and of what is missing" }),
       },
       on: ["file", "/templateFileId"],
       tool: "files",
       label: "check",
     }),
     create("documents.fill", "Fill a template into a new file in a folder", {
+      gate: { act: "authority", scope: "access", when: "files.save_widens(input)" },
       in: {
         ...fillIn,
         intoFolderId: id.folder,
@@ -112,6 +114,7 @@ export default defineManifest({
       errors: ["validation.precondition_failed", "validation.not_found", "validation.unsupported"],
     }),
     write("documents.make", "Make a document for a record from a template", {
+      gate: { act: "authority", scope: "access", when: "documents.make_widens(input)" },
       in: {
         template: t.str({ examples: ["Service agreement"] }),
         recordId: id.record,
@@ -134,6 +137,7 @@ export default defineManifest({
       errors: ["validation.precondition_failed", "validation.not_found", "validation.unsupported"],
     }),
     create("documents.make_pdf", "Make a PDF of a .md document in a folder; names any blank left", {
+      gate: { act: "authority", scope: "access", when: "files.save_widens(input)" },
       in: { fileId: id.file, intoFolderId: id.folder, name: t.opt(t.str()) },
       out: { file: savedFile, pages: t.int({ minimum: 1 }), signers },
       make: ["file", "/intoFolderId"],

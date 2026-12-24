@@ -14,10 +14,12 @@ const goalId = id.goal;
 const who = t.obj({ kind: t.enm("person", "agent", "group", "role"), id: t.str({ examples: ["agt_a1b2c3"] }) });
 const status = t.enm("draft", "planning", "active", "waiting", "stuck", "paused", "done", "missed", "stopped");
 const outcome = t.enm("done", "missed", "stopped");
-const sourceKind = t.enm("records", "connection", "mcp", "automation", "watch", "manual");
+const sourceKind = t.enm("records", "connection", "mcp", "automation", "watch", "manual", "number");
 const source = t.obj({
   kind: sourceKind,
   label: t.opt(t.str({ examples: ["Luma, Lab 8 registrations"] })),
+  // number: a number with an agreed meaning (numbers.value), by its name
+  number: t.opt(t.str({ examples: ["booked call"] })),
   // records: a count of a record type, with an optional filter
   type: t.opt(id.recordType),
   filter: t.opt(t.json()),
@@ -106,6 +108,7 @@ const retro = t.obj({
 });
 const pastGoal = t.obj({
   goalId,
+  threadId: t.opt(id.thread),
   title: t.str(),
   line: t.str(),
   ended: t.opt(outcome),
@@ -114,7 +117,7 @@ const pastGoal = t.obj({
   endedAt: t.opt(t.ts()),
   retro: t.opt(retro),
 });
-const reading = t.obj({ at: t.ts(), value: t.opt(t.num()), ok: t.bool(), error: t.opt(t.str()) });
+const reading = t.obj({ at: t.ts(), value: t.opt(t.num()), ok: t.bool(), error: t.opt(t.str()), entered: t.opt(who) });
 const progress = t.obj({
   value: t.opt(t.num()),
   target: t.opt(t.num()),
@@ -157,6 +160,9 @@ const goalRow = t.obj({
   permissions: t.arr(permission),
   status,
   statusReason: t.opt(t.str()),
+  pausedBy: t.opt(t.str({ description: "Who pressed Pause. Absent when the goal budget paused it" })),
+  pausedAt: t.opt(t.ts()),
+  mayControl: t.opt(t.bool()),
   threadId: t.opt(id.thread),
   rootTaskId: t.opt(id.task),
   folderId: t.opt(id.folder),
@@ -193,6 +199,27 @@ const goalLine = t.obj({
   blocked: t.opt(blocked),
   projectId: t.opt(id.project),
   updatedAt: t.ts(),
+  // what a card on Home draws (17 Dec): who works on it, the number over time, the state in a word, what is happening now, the open ask, the money
+  team: t.opt(t.arr(who)),
+  trend: t.opt(t.arr(t.obj({ at: t.ts(), value: t.num(), entered: t.opt(who) }))),
+  pace: t.opt(t.enm("on_pace", "behind")),
+  state: t.opt(t.str({ description: "On pace, Behind, Running, Needs you, Waiting, Stuck, Paused, Done, Draft", examples: ["On pace"] })),
+  now: t.opt(t.str({ description: "The latest thing that happened, in a sentence" })),
+  question: t.opt(t.obj({ taskId: id.task, text: t.str(), assigned: t.opt(who), since: t.ts() })),
+  spentMicros: t.opt(t.int({ minimum: 0, description: "What the goal's own turns cost, in millionths of a dollar; zero is not shown" })),
+});
+// what proves a piece of the plan done: written before the work, changed only by whoever wrote it, checked by someone other than the one doing the work
+const criterion = t.obj({
+  text: t.str({ minLength: 1, examples: ["Each email verified by Findymail"] }),
+  how: t.str({ description: "How it is checked, or what is still open", examples: ["A test on every row"] }),
+  met: t.bool(),
+  metAt: t.opt(t.ts()),
+  metBy: t.opt(who),
+  evidence: t.opt(t.str()),
+});
+const criterionIn = t.obj({
+  text: t.str({ minLength: 1, maxLength: 300 }),
+  how: t.opt(t.str({ maxLength: 200, description: "How it is checked" })),
 });
 const taskLine = t.obj({
   taskId: id.task,
@@ -201,7 +228,29 @@ const taskLine = t.obj({
   state: t.str(),
   assigned: t.opt(who),
   blocked: t.bool(),
+  criteria: t.opt(t.arr(criterion)),
+  setBy: t.opt(who),
 });
+const boardKind = t.enm("question", "decision", "fact");
+const evidence = t.obj({
+  kind: t.enm("ledger", "file"),
+  id: t.str({ minLength: 1, examples: ["l-reply-kind"] }),
+  note: t.opt(t.str({ maxLength: 300, description: "What the record or file shows" })),
+});
+const boardLine = t.obj({
+  id: t.str({ examples: ["f3"] }),
+  kind: boardKind,
+  text: t.str(),
+  by: who,
+  at: t.ts(),
+  evidence: t.opt(t.obj({ kind: t.str(), id: t.str(), note: t.str() })),
+  clash: t.opt(t.str({ description: "The fact this one disagrees with" })),
+  answers: t.opt(t.str({ description: "The question this decision answers" })),
+  answered: t.opt(t.bool()),
+  ask: t.opt(t.bool({ description: "A question an agent asked with goals.ask; it is answered there" })),
+  waitingOn: t.opt(who),
+});
+const noGate = (what: string) => ({ act: "none", reason: what });
 const waitLine = t.obj({ taskId: id.task, kind: t.str(), title: t.str(), assigned: t.opt(who), since: t.ts() });
 const activity = t.obj({
   at: t.ts(),
@@ -347,6 +396,8 @@ export default defineManifest({
       "goals.create",
       "Give an agent a goal with a finish line: it plans the work as tasks, works across days, posts progress, asks for approvals and says when it is stuck. Drafted by an agent, it waits for its owner to press Start",
       {
+        // a budget set here is money exactly as one raised in goals.update: an agent or an outside actor that sets one waits for a person; a person's own goal is free
+        gate: { act: "authority", scope: "money", when: "goals.sets_budget(input)" },
         in: {
           title: t.str({ minLength: 1, maxLength: 140 }),
           outcome: t.opt(t.str()),
@@ -366,6 +417,7 @@ export default defineManifest({
           stuckAfter: t.opt(t.int({ minimum: 1, maximum: 20 })),
           sourceThreadId: t.opt(id.thread),
           start: t.opt(t.bool()),
+          startedAt: t.opt(t.ts({ description: "A time in the past the goal began, for a goal brought in from before Vyre; only a person starting their own goal" })),
         },
         out: {
           goal: goalRow,
@@ -391,6 +443,8 @@ export default defineManifest({
             t.arr(t.str(), { description: "The labels of the permissions to grant; all when omitted" }),
           ),
           messageId: t.opt(id.message),
+          /** The goal as the question to start it showed it (lib/goal-terms.ts). The Gate writes it into a held call, whatever the caller sent. */
+          shown: t.opt(t.json()),
         },
         out: { goal: goalRow },
         level: "member",
@@ -445,6 +499,53 @@ export default defineManifest({
       },
     ),
     read(
+      "goals.project_budgets",
+      "System: the budgets of a project's open goals as numbers only (goal id, budget in micro-dollars, when it began), whoever may open them, for the budget door. No title, no words. Only the server may ask",
+      {
+        in: { projectId: id.project },
+        out: { goals: t.arr(t.obj({ goalId, budgetMicros: t.int({ minimum: 0 }), startedAt: t.ts() })) },
+        level: "member",
+        agent: false,
+      },
+    ),
+    write(
+      "goals.budget_card",
+      "System: the budget door refused a step of this goal's project; put one Needs-you card in front of the goal's owner. Pressing Done on it raises this goal's budget to the amount on the card. Only the server may ask",
+      {
+        in: {
+          goalId,
+          limitMicros: t.int({ minimum: 1 }),
+          usedMicros: t.int({ minimum: 0 }),
+          stepMicros: t.opt(t.int({ minimum: 0, description: "The most the refused step may cost" })),
+          shortMicros: t.opt(t.int({ minimum: 0, description: "How much budget was missing for it, with what other steps hold" })),
+        },
+        out: { taskId: id.task },
+        level: "member",
+        agent: false,
+        idem: "natural",
+      },
+    ),
+    read(
+      "goals.pending_raise",
+      "System: the goal and the exact amount its budget would rise to when this budget card is moved to Done, read from the goal's own record, for the words of the approval. Only the server may ask",
+      {
+        in: { taskId: id.task },
+        out: { goal: t.opt(t.str()), toMicros: t.opt(t.int({ minimum: 0 })) },
+        level: "member",
+        agent: false,
+      },
+    ),
+    read(
+      "goals.quiet_until",
+      "Until when a notice about this task or chat waits because its goal is in its quiet hours. Empty when it may go out now, when it belongs to no goal, or when the caller may not see the goal",
+      {
+        in: { personId: id.user, taskId: t.opt(id.task), threadId: t.opt(id.thread) },
+        out: { until: t.opt(t.ts()) },
+        level: "member",
+        agent: false,
+      },
+    ),
+    read(
       "goals.activity",
       "The activity of a goal, newest first: every reading, wake-up, step, task and status change, and why",
       {
@@ -459,6 +560,7 @@ export default defineManifest({
       "goals.update",
       "Change a goal: its title, finish line, deadline, lead, owner, drafted plan, budget, check-in rhythm, quiet hours, helpers, links or standing permissions (the owner, or an agent acting for the owner in a turn the owner began with their own message; the change is logged with that message)",
       {
+        gate: { act: "authority", scope: "money", when: "goals.sets_budget(input)" },
         in: {
           ...target,
           title: t.opt(t.str({ minLength: 1, maxLength: 140 })),
@@ -554,11 +656,12 @@ export default defineManifest({
       emits: EMITS,
       errors: ["validation.not_found"],
     }),
-    write("goals.number.set", "The owner updates the number of a goal whose source is a number they keep", {
-      in: { ...target, value: t.num() },
+    write("goals.number.set", "The owner updates the number of a goal whose source is a number they keep. With at (a time in the past, within two years) a person who owns or manages the goal enters one reading of its history, marked entered", {
+      in: { ...target, value: t.num(), at: t.opt(t.ts({ description: "A time in the past: this is a reading of the number then, entered by a person" })) },
       out: { goal: goalRow },
       level: "member",
       emits: EMITS,
+      idem: "natural",
       errors: ["validation.precondition_failed", "validation.not_found"],
     }),
     write("goals.checklist.tick", "The owner ticks or unticks one condition of a checklist goal", {
@@ -610,7 +713,7 @@ export default defineManifest({
     ),
     write(
       "goals.ask",
-      "Ask the owner (or a named person) for a decision only they can make: one Waiting-on item, with the options. The same decision asked again returns the first ask; the answer wakes you",
+      "Ask the owner (or a named person) for a decision only they can make, with the options. The same ask again returns the first. When answered, the goal's lead agent is woken, not you",
       {
         in: {
           ...target,
@@ -659,6 +762,82 @@ export default defineManifest({
         emits: EMITS,
         tool: "tasks",
         mcpName: "goals_complete",
+        errors: ["validation.precondition_failed", "validation.not_found"],
+      },
+    ),
+    write(
+      "goals.criteria.set",
+      "Write what done means for one piece of the plan, before the work. Only the writer or the owner changes it later, never the one doing the work",
+      {
+        in: { ...target, taskId: id.task, criteria: t.arr(criterionIn, { maxItems: 20 }) },
+        out: { criteria: t.arr(criterion), setBy: t.opt(who) },
+        level: "member",
+        emits: ["goal.updated"],
+        gate: noGate("Writes the goal's own Plan; nothing is sent to anyone"),
+        idem: "natural",
+        tool: "tasks",
+        deferred: true,
+        mcpName: "goals_criteria_set",
+        errors: ["validation.precondition_failed", "validation.not_found"],
+      },
+    ),
+    write(
+      "goals.criteria.check",
+      "Say a criterion of a piece of work is met (or reopen it), and how it was checked. Not by the one doing the piece",
+      {
+        in: {
+          ...target,
+          taskId: id.task,
+          index: t.int({ minimum: 0 }),
+          met: t.bool(),
+          how: t.opt(t.str({ maxLength: 200 })),
+          evidence: t.opt(t.str({ maxLength: 500 })),
+        },
+        out: { criteria: t.arr(criterion), setBy: t.opt(who) },
+        level: "member",
+        emits: ["goal.updated"],
+        gate: noGate("Marks a line of the goal's own Plan; nothing is sent to anyone"),
+        idem: "natural",
+        tool: "tasks",
+        deferred: true,
+        mcpName: "goals_criteria_check",
+        errors: ["validation.precondition_failed", "validation.not_found"],
+      },
+    ),
+    read(
+      "goals.board.list",
+      "The Decisions page: open questions, decisions and facts, each with who wrote it, when and its evidence",
+      {
+        in: target,
+        out: { questions: t.arr(boardLine), decisions: t.arr(boardLine), facts: t.arr(boardLine), zone: t.str({ description: "The goal time zone, for the times on the lines" }) },
+        level: "member",
+        tool: "tasks",
+        deferred: true,
+        mcpName: "goals_board_list",
+        label: "check",
+        errors: ["validation.not_found"],
+      },
+    ),
+    write(
+      "goals.board.add",
+      "Write one line on the Decisions page: a question, a decision or a fact. Append only. An agent's fact needs its evidence",
+      {
+        in: {
+          ...target,
+          kind: boardKind,
+          text: t.str({ minLength: 1, maxLength: 600 }),
+          evidence: t.opt(evidence),
+          disagreesWith: t.opt(t.str({ description: "The id of the fact this one disagrees with" })),
+          answers: t.opt(t.str({ description: "The id of the question this decision answers" })),
+        },
+        out: { line: boardLine },
+        level: "member",
+        emits: ["goal.updated"],
+        gate: noGate("Writes a line on the goal's own Decisions page; nothing is sent to anyone"),
+        idem: "natural",
+        tool: "tasks",
+        deferred: true,
+        mcpName: "goals_board_add",
         errors: ["validation.precondition_failed", "validation.not_found"],
       },
     ),
@@ -743,6 +922,17 @@ export default defineManifest({
         in: { ...target, wakeId: t.str(), attempt: t.int({ minimum: 1 }) },
         out: { claimed: t.bool(), threadId: t.opt(id.thread), leadAgentId: t.opt(id.agent), owner: t.opt(id.user) },
         level: "member",
+      },
+    ),
+    write(
+      "goals.key_back",
+      "System: a person signed in again, so check-ins of their goals that waited for a yes to a paid key start now. Only the server may call it",
+      {
+        in: { personId: id.user },
+        out: { started: t.int({ minimum: 0 }) },
+        level: "member",
+        idem: "natural",
+        emits: EMITS,
       },
     ),
     read(

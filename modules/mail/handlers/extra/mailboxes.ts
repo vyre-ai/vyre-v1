@@ -80,7 +80,9 @@ export async function mailboxList(
   const wanted = rows.filter((r) =>
     scope === "mine" ? mine(r) : scope === "shared" ? !mine(r) && str(r, "privacy") !== "private" : true,
   );
-  const visible = wanted.filter((r) => mine(r) || can(ctx, "view", { type: "mailbox", id: str(r, "id") }));
+  // a public booking page sends its confirmation from the Space's own addresses, for a visitor who holds no grant; callerCap is the pipeline's own
+  const forBooking = (r: Row): boolean => ctx.callerCap === "bookings.book" && ["service", "shared"].includes(str(r, "kind"));
+  const visible = wanted.filter((r) => mine(r) || forBooking(r) || can(ctx, "view", { type: "mailbox", id: str(r, "id") }));
   visible.sort((a, b) =>
     str(a, "address") < str(b, "address")
       ? -1

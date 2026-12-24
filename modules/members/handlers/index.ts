@@ -22,12 +22,14 @@ import {
   joinRequestsList,
 } from "./join-link.ts";
 import { githubClear, githubGet, githubSet } from "./github.ts";
+import { list } from "./people.ts";
 import { policyGetH, policySet, secondFactorReport, ssoList, ssoRemove, ssoSet, ssoTest } from "./policy.ts";
 import { companyHandlers } from "./company.ts";
 import { reactivate, remove, removePreview, suspend } from "./remove.ts";
 
 export const handlers = {
   "members.accept": accept,
+  "members.list": list,
   "members.invites.create": invitesCreate,
   "members.invites.guest": invitesGuest,
   "members.invites.extend": invitesExtend,

@@ -81,7 +81,9 @@ const schemaOf = (file: string): string[] =>
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
 const SCHEMA = [...schemaOf("0001_init.sql"), ...schemaOf("0002_oauth.sql")];
-const SETUP_SCHEMA = schemaOf("0003_setup_grants.sql");
+const SETUP_SCHEMA = [...schemaOf("0003_setup_grants.sql")];
+const TERMS_SCHEMA = schemaOf("0004_setup_terms.sql");
+const NUMBER_SCHEMA = schemaOf("0005_oauth_numbers.sql");
 const ready = new WeakSet<object>();
 
 /** Make sure the mcp tables exist. One cheap probe per handle; the IF NOT EXISTS statements run only when it fails. */
@@ -97,35 +99,20 @@ export function ensure(db: Db): void {
   } catch {
     for (const stmt of SETUP_SCHEMA) db.run(stmt);
   }
+  try {
+    db.all("SELECT agent_id FROM mcp_setup_terms WHERE agent_id = ?", "probe");
+  } catch {
+    for (const stmt of TERMS_SCHEMA) db.run(stmt);
+  }
+  try {
+    db.all("SELECT wrong FROM mcp_oauth_tries WHERE person = ?", "probe");
+  } catch {
+    for (const stmt of NUMBER_SCHEMA) db.run(stmt);
+  }
   ready.add(db);
 }
 
-// ---- the setup grant (owner ruling 3 Nov) -----------------------------------------------------------------------------------------------------------------
-
-/** Does this outside agent act for this person including setup? Read on every call, so taking it back counts at the next one. */
-export function hasSetup(db: Db, agentId: string, person: string): boolean {
-  ensure(db);
-  const r = (
-    db.all("SELECT setup FROM mcp_setup_grants WHERE agent_id = ? AND person = ?", agentId, person) as Record<
-      string,
-      unknown
-    >[]
-  )[0];
-  return Number(r?.["setup"] ?? 0) === 1;
-}
-
-export function putSetup(db: Db, agentId: string, person: string, setup: boolean, by: string, at: number): void {
-  ensure(db);
-  db.run("DELETE FROM mcp_setup_grants WHERE agent_id = ?", agentId);
-  db.run(
-    "INSERT INTO mcp_setup_grants (agent_id, person, setup, set_by, set_at) VALUES (?, ?, ?, ?, ?)",
-    agentId,
-    person,
-    setup ? 1 : 0,
-    by,
-    at,
-  );
-}
+// The setup grant itself (give, renew, read, the terms) is in setup-grant.ts.
 
 // ---- ids and secrets ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -218,6 +205,22 @@ export function touchSession(db: Db, sessionId: string, at: number): void {
   db.run("UPDATE mcp_sessions SET calls = calls + 1, last_call_at = ? WHERE session_id = ?", at, sessionId);
 }
 
+export function keepThread(db: Db, sessionId: string, threadId: string): void {
+  db.run("UPDATE mcp_sessions SET thread_id = ? WHERE session_id = ?", threadId, sessionId);
+}
+
+/** The chat an outside agent last worked in for this person, whichever session that was. */
+export function lastThread(db: Db, agentId: string, person: string): string | null {
+  const r = (
+    db.all(
+      "SELECT thread_id FROM mcp_sessions WHERE kind = 'outside' AND principal = ? AND acting_for = ? AND thread_id IS NOT NULL ORDER BY started_at DESC, session_id DESC LIMIT 1",
+      agentId,
+      person,
+    ) as Row[]
+  )[0];
+  return r ? String(r["thread_id"]) : null;
+}
+
 /** Live: not closed and not past its end. An outside session has no end of its own: its access token is checked on every request. */
 export function isLive(_db: Db, s: SessionRow, now: number): boolean {
   if (s.closedAt !== undefined) return false;
@@ -258,6 +261,7 @@ export function outsideCaller(space: string, s: SessionRow, resource: string): M
     ...(s.actingFor === undefined ? {} : { actingFor: s.actingFor }),
     provider: OUTSIDE_PROVIDER,
     resource,
+    ...(s.threadId === undefined ? {} : { threadId: s.threadId }),
     ...(s.name === undefined ? {} : { name: s.name }),
   };
 }

@@ -8,6 +8,7 @@ import { isHostService } from "../../../lib/trust.ts";
 import { agentBy, allows, askerOf, canSee, ensure, raise } from "../projections.ts";
 import type { AgentsCtx } from "../projections.ts";
 import { addConnection, mcpServers, registryFetch } from "./plugins.ts";
+import { keyNotAimable } from "../../../lib/key-aim.ts";
 import type { ConnectionIn } from "./plugins.ts";
 
 type Row = Record<string, unknown>;
@@ -285,6 +286,20 @@ export async function connectionAddMine(
   ctx: AgentsCtx,
   input: Omit<ConnectionIn, "scope" | "agentId" | "share" | "hub">,
 ) {
+  // a program on the server may be given any key its owner may use; an address is checked here and again each time it is called
+  const stuck = input.url
+    ? await keyNotAimable(
+        ctx.call,
+        [input.url, ...Object.values(input.headers ?? {}), ...Object.values(input.env ?? {})],
+        input.url,
+      )
+    : null;
+  if (stuck !== null)
+    raise(
+      ctx,
+      "permission.no_grant",
+      `You may use ${stuck}, but only someone who can change it can choose where it is sent.`,
+    );
   const out = await addConnection(ctx, { ...input, scope: "mine" });
   return {
     connection: {

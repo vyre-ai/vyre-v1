@@ -1,4 +1,6 @@
 // Writing a fact (shared by the fact handlers and by upkeep): the insert with its source links and trail line, the events that tell the feeds, and the text normal form that duplicate checks compare.
+import { keepSources } from "./read-words.ts";
+import type { Kept, Read } from "./read-words.ts";
 import { trail, whoIs } from "./trail.ts";
 import type { TrailAction, Who } from "./trail.ts";
 import { loadFact, mintId, raise, rowsOf, sealText, sourceLinkOf } from "./projections.ts";
@@ -43,6 +45,8 @@ export interface NewFact {
   msgId?: string;
   span?: string;
   state?: string;
+  /** What an agent had read in the chat this was learned from, when memory learns by itself (read-words.ts). */
+  reads?: readonly Read[];
 }
 
 /** Insert one fact row (sealed when it is a person-layer fact) and its source links. */
@@ -117,6 +121,17 @@ export function insertFact(ctx: MemCtx, n: NewFact): Fact {
   );
   for (const [k, ref] of n.links ?? [])
     ctx.db.run("INSERT OR IGNORE INTO memory_fact_links (fact_id, kind, ref) VALUES (?, ?, ?)", id, k, ref);
+  const madeFrom = [
+    n.replaces,
+    n.promotedFrom,
+    ...(n.links ?? []).filter(([k]) => k === "derived_from").map(([, x]) => x),
+  ];
+  keepSources(
+    ctx,
+    { kind: "fact", id },
+    madeFrom.flatMap((x): Kept[] => (x ? [{ kind: "fact", id: x }] : [])),
+    n.reads,
+  );
   const f = loadFact(ctx, id);
   if (!f) raise(ctx, "internal.unexpected", "The fact was not saved.");
   f.text = n.text;

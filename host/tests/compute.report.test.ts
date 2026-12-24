@@ -18,6 +18,7 @@ test("report frames reach the host with the device or the server id they came fr
     poll: async (c) => (c === "vcc_node" ? { serverId: "srv_box" } : null),
     device: async (t) => (t === "vst_maya" ? { person: "usr_maya", device: "dev_ab12", name: "Maya's MacBook" } : null),
     open: async () => null,
+    maySee: async () => false,
     mayInput: async () => false,
     report: (from, report) => {
       got.push({ ...from, report });

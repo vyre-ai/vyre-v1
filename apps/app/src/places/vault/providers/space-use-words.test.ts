@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spaceUseWords } from "./model.ts";
 
-test("for a sign-in the note says what it does and does not do, and the way to share; for a key it keeps the old words", () => {
+test("for a sign-in the note says what it does and does not do, and the way to share; for a key it says everyone can use it and who pays", () => {
   const sub = spaceUseWords({ connection: "subscription" });
   assert.equal(sub.title, "The Space can use this sign-in");
   assert.match(sub.note, /Your own goals and Automations can run on it/);
@@ -11,5 +11,5 @@ test("for a sign-in the note says what it does and does not do, and the way to s
   assert.match(sub.note, /add an API key to share with the Space/);
   const key = spaceUseWords({ connection: "api_key" });
   assert.equal(key.title, "The Space can use this key");
-  assert.equal(key.note, "Automations and agents without a key of their own run on it.");
+  assert.equal(key.note, "Everyone in the company can use it, in their chats too. It is billed to this key.");
 });

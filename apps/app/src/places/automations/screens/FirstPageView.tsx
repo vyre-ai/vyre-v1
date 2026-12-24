@@ -75,6 +75,11 @@ export function FirstPageView(p: FirstPageViewProps): ReactElement {
       </View>
       {p.blank && needs.length === 0 && !suggestion && !(p.notReady?.length ?? 0) ? (
         <View style={s.blank} testID="first-page-empty">
+          {p.note ? (
+            <Text testID="fp-note" accessibilityRole="alert" style={[look.warn, s.note]}>
+              {p.note}
+            </Text>
+          ) : null}
           <States
             kind="empty"
             title="No automations yet"
@@ -195,6 +200,7 @@ export function FirstPageView(p: FirstPageViewProps): ReactElement {
 
 const s = StyleSheet.create({
   blank: { flex: 1, alignItems: "center", justifyContent: "center" },
+  note: { maxWidth: 420, textAlign: "center", paddingHorizontal: 16 },
   page: { flex: 1, width: "100%" },
   head: {
     flexDirection: "row",

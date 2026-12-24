@@ -77,6 +77,18 @@ test("a time that happens twice fires once, at its first pass", () => {
   assert.equal(next("30 2 * * *", "Australia/Sydney", utc(2026, 4, 4, 12)), utc(2026, 4, 4, 15, 30));
 });
 
+test("a cron for every hour runs on through the hour that comes twice, each moment once", () => {
+  const night = series("*/5 * * * *", NY, utc(2027, 11, 7, 4, 35), 36);
+  assert.deepEqual(
+    night,
+    Array.from({ length: 36 }, (_, i) => utc(2027, 11, 7, 4, 40) + i * 5 * 60_000),
+  );
+  assert.deepEqual(series("0 * * * *", NY, utc(2027, 11, 7, 4, 30), 4), [5, 6, 7, 8].map((h) => utc(2027, 11, 7, h)));
+  assert.equal(next("30 * * * 1", NY, utc(2027, 11, 7, 5, 45)), utc(2027, 11, 8, 5, 30), "Mondays only: the Sunday night adds nothing");
+  assert.equal(next("30 * * * *", "Australia/Lord_Howe", utc(2026, 4, 4, 14, 45)), utc(2026, 4, 4, 15, 0), "a clock that goes back half an hour");
+  assert.equal(next("*/5 1 * * *", NY, utc(2027, 11, 7, 5, 55)), utc(2027, 11, 8, 6, 0), "a fixed hour still runs in its first pass only");
+});
+
 // ---- a zone with no daylight saving
 
 test("in a zone with no daylight saving every day is the same clock", () => {

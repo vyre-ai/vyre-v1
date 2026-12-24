@@ -13,7 +13,7 @@ const APP = "https://northwind.vyre.run";
 function rig() {
   const codes = new Map<string, { siteId: string; at: number }>();
   const sessions = new Map<string, { siteId: string; person: string }>();
-  const shared = new Set<string>(["usr_aliza"]);
+  const shared = new Set<string>(["usr_alina"]);
   let now = 1_000;
   const route = createArtifactHostRoute({
     host: () => HOST,
@@ -25,7 +25,7 @@ function rig() {
       codes.delete(code); // single use
       if (!c || now - c.at > 60_000) return null;
       const token = `s${sessions.size}`.padEnd(48, "0");
-      sessions.set(token, { siteId: c.siteId, person: "usr_aliza" });
+      sessions.set(token, { siteId: c.siteId, person: "usr_alina" });
       return { siteId: c.siteId, token, maxAgeSeconds: 43_200 };
     },
     // access is asked on every request: the person must still be on the share
@@ -143,7 +143,11 @@ test("the clean address serves the page with the cookie and says no access witho
     const cookie = `${ARTIFACT_COOKIE}=${cookieOf(await s.get(`/x/${CODE}`))}`;
     const page = await s.get("/sit_one/", { cookie });
     assert.equal(page.status, 200);
-    assert.equal(await page.text(), "<p>page index.html</p>");
+    assert.match(
+      await page.text(),
+      /<iframe [^>]*sandbox="[^"]*" srcdoc="<base href=&quot;about:srcdoc&quot;><script>[^<]*<\/script><p>page index.html<\/p>">/,
+      "their page, inside a frame of ours, after our script",
+    );
     const csp = page.headers.get("content-security-policy") ?? "";
     assert.ok(csp.includes(PUBLIC_SANDBOX) && !csp.includes("allow-same-origin"), "sandboxed like every public page");
     assert.ok(
@@ -159,7 +163,7 @@ test("the clean address serves the page with the cookie and says no access witho
       /You don&#39;t have access to this page.*https:\/\/northwind\.vyre\.run\/a\/sit_one/s,
     );
     assert.equal((await s.get("/sit_two/", { cookie })).status, 403, "that session is for one artifact");
-    s.shared.delete("usr_aliza");
+    s.shared.delete("usr_alina");
     assert.equal((await s.get("/sit_one/", { cookie })).status, 403, "removed from the share: out at once");
   } finally {
     await s.close();

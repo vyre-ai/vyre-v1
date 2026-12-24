@@ -458,6 +458,7 @@ test("a number that announces recording records from the first ring and logs the
 
 test("dial places the call through Twilio, writes it to the conversation and the voice hook bridges it to the dialer", async () => {
   const t = harness();
+  (t.ctx as { thread?: string }).thread = "thr_call";
   t.contacts.set(CALLER, PAT);
   const numberId = await number(t);
   const placed = out(await h.dial(t.ctx, { numberId, to: CALLER, idempotencyKey: "k-dial" }));
@@ -503,6 +504,7 @@ test("dial places the call through Twilio, writes it to the conversation and the
   assert.equal(row(t, String(placed.callId)).state, "answered");
   assert.equal(t.named("call.started").length, 1);
   t.advance(30_000);
+  Object.assign(t.ctx, { depth: 1 }); // the Twilio hook is a call of the server
   await h.ingestStatus(t.ctx, { sid: CALL_SID, kind: "call", status: "completed", durationSec: 30, at: t.ctx.now() });
   assert.deepEqual(t.named("call.ended")[0]?.payload, {
     callId: placed.callId,
@@ -511,6 +513,10 @@ test("dial places the call through Twilio, writes it to the conversation and the
     durationSec: 30,
     contactId: PAT,
   });
+  // an outbound call that ran 30 seconds is one started minute at Twilio's list price, marked as an estimate
+  assert.deepEqual(t.calls("engine.spend.record_tool").map((c) => c.input), [
+    { tool: "twilio", costMicros: 14_000, estimated: true, threadId: "thr_call", key: CALL_SID },
+  ]);
 });
 
 test("dial refuses what it must: suppressed numbers, Do not contact, recording the number does not allow, numbers that cannot call, callers that cannot hold a call", async () => {
@@ -915,4 +921,15 @@ test("a call an agent dialed for Alice is Alice's through that agent: Bob, with 
   assert.ok(await h.callGet(t.ctx, { callId: id }));
   delete t.ctx.actingFor;
   assert.equal(out(await h.callList(t.ctx, {})).calls.length, 1, "the agent's own turn for nobody");
+});
+
+test("a person who may edit calls cannot make a charge by naming a duration: only the server's own callback counts", async () => {
+  const t = harness();
+  t.contacts.set(CALLER, PAT);
+  const numberId = await number(t);
+  await h.dial(t.ctx, { numberId, to: CALLER, idempotencyKey: "k-dial2" });
+  await h.ingestStatus(t.ctx, { sid: CALL_SID, kind: "call", status: "in-progress", at: t.ctx.now() + 5000 });
+  t.advance(30_000);
+  await h.ingestStatus(t.ctx, { sid: CALL_SID, kind: "call", status: "completed", durationSec: 3_000, at: t.ctx.now() });
+  assert.deepEqual(t.calls("engine.spend.record_tool"), []);
 });

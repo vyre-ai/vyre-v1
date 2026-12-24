@@ -11,7 +11,7 @@ Is X connected, connect X (Fathom, Slack), or before saying you cannot reach X. 
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when connect.own_address(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | sensitive |

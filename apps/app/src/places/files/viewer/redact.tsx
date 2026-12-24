@@ -165,6 +165,7 @@ export function useLayer(d: FilesViewerData, fileId: string, fileName?: string) 
   const [view, setView] = useState<AgentView | null>(null);
   const [preview, setPreview] = useState(false);
   const [sug, setSug] = useState<readonly Suggestion[] | null>(null);
+  const [gaps, setGaps] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
   const [activity, setActivity] = useState<readonly ActivityRow[]>([]);
   const [said, setSaid] = useState<string | null>(null);
@@ -200,13 +201,15 @@ export function useLayer(d: FilesViewerData, fileId: string, fileName?: string) 
       .catch(() => setView(null));
   }, [d, fileId, list]);
   const run = useCallback(
-    async (cap: string, input: unknown, words?: string): Promise<void> => {
+    async (cap: string, input: unknown, words?: string): Promise<boolean> => {
       try {
         await d.call(cap, input);
         if (words) setSaid(words);
         await reload();
+        return true;
       } catch (e) {
         setSaid(e instanceof Error ? e.message : "That did not work.");
+        return false;
       }
     },
     [d, reload],
@@ -240,7 +243,9 @@ export function useLayer(d: FilesViewerData, fileId: string, fileName?: string) 
   const find = useCallback(async (): Promise<void> => {
     setBusy(true);
     try {
-      setSug(((await d.call("files.redact.detect", { fileId })) as { suggestions: Suggestion[] }).suggestions);
+      const r = (await d.call("files.redact.detect", { fileId })) as { suggestions: Suggestion[]; gaps: string[] };
+      setSug(r.suggestions);
+      setGaps(r.gaps);
     } catch (e) {
       setSaid(e instanceof Error ? e.message : "That did not work.");
     }
@@ -248,9 +253,11 @@ export function useLayer(d: FilesViewerData, fileId: string, fileName?: string) 
   }, [d, fileId]);
   const accept = useCallback(
     async (picks: readonly Suggestion[]): Promise<void> => {
+      const hidden: Suggestion[] = [];
+      let why = "Try again.";
       for (const x of picks) {
-        await d
-          .call(
+        try {
+          await d.call(
             "files.marks.add",
             x.kind === "file_name"
               ? { target: { type: "file", id: fileId }, kind: "redact", shape: "name", text: x.text, via: "check" }
@@ -262,11 +269,23 @@ export function useLayer(d: FilesViewerData, fileId: string, fileName?: string) 
                   label: x.label,
                   via: "check",
                 },
-          )
-          .catch(() => undefined);
+          );
+          hidden.push(x);
+        } catch (e) {
+          // it stays in the list, and the line below says why
+          why = e instanceof Error && e.message ? e.message : why;
+        }
       }
-      setSug((cur) => (cur ?? []).filter((s) => !picks.includes(s)));
-      setSaid(picks.length === 1 ? "Hidden from AI" : `${picks.length} hidden from AI`);
+      // only what is really hidden leaves the list
+      setSug((cur) => (cur ?? []).filter((s) => !hidden.includes(s)));
+      const left = picks.length - hidden.length;
+      setSaid(
+        left > 0
+          ? `${left === 1 ? "1 is" : `${left} are`} not hidden yet. ${why}`
+          : picks.length === 1
+            ? "Hidden from AI"
+            : `${picks.length} hidden from AI`,
+      );
       await reload();
     },
     [d, fileId, reload],
@@ -278,6 +297,7 @@ export function useLayer(d: FilesViewerData, fileId: string, fileName?: string) 
     setPreview,
     sug,
     setSug,
+    gaps,
     busy,
     activity,
     said,
@@ -596,12 +616,17 @@ export function RedactPanel({
             <MenuIcon icon={FIND} />
             <Text style={s.btnText}>Find things to redact</Text>
           </Pressable>
-        ) : layer.sug.length === 0 ? (
-          <Text style={s.quiet} testID="rx-sug-none">
-            Nothing left to suggest.
-          </Text>
         ) : (
-          suggestionRows(groups, layer)
+          <>
+            {layer.gaps.length > 0 && <NotAllChecked gaps={layer.gaps} onAgain={() => void layer.find()} />}
+            {layer.sug.length > 0 ? (
+              suggestionRows(groups, layer)
+            ) : layer.gaps.length === 0 ? (
+              <Text style={s.quiet} testID="rx-sug-none">
+                Nothing left to suggest.
+              </Text>
+            ) : null}
+          </>
         )}
         <View style={s.note}>
           <MenuIcon icon={LOCK} />
@@ -656,6 +681,28 @@ export function RedactPanel({
         </View>
       </Section>
     </ScrollView>
+  );
+}
+
+const GAP_WORDS: Record<string, string> = {
+  contacts: "Some contacts could not be read, so names may be missing.",
+  text: "The words in this file could not be read.",
+  text_cut: "Only the first part of this long file was checked.",
+};
+/** The check did not reach everything: say what, so an empty list is never taken for a clean file. */
+function NotAllChecked({ gaps, onAgain }: { gaps: readonly string[]; onAgain: () => void }): ReactElement {
+  return (
+    <View testID="rx-gaps">
+      <Text style={s.rowText}>
+        <Text style={s.b}>Not completely checked.</Text>
+        {` ${gaps.map((g) => GAP_WORDS[g] ?? "").join(" ")} Look through the file yourself before agents read it.`}
+      </Text>
+      {gaps.includes("contacts") && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Check again" testID="rx-again" onPress={onAgain}>
+          <Text style={s.linkText}>Check again</Text>
+        </Pressable>
+      )}
+    </View>
   );
 }
 

@@ -1,0 +1,4 @@
+- When an automation stops because Vyre could not go on (for example an AI step without a model), the notice and the chat line now say why.
+- Deleting an agent for good no longer loses its old tasks: you can still open them.
+- A deleted agent that you restore from Trash now comes back to the chats it was in.
+- Screens that are just sitting open no longer keep reading everything again every few seconds.

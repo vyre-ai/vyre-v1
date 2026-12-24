@@ -1,0 +1,230 @@
+// Every piece of data the goal surface reads and every action it takes, as typed names. sample.ts answers all of them; live.ts maps what the product can answer.
+import type { PauseState } from "../pause.ts";
+// A person or an agent is a plain id; snap.names says what to call each one.
+
+/** Who works on a goal: an agent id ("mira") or the owner's id. */
+export type WhoId = string;
+
+export type NowState = "working" | "needs" | "resting" | "idle";
+
+/** One thread of the goal, in one line written by code (ENGINE.md, "Threads"). */
+export interface Now {
+  who: WhoId;
+  /** the thread's name, from its first message or its Plan item */
+  thread: string;
+  line: string;
+  step?: [number, number];
+  state: NowState;
+  /** how many things in this thread wait on a person */
+  need?: number;
+}
+
+/** One objective against its target, as code writes it: the bold figure, then where it was read and what it means. */
+export interface Objective {
+  bold: string;
+  rest: string;
+}
+
+export interface FunnelStep {
+  label: string;
+  n: number;
+  /** the tab of the app that holds the rows behind this number */
+  tab: string;
+}
+
+/** The money of a goal, only real money (L59). Never shown while the total is zero. */
+export interface Spend {
+  total: number;
+  byTool: [string, number][];
+  byDay: [string, number][];
+  byThread: [string, number][];
+  /** the figures are estimates until the provider has billed them */
+  estimated?: boolean;
+}
+
+export interface TeamRow {
+  id: WhoId;
+  name: string;
+  what: string;
+  lane: string;
+  model: string;
+  account: string;
+}
+
+export interface AccessRow {
+  name: string;
+  how: string;
+  what: string;
+  id: string;
+}
+
+export interface LadderRow {
+  rung: string;
+  example: string;
+  why: string;
+}
+
+/** What the plan says before Go. */
+export interface Draft {
+  /** the sentence before Go, with its two editable words: "Book [10] demo calls with clinic owners by [31 January]" */
+  sentence: { pre: string; mid: string; n: string; date: string };
+  teamLine: string;
+  team: [WhoId, string][];
+  accessLine: string;
+  access: [string, string][];
+  budgetLine: string;
+  estimate: { total: string; parts: [string, string][]; free: string } | null;
+  rehearsalLine: string;
+  rehearsal: string;
+}
+
+export interface GoalSnap {
+  id: string;
+  sentence: string;
+  /** the number to reach and the number reached */
+  n: number;
+  got: number;
+  unit: string;
+  day: number;
+  days: number;
+  /** "31 January" */
+  endsOn: string;
+  pace: string;
+  started: string;
+  /** "Done on 23 December", once the goal is over: no more days are counted and nobody leads it any longer */
+  ended?: string;
+  /** written down but not begun: nothing runs until somebody presses Start */
+  drafted?: boolean;
+  lead: WhoId;
+  owner: WhoId;
+  /** the owner counts this goal by hand and may set the number here */
+  counted?: boolean;
+  /** the budget in dollars, or null when none is set */
+  budget: number | null;
+  /** running or paused (pause.ts); absent in an example that cannot be paused */
+  pause?: PauseState;
+  /** real money spent, in dollars; 0 is never shown */
+  spent: number;
+  reportAt: string;
+  asOf: string;
+  names: Record<WhoId, string>;
+  objectives: Objective[];
+  funnel: FunnelStep[];
+  now: Now[];
+  waiting: string[];
+  needs: string[];
+  learned: string[];
+  exact: [string, string][];
+  report: { by: WhoId; when: string; text: string } | null;
+  spend: Spend;
+  team: TeamRow[];
+  access: AccessRow[];
+  limits: string[];
+  held: string[];
+  runs: [string, string][];
+  runsLine: string;
+  runsNote: string;
+  automated: { now: number; before: number } | null;
+  ladder: LadderRow[];
+  /** 0 every step, 1 at milestones, 2 only when stuck */
+  checkin: number;
+  draft: Draft;
+}
+
+export type PieceState = "running" | "needs" | "rests" | "done";
+
+/** A criterion: set before the work, by whoever set it; the worker cannot change it. */
+export interface Criterion {
+  text: string;
+  /** how it is checked, or what is still open */
+  how: string;
+  met: boolean;
+}
+
+/** One piece of work of the Plan. */
+export interface Piece {
+  id: string;
+  title: string;
+  /** who does it */
+  agent: WhoId;
+  /** the current owner: the agent or the person who took it */
+  owner: WhoId;
+  /** who gets it back on "Assign to ...": the agent it came from */
+  back: WhoId;
+  /** who set the criteria */
+  by: WhoId;
+  state: PieceState;
+  status: string;
+  stand: string;
+  short?: string;
+  rest?: string;
+  done?: string;
+  criteria: Criterion[];
+}
+
+export interface Note {
+  text: string;
+  /** the piece the note is about, when it is */
+  piece?: string;
+  /** marked out of date by code */
+  stale?: string;
+  /** a person already said something about it */
+  said?: boolean;
+}
+
+/** A line of Decisions: a question, a decision or a fact, with who wrote it and its evidence. */
+export interface BoardLine {
+  id: string;
+  by: WhoId;
+  at: string;
+  text: string;
+  /** what the evidence is: a ledger record or a file; empty when none is attached */
+  ev: "ledger" | "file" | "";
+  evId: string;
+  evidence: string;
+  /** the id of a fact this one disagrees with */
+  clash?: string;
+  /** a line a person just wrote in this session */
+  fresh?: boolean;
+}
+
+export interface Board {
+  facts: BoardLine[];
+  decisions: BoardLine[];
+  questions: BoardLine[];
+}
+
+export interface ActRow {
+  id: string;
+  day: string;
+  at: string;
+  who: WhoId;
+  what: string;
+}
+
+export interface Queries {
+  "goal.snap": { in: { id: string }; out: GoalSnap };
+  "goal.pieces": { in: { id: string }; out: Piece[] };
+  "goal.notes": { in: { id: string }; out: Record<WhoId, Note[]> };
+  "goal.board": { in: { id: string }; out: Board };
+  "goal.activity": { in: { id: string }; out: ActRow[] };
+}
+
+export interface Actions {
+  "goal.pause": { in: { id: string }; out: { ok: true } };
+  "goal.resume": { in: { id: string }; out: { ok: true } };
+  /** the person takes a piece, or hands it back to an agent */
+  "goal.assign": { in: { id: string; piece: string; to: WhoId }; out: { ok: true } };
+  /** a person says something to an agent about one of its notes */
+  "goal.say": { in: { id: string; to: WhoId; about: string }; out: { ok: true } };
+  /** the budget in dollars */
+  "goal.budget": { in: { id: string; value: number }; out: { ok: true } };
+  /** the number of a goal its owner counts by hand */
+  "goal.number": { in: { id: string; value: number }; out: { ok: true } };
+  "goal.board.add": { in: { id: string; kind: "question" | "decision" | "fact"; text: string }; out: { ok: true } };
+  "goal.go": { in: { id: string; n: number; date: string }; out: { ok: true } };
+  "goal.checkin": { in: { id: string; value: number }; out: { ok: true } };
+  "goal.limit": { in: { id: string; index: number; text: string }; out: { ok: true } };
+}
+
+export const CHECKIN = ["Every step", "At milestones", "Only when stuck"] as const;

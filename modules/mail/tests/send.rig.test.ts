@@ -80,7 +80,7 @@ export function rig(o: RigOptions = {}) {
   const suppressed: Record<string, string> = { ...o.suppressed };
   const prefs: Record<string, Record<string, unknown>> = { ...o.prefs };
   const lacking = new Set(o.deniedPerms ?? []);
-  const state: { failNext: "provider.rate_limited" | "provider.auth_failed" | null; n: number } = {
+  const state: { failNext: "provider.rate_limited" | "provider.auth_failed" | "provider.network" | "provider.unavailable" | null; n: number } = {
     failNext: null,
     n: 0,
   };
@@ -140,6 +140,11 @@ export function rig(o: RigOptions = {}) {
         return { providerId: `${cap.split(".")[0]}_${++state.n}` };
       }
       case "google.gmail.send_message":
+        if (state.failNext) {
+          const code = state.failNext;
+          state.failNext = null;
+          throw fail(code, trace);
+        }
         return { id: `gm_${++state.n}`, threadId: "thr_g" };
       case "ms.mail.send_message":
         return { sent: true };

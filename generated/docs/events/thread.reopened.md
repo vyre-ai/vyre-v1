@@ -1,6 +1,6 @@
 # thread.reopened
 
-A thread was reopened
+A thread was reopened: a person reopened it, someone wrote in it, or its work was woken
 
 | | |
 |---|---|
@@ -19,5 +19,6 @@ A thread was reopened
 ```ts
 type Payload = {
   threadId: string;
+  by?: "person" | "write" | "wake";
 };
 ```

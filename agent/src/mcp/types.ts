@@ -30,7 +30,7 @@ export interface McpCaller {
   /** Deferred tools to list from the first turn. A CLI engine lists its tools once when it starts, so a tool found later with tool_search is not callable there; a chat that is known to need some lists them up front. */
   preload?: readonly string[];
   /** The chat's mode when this session opened (a mode change opens a new engine session, so a new token). Plan also sets planMode. */
-  mode?: "ask" | "auto" | "plan";
+  mode?: "ask" | "auto" | "plan" | "never";
   /** What the chat is, read when the session opened, so a tool here is the same tool on every driver: its kind, what it is about, and in an Ask the person's level on that (null when they hold none). */
   threadKind?: ThreadFacts["kind"];
   scope?: { type: string; id: string };
@@ -50,6 +50,8 @@ export interface McpServerDeps {
   open(token: string, clientName?: string, origin?: string): Promise<McpCaller | null>;
   /** Is the caller still allowed in? Asked at most every `recheckMs`; a revoked token or a closed session ends here, before the next call. */
   stillValid?(caller: McpCaller): Promise<boolean>;
+  /** The agent's "may not use" and "only these" as they stand now. Read at every request that lists or calls, so a change counts in a chat already open. Throws when it cannot be read: then nothing is listed or run. */
+  rulesFor?(caller: McpCaller): Promise<AgentRules>;
   /** A tool call finished: the Console's call counts, and for an outside agent its activity and its steps in the chat it is working in. */
   onCall?(caller: McpCaller, tool: string, outcome: "ok" | "error" | "held", detail?: CallDetail): void;
   /** An outside agent took a job in this chat: what the chat is, so its tools there follow the chat's mode. */
@@ -57,6 +59,12 @@ export interface McpServerDeps {
     caller: McpCaller,
     threadId: string,
   ): Promise<Partial<Pick<McpCaller, "mode" | "planMode" | "threadKind" | "scope">>>;
+  /** An outside agent is on the line, waiting for a job: it is there, and it is not working. */
+  onWaiting?(caller: McpCaller): void;
+  /** An outside agent left before the job it took reached it: the job waits for its next call. */
+  giveBack?(caller: McpCaller, jobId: string): Promise<void>;
+  /** Saves which chat this outside agent works in, so it is still there after a restart. */
+  keepThread?(caller: McpCaller, threadId: string): void;
   onClose?(caller: McpCaller): void;
   /** Does this outside agent act for its person including setup (owner ruling 3 Nov)? Read on every call, so taking it back counts at the next one. */
   setupGrant?(caller: McpCaller): boolean;
@@ -72,6 +80,8 @@ export interface McpServerDeps {
   keepAliveMs?: number;
   /** How long a stream place stays taken when the response never began. Default 10 s. */
   unstartedMs?: number;
+  /** How long agents_next with wait stays on the line. Default 45 s. */
+  jobWaitMs?: number;
 }
 
 export interface CallDetail {
@@ -88,6 +98,8 @@ export interface McpHttpRequest {
   body: string;
   /** The address this request reached, as this host trusts it (never the Host header alone). A token bound to another address is refused. */
   origin?: string;
+  /** Settles when the client goes away before it has its answer. */
+  closed?: Promise<void>;
 }
 export interface McpHttpResponse {
   status: number;
@@ -118,6 +130,8 @@ export interface McpServer {
   end(sessionId: string): boolean;
   /** Tell the apps that are watching. Answers how many notifications went out. Never throws. */
   changed(change: McpChange): Promise<number>;
+  /** A job was queued for this outside agent: its open agents_next calls look again. Answers how many heard it. */
+  jobQueued(agentId: string): number;
   /** Open notification streams. */
   listeners(): number;
   /** Stream places taken: open streams, and responses given out that have not begun. Zero when nothing is open. */

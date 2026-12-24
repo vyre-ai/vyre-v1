@@ -32,7 +32,7 @@ test("the chat's keep text heads the summary of an automatic compaction and reac
   assert.equal(asked, "the lease dates");
   assert.match(
     (out.messages[0] as { text: string }).text,
-    /\nThe person asked to keep this through every compaction: the lease dates\nSUMMARY$/,
+    /\nThe person asked to keep this through every compaction: the lease dates\nSUMMARY\n\nThe newest message, not answered yet:\nx{400}$/,
   );
 });
 

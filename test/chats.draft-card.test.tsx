@@ -30,6 +30,8 @@ function world(o: { status?: string; gone?: boolean } = {}) {
             status: st.status,
           },
           text: st.text,
+          attachments: [{ name: "Lease.pdf" }],
+          stamp: `mark:${st.subject}:${st.text}`,
         };
       }
       if (cap === "mail.draft") {
@@ -38,6 +40,7 @@ function world(o: { status?: string; gone?: boolean } = {}) {
         return { draftId: "eml_1" };
       }
       if (cap === "mail.send") {
+        if (input.stamp !== undefined && input.stamp !== `mark:${st.subject}:${st.text}`) throw new Error("This draft changed since you read it.");
         st.status = "queued";
         return { messageId: "eml_1", status: "queued", suppressed: [] };
       }
@@ -47,13 +50,13 @@ function world(o: { status?: string; gone?: boolean } = {}) {
     nav: { openBeside: () => undefined },
     threadId: "thr_1",
   } as never;
-  return { d, calls };
+  return { d, calls, st };
 }
 const editor = ({ value, onChange, label }: { value: string; onChange: (m: string) => void; label: string }) => (
   <TextInput testID="stub-editor" accessibilityLabel={label} value={value} onChangeText={onChange} multiline />
 );
 
-test("an agent's draft shows as the held email card: who, subject, the words formatted, Send, Edit and Don't send; nothing is sent", async () => {
+test("an agent's draft shows as the held email card: who, subject, the words exactly as they go out, Send, Edit and Don't send; nothing is sent", async () => {
   const w = world();
   const root = await mount(createRoot, <DraftCard draftId="eml_1" agent="Dex" data={w.d} />);
   await flush();
@@ -61,7 +64,7 @@ test("an agent's draft shows as the held email card: who, subject, the words for
   assert.match(t, /Dex wants to email Josh Park/);
   assert.match(t, /Re: the lease/);
   assert.match(t, /The lease is attached\./);
-  assert.ok(!t.includes("**"), "formatted, not raw");
+  assert.ok(t.includes("**"), "the mail is sent as these characters, so the card shows them all");
   assert.ok(find(root, "draft-eml_1-send") && find(root, "draft-eml_1-edit") && find(root, "draft-eml_1-drop"));
   assert.equal(
     w.calls.some((c) => c.cap === "mail.send"),
@@ -85,7 +88,20 @@ test("Edit then Send: the edited words are saved to the draft and that draft is 
   const sent = w.calls.find((c) => c.cap === "mail.send")!.input;
   assert.equal(sent.draftId, "eml_1");
   assert.equal(sent.text, "Hi Josh, short version.");
-  assert.match(textOf(root), /Sent to Josh Park · \d\d:\d\d/);
+  assert.match(textOf(root), /Sent to Josh Park \(josh@firm\.test\) · \d\d:\d\d/); // the address is beside the name, so a false name can not pass for it
+});
+
+test("a draft rewritten after it was read is not sent: the card says so and shows the new words; its files are named", async () => {
+  const w = world();
+  const root = await mount(createRoot, <DraftCard draftId="eml_1" agent="Dex" data={w.d} />);
+  await flush();
+  assert.match(textOf(root), /Lease\.pdf/);
+  w.st.text = "Please pay the new account.";
+  await press(find(root, "draft-eml_1-send"));
+  await flush();
+  assert.equal(w.st.status, "draft", "nothing left");
+  assert.match(textOf(root), /changed since you read it/);
+  assert.match(textOf(root), /Please pay the new account/);
 });
 
 test("Don't send discards the draft and says Not sent; a draft that is gone reads Not sent too; one already sent reads Sent", async () => {

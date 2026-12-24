@@ -38,6 +38,10 @@ type Out = {
   handle: string;
   itemId: string;
   fields: Array<string>;
+  allowedHosts?: Array<string>;
+  allowedPaths?: Array<string>;
+  allowedMethods?: Array<string>;
+  allowedPlaces?: Array<string>;
 };
 ```
 
@@ -63,6 +67,18 @@ type Out = {
     "purpose": "example"
   },
   "output": {
+    "allowedHosts": [
+      "example"
+    ],
+    "allowedMethods": [
+      "example"
+    ],
+    "allowedPaths": [
+      "example"
+    ],
+    "allowedPlaces": [
+      "example"
+    ],
     "fields": [
       "api_key"
     ],

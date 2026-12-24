@@ -46,6 +46,7 @@ type Out = {
         }>;
     }>;
   exportUntil: number;
+  pausesPrivateAgents?: number;
 };
 ```
 
@@ -85,7 +86,8 @@ type Out = {
           }
         ]
       }
-    ]
+    ],
+    "pausesPrivateAgents": 1
   }
 }
 ```

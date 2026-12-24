@@ -23,7 +23,11 @@ test("catalog: every generated tool joins its capability; the frozen default lis
   // 95 since 19 Nov 2026: mail.smtp.verify (r42-email) is a gated outward test send.
   // 94 since 17 Nov 2026: esign.cancel became a gated outward act (an agent may not cancel a document sent for signature without a person's yes).
   // 97 since 19 Nov 2026 (measured on the rc.43 candidate against main, 94): three tools became gated outward acts: esign.remind and mail.send_as (r42-mcp coverage) and mail.configure (r42-email; the SMTP test send moved into it).
-  assert.equal(stricter, 97); // before that 94, and before that 93: the Drive write-back branch (f-drive2) added three gated outward tools: google.drive.update_file, ms.drive.update_item, ms.drive.restore_item; before that, campaigns_launch left with Campaigns; mcp_call (a connection's tool called from a CLI engine, l-skills1) is gated outward; google_gmail_delete_draft (l-chrome2a) is too
+  // 99 since 17 Dec 2026: chrome_send_pay and chrome_send_delete release a held payment or deletion in the person's own Chrome under their own gate acts.
+  // 100 since 18 Dec 2026: huddles.bring is a gated outward tool as well (a guest is a send), on top of the two above.
+  // 101 since 22 Dec 2026: mounts.database_change writes to a company database outside Vyre, so an agent waits for a yes.
+  // 100 since 22 Dec 2026 as well: files.share_external is gone, because nothing opened the link it made.
+  assert.equal(stricter, 100); // 99 and 98 above; before that 97, before that 94, and before that 93: the Drive write-back branch (f-drive2) added three gated outward tools: google.drive.update_file, ms.drive.update_item, ms.drive.restore_item; before that, campaigns_launch left with Campaigns; mcp_call (a connection's tool called from a CLI engine, l-skills1) is gated outward; google_gmail_delete_draft (l-chrome2a) is too
 });
 
 test("catalog: a tool whose capability is missing, or a duplicate name, is a build error not a quiet gap", () => {

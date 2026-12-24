@@ -9,6 +9,12 @@ import type { TalkPort } from "../../../../../ui/src/Composer/index.tsx";
 import { attemptKey } from "../providers/files-review.ts";
 import type { ShellRuntime } from "../providers/runtime.tsx";
 
+/** The part of a browser socket this wraps. */
+interface TalkSocketLike {
+  close(): void;
+  addEventListener?(t: "close", f: () => void): void;
+}
+
 export type TalkStatus = CapMap["talk.status"]["out"];
 export type KeyScope = "mine" | "space";
 const web = Platform.OS === "web";
@@ -163,6 +169,31 @@ export function TalkHost({ rt, children }: { rt: ShellRuntime | null; children: 
   const [off, setOff] = useState(false);
   const [sheet, setSheet] = useState<{ only?: KeyScope } | null>(null);
   const settle = useRef<((saved: boolean) => void) | null>(null);
+  // The Talk session now open: its id comes from talk.session, and talk.session_end closes it exactly once (that is when its minutes are counted).
+  const openSession = useRef<{ id: string } | null>(null);
+  const endFailures = useRef(0);
+  const endSession = useCallback((): void => {
+    const s = openSession.current;
+    openSession.current = null;
+    if (!s || !rt) return;
+    // the server sweeps a session this call never reached, so a failure here is only counted
+    void rt.call("talk.session_end", { sessionId: s.id }).catch(() => {
+      endFailures.current += 1;
+    });
+  }, [rt]);
+  useEffect(() => {
+    // the page is closing: the mic stops with it, so the session ends
+    const g = globalThis as {
+      addEventListener?(t: string, f: () => void): void;
+      removeEventListener?(t: string, f: () => void): void;
+    };
+    // only the page going away ends it: switching to another tab must not cut someone off mid-sentence (a tab left forever is closed by the server sweep)
+    g.addEventListener?.("pagehide", endSession);
+    return () => {
+      g.removeEventListener?.("pagehide", endSession);
+      endSession();
+    };
+  }, [endSession]);
   const refresh = useCallback(async (): Promise<TalkStatus | null> => {
     if (!rt) return null;
     try {
@@ -201,7 +232,28 @@ export function TalkHost({ rt, children }: { rt: ShellRuntime | null; children: 
             on: !off,
             // the mic is drawn only once a voice key covers this person (owner, 16 Nov 2026); until what covers them is known it is not drawn, so it never flashes
             ready: status !== undefined && status !== null && status.source !== "none",
-            session: async () => (await rt.call("talk.session", {})) as CapMap["talk.session"]["out"],
+            session: async () => {
+              endSession(); // a session still open from before is closed first
+              const out = (await rt.call("talk.session", {})) as CapMap["talk.session"]["out"] & { sessionId?: string };
+              if (out.sessionId) openSession.current = { id: out.sessionId };
+              return out;
+            },
+            deps: {
+              // the mic's socket: when it closes (the provider hung up, the person pressed stop and the run shut it, or the link dropped) the session ends
+              openSocket: (url, protocols) => {
+                // the speech provider's own address, handed out by talk.session: not a stream of this Space, so not one of the relay's listed streams (same as the engine's default opener in ui/src/Composer/Talk.tsx)
+                const WS = (globalThis as unknown as { WebSocket?: unknown }).WebSocket;
+                if (!WS) throw new Error("There is no web socket here.");
+                const s = new (WS as new (u: string, q: string[]) => TalkSocketLike)(url, protocols);
+                s.addEventListener?.("close", endSession);
+                const shut = s.close.bind(s);
+                s.close = () => {
+                  endSession();
+                  shut();
+                };
+                return s as never;
+              },
+            },
             setup: async (only) => {
               await refresh();
               settle.current?.(false);
@@ -220,7 +272,7 @@ export function TalkHost({ rt, children }: { rt: ShellRuntime | null; children: 
               : {}),
           }
         : null,
-    [rt, off, refresh, status],
+    [rt, off, refresh, status, endSession],
   );
   return (
     <TalkContext.Provider value={port}>

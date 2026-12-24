@@ -1,0 +1,1 @@
+- A backup made while the server is stopped no longer leaves a second copy of the data in the log of Docker while it runs. Before, that log grew to two to four times the size of the database and could fill the disk.

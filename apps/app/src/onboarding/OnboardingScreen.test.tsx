@@ -89,7 +89,7 @@ test("the steps follow the device: a browser has no sessions or folders, a phone
 test("a member and a Team owner get their own steps", () => {
   assert.ok(html({ flow: "member", spaceName: "Acme" }).includes("Your mail, calendar, files"));
   const team = html({ flow: "team", spaceName: "Acme" });
-  assert.ok(team.includes("Your organisation") && team.includes("Name your Space."));
+  assert.ok(team.includes("Your organization") && team.includes("Name your Space."));
 });
 
 test("a card from the host replaces the placeholder", () => {

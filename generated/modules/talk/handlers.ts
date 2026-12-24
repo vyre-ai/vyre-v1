@@ -10,10 +10,12 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "talk.connect": Handler<"talk.connect", X>;
   "talk.disconnect": Handler<"talk.disconnect", X>;
   "talk.session": Handler<"talk.session", X>;
+  "talk.session_end": Handler<"talk.session_end", X>;
   "talk.space.check": Handler<"talk.space.check", X>;
   "talk.space.configure": Handler<"talk.space.configure", X>;
   "talk.space.connect": Handler<"talk.space.connect", X>;
   "talk.space.disconnect": Handler<"talk.space.disconnect", X>;
   "talk.space.status": Handler<"talk.space.status", X>;
+  "talk.speak": Handler<"talk.speak", X>;
   "talk.status": Handler<"talk.status", X>;
 }

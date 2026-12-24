@@ -1,0 +1,1 @@
+- When an agent asks to send mail from a company address and its person does not answer in time, the question goes on to the next person again. Mail from a person's own account, or from an address only they can open, stays theirs to answer.

@@ -19,7 +19,7 @@ Message a teammate. An Assistant writes for its person in their direct chat, sig
 | HTTP | POST /v1/chat/message_person |
 | MCP tool | message_person (chats, deferred) |
 | CLI | none |
-| Emits | thread.started, message.received, message.direct, message.mentioned, thread.replied, thread.unarchived |
+| Emits | thread.started, agent.engaged, message.received, message.direct, message.mentioned, thread.replied, thread.unarchived |
 
 ## Input
 

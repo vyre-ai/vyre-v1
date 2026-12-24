@@ -124,7 +124,7 @@ export default defineManifest({
     outward("email_builder.send_test", "Send a test email to the author", {
       in: { emailId, to: t.str() },
       out: { sent: t.bool() },
-      gate: { act: "none", reason: "sends only to the author own address; humans skip the Gate" },
+      gate: { act: "send" },
       emits: ["email_template.test_sent"],
       tool: "inbox",
     }),

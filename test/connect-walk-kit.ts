@@ -519,6 +519,10 @@ export async function teamWalk(t: { skip(m: string): void }, SKINS: Skins, label
         .catch(() => undefined);
       await op.waitForTimeout(1500);
       await op.screenshot({ path: `${shotAs("olivia")}inbox-${tag}.png` });
+      // the card says whose app this is and where the key goes, in the words the screen draws them from
+      const said = (await olivia("vault.connect_card.get", { requestId })) as { card: { addedBy?: string; checksWith?: string } };
+      assert.match(said.card.addedBy ?? "", /^usr_/, "the person who added the app is named on the card");
+      assert.equal(said.card.checksWith, "api.crmapp.example");
       const wrong = await olivia("vault.connect_card.submit", {
         revision: (
           (await olivia("vault.connect_card.get", { requestId })) as { card: { service: { revision: string } } }

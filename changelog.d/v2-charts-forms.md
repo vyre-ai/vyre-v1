@@ -1,0 +1,1 @@
+- On a server that answers for itself (its own domain, or its vyre.run name without the relay in front), forms, file uploads and bookings sent through the /p/forms/ link reach it instead of failing in the browser.

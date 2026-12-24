@@ -293,6 +293,7 @@ export const pluginCapabilities: CapabilityDef[] = [
     "plugins.marketplace.add",
     "Add a marketplace by git URL (https) or a folder on this server; reads its marketplace.json and puts it on the allowlist",
     {
+      gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
       in: { source: t.str({ examples: ["https://github.com/acme/tools"] }), ref: t.opt(t.str()) },
       out: { marketplace: marketplaceRow },
       perm: "kits.install",
@@ -323,6 +324,7 @@ export const pluginCapabilities: CapabilityDef[] = [
     "plugins.marketplace.remove",
     "Remove a marketplace; the plugins installed from it stay until they are removed",
     {
+      gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
       in: {
         marketplaceId: t.opt(mktId),
         name: t.opt(t.str({ description: "The marketplace by name, for a Kit that cannot know its id" })),
@@ -339,6 +341,7 @@ export const pluginCapabilities: CapabilityDef[] = [
     },
   ),
   write("plugins.allow.set", "Allow or stop allowing a whole marketplace, or one plugin of it", {
+    gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
     in: { kind: t.enm("marketplace", "plugin"), marketplace: t.str(), plugin: t.opt(t.str()), allowed: t.bool() },
     out: { allowed: t.arr(allowRow) },
     perm: "kits.install",
@@ -354,6 +357,7 @@ export const pluginCapabilities: CapabilityDef[] = [
     "plugins.install",
     "Install a plugin from a marketplace into the whole Space (admin) or into one agent: its skills, commands, sub-agents, hooks and MCP servers become available",
     {
+      gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
       in: {
         marketplaceId: t.opt(mktId),
         marketplace: t.opt(t.str({ description: "The marketplace by name, for a Kit that cannot know its id" })),
@@ -381,6 +385,7 @@ export const pluginCapabilities: CapabilityDef[] = [
     },
   ),
   write("plugins.uninstall", "Remove an installed plugin and what it brought", {
+    gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
     in: {
       pluginId: t.opt(plgId),
       name: t.opt(t.str()),
@@ -398,6 +403,7 @@ export const pluginCapabilities: CapabilityDef[] = [
     mcpName: "plugins_uninstall",
   }),
   write("plugins.set_enabled", "Turn an installed plugin off or on without removing it", {
+    gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
     in: { pluginId: plgId, enabled: t.bool() },
     out: { plugin: pluginRow },
     perm: "agents.manage",
@@ -413,6 +419,7 @@ export const pluginCapabilities: CapabilityDef[] = [
     "plugins.config.set",
     "Set the options a plugin asks for; a secret option takes a Vault handle, never a value",
     {
+      gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
       in: { pluginId: plgId, config: handleMap },
       out: { plugin: pluginRow },
       perm: "agents.manage",
@@ -429,6 +436,7 @@ export const pluginCapabilities: CapabilityDef[] = [
     "plugins.agent_template.use",
     "Make an agent from a sub-agent a plugin brought (its description becomes the role line and its prompt the start of AGENT.md)",
     {
+      gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
       in: { pluginId: plgId, name: t.str(), agentName: t.opt(t.str()) },
       out: { agentId: id.agent },
       perm: "agents.manage",
@@ -445,6 +453,7 @@ export const pluginCapabilities: CapabilityDef[] = [
     "plugins.connection.add",
     "Connect an MCP server by URL (remote) or by command (runs in the sandbox), for the Space or one agent; works for every model",
     {
+      gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
       in: {
         name: t.str({ examples: ["crm"] }),
         scope: t.enm("space", "agent"),
@@ -476,6 +485,7 @@ export const pluginCapabilities: CapabilityDef[] = [
     },
   ),
   write("plugins.connection.remove", "Disconnect an MCP server made by hand", {
+    gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
     in: {
       connectionId: t.opt(mcsId),
       name: t.opt(t.str()),

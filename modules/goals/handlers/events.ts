@@ -8,6 +8,7 @@ import {
   dispatch,
   ensure,
   blockOf,
+  putBlock,
   blocksWhere,
   getGoal,
   goalOfTask,
@@ -21,20 +22,24 @@ import {
   threadsOf,
 } from "../projections.ts";
 import type { Goal, GoalsCtx, Who } from "../projections.ts";
+import { weighBudget } from "./budget.ts";
+import { together } from "../../../lib/together.ts";
+import { raiseFromCard } from "./caps.ts";
 import { accountArrival, kindReader } from "../../../lib/account-arrival.ts";
 import { whoToken } from "../../../lib/words/time.ts";
-import { failureClause, failureWhy } from "../../../lib/words/failure.ts";
+import { AI_PAUSED, GOAL_BUDGET, GOAL_BUDGET_BUSY, failureClause, failureWhy } from "../../../lib/words/failure.ts";
 import {
   BACKOFF_MS,
+  BUSY_MS,
+  noteOnce,
   MAX_TRIES,
   addWait,
+  clearBlock,
   dropWait,
-  ensureFolder,
   hold,
   holdsAtOnce,
   resumeBlock,
   setTaskState,
-  spend,
   syncGrants,
   tick,
   tickFromTask,
@@ -143,12 +148,50 @@ export async function onTask(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
       await tickFromTask(ctx, g, taskId);
       if (LIVE.has(g.status)) queueWake(ctx, g, "task_done", `Done: ${t?.title ?? taskId}`, `task:${taskId}:done`);
     }
+  } else if (!closed && known.role === "notice" && taskId !== g.budgetTaskId) {
+    // the card the owner said No to is open again: it is the goal's budget card once more, so its Done does what it says
+    if (g.pendingRaise?.no && g.pendingRaise.cardTaskId === taskId && !ENDED.has(g.status)) g.budgetTaskId = taskId;
+    // an older card raises nothing any more: it closes again with the reason, instead of taking a Done that does nothing
+    else if ((await read())?.workingNotes?.["goal.raise_to"] !== undefined)
+      await tryCall(ctx, "tasks.withdraw", {
+        taskId,
+        note: "The goal has moved on since this was asked, so Done would change nothing. Change the budget on the goal's page.",
+      });
   } else if (closed && (known.role === "ask" || known.role === "notice")) {
+    // the goal's own budget card. Done: the budget rises to the amount on the card. Canceled by the owner: a No
+    if (known.role === "notice" && taskId === g.budgetTaskId) {
+      // only the owner's own press raises it (the tasks module refuses anyone else; this is the second lock): an agent, even acting for the owner, a service or another member raises nothing
+      const by = (ev.payload["movedBy"] ?? {}) as { id?: unknown; kind?: unknown; actingFor?: unknown; approvedBy?: unknown };
+      // the owner's own press, or a press the owner approved when the Gate held it (b10's hold on tasks.transition: an agent acting for the owner asked, the owner said yes)
+      const owners = (by.kind === "person" && by.actingFor === undefined && by.id === g.owner) || by.approvedBy === g.owner;
+      if (owners && to === "done") {
+        await raiseFromCard(ctx, g, taskId);
+      } else if (owners && g.pendingRaise?.cardTaskId === taskId) {
+        // the owner said No: they are not asked again until the budget changes
+        delete g.budgetTaskId;
+        g.pendingRaise.no = true;
+      } else {
+        // the card was closed by someone else and did nothing: the next refusal makes a new one, unless the owner said No before
+        delete g.budgetTaskId;
+        if (!g.pendingRaise?.no) delete g.pendingRaise;
+      }
+    }
     const answered = dropWait(ctx, g, taskId, to === "done" ? "Answered" : "Withdrawn");
     if (known.role === "notice" && taskId === g.stuckTaskId && to === "done" && g.status === "stuck")
       await unstick(ctx, g, `${whoToken(g.owner)} answered the question. Active again.`);
     // the owner pressing Done on the "check-ins paused" item says they did the thing: ask the held wake-up again now
-    if (known.role === "notice" && to === "done" && blockOf(ctx.db, g.id)?.taskId === taskId) resumeBlock(ctx, g);
+    const block = blockOf(ctx.db, g.id);
+    if (known.role === "notice" && to === "done" && block?.taskId === taskId) {
+      // answered: if the check-in still cannot run, the owner is asked again instead of nobody hearing of it
+      const unasked = { ...block };
+      delete unasked.taskId;
+      delete unasked.toldAt;
+      // saved together: with the first alone, the news read again after a stop no longer knows the card, and the press is lost
+      together(ctx, () => {
+        putBlock(ctx.db, unasked);
+        resumeBlock(ctx, g);
+      });
+    }
     else if ((answered || known.role === "notice") && LIVE.has(g.status) && to === "done")
       queueWake(ctx, g, "answered", undefined, `ans:${taskId}`);
   }
@@ -162,17 +205,23 @@ export async function onTurn(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
   const goalId = threadId ? goalOfThread(ctx.db, threadId) : undefined;
   const g = goalId ? getGoal(ctx.db, goalId) : undefined;
   if (!g) return [];
-  // one count per turn, however often the event is read
-  if (
-    ctx.db.run(
-      "INSERT OR IGNORE INTO goals_step (goal_id, step_id, title, state, by, at) VALUES (?, ?, NULL, 'done', 'turn', ?)",
-      g.id,
-      `turn:${str(ev.payload["turnId"])}`,
-      ctx.now(),
-    ).changes === 0
-  )
-    return [];
-  if (ev.name === "turn.completed") await spend(ctx, g, Number(ev.payload["costMicros"] ?? 0), 1);
+  // one count per turn, however often the event is read: the money is saved with the mark that says it was counted. What follows from it is marked done at the end, so a stop in between goes on where it was
+  const step = `turn:${str(ev.payload["turnId"])}`;
+  const isNew = together(ctx, () => {
+    if (
+      ctx.db.run("INSERT OR IGNORE INTO goals_step (goal_id, step_id, title, state, by, at) VALUES (?, ?, NULL, 'started', 'turn', ?)", g.id, step, ctx.now())
+        .changes === 0
+    )
+      return false;
+    if (ev.name === "turn.completed") {
+      g.spentMicros += Math.max(0, Number(ev.payload["costMicros"] ?? 0));
+      g.turns += 1;
+      saveGoal(ctx, g);
+    }
+    return true;
+  });
+  if (!isNew && (ctx.db.all("SELECT 1 AS x FROM goals_step WHERE goal_id = ? AND step_id = ? AND state = 'started'", g.id, step) as unknown[]).length === 0) return [];
+  if (ev.name === "turn.completed") await weighBudget(ctx, g);
   // the lead's turn ended and the wake-up it was on got no check-in: a passing trouble is tried again, a cause only the person can fix waits and says so, never silent
   if (str(ev.payload["agentId"]) === g.leadAgentId && (LIVE.has(g.status) || ENDED.has(g.status))) {
     const at = ev.payload["resetsAt"];
@@ -183,7 +232,11 @@ export async function onTurn(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
       typeof at === "number" && Number.isFinite(at) ? at : undefined,
     );
   }
-  finishGoal(ctx, g);
+  if (str(ev.payload["agentId"]) === g.leadAgentId && g.status === "paused") await cutOff(ctx, g, ev.name === "turn.completed");
+  together(ctx, () => {
+    finishGoal(ctx, g);
+    ctx.db.run("UPDATE goals_step SET state = 'done' WHERE goal_id = ? AND step_id = ?", g.id, step);
+  });
   return [g.id];
 }
 
@@ -200,7 +253,11 @@ export async function onCleared(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
     if (!g || !LIVE.has(g.status)) continue;
     if (ev.name === "turn.completed") {
       if (str(ev.payload["agentId"]) !== g.leadAgentId) continue;
-    } else if (b.code === "engine.vault_locked" || b.cause === "limit" || b.cause === "transient") continue; // a saved sign-in does not unlock a Vault or lift a limit
+      // the lead answered and gave no check-in: that is what holds this one, so another good answer clears nothing. Its own answer would ask it again without end, and each ask costs money
+      if (b.code === "") continue;
+      // an answer in another chat says nothing about this goal's budget
+      if (b.code === GOAL_BUDGET && goalOfThread(ctx.db, str(ev.payload["threadId"])) !== g.id) continue;
+    } else if (b.code === GOAL_BUDGET || b.code === AI_PAUSED || b.code === "engine.vault_locked" || b.cause === "limit" || b.cause === "transient") continue; // a saved sign-in does not unlock a Vault or lift a limit
     if (resumeBlock(ctx, g)) {
       note(ctx, g.id, "wake", `${whoToken(g.leadAgentId)} is asked to check in again: the cause may be gone.`);
       saveGoal(ctx, g);
@@ -233,6 +290,38 @@ export async function onCleared(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
       dispatch(ctx, g);
       woken.push(g.id);
     }
+  }
+  return woken;
+}
+
+/** A goal's budget was changed, or the goal ended: every check-in in the same project that a budget stopped is asked again, once. */
+export async function onBudget(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
+  const fields = ev.payload["fields"];
+  if (ev.name === "goal.updated" && !(Array.isArray(fields) && fields.includes("budget"))) return [];
+  ensure(ctx.db);
+  const from = getGoal(ctx.db, str(ev.payload["goalId"]));
+  if (!from) return [];
+  const woken: string[] = [];
+  for (const b of blocksWhere(ctx.db, "code = ? AND wake_id IN (SELECT id FROM goals_wake WHERE state = 'waiting')", GOAL_BUDGET)) {
+    const g = getGoal(ctx.db, b.goalId);
+    if (!g || !LIVE.has(g.status) || g.projectId !== from.projectId || !resumeBlock(ctx, g)) continue;
+    note(ctx, g.id, "wake", `${whoToken(g.leadAgentId)} is asked to check in again: the budget was changed.`);
+    finishGoal(ctx, g);
+    woken.push(g.id);
+  }
+  return woken;
+}
+
+/** The pause of all AI was lifted: every check-in it stopped, in any project, is asked again, once. */
+export async function onAiResumed(ctx: GoalsCtx): Promise<string[]> {
+  ensure(ctx.db);
+  const woken: string[] = [];
+  for (const b of blocksWhere(ctx.db, "code = ? AND wake_id IN (SELECT id FROM goals_wake WHERE state = 'waiting')", AI_PAUSED)) {
+    const g = getGoal(ctx.db, b.goalId);
+    if (!g || !LIVE.has(g.status) || !resumeBlock(ctx, g)) continue;
+    note(ctx, g.id, "wake", `${whoToken(g.leadAgentId)} is asked to check in again: AI was resumed in this Space.`);
+    finishGoal(ctx, g);
+    woken.push(g.id);
   }
   return woken;
 }
@@ -325,36 +414,15 @@ export async function keepOutputs(ctx: GoalsCtx, g: Goal, taskId: string): Promi
   return n;
 }
 
-/** Files people drop into the goal chat are kept in the goal's folder too. */
-export async function onMessage(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
-  const threadId = str(ev.payload["threadId"]),
-    messageId = str(ev.payload["messageId"]);
-  const goalId = threadId ? goalOfThread(ctx.db, threadId) : undefined;
-  if (!goalId || !messageId) return [];
-  const author = ev.payload["author"] as { kind?: string } | undefined;
-  if (author?.kind !== "person") return [];
-  const g = getGoal(ctx.db, goalId);
-  if (!g) return [];
-  const m = (await tryCall<{ message?: { attachments?: string[] } }>(ctx, "chat.message.get", { threadId, messageId }))
-    ?.message;
-  const files = (m?.attachments ?? []).slice(0, 20);
-  if (files.length === 0) return [];
-  if (!g.folderId) await ensureFolder(ctx, g);
-  if (!g.folderId) return [];
-  let n = 0;
-  for (const fileId of files)
-    if (
-      await tryCall(ctx, "files.copy", {
-        fileId,
-        toFolderId: g.folderId,
-        idempotencyKey: `goal-drop:${g.id}:${fileId}`,
-      })
-    )
-      n++;
-  if (n > 0)
-    note(ctx, g.id, "files", `Kept ${n} file${n === 1 ? "" : "s"} from the goal chat in the goal's folder.`, messageId);
-  saveGoal(ctx, g);
-  return [g.id];
+/** The goal was paused while the lead was on a wake-up (its own turn used up the budget, or a person paused it). The wake-up is over and is kept, with its reasons, for when the goal goes on: left open it would hold back the one the resume sends. A turn that ran also shows that what held the check-ins before is gone. */
+async function cutOff(ctx: GoalsCtx, g: Goal, ran: boolean): Promise<void> {
+  const w = openWake(ctx.db, g.id);
+  if (!w || w.state !== "claimed") return;
+  if (ran) await clearBlock(ctx, g);
+  together(ctx, () => {
+    ctx.db.run("UPDATE goals_wake SET state = 'dropped' WHERE id = ?", w.id);
+    queueWake(ctx, g, w.reason, w.detail, `cutoff:${w.id}:${w.attempt}`);
+  });
 }
 
 /** A wake-up the lead took and ended its turn on without a check-in. */
@@ -366,6 +434,12 @@ async function unanswered(
 ): Promise<void> {
   const w = openWake(ctx.db, g.id);
   if (!w || w.state !== "claimed") return;
+  // running work holds the budget for a moment: asked again within a minute, however often. It is no trouble, so it is never held for a person, and the goal's page says it once
+  if (code === GOAL_BUDGET_BUSY) {
+    ctx.db.run("UPDATE goals_wake SET state = 'pending', due_at = ? WHERE id = ?", ctx.now() + BUSY_MS, w.id);
+    noteOnce(ctx, g.id, "wake", `${whoToken(g.leadAgentId)} waits for its turn: ${failureClause(code)}.`);
+    return;
+  }
   const why = failureWhy(code);
   // a goal that has ended holds nothing back and asks nothing of its owner: its last wake-up (the retrospective) that cannot run is said in the activity and let go
   if (ENDED.has(g.status) && (holdsAtOnce(why) || blockOf(ctx.db, g.id) || w.attempt >= MAX_TRIES)) {

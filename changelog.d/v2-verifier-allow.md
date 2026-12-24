@@ -1,0 +1,1 @@
+- When you press Allow while a person has the controls of the agent's browser, or while it is paused, stopped or waiting for room, nothing is sent, and the next Allow sends it. Before, the message stayed stuck until it ran out.

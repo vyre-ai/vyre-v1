@@ -31,6 +31,9 @@ export interface ThreadAgentSpec {
   accountRef?: string;
 }
 export interface ThreadSpec {
+  /** The task a chat belongs to, as the real chat says it. */
+  scopeType?: string;
+  scopeId?: string;
   threadId: string;
   kind?: string;
   starter?: string;
@@ -53,13 +56,28 @@ export interface HarnessOptions {
 }
 
 /** A real in-memory SQLite, opened through the kernel's projection host (modules never import node:sqlite, boundary B2). */
-export function openRaw(): RawDb {
+export function openRaw(): RawDb & { tx<T>(fn: () => T): T } {
   const host = ProjectionHost.open({ path: ":memory:", space: "spc_enginetest", projections: [] });
   return {
     all: (sql, ...args) => host.tx.all(sql, ...args),
     run: (sql, ...args) => ({ changes: host.tx.run(sql, ...args).changes }),
+    tx: (fn) => {
+      host.tx.run("SAVEPOINT harness_batch");
+      try {
+        const out = fn();
+        host.tx.run("RELEASE harness_batch");
+        return out;
+      } catch (e) {
+        host.tx.run("ROLLBACK TO harness_batch");
+        host.tx.run("RELEASE harness_batch");
+        throw e;
+      }
+    },
   };
 }
+
+/** The same caller, but it is the server that calls, while it runs a turn for them. */
+export const asServer = (ctx: EngineCtx): EngineCtx => ({ ...ctx, origin: "engine" });
 
 export function harness(o: HarnessOptions = {}) {
   const raw = o.raw ?? openRaw();
@@ -74,6 +92,7 @@ export function harness(o: HarnessOptions = {}) {
   const ctx: EngineCtx = {
     space: "spc_enginetest",
     principal: o.principal ?? { kind: "person", id: "usr_dana" },
+    origin: "user",
     trace: { traceId: TRACE },
     now: () => clock.t,
     db,
@@ -86,12 +105,13 @@ export function harness(o: HarnessOptions = {}) {
       called.push({ cap, input: body });
       if (cap === "threads.get") {
         const t = threads.get(String(body["threadId"]));
-        if (!t) throw new Error("no such thread");
+        if (!t) throw Object.assign(new Error("no such thread"), { error: { code: "validation.not_found" } }); // as the chat answers
         return {
           thread: {
             threadId: t.threadId,
             ...(t.kind === undefined ? {} : { kind: t.kind }),
             ...(t.starter === undefined ? {} : { starter: t.starter }),
+            ...(t.scopeType === undefined ? {} : { scopeType: t.scopeType, scopeId: t.scopeId }),
             agents: t.agents,
           },
         };
@@ -109,7 +129,12 @@ export function harness(o: HarnessOptions = {}) {
     log: { warn() {} },
   };
   return {
+    /** A person (or whoever `principal` says) who calls by hand. This is the default, so that a protection is tested as the person it stops. */
     ctx,
+    /** The server's own call while it runs a turn: only for the calls nobody else may make. */
+    get server(): EngineCtx {
+      return asServer(ctx);
+    },
     raw,
     db,
     emitted,
@@ -140,6 +165,7 @@ export function harness(o: HarnessOptions = {}) {
       const { openSession, holder, ...rest } = opts;
       const engine = createEngineRuntime({
         db,
+        dev: true,
         holder: holder ?? "host:spc_enginetest",
         openSession,
         now: () => clock.t,

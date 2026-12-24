@@ -2,6 +2,7 @@
 // shows on top, so a person knows what an Automation does without opening its steps. Built by code from the saved steps, never from a description someone typed: what it says is what the definition does.
 // lib/describe-flow.ts tells the same definition step by step (the card in chat); this file says it once.
 // DECISION: the sentence names what starts it and the steps that DO something (send, write, ask). Steps that only read, decide or wait are left out; more than three doing steps reads "..., and 4 more steps".
+import { parseCron } from "./clock.ts";
 import { idLike, plainKindTitle } from "./words/steps.ts";
 
 export interface SentenceNode {
@@ -89,25 +90,42 @@ function valueName(names: SentenceNames, type: unknown, field: string, v: unknow
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const clock = (h: number, m: number): string =>
   `${h % 12 === 0 ? 12 : h % 12}${m === 0 ? "" : `:${String(m).padStart(2, "0")}`} ${h < 12 ? "am" : "pm"}`;
-/** The common shapes of a five-part cron in words; anything else is "On a schedule". */
-export function cronWords(cron: unknown): string {
-  if (typeof cron !== "string") return "On a schedule";
-  const p = cron.trim().split(/\s+/);
-  if (p.length !== 5) return "On a schedule";
+/** A shape words can say exactly; undefined for the rest. "Every N" only when N divides the hour or the day, and a day only when every month has it. */
+function exactWords(p: readonly string[]): string | undefined {
   const [min, hour, dom, mon, dow] = p as [string, string, string, string, string];
+  const rest = dom === "*" && mon === "*" && dow === "*";
+  if (p.every((x) => x === "*")) return "Every minute";
   const every = /^\*\/(\d+)$/.exec(min);
-  if (every && hour === "*" && dom === "*" && mon === "*" && dow === "*")
-    return `Every ${every[1] === "1" ? "minute" : `${every[1]} minutes`}`;
-  if (/^\d+$/.test(min) && hour === "*" && dom === "*" && mon === "*" && dow === "*") return "Every hour";
+  if (every && hour === "*" && rest) {
+    const n = Number(every[1]);
+    if (60 % n !== 0) return undefined;
+    return n === 1 ? "Every minute" : n === 60 ? "Every hour" : `Every ${n} minutes`;
+  }
+  if (/^\d+$/.test(min) && hour === "*" && rest) return "Every hour";
   const everyH = /^\*\/(\d+)$/.exec(hour);
-  if (/^\d+$/.test(min) && everyH && dom === "*" && mon === "*" && dow === "*") return `Every ${everyH[1]} hours`;
-  if (!/^\d+$/.test(min) || !/^\d+$/.test(hour) || mon !== "*") return "On a schedule";
+  if (/^\d+$/.test(min) && everyH && rest) {
+    const n = Number(everyH[1]);
+    if (24 % n !== 0) return undefined;
+    return n === 1 ? "Every hour" : n === 24 ? "Every day" : `Every ${n} hours`;
+  }
+  if (!/^\d+$/.test(min) || !/^\d+$/.test(hour) || mon !== "*") return undefined;
   const at = clock(Number(hour), Number(min));
   if (dom === "*" && dow === "*") return `Every day at ${at}`;
   if (dom === "*" && /^(1-5|1,2,3,4,5)$/.test(dow)) return `Every weekday at ${at}`;
   if (dom === "*" && /^[0-7]$/.test(dow)) return `Every ${DAYS[Number(dow) % 7]} at ${at}`;
-  if (/^\d+$/.test(dom) && dow === "*") return `On day ${dom} of every month at ${at}`;
-  return "On a schedule";
+  if (/^\d+$/.test(dom) && Number(dom) <= 28 && dow === "*") return `On day ${dom} of every month at ${at}`;
+  return undefined;
+}
+
+/** A five-part cron in words. A shape words cannot say exactly is "On a schedule", with how often a day at most; text that is no schedule is only "On a schedule". */
+export function cronWords(cron: unknown): string {
+  const spec = typeof cron === "string" ? parseCron(cron) : undefined;
+  if (typeof cron !== "string" || !spec) return "On a schedule";
+  const p = cron.trim().split(/\s+/);
+  const words = p.length === 5 ? exactWords(p) : undefined;
+  if (words !== undefined) return words;
+  const most = spec.min.set.size * spec.hour.set.size;
+  return `On a schedule, at most ${most === 1 ? "once" : `${most} times`} a day`;
 }
 
 /** What starts it. A record change says the type, and the field and value its filter waits for. */
@@ -294,8 +312,8 @@ export function inRunOrder<N extends SentenceNode>(def: { nodes: N[]; start?: st
   return out;
 }
 
-/** The whole Automation in one sentence. */
-export function flowSentence(def: SentenceDefinition, names: SentenceNames = {}): string {
+/** The sentence's two halves: what starts it, and what it does ("" when nothing it does is worth saying). */
+export function flowParts(def: SentenceDefinition, names: SentenceNames = {}): { when: string; does: string } {
   const triggers = def.triggers ?? [];
   const first = triggers[0];
   let when = first ? whenOf(first, names) : "When someone runs it by hand";
@@ -307,16 +325,22 @@ export function flowSentence(def: SentenceDefinition, names: SentenceNames = {})
     const d = doOf(n, names);
     if (d !== "" && !does.includes(d)) does.push(d);
   }
-  if (def.nodes.length === 0) return `${when}, nothing happens yet.`;
-  if (does.length === 0)
-    return `${when}, it works through ${def.nodes.length === 1 ? "one step" : `${def.nodes.length} steps`}.`;
   const shown = does.length > 3 ? does.slice(0, 2) : does;
   const more = does.length - shown.length;
   const list =
     more > 0
       ? `${shown.join(", ")}, and ${more} more steps`
-      : shown.length === 1
-        ? shown[0]!
+      : shown.length <= 1
+        ? (shown[0] ?? "")
         : `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
-  return `${when}, ${list}.`;
+  return { when, does: list };
+}
+
+/** The whole Automation in one sentence. */
+export function flowSentence(def: SentenceDefinition, names: SentenceNames = {}): string {
+  const { when, does } = flowParts(def, names);
+  if (def.nodes.length === 0) return `${when}, nothing happens yet.`;
+  if (does === "")
+    return `${when}, it works through ${def.nodes.length === 1 ? "one step" : `${def.nodes.length} steps`}.`;
+  return `${when}, ${does}.`;
 }

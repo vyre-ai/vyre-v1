@@ -11,6 +11,8 @@ import os from "node:os";
 import path from "node:path";
 import { LogClient } from "../../../kernel/src/log/client.ts";
 import { openDb } from "../daemon/sqlite.ts";
+import { truncateWal, truncateWalAsync } from "../../../lib/wal.ts";
+import { listPreUpgradeCopies, removePreUpgradeCopy } from "../daemon/upgrade-backup.ts";
 import type { SeamFetch, VaultPort } from "./ports.ts";
 
 export interface Tombstone {
@@ -62,6 +64,8 @@ export interface BackupHostSeam {
   credentials(vaultName: string): Promise<{ key: string; secret: string; endpoint?: string }>;
   /** where backup.run writes when the admin chose no target: the host's backups folder, mounted into the server (vyre-server's own backups are in the same folder). Absent when the server was not given one. */
   defaultTarget?: { kind: "local"; path: string };
+  /** The copy of the data a newer release made before it first opened an older Space (host/src/daemon/upgrade-backup.ts): listed beside the backups, and removable by an admin. */
+  preUpgrade?: { list(): { name: string; at: number; sizeBytes: number }[]; remove(name: string): boolean };
 }
 
 /** Files that make up a Space on disk, relative to the data directory. */
@@ -176,6 +180,7 @@ export function createBackupHost(deps: BackupHostDeps): BackupHostSeam {
   const dir = deps.backupDir;
   const inside = dir !== undefined && (dir === deps.root || dir.startsWith(deps.root.replace(/\/+$/, "") + "/"));
   return {
+    preUpgrade: { list: () => listPreUpgradeCopies(deps.root), remove: (name) => removePreUpgradeCopy(deps.root, name) },
     ...(dir && path.isAbsolute(dir) && !inside ? { defaultTarget: { kind: "local" as const, path: dir } } : {}),
     source: {
       head: () => deps.log.currentHead(),
@@ -283,6 +288,68 @@ function currentTombstones(root: string, _listed: unknown): TombstoneRow[] {
   } finally {
     db.close();
   }
+}
+
+/** Rewrite the restored databases, so words that were deleted or erased are not left in their unused space (a backup copy carries it, and deleting rows does not reach it). Before the Space serves. */
+export function scrubRestoredDatabases(root: string): void {
+  for (const name of DB_FILES) {
+    const db = openRewritten(root, name, 5_000);
+    if (!db) continue;
+    try {
+      // another program reading the database keeps the old pages in its log: stop the start, so the list of who to erase is kept for the next one.
+      // Our own checkpoint worker holds the log only for a moment, so it is asked many times, each with a short wait (about ten seconds in all when a program really reads)
+      db.exec("PRAGMA busy_timeout = 100");
+      if (!truncateWal(db)) throw stillRead(name);
+    } finally {
+      db.close();
+    }
+  }
+}
+
+const stillRead = (name: string): Error =>
+  new Error(`Erased words could not be cleared from ${name}: another program is reading it. Close it and start again.`);
+
+/** The database, open, its file just rewritten; the old pages are in its log until that is truncated. Null when there is no such file. */
+function openRewritten(root: string, name: string, waitMs: number): ReturnType<typeof openDb> | null {
+  const file = path.join(root, name);
+  if (!fs.existsSync(file)) return null;
+  const db = openDb(file);
+  try {
+    db.exec(`PRAGMA busy_timeout = ${waitMs}; PRAGMA secure_delete = ON; VACUUM`);
+    return db;
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+}
+
+/** Beside the databases while a rewrite is owed: a stop or a busy file half way leaves it, and the next start does the rewrite. */
+const REWRITE_OWED = "rewrite-owed";
+
+export const rewriteIsOwed = (root: string): boolean => fs.existsSync(path.join(root, REWRITE_OWED));
+export const oweRewrite = (root: string): void => fs.writeFileSync(path.join(root, REWRITE_OWED), "");
+export const rewriteIsDone = (root: string): void => fs.rmSync(path.join(root, REWRITE_OWED), { force: true });
+
+/**
+ * After a delete for good on a running Space: rewrite the databases whose rows were deleted (events.db is rewritten by its own worker, kernel compact.ts), because ordinary edits leave pieces of old rows in
+ * the free pages and in the pages still in use. The server stands still for the rewrite, not for the wait on a busy log (about five seconds, our own checkpoint worker is one that reads it). Each file is
+ * tried, then the first failure is thrown.
+ */
+export async function rewriteDatabases(root: string): Promise<void> {
+  const failed: unknown[] = [];
+  for (const name of ["modules.db", "space.db"]) {
+    let db: ReturnType<typeof openDb> | null = null;
+    try {
+      db = openRewritten(root, name, 1_000);
+      db?.exec("PRAGMA busy_timeout = 0");
+      if (db && !(await truncateWalAsync(db, 500))) throw stillRead(name);
+    } catch (e) {
+      failed.push(e);
+    } finally {
+      db?.close();
+    }
+  }
+  if (failed.length > 0) throw failed[0];
 }
 
 /** The tombstones a restore kept for the first start after it, with the trace of the restore call, or none. */

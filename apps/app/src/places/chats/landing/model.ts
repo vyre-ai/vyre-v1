@@ -85,23 +85,6 @@ export function chatStartInput(
   };
 }
 
-/** The model, provider and effort this person picked last, anywhere (engine.last_pick.get): what a new chat starts on without asking again. Null when there is none or it could not be read. */
-export async function lastPick(
-  call: (cap: string, input: unknown) => Promise<unknown> | unknown,
-): Promise<{ model: string; provider?: string; effort?: string } | null> {
-  const out = (await Promise.resolve(call("engine.last_pick.get", {})).catch(() => null)) as
-    | { model?: string; provider?: string; effort?: string }
-    | null
-    | undefined;
-  return out?.model
-    ? {
-        model: out.model,
-        ...(out.provider ? { provider: out.provider } : {}),
-        ...(out.effort ? { effort: out.effort } : {}),
-      }
-    : null;
-}
-
 /** What the composer says when the first message could not start a chat: plain words, the draft stays. */
 export const startFailure = (e: unknown): string =>
   e instanceof Error && e.message === "no assistant yet"

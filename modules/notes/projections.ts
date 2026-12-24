@@ -31,7 +31,7 @@ export interface NotesCtx {
   now(): number;
   db: Db;
   emit(name: string, subject: string, payload: unknown, opts?: { vis?: string }): unknown;
-  call(cap: string, input: unknown): Promise<unknown>;
+  call(cap: string, input: unknown, opts?: { madeFrom?: readonly string[] }): Promise<unknown>;
   blobs?: Blobs;
   log?: {
     info(msg: string, attrs?: Record<string, unknown>): void;

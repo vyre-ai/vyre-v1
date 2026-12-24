@@ -36,7 +36,7 @@ test("syncengine: a sealed field is sealed at once, kept out of the sync's own t
   });
   const vault = new Map<string, string>();
   const app = new Map<string, { name: string; ssn: unknown; at: number }>([
-    ["h1", { name: "Imran Ibarra", ssn: SSN, at: 1000 }],
+    ["h1", { name: "Ilian Ibarra", ssn: SSN, at: 1000 }],
     ["h2", { name: "Andrea Lindahl", ssn: "", at: 1000 }],
   ]);
   const updates: Record<string, unknown>[] = [];
@@ -104,8 +104,8 @@ test("syncengine: a sealed field is sealed at once, kept out of the sync's own t
 
   await engine.run(ctx, row, { mode: "incremental" });
   assert.equal((await contacts()).length, 2);
-  const imran = await byName("Imran Ibarra");
-  assert.equal((imran.data["ssn"] as { present?: boolean }).present, true, "the record holds a reference");
+  const ilian = await byName("Ilian Ibarra");
+  assert.equal((ilian.data["ssn"] as { present?: boolean }).present, true, "the record holds a reference");
   assert.deepEqual([...vault.values()], [SSN], "the value is in the Vault");
   assert.equal(updates.length, 1, "an empty value on a record that has none writes nothing");
   assert.ok(!everywhere().includes(SSN), "the value is in none of the Space database's tables");
@@ -116,16 +116,16 @@ test("syncengine: a sealed field is sealed at once, kept out of the sync's own t
   assert.equal(updates.length, 1);
 
   // the app changes it: the sealed value is replaced under the same reference
-  app.set("h1", { name: "Imran Ibarra", ssn: SSN2, at: Date.now() + 60_000 });
+  app.set("h1", { name: "Ilian Ibarra", ssn: SSN2, at: Date.now() + 60_000 });
   await engine.run(ctx, row, { mode: "incremental" });
   assert.deepEqual([...vault.values()], [SSN2]);
   assert.ok(!everywhere().includes(SSN2));
   assert.ok(!JSON.stringify(await contacts()).includes(SSN2));
 
   // the app empties it: the field is cleared
-  app.set("h1", { name: "Imran Ibarra", ssn: null, at: Date.now() + 120_000 });
+  app.set("h1", { name: "Ilian Ibarra", ssn: null, at: Date.now() + 120_000 });
   await engine.run(ctx, row, { mode: "incremental" });
-  assert.equal((await byName("Imran Ibarra")).data["ssn"] ?? null, null);
+  assert.equal((await byName("Ilian Ibarra")).data["ssn"] ?? null, null);
   assert.ok(!everywhere().includes(SSN2));
 });
 
@@ -139,7 +139,7 @@ test("syncengine: a title made of several parts of the row is joined at read, em
         : {
             output: {
               results: [
-                { id: "1", properties: { "/first": "Imran", "/last": "Ibarra" } },
+                { id: "1", properties: { "/first": "Ilian", "/last": "Ibarra" } },
                 { id: "2", properties: { "/first": "", "/last": "Lindahl" } },
                 { id: "3", properties: { "/first": null, "/last": " " } },
               ],
@@ -153,7 +153,7 @@ test("syncengine: a title made of several parts of the row is joined at read, em
   const page = await store.page();
   assert.deepEqual(
     page.rows.map((r) => r.data["=join:/first|/last"]),
-    ["Imran Ibarra", "Lindahl", null],
+    ["Ilian Ibarra", "Lindahl", null],
   );
 });
 
@@ -195,7 +195,7 @@ test("syncengine: a Vault that cannot take the value yet leaves the record witho
         await store.update(i.type, i.recordId, patch, cur.version);
         return {};
       }
-      return { output: { results: [{ id: "1", updatedAt: 5, properties: { full_name: "Imran Ibarra", tax: SSN } }] } };
+      return { output: { results: [{ id: "1", updatedAt: 5, properties: { full_name: "Ilian Ibarra", tax: SSN } }] } };
     },
   };
   const row: BindingRow = {
@@ -221,7 +221,7 @@ test("syncengine: a Vault that cannot take the value yet leaves the record witho
       .join("\n");
   await engine.run(ctx, row, { mode: "incremental" }); // does not throw: the pass finishes
   const rec = (await store.query("contact", { page: { limit: 5 } })).rows[0]!;
-  assert.equal(rec.data["name"], "Imran Ibarra", "the record is written");
+  assert.equal(rec.data["name"], "Ilian Ibarra", "the record is written");
   assert.equal(rec.data["ssn"] ?? null, null, "without the field");
   assert.ok(!dump().includes(SSN), "and the value is kept nowhere");
   assert.equal(
@@ -247,7 +247,7 @@ test("syncengine: the engine takes a sealed value from the connector's own keepi
     call: async (cap: string, input: unknown) => {
       if (cap === "connectors.get") return { connector: { key: "x" } };
       asked.push(input);
-      return { output: { results: [{ id: "1", properties: { "/name": "Imran Ibarra", "/ssn": "[sealed]" } }] } };
+      return { output: { results: [{ id: "1", properties: { "/name": "Ilian Ibarra", "/ssn": "[sealed]" } }] } };
     },
   };
   const store = remoteStore(ctx, { connector: "x", connectionId: "c", remote: "things" }, undefined, {

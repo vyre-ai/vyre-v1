@@ -1,0 +1,5 @@
+- When somebody is suspended or removed, one yes is enough. Their devices, roles and groups go with it, and Vyre does not stop halfway to ask again. Removing a person is asked every time, also when an agent has a standing yes.
+- Somebody who is suspended or removed is locked out first, before anything else. If the server stops, a device can not be signed out or a hand-over fails halfway, they stay out, and doing it again finishes the rest.
+- Whoever may remove people can finish a removal without any other right. Vyre itself ends the devices, takes the roles and groups and drops the open requests, only for the person who goes.
+- A request that was being carried out when the server stopped can be answered again after the restart. Its card warns that it may already have happened.
+- The question before a removal says who it is about, who gets their things and what is deleted.

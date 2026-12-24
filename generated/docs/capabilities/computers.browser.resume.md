@@ -1,6 +1,6 @@
 # computers.browser.resume
 
-Resume a paused agent browser: the call that waits goes on. Whoever paused it or an admin may
+Resume a paused agent browser: the call that waits goes on. Its owner may
 
 | | |
 |---|---|
@@ -55,7 +55,7 @@ type Out = {
       };
     };
     paired: boolean;
-    access: "owner" | "admin" | "viewer";
+    access: "owner" | "viewer";
   };
 };
 ```

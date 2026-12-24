@@ -151,7 +151,7 @@ def parse(argv=None):
     ap.add_argument("--outbox", default=os.path.join(HERE, "outbox")); ap.add_argument("--interval", type=int, default=30)
     ap.add_argument("--heartbeat", type=int, default=600); ap.add_argument("--stale-min", type=int, default=30); ap.add_argument("--cooldown", type=int, default=600)
     ap.add_argument("--grok-cmd", default=DEFAULT_GROK_CMD, help="launch template with {here} {packet} {actor}")
-    ap.add_argument("--tracker-dir", default="/Users/irfad/Claude/Orgs/Vyre/tracker"); ap.add_argument("--repo", default="/Users/irfad/Claude/Orgs/Vyre/v1"); ap.add_argument("--wt-root", default="/Users/irfad/Claude/Orgs/Vyre/v1-wt")
+    ap.add_argument("--tracker-dir", default="/Users/ivan/Claude/Orgs/Vyre/tracker"); ap.add_argument("--repo", default="/Users/ivan/Claude/Orgs/Vyre/v1"); ap.add_argument("--wt-root", default="/Users/ivan/Claude/Orgs/Vyre/v1-wt")
     ap.add_argument("--docs-root", default="", help="read docs/spec and docs/lanes from this directory instead of git show origin/main (tests, offline)")
     ap.add_argument("--once", action="store_true", help="one cycle, wait for grok children, exit")
     a = ap.parse_args(argv); a.lanes = [x for x in a.lanes.split(",") if x]

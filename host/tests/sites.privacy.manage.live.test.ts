@@ -20,9 +20,10 @@ test("changing who may reach a site needs its owner or someone who manages it, f
       assert.equal(r.status, 403, `a plain member set ${access}: ${r.text.slice(0, 160)}`);
       assert.match(r.text, /Only the owner of this site, or someone who manages it/);
       const a = await raw(d, "/v1/sites/update", { siteId: id, access }, "tok-agent-olivia");
-      assert.equal(a.status, 403, `an agent acting for the owner set ${access}: ${a.text.slice(0, 160)}`);
+      // 2.0: opening it wider, the owner is asked first; the site stays as it was (below)
+      assert.equal(a.status, access === "private" ? 403 : 202, `an agent acting for the owner set ${access}: ${a.text.slice(0, 160)}`);
     }
-    assert.deepEqual(await get(), before, "a refused change changed nothing");
+    assert.deepEqual(await get(), before, "a change that was refused or waits for a yes changed nothing");
     assert.equal(await reachOf(d, id, NOAH), "edit", "and nothing moved the site in the kernel");
     // the owner may, and a member the owner gave Manage may
     assert.equal((await raw(d, "/v1/sites/update", { siteId: id, access: "private" })).status, 200);

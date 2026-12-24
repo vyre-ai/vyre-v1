@@ -1,0 +1,1 @@
+- When somebody leaves by themselves and handing on one of their agents fails, or looking up their agents fails, Vyre tries it once more. If it still fails, the owner is told which agent stayed behind, or that the agents could not be looked up. Removing the person once more hands them over.

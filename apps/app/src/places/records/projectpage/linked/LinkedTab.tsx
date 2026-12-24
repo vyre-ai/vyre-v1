@@ -391,7 +391,7 @@ export function LinkedTab({
             >{`Linked by ${l.addedBy === meId ? "you" : d.nameOf(l.addedBy)}. You can see that it is linked, not what is in it.`}</Text>
             {asked.has(id) ? (
               <Text testID={`link-asked-${id}`} style={st.sub}>
-                Asked for access. You will hear when someone answers.
+                If it exists, its owner has been asked.
               </Text>
             ) : (
               <Pressable

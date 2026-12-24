@@ -11,7 +11,7 @@ Set which branches of this folder are protected (pushes to them need an approved
 | Grant level | manage |
 | Risk | medium |
 | Resource | folder (/folderId) |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

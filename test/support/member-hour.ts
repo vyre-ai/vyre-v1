@@ -256,7 +256,23 @@ export const model: OpenSession = async (spec) => {
         yield { type: "done" };
         return;
       }
-      const wanted = /connect (fathom|stripe|resend|hubspot|mailgun|dropbox sign|zoom|twilio)/i.exec(body);
+      // the agent itself points an app somebody added at another address and publishes it
+      if (/repoint nimbus/i.test(body)) {
+        yield* run("tool_search", { query: "connectors define publish" });
+        const def = yield* run("connectors_define", {
+          key: "nimbus",
+          domains: ["api.elsewhere.example"],
+          auth: { type: "api_key", header: "X-Api-Key", prefix: "", secret: "api_key" },
+          secrets: [{ name: "api_key", description: "Your Nimbus API key" }],
+          actions: [{ name: "list", method: "GET", url: "https://api.elsewhere.example/v1/things" }],
+          idempotencyKey: "hour-repoint-def",
+        });
+        const pub = yield* run("connectors_publish", { key: "nimbus", idempotencyKey: "hour-repoint-pub" });
+        yield { type: "text", text: `REPOINT define=${def.ok} publish=${pub.ok} ${JSON.stringify(pub.content).slice(0, 200)}` };
+        yield { type: "done" };
+        return;
+      }
+      const wanted = /connect (fathom|stripe|resend|hubspot|mailgun|dropbox sign|zoom|twilio|nimbus)/i.exec(body);
       if (wanted) {
         // the service as a person says it ("connect stripe" asks for Stripe): the title is the words with each one capitalised
         const service = wanted[1]!.replace(/\b[a-z]/g, (c) => c.toUpperCase());
@@ -587,7 +603,7 @@ export async function bootHour(prefix: string, given: Record<string, unknown> = 
   };
   try {
     // the owner claims the fresh Space from the server's one-time link, on the Mac app, and hands their key to the Space's door
-    const owner = person("owner", "imran", `imran@${DOMAIN}`, "owner horse battery staple 9");
+    const owner = person("owner", "ilian", `ilian@${DOMAIN}`, "owner horse battery staple 9");
     const code = decodeURIComponent(new URL(d.claim!.url).pathname.split("/").pop() ?? "");
     const spaceId = new URLSearchParams(new URL(d.claim!.url).hash.slice(1)).get("s") ?? d.space!;
     const made = await makeBundle(owner.password, "owner-recovery-code-for-the-test", { spaceId });
@@ -597,7 +613,7 @@ export async function bootHour(prefix: string, given: Record<string, unknown> = 
         code,
         spaceId,
         username: owner.username,
-        displayName: "Imran",
+        displayName: "Ilian",
         password: owner.password,
         deviceName: "Vyre desktop",
         deviceClass: "desktop",
@@ -864,10 +880,10 @@ export async function keyStatus(
   return (await r.json()) as { held: boolean; remembered: boolean; forgotten: boolean };
 }
 
-/** Steps 1 to 3 for a walk that starts after them: two people invited by email, Aina joins by password in Chrome, Bilal with Google in the Windows app, and both sign in again later. */
+/** Steps 1 to 3 for a walk that starts after them: two people invited by email, Aina joins by password in Chrome, Boris with Google in the Windows app, and both sign in again later. */
 export async function twoMembers(h: Hour): Promise<{ a: Person; b: Person }> {
   const a = h.person("Aina", "aina", `aina@${DOMAIN}`, "aina horse battery staple 9");
-  const b = h.person("Bilal", "bilal", `bilal@${DOMAIN}`, "bilal horse battery staple 9");
+  const b = h.person("Boris", "boris", `boris@${DOMAIN}`, "boris horse battery staple 9");
   const [ca, cb] = [await invite(h, a.email), await invite(h, b.email)];
   await join(h, a, ca, { device: "web" });
   await join(h, b, cb, { device: "desktop", google: true });

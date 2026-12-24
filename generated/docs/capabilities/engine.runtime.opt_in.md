@@ -11,7 +11,7 @@ Let the Space continue my chats when my computer is off, by wrapping my runtime 
 | Grant level | edit |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

@@ -1,0 +1,2 @@
+- On the new screens, typing @ and a name now reaches that colleague, agent or your own Assistant, on computer and phone. An agent answers where it is already in the chat.
+- Your own Assistant now answers when you call it in a channel or project chat it was not in. In a channel it joins only the thread under your message; in a project chat it stays to listen.

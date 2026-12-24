@@ -1,0 +1,5 @@
+/* The television's own page. Everything about a slide comes from tv.css; here is only what a wall adds. */
+body{margin:0}
+.v2-tv .tvs header span{margin-left:auto;margin-right:3cqw}
+.v2-tv .cd{display:flex;gap:3cqw;margin:auto 0 1cqw}
+.v2-tv .cd b{font-size:17cqw;line-height:1;letter-spacing:.02em;font-weight:750}

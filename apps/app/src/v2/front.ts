@@ -1,0 +1,138 @@
+// Which screens an address opens. Vyre 2.0 is the front: the plain address, and every 1.0 address whose thing has a place in 2.0, is rewritten to /v2 before the app draws.
+// Everything else stays where it is, on its old page. `?old` on any address keeps this tab on the old screens until "Back to Vyre 2.0" (the lines in Settings and the walks that test old pages use it).
+import { parseHash, subjectOf } from "../shell/hash/hash.ts";
+import { parseOpenPath } from "../shell/reach/open-link.ts";
+import { FIND, placePath } from "./path.ts";
+
+export interface Address {
+  pathname: string;
+  search: string;
+  hash: string;
+}
+
+/** Old places and the 2.0 place each one is now. A place not named here has none yet. */
+export const PLACES: Readonly<Record<string, string>> = {
+  "": "",
+  home: "",
+  inbox: "",
+  chat: "",
+  files: "w/files",
+  records: "w/data",
+  mail: "w/mail",
+  automations: "w/autos",
+  agents: "w/team",
+  vault: "w/vault",
+  settings: "w/settings",
+  sites: "w/apps",
+  forms: "w/apps",
+};
+
+/** The 2.0 place of one thing, by its kind. Null when 2.0 cannot open that kind yet. */
+function placeOfThing(kind: string, id: string): string | null {
+  const at = encodeURIComponent(id);
+  switch (kind) {
+    case "thread":
+    case "chat":
+    case "message":
+      return `c/${at}`;
+    case "project":
+      return `p/${at}`;
+    case "file":
+      return `w/file/${at}`;
+    case "folder":
+      return `w/files/${at}`;
+    case "automation":
+      return `w/loop/${at}`;
+    case "agent":
+      return `w/team/${at}`;
+    // only the Space knows where these are: found.ts asks it once the person is signed in
+    case "record":
+    case "task":
+    case "channel":
+      return `${FIND}/${kind}/${at}`;
+    // a page of the app, as a mail of Vyre names it. The Console it names is where a Space is deleted, which starts in Settings
+    case "place":
+      return id === "console" ? "w/sys/general" : Object.hasOwn(PLACES, id) ? PLACES[id]! : "";
+    default:
+      return null;
+  }
+}
+
+/** Old pages that 2.0 has no place for. Opening one keeps the tab on the old screens while it moves about and reloads there. */
+const OLD_ONLY: ReadonlySet<string> = new Set(["console"]);
+
+/** 1.0 addresses with no page behind them (the old screens showed Chats): where the thing really is on the old screens. */
+const OLD_PAGE_OF: Readonly<Record<string, { path: string; hash: string }>> = {
+  calendar: { path: "/mail", hash: "" },
+  tasks: { path: "/chat", hash: "#screen=tasks.my-work" },
+};
+
+/** In the tab: "1" is asked for with ?old and holds until Back to Vyre 2.0; "page" holds only until the plain address, a link or 2.0 is opened. */
+const KEPT = "vyre.old";
+interface Tab {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+const tab = (): Tab | undefined => {
+  try {
+    return (globalThis as { sessionStorage?: Tab }).sessionStorage;
+  } catch {
+    // a browser that refuses storage keeps the old screens only while the address says so
+    return undefined;
+  }
+};
+
+/** This address, or this tab, asked for the old screens. */
+export function keepsOld(search: string): boolean {
+  if (!new URLSearchParams(search).has("old")) return tab()?.getItem(KEPT) === "1";
+  tab()?.setItem(KEPT, "1");
+  return true;
+}
+export const leaveOld = (): void => tab()?.removeItem(KEPT);
+
+/** To the front, in place of this address: Back never lands here again. */
+export function toFront(): void {
+  leaveOld();
+  (globalThis as { location?: { replace(u: string): void } }).location?.replace("/v2");
+}
+
+/** An old page is being shown where 2.0 has none. */
+function stayOld(): null {
+  tab()?.setItem(KEPT, "page");
+  return null;
+}
+
+/** The address to show instead, or null to leave this one as it is. */
+export function frontAddress({ pathname, search, hash }: Address): string | null {
+  const moved = OLD_PAGE_OF[pathname.replace(/^\/|\/+$/g, "")];
+  if (moved) {
+    if (!keepsOld(search)) stayOld();
+    return `${moved.path}${search}${moved.hash}`;
+  }
+  if (keepsOld(search)) return null;
+  const first = pathname.replace(/^\/|\/+$/g, "").split("/")[0]!;
+  if (tab()?.getItem(KEPT) === "page") {
+    if (first !== "" && first !== "open" && first !== "claim" && first !== "v2") return null;
+    leaveOld();
+  }
+  if (pathname.startsWith("/claim/")) return `/v2${pathname}${search}${hash}`;
+  const link = parseOpenPath(pathname);
+  if (link) {
+    const place = placeOfThing(link.kind, link.id);
+    return place === null ? stayOld() : `${placePath(place)}${search}`;
+  }
+  const whole = pathname.replace(/^\/|\/+$/g, "");
+  if (OLD_ONLY.has(whole)) return stayOld();
+  if (!Object.hasOwn(PLACES, whole)) return null;
+  const target = parseHash(hash);
+  const thing = subjectOf(target);
+  if (thing) {
+    const place = placeOfThing(thing.type, thing.id);
+    return place === null ? stayOld() : `${placePath(place)}${search}`;
+  }
+  // a screen or an argument with no thing in it names a page of the old screens
+  // box is a Space's own key, carried by the link a relay Space is first opened with: it names no page, and stays on the address
+  if (target.screen !== undefined || Object.keys(target.args).some((k) => k !== "box")) return stayOld();
+  return `${placePath(PLACES[whole]!)}${search}${"box" in target.args ? hash : ""}`;
+}

@@ -3,13 +3,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGateHook } from "../src/daemon/gate-hook.ts";
-import { HELD_FROM_AUTOMATION_CONTENT } from "../../lib/automation-content.ts";
+import { GIVES_ACCESS, HELD_FROM_AUTOMATION_CONTENT } from "../../lib/automation-content.ts";
 import type { CapabilityDef } from "../../packages/contracts/src/types.ts";
 
 const AUTO = "automation:aut_0123456789abcdef0123456789abcdef:webhook:usr_olivia";
 function hook(
   marks: Record<string, string>,
   made: Record<string, number> = { thr_new: 10, thr_help: 10, thr_new2: 10, thr_new3: 10 },
+  outside: readonly string[] = [],
 ) {
   const calls: Array<[string, unknown]> = [];
   const h = createGateHook({
@@ -20,6 +21,7 @@ function hook(
     unseal: () => new Uint8Array(),
     now: () => 0,
     hold: () => null,
+    holdsOutside: (ids) => ids.some((id) => outside.includes(id)),
     automationMarked: (ids) => {
       for (const id of ids) if (marks[id]?.startsWith("automation:")) return marks[id]!;
       return null;
@@ -46,43 +48,53 @@ test("every listed capability is held for an agent in an Automation-marked threa
   const { h } = hook({ thr_run: AUTO, thr_read: "automations.read_docs" });
   for (const name of HELD_FROM_AUTOMATION_CONTENT) {
     assert.equal(
-      await h.fromAutomationContent!(cap(name), agent("thr_run") as never),
+      await h.fromAutomationContent!(cap(name), agent("thr_run") as never, {}),
       true,
       `${name} held in the Run's thread`,
     );
     assert.equal(
-      await h.fromAutomationContent!(cap(name), agent("thr_child") as never),
+      await h.fromAutomationContent!(cap(name), agent("thr_child") as never, {}),
       true,
       `${name} held in a thread under it`,
     );
     assert.equal(
-      await h.fromAutomationContent!(cap(name), agent("thr_read") as never),
+      await h.fromAutomationContent!(cap(name), agent("thr_read") as never, {}),
       false,
       `${name}: a page-read mark is as in rc.25`,
     );
     assert.equal(
-      await h.fromAutomationContent!(cap(name), agent("thr_plain") as never),
+      await h.fromAutomationContent!(cap(name), agent("thr_plain") as never, {}),
       false,
       `${name}: an unmarked chat`,
     );
     assert.equal(
-      await h.fromAutomationContent!(cap(name), person("thr_run") as never),
+      await h.fromAutomationContent!(cap(name), person("thr_run") as never, {}),
       false,
       `${name}: a person's own call`,
     );
   }
   assert.equal(
-    await h.fromAutomationContent!(cap("webhooks.create"), agent() as never),
-    false,
-    "no thread: not held (recorded risk)",
+    await h.fromAutomationContent!(cap("webhooks.create"), agent() as never, {}),
+    true,
+    "no chat: what it read is unknown, so giving access is held",
   );
   assert.equal(
-    await h.fromAutomationContent!(cap("records.create"), agent("thr_run") as never),
+    await h.fromAutomationContent!(cap("automations.create"), agent() as never, {}),
+    false,
+    "no chat: keeping words is not access",
+  );
+  assert.equal(
+    await h.fromAutomationContent!(cap("members.invites.create"), { ...agent(), setupGrant: true } as never, {}),
+    false,
+    "the person's setup grant said yes ahead of time",
+  );
+  assert.equal(
+    await h.fromAutomationContent!(cap("records.create"), agent("thr_run") as never, {}),
     false,
     "a plain create is not listed",
   );
   assert.equal(
-    await h.fromAutomationContent!(cap("files.move"), agent("thr_run") as never),
+    await h.fromAutomationContent!(cap("files.move"), agent("thr_run") as never, {}),
     false,
     "moves are not listed (rc.27 risk)",
   );
@@ -156,4 +168,50 @@ test("a crew started in a marked Run is marked: engine.crew.start returns the cr
     calls.filter(([c]) => c === "gate.taint.mark").map(([, i]) => i),
     [{ threads: ["thr_crew"], source: AUTO }],
   );
+});
+
+test("every way of giving access is held for an agent in a chat that holds a stranger's words, or one under it; keeping words for later is not", async () => {
+  const { h } = hook({}, {}, ["thr_run"]);
+  const held = (name: string, seed: unknown) => h.fromAutomationContent!(cap(name), seed as never, {});
+  for (const name of GIVES_ACCESS) {
+    assert.equal(await held(name, agent("thr_run")), true, `${name} held`);
+    assert.equal(await held(name, agent("thr_child")), true, `${name} held in a thread under it`);
+    assert.equal(await held(name, agent("thr_plain")), false, `${name}: a clean chat`);
+    assert.equal(await held(name, person("thr_run")), false, `${name}: a person's own call`);
+  }
+  for (const name of HELD_FROM_AUTOMATION_CONTENT)
+    if (!GIVES_ACCESS.includes(name)) assert.equal(await held(name, agent("thr_run")), false, `${name}: not access`);
+});
+
+test("a copy is held only when it gives more people the words, in a chat that holds a stranger's words or with no chat", async () => {
+  let widens = true;
+  const h = createGateHook({
+    call: async () => ({}), unseal: () => new Uint8Array(), now: () => 0, hold: () => null,
+    holdsOutside: (ids) => ids.includes("thr_run"), evaluators: { "files.move_widens": () => widens },
+  });
+  const copy = (seed: unknown) => h.fromAutomationContent!(cap("files.copy"), seed as never, {});
+  assert.equal(await copy(agent("thr_run")), true, "marked");
+  assert.equal(await copy(agent()), true, "no chat");
+  assert.equal(await copy(agent("thr_plain")), false, "clean chat");
+  widens = false;
+  assert.equal(await copy(agent("thr_run")), false, "a copy nobody new can read");
+});
+
+test("a step an agent wrote gives access only after a yes when that agent's chat has read outside words, also when they came after the step; a person's step never asks", async () => {
+  const outside: string[] = [];
+  const { h } = hook({}, undefined, outside);
+  const step = (by: object) => ({
+    space: "spc_core",
+    principal: { kind: "person", id: "usr_olivia" },
+    step: { automationId: "aut_1", nodeId: "s", defHash: "h", ...by },
+  });
+  const held = (by: object, name = "files.share") => h.fromAutomationContent!(cap(name), step(by) as never, {});
+  const by = { agentId: "agt_desk", person: "usr_olivia", threadId: "thr_child" };
+  assert.equal(await held({ wrote: by }), false, "a clean chat");
+  outside.push("thr_run");
+  assert.equal(await held({ wrote: by }), true, "the chat above it read outside words since");
+  assert.equal(await held({ chosen: by }), true, "it filled the step in");
+  assert.equal(await held({ wrote: by }, "records.create"), false, "what gives nobody access goes on");
+  assert.equal(await held({ wrote: { agentId: "agt_desk", person: "usr_olivia" } }), true, "nobody knows what an agent with no chat has read");
+  assert.equal(await held({}), false, "a person's step, or one a person turned on");
 });

@@ -8,11 +8,12 @@ import {
   isMyTurn,
   isOpen,
   openIndex,
+  openTo,
   visibleTo,
   whoIs,
   whoOn,
 } from "../projections.ts";
-import type { Assignee, Task, TaskKind, TaskState, TasksCtx } from "../projections.ts";
+import type { Assignee, Task, TaskKind, TaskSource, TaskState, TasksCtx } from "../projections.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Raw = Record<string, unknown>;
@@ -82,6 +83,7 @@ function asTask(
     createdBy: String(r["created_by"]),
     ...(str(r["created_for"]) ? { createdFor: String(r["created_for"]) } : {}),
     ...(str(r["responsible"]) ? { responsible: String(r["responsible"]) } : {}),
+    ...(str(r["source_kind"]) ? { source: { kind: String(r["source_kind"]), ...(str(r["source_id"]) ? { id: String(r["source_id"]) } : {}) } as TaskSource } : {}),
     ...(str(r["thread_id"]) ? { threadId: String(r["thread_id"]) } : {}),
     ...(str(r["worker_thread"]) ? { workerThread: String(r["worker_thread"]) } : {}),
     createdAt: Number(r["created_at"]),
@@ -181,7 +183,8 @@ export async function index(ctx: TasksCtx, input: In): Promise<unknown> {
     if (snoozedOnly && !(open && num(r["snoozed_until"]) !== undefined && Number(r["snoozed_until"]) > clock)) continue;
     if (scope === "given" && (assigned.id === who.id || (wr.id !== who.id && String(r["created_by"]) !== wr.id)))
       continue;
-    if (!direct && !me(String(r["created_by"])) && !followers.some(me) && t !== null && !visibleTo(ctx, t)) continue;
+    const part = direct || me(String(r["created_by"])) || followers.some(me);
+    if (part ? !openTo(ctx, t0, wr) : !visibleTo(ctx, t0)) continue;
     if (!open) {
       if (Number(r["updated_at"]) >= clock - WEEK && state === "done") doneThisWeek += 1;
       if (!wantDone || done >= MAX_DONE) continue;

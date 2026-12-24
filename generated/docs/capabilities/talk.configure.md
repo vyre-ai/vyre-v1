@@ -11,7 +11,7 @@ Change a person's Talk: on or off, provider, language, model. An agent may do th
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when talk.reroutes(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

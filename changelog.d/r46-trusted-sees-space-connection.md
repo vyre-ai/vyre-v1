@@ -1,1 +1,1 @@
-- Google Workspace connections are marked working again: the server's own calls can see a Space connection (they were refused about every 16 s on MLA, #937).
+- Google Workspace connections are marked working again: the server's own calls can see a Space connection (they were refused about every 16 s on Larkin, #937).

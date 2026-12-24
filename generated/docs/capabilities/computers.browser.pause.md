@@ -54,7 +54,7 @@ type Out = {
       };
     };
     paired: boolean;
-    access: "owner" | "admin" | "viewer";
+    access: "owner" | "viewer";
   };
 };
 ```

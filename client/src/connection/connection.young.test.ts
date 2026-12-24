@@ -1,4 +1,4 @@
-// A link that opens, answers hello and is then cut about nine seconds later, again and again (Meier, 1 Dec 2026: a web device redialed every two seconds for as long as the page was open): the first death is an
+// A link that opens, answers hello and is then cut about nine seconds later, again and again (Larkin, 1 Dec 2026: a web device redialed every two seconds for as long as the page was open): the first death is an
 // ordinary drop, the next ones wait longer each time (the page asks 2 s as its first wait), the app is told when it has happened three times, and a link that holds starts the waits over. And the hello's time
 // limit is the socket's, not the dial's: a slow ticket fetch is not "no answer", and a socket that is busy sending frames is not silent.
 import test from "node:test";
@@ -239,4 +239,20 @@ test("a link that was carrying events or change ticks, or that another page of t
     assert.deepEqual(told, [], `${how}: never called flapping`);
     conn.stop();
   }
+});
+
+test("a tab the server turned off because too many are open waits before it tries again, so tabs do not throw each other off without end", async () => {
+  const srv = fakeServer();
+  const sched = manualScheduler(1_000_000);
+  const { api } = cursor();
+  const conn = createConnection({ space: "sp", endpoints: [endpoint("relay", "wss://relay")], dial: srv.dial, scheduler: sched, hello, cursor: api, apply: () => undefined });
+  conn.start();
+  await settle();
+  srv.sockets[0]!.link.server.close("too many open tabs");
+  await settle();
+  await elapse(sched, 25_000, 1000);
+  assert.equal(srv.sockets.length, 1, "not yet");
+  await elapse(sched, 10_000, 1000);
+  assert.equal(srv.sockets.length, 2, "then it tries again");
+  conn.stop();
 });

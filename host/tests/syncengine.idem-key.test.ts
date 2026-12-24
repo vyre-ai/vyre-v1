@@ -1,4 +1,4 @@
-// 26 Nov 2026 (Meier, rc.42): dv_questionnaire and dv_fin_category failed every hour with "That key was already used with different input."
+// 26 Nov 2026 (Larkin, rc.42): lk_questionnaire and lk_fin_category failed every hour with "That key was already used with different input."
 // A pass's list call carries the pass's own token and nonce in its input; the key left them out, so a second pass over the same list made the same key over a changed input.
 import test from "node:test";
 import assert from "node:assert/strict";

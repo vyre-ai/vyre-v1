@@ -10,6 +10,7 @@ import { ask, makeAgent, connectClaude, unlockVault, until } from "./support/mai
 import type { MailWorld, Person } from "./support/mail-world.ts";
 import { bootScreens, browserOrSkip, open, seat, shoot } from "./support/mail-browser.ts";
 import { standIn } from "./memory-live-kit.ts";
+import { mailArrives } from "./mail-arrives-kit.ts";
 
 const OUT = "shots-evidence/work-flows";
 
@@ -38,19 +39,21 @@ async function strangerWrites(
     });
     attachments.push({ name: a.name, mime: "text/plain", size: bytes.length, blobId: slot.blobId as string });
   }
-  const landed = await who.ok("mail.ingest", {
-    source: "imap",
-    mailboxId: box.id,
-    providerId: `p-${o.subject}`,
-    rfcMessageId: `<${o.subject.replace(/\W/g, "")}@fox.test>`,
-    direction: "in",
-    from: { address: "dana@fox.test", name: "Dana Fox" },
-    to: [{ address: "hello@acme.test" }],
-    subject: o.subject,
-    text: o.text,
-    receivedAt: w.clock.t,
-    ...(attachments.length ? { attachments } : {}),
-  });
+  const landed = await mailArrives(w.d, () =>
+    who.ok("mail.ingest", {
+      source: "imap",
+      mailboxId: box.id,
+      providerId: `p-${o.subject}`,
+      rfcMessageId: `<${o.subject.replace(/\W/g, "")}@fox.test>`,
+      direction: "in",
+      from: { address: "dana@fox.test", name: "Dana Fox" },
+      to: [{ address: "hello@acme.test" }],
+      subject: o.subject,
+      text: o.text,
+      receivedAt: w.clock.t,
+      ...(attachments.length ? { attachments } : {}),
+    }),
+  );
   await w.d.hooks?.pump?.();
   assert.ok(landed.conversationId, "the message opened a conversation");
   return { conversationId: landed.conversationId as string, mailboxId: box.id };

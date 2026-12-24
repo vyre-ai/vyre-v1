@@ -33,6 +33,12 @@ export const sharedWithEveryone = (s: SharesOut): boolean =>
     (x) => x.through === "direct" && x.grant.subject.kind === "group" && x.grant.subject.id === "grp_everyone",
   );
 
+/** What a refused share says: opening an agent to everyone is an admin's, and the person reads that instead of a plain failure. */
+export const shareRefusal = (subjectId: string, e: unknown): string =>
+  subjectId === "grp_everyone" && (e as { code?: unknown } | null)?.code === "permission.role_lacks_permission"
+    ? "Only an admin can share with everyone. Share it with the people who need it."
+    : "Could not change access.";
+
 export interface AgentSharing {
   directory: ConfigDirectory;
   meName: string;
@@ -115,8 +121,8 @@ export function AgentShareSheet({
         }}
         directory={sheetDirectory(sharing.directory)}
         onShare={(i: ShareInput, opts) => {
-          void Promise.resolve(call("access.share", withNotify(i, opts))).then(reload, () =>
-            say("Could not change access."),
+          void Promise.resolve(call("access.share", withNotify(i, opts))).then(reload, (e: unknown) =>
+            say(shareRefusal(i.subject.id, e)),
           );
         }}
         onUnshare={(i: UnshareInput) => {

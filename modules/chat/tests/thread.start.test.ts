@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
 import { lastMessages, threadBy, threadOut } from "../projections.ts";
-import { isDirect } from "../handlers/post.ts";
+import { isDirect } from "../handlers/may-read.ts";
 import {
   DANA,
   DRAFTER,

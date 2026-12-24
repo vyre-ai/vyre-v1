@@ -14,6 +14,7 @@ Area: ai. Risk: medium. Applies to: space.
 
 ## Capabilities that need it
 
+- engine.checkpoint.set
 - engine.spend.caps.set
 - engine.spend.pause_all
 - engine.spend.raise

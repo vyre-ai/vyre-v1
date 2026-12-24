@@ -4,8 +4,9 @@ import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 import type { Handler } from "../../host/src/invoke.ts";
 import { handlers as table } from "./handlers/index.ts";
 import { grantOnProject } from "./handlers/project.ts";
-import { backfill, onFolderUnfollowed, onRecordEvent, sweepNeeded } from "./handlers/folders.ts";
+import { backfill, onFolderUnfollowed, onProjectDeleted, onRecordEvent, sweepNeeded } from "./handlers/folders.ts";
 import { itemOf, offer } from "./handlers/attach.ts";
+import { projectBy, projectRow, shownFields } from "./projections.ts";
 import type { Ctx } from "../../packages/contracts/src/ctx.ts";
 
 export const handlers: Record<string, Handler> = table as unknown as Record<string, Handler>;
@@ -40,11 +41,18 @@ export const consumers = {
       await onFolderUnfollowed(ctx as never, event.payload, (event as { id?: string }).id);
     },
   },
-  /** Every project record has its folder in Files > Projects: made with the record, renamed and trashed with it (handlers/folders.ts). */
+  /** Every project record has its folder in Files > Projects: made with the record, renamed and brought back with it (handlers/folders.ts). */
   "projects.record_folder": {
-    on: ["record.created", "record.updated", "record.deleted", "record.restored"],
+    on: ["record.created", "record.updated", "record.restored"],
     async run(ctx: Ctx, event: { name: string; payload: Record<string, unknown>; actor?: string }): Promise<void> {
       await onRecordEvent(ctx as never, event);
+    },
+  },
+  /** A project a person deleted takes its own folder to the Trash, without a second question. Apart from the one above, because only this one may (host/src/daemon/gate-nesting.ts). */
+  "projects.deleted_folder": {
+    on: ["record.deleted"],
+    async run(ctx: Ctx, event: { name: string; payload: Record<string, unknown>; actor?: string }): Promise<void> {
+      await onProjectDeleted(ctx as never, event);
     },
   },
 };
@@ -86,12 +94,29 @@ export const hostCalls = {
     if (i.dry !== true) tryRun(ctx.db, `DELETE FROM projects_member WHERE principal = ?`, i.agentId);
     return { named };
   },
-  "projects.owned_by": (ctx: Ctx, i: { person: string }) => {
+  "projects.owned_by": async (ctx: Ctx, i: { person: string }) => {
     const p = leads(ctx, i.person);
+    // the name as the one looking may read it; the host leaves out a project they can not open (host/src/seams/owned-names.ts)
+    const named = async (projectId: string): Promise<string> => {
+      const project = projectBy(ctx.db as never, projectId);
+      if (!project) return projectId;
+      try {
+        return projectRow(ctx as never, project, await shownFields(ctx as never, project), []).title || projectId;
+      } catch (e) {
+        // it still counts: a project must not drop out of the list because its name could not be read
+        ctx.log.warn("the name of a project somebody leads could not be read", {
+          projectId,
+          code: (e as { error?: { code?: string } } | null)?.error?.code ?? "internal.unexpected",
+        });
+        return projectId;
+      }
+    };
     return {
       projects: {
         count: p.length,
-        sample: p.slice(0, 5).map((x) => ({ type: "project", id: x.projectId, title: x.projectId })),
+        sample: await Promise.all(
+          p.slice(0, 5).map(async (x) => ({ type: "project", id: x.projectId, title: await named(x.projectId) })),
+        ),
         ids: p.slice(0, 500).map((x) => x.projectId),
       },
     };

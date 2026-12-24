@@ -18,7 +18,7 @@ const card = async (h: Harness): Promise<{ items: { task: { id: string }; why: s
 function deps(
   reply: (prompt: string) => string,
   calls: string[] = [],
-  o: { readable?: boolean; ready?: boolean; reads?: string[] } = {},
+  o: { readable?: boolean; ready?: boolean; reads?: string[]; asked?: (readonly string[])[] } = {},
 ): LookDeps & { calls: string[] } {
   return {
     calls,
@@ -28,8 +28,9 @@ function deps(
     async readable() {
       return o.readable !== false;
     },
-    async ask(_s, prompt) {
+    async ask(_s, prompt, chats) {
       calls.push(prompt);
+      o.asked?.push(chats);
       return { text: reply(prompt), model: "stand-in-mini", tokensIn: 120, tokensOut: 40 };
     },
     async recent(thread) {
@@ -58,16 +59,21 @@ test("ask goes on the card with a short why; done needs the real quoted message;
   const b = await mk(h, "Plan the offsite");
   const c = await mk(h, "Send the invoice", { source: { kind: "chat", id: "thr_1" } });
   h.advance(8 * DAY);
-  const d = deps(() =>
-    JSON.stringify([
-      { id: a, say: "done", message: "msg_1", quote: "Payment received, $171.56" },
-      { id: b, say: "ask" },
-      { id: c, say: "done", message: "msg_1", quote: "The invoice is sent and paid" },
-    ]),
+  const asked: (readonly string[])[] = [];
+  const d = deps(
+    () =>
+      JSON.stringify([
+        { id: a, say: "done", message: "msg_1", quote: "Payment received, $171.56" },
+        { id: b, say: "ask" },
+        { id: c, say: "done", message: "msg_1", quote: "The invoice is sent and paid" },
+      ]),
+    [],
+    { asked },
   );
   h.callee("threads.get", () => ({ thread: { kind: "chat", members: [{ kind: "person", id: alice.id }] } }));
   const r = await lookOnce(ctxOf(h), d);
   assert.deepEqual(r, { ran: true, asked: 1, done: 1, rejected: 1 });
+  assert.deepEqual(asked, [["thr_1"]], "the model request names the chats it read, for the label rule");
   const items = (await card(h)).items;
   assert.deepEqual(items.map((i) => i.task.id).sort(), [a, b].sort());
   assert.ok(
@@ -289,4 +295,49 @@ test("the quote reaches only a reader who can read that chat right now; anyone e
     { threadId: "thr_1" },
     "a chat that no longer opens for the reader shows no quote",
   );
+});
+
+test("a chat the Space's AI rule keeps from the company costs only its own task the look", async () => {
+  const h = harness();
+  const secret = await mk(h, "Pay the hosting invoice", { source: { kind: "chat", id: "thr_1" } });
+  const plain = await mk(h, "Plan the offsite", { source: { kind: "chat", id: "thr_2" } });
+  h.advance(8 * DAY);
+  h.callee("threads.get", () => ({ thread: { kind: "chat", members: [{ kind: "person", id: alice.id }] } }));
+  const asked: (readonly string[])[] = [];
+  const d = deps(() => JSON.stringify([{ id: plain, say: "ask" }]));
+  const answer = d.ask.bind(d);
+  d.ask = async (system, prompt, chats) => {
+    asked.push(chats);
+    if (chats.includes("thr_1"))
+      throw Object.assign(new Error("kept from this company"), {
+        code: "permission.provider_label",
+        details: { chats: ["thr_1"] },
+      });
+    return answer(system, prompt, chats);
+  };
+  const r = await lookOnce(ctxOf(h), d);
+  assert.deepEqual([r.ran, r.asked], [true, 1], "the other task still got its look");
+  assert.equal(asked.length, 2);
+  assert.deepEqual(asked[1], [], "nothing from the refused chat is named the second time");
+  assert.ok(!d.calls[0]!.includes(secret), "the refused task is not in what was sent");
+  assert.ok(!d.calls[0]!.includes("Payment received"), "nor are its chat's words");
+});
+
+test("when every task in a batch belongs to a refused chat, the next pass takes other tasks", async () => {
+  const h = harness();
+  for (let i = 0; i < LOOK_MAX; i++) await mk(h, "Invoice " + i, { source: { kind: "chat", id: "thr_1" } });
+  h.advance(DAY);
+  const plain = await mk(h, "Plan the offsite", { source: { kind: "chat", id: "thr_2" } });
+  h.advance(8 * DAY);
+  h.callee("threads.get", () => ({ thread: { kind: "chat", members: [{ kind: "person", id: alice.id }] } }));
+  const d = deps(() => JSON.stringify([{ id: plain, say: "ask" }]));
+  const answer = d.ask.bind(d);
+  d.ask = async (system, prompt, chats) => {
+    if (chats.includes("thr_1"))
+      throw Object.assign(new Error("kept from this company"), { code: "permission.provider_label", details: { chats: ["thr_1"] } });
+    return answer(system, prompt, chats);
+  };
+  assert.equal((await lookOnce(ctxOf(h), d)).ran, false, "nothing could be sent the first time");
+  const next = await lookOnce(ctxOf(h), d);
+  assert.deepEqual([next.ran, next.asked], [true, 1], "the ordinary task gets its look");
 });

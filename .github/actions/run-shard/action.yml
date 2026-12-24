@@ -18,6 +18,28 @@ runs:
       shell: bash
       run: bash scripts/ci-iolock.sh exclusive
     - uses: ./.github/actions/deps
+    # GitHub-hosted runners have no Playwright browser, and their image sets CHROME_BIN to Google Chrome, which no longer loads an extension from a folder.
+    - if: runner.environment == 'github-hosted'
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+    - name: Chromium of playwright-core, full and headless, and CHROME_BIN pointing at it
+      if: runner.environment == 'github-hosted'
+      shell: bash
+      run: |
+        npx playwright-core install chromium
+        CHROME_BIN="$(node -e 'import("playwright-core").then((p) => console.log((p.chromium ?? p.default.chromium).executablePath()))')"
+        test -x "$CHROME_BIN"
+        echo "CHROME_BIN=$CHROME_BIN" >> "$GITHUB_ENV"
+    - name: The released tag a test unpacks with git archive (the checkout has no tags)
+      if: runner.environment == 'github-hosted' && (contains(inputs.files, 'test/automations.rc28.live') || contains(inputs.files, 'test/terminal.asker.heavy'))
+      shell: bash
+      run: git fetch --no-tags --depth=1 origin +refs/tags/v1.0.0-rc.28:refs/tags/v1.0.0-rc.28
+    - name: TypeScript of tools/gen, which the sent-declared tests read the screens with (no lockfile holds it)
+      if: contains(inputs.files, 'sent-declared')
+      shell: bash
+      run: "[ -d tools/gen/node_modules/typescript ] || (cd tools/gen && npm install --no-package-lock --no-audit --no-fund --loglevel=error)"
     - name: Bubblewrap can start on this runner (slow files run a CLI engine inside it; where Ubuntu 24.04 restricts unprivileged user namespaces a turn ends at once with no words)
       if: inputs.slow == 'true'
       shell: bash

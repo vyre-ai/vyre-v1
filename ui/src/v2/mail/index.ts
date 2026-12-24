@@ -1,0 +1,81 @@
+// The Mail surface: Waiting, Mail, Texts and Today, worked by an agent. Ported from prototypes/next-mail (VyreMail).
+// mount draws what model.ts says, and turns presses and typing into calls on it. No state outside the closure (surface rule 3).
+import type { Surface, SurfaceCtx } from "../surface.ts";
+import { createModel } from "./model.ts";
+
+export type { Queries } from "./queries.ts";
+
+export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
+  const ac = new AbortController();
+  const sig = { signal: ac.signal };
+  let theme: "light" | "dark" = ctx.theme === "dark" ? "dark" : "light";
+  let dead = false;
+  let live = ctx;
+
+  el.textContent = "";
+  const root = document.createElement("div");
+  root.className = "v2 v2-mail";
+  root.dataset["theme"] = theme;
+  el.appendChild(root);
+
+  const model = createModel(
+    {
+      data: ctx.data,
+      onAction: (a) => live.onAction(a),
+      onOpen: (t) => live.onOpen(t),
+      now: () => live.now(), later: (fn, ms) => { live.later(ms, fn); }, changed: () => { if (!dead) render(); },
+    },
+    { view: ctx.view, start: ctx.start, theme },
+  );
+
+  function render(): void {
+    const old = root.querySelector(".sc") as HTMLElement | null;
+    const top = model.state.noscroll ? 0 : old ? old.scrollTop : 0;
+    model.state.noscroll = false;
+    root.innerHTML = model.html(); // standard-ok: model.html wraps every value from data in esc(), tested in the hostile-input tests
+    const nsc = root.querySelector(".sc") as HTMLElement | null;
+    if (nsc) nsc.scrollTop = top;
+    const af = root.querySelector("[data-focus]") as HTMLElement | null;
+    if (af) { af.focus({ preventScroll: true }); af.removeAttribute("data-focus"); }
+    const rv = model.state.reveal;
+    if (rv && nsc) {
+      model.state.reveal = null;
+      const o = root.querySelector(rv) as HTMLElement | null;
+      if (o) { const fit = o.offsetTop + o.offsetHeight + 24 - nsc.clientHeight; nsc.scrollTop = Math.max(0, Math.min(fit, o.offsetTop - 20)); }
+    }
+    const f = (globalThis as { VyFaces?: { scan?: (r: HTMLElement) => void } }).VyFaces;
+    if (f && f.scan) f.scan(root);
+  }
+
+  root.addEventListener("input", (e) => {
+    const t = e.target as HTMLElement & { value?: string };
+    const v = t.value ?? "";
+    if (t.dataset["draft"]) model.type("draft", t.dataset["draft"], v);
+    else if (t.dataset["cdraft"]) model.type("cdraft", "", v);
+  }, sig);
+
+  const pressOf = (b: HTMLElement): void => { void model.press(b.dataset["a"] ?? "", { ...b.dataset } as Record<string, string>); };
+  root.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest("[data-a]") as HTMLElement | null;
+    if (b && root.contains(b)) pressOf(b);
+  }, sig);
+  // a word you can press is a span with role=button: Enter and Space press it, as on a button
+  root.addEventListener("keydown", (e) => {
+    const t = e.target as HTMLElement;
+    if ((e.key === "Enter" || e.key === " ") && t.getAttribute && t.getAttribute("role") === "button" && t.dataset["a"]) { e.preventDefault(); pressOf(t); }
+  }, sig);
+
+  render();
+  void model.ready.then(() => { if (!dead) render(); });
+
+  return {
+    update(next) {
+      live = { ...live, ...next };
+      if (next.theme && next.theme !== theme) { theme = next.theme === "dark" ? "dark" : "light"; root.dataset["theme"] = theme; model.setTheme(theme); }
+      if (next.view !== undefined) model.setView(next.view);
+    },
+    say: (text) => model.say(text),
+    hint: () => model.hint(),
+    unmount() { dead = true; ac.abort(); el.textContent = ""; },
+  };
+}

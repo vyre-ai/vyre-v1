@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { bootTolerant, expectStatus, short, Trail } from "./02-space.ts";
 import { signatureOf } from "../../modules/twilio/handlers/hooks.ts";
 import { setDefaultDns } from "../../modules/mail/handlers/extra/dns.ts";
+import { mailArrives } from "../../test/mail-arrives-kit.ts";
 import type { Gap } from "./02-space.ts";
 import type { Observed } from "../harness/index.ts";
 import type { FetchFn } from "../../host/src/platform/probes.ts";
@@ -165,6 +166,15 @@ async function until<T>(
   }
 }
 
+/** Yes to a held send the way a person gives it: open the task, read what will go out, and allow exactly that. */
+async function approveRead(s: Awaited<ReturnType<typeof bootTolerant>>, who: string, taskId: string): Promise<void> {
+  const { task } = expectStatus(await s.call("tasks.get", who, { taskId }), 200, "tasks.get") as {
+    task: { digest?: string };
+  };
+  assert.ok(task.digest, `the task shows what it allows: ${short(task)}`);
+  expectStatus(await s.call("tasks.act", who, { taskId, action: "approve", digest: task.digest }), 200, "tasks.act");
+}
+
 export async function runLead(live: readonly string[]): Promise<{ events: Observed[]; trail: Trail; net: Net }> {
   const trail = new Trail();
   const net: Net = { requests: [], emails: [] };
@@ -318,11 +328,7 @@ export async function runLead(live: readonly string[]): Promise<{ events: Observ
     await trail.step(
       "a person approves and the Automation mails the lead",
       async () => {
-        expectStatus(
-          await s.call("tasks.act", admin, { taskId: started!.taskId, action: "approve" }),
-          200,
-          "tasks.act",
-        );
+        await approveRead(s, admin, started!.taskId);
         await until(
           "the run to finish after approval",
           async () => {
@@ -367,8 +373,9 @@ export async function runLead(live: readonly string[]): Promise<{ events: Observ
           (m) => m.direction === "out",
         );
         assert.ok(first?.id, `the Automation's email is in the mailbox: ${short(sent)}`);
+        const arrives: typeof s.call = (...said) => mailArrives(s.d, () => s.call(...said));
         const out = expectStatus(
-          await s.call("mail.ingest", admin, {
+          await arrives("mail.ingest", admin, {
             source: "resend",
             mailboxId: mailbox!,
             providerId: "re_reply_1",
@@ -448,7 +455,7 @@ export async function runLead(live: readonly string[]): Promise<{ events: Observ
           },
           s.d,
         );
-        expectStatus(await s.call("tasks.act", admin, { taskId: hold.taskId, action: "approve" }), 200, "tasks.act");
+        await approveRead(s, admin, hold.taskId!);
         await until(
           "the second run to end",
           async () => {

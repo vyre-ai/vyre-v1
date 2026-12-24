@@ -55,7 +55,7 @@ test("withdraw closes the card and says so, once; an answered question cannot be
   const threadId = (await start(hn.ctx, { kind: "chat", agentIds: [INTAKE] })).thread["threadId"] as string;
   const q = await questionAsk(hn.agent(), { threadId, prompt: "Which firm should I file this for?", mode: "free" });
   assert.deepEqual(contractErrors("chat.question.withdraw", "in", { threadId, blockId: q.blockId }), []);
-  const out = await questionWithdraw(hn.agent(), { threadId, blockId: q.blockId });
+  const out = await questionWithdraw(hn.agent(), { threadId, blockId: q.blockId! });
   assert.deepEqual(contractErrors("chat.question.withdraw", "out", out), []);
   assert.equal(out.withdrawn, true);
   assert.equal(hn.rows("SELECT state FROM chat_block WHERE id = ?", q.blockId)[0]!["state"], "done");
@@ -63,11 +63,11 @@ test("withdraw closes the card and says so, once; an answered question cannot be
     hn.named("block.withdrawn").some((e) => e.payload["blockId"] === q.blockId),
     "the task is closed behind it by the tasks module",
   );
-  assert.deepEqual(await questionWithdraw(hn.agent(), { threadId, blockId: q.blockId }), { withdrawn: false }, "once");
+  assert.deepEqual(await questionWithdraw(hn.agent(), { threadId, blockId: q.blockId! }), { withdrawn: false }, "once");
   const q2 = await questionAsk(hn.agent(), { threadId, prompt: "Which firm should I file this for?", mode: "free" });
-  await answerBlock(hn.ctx, { threadId, blockId: q2.blockId, answer: "Northwind" });
+  await answerBlock(hn.ctx, { threadId, blockId: q2.blockId!, answer: "Northwind" });
   assert.deepEqual(
-    await questionWithdraw(hn.agent(), { threadId, blockId: q2.blockId }),
+    await questionWithdraw(hn.agent(), { threadId, blockId: q2.blockId! }),
     { withdrawn: false },
     "an answered question stays answered",
   );

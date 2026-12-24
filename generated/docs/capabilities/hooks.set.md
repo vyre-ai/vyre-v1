@@ -11,7 +11,7 @@ Add or change a hook that runs at an event (before a tool, before anything leave
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when hooks.agent_scope_held(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |
@@ -71,6 +71,7 @@ type Out = {
         what: string;
         by: string;
         createdAt: number;
+        review?: "check" | "off";
       }>;
     canChange: boolean;
     endedAt?: number;
@@ -120,6 +121,7 @@ type Out = {
           "by": "example",
           "createdAt": 1760000000000,
           "id": "alw_a1b2c3",
+          "review": "check",
           "what": "example"
         }
       ],

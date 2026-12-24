@@ -1,7 +1,7 @@
 // Records views, part A: the pure part of Board, Gallery and List. The lanes of a board and the query each lane asks for, the patch a drop writes, the fields a card shows, the grid a gallery
 // lays out and the cover it draws, the note under a list row. No React and no clock; every rule here is tested without a renderer.
 import type { CapMap } from "../../../../../../generated/types.ts";
-import { filterOf, hasOptions, hueOf, optionsOf } from "../table/model.ts";
+import { filterOf, hasOptions, hueOf, optionsOf, isInnerId } from "../table/model.ts";
 import type { Clause, FieldDef, RecordRow, TableViewState, TypeDef } from "../table/model.ts";
 import type { ViewRow } from "../sidebar/model.ts";
 
@@ -246,7 +246,7 @@ export function cardFields(
       .filter((f): f is FieldDef => f !== undefined && f.key !== def.titleField && f.key !== skip)
       .slice(0, 6);
   const ok = def.fields.filter(
-    (f) => f.key !== def.titleField && f.key !== skip && !hidden.includes(f.key) && RANK[f.type] !== undefined,
+    (f) => f.key !== def.titleField && f.key !== skip && !hidden.includes(f.key) && RANK[f.type] !== undefined && !isInnerId(f),
   );
   return ok
     .map((f, i) => ({ f, i }))

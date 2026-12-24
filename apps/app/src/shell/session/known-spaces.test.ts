@@ -27,10 +27,10 @@ const session = (over: Partial<StoredSession> = {}): StoredSession => ({
   baseUrl: "https://northwind.example",
   token: "vds_fixture",
   def: { ...team, spaceId: "spc_north", name: "Northwind" },
-  personId: "per_imran",
+  personId: "per_ilian",
   marker: "ab12",
-  username: "imran",
-  displayName: "Imran Ibarra",
+  username: "ilian",
+  displayName: "Ilian Ibarra",
   ...over,
 });
 
@@ -41,13 +41,13 @@ test("a Space that was signed in to is remembered with the person's name, and st
   rememberSession(s, store, 1000);
   assert.deepEqual(
     yourSpaces(store).map((r) => [r.name, r.person, r.state]),
-    [["Northwind", "Imran Ibarra", "in"]],
+    [["Northwind", "Ilian Ibarra", "in"]],
   );
   clearStored(store, s.baseUrl);
   const after = yourSpaces(store);
   assert.deepEqual(
     after.map((r) => [r.name, r.person, r.username, r.state, r.address]),
-    [["Northwind", "Imran Ibarra", "imran", "out", "https://northwind.example"]],
+    [["Northwind", "Ilian Ibarra", "ilian", "out", "https://northwind.example"]],
     "signing out keeps the row: one press goes to its sign-in",
   );
   assert.equal(JSON.stringify(store.dump()).includes("vds_fixture"), false, "a remembered Space never holds a token");
@@ -114,7 +114,7 @@ test("a saved sign-in whose Space moved to the relay keeps its sign-in and opens
   rememberBrowserSpace({ address: "https://northwind.vyre.run", name: "Northwind" }, store, 200);
   const [row] = yourSpaces(store);
   assert.equal(row?.state, "browser");
-  assert.equal(row?.person, "Imran Ibarra", "the row still knows whose it is");
+  assert.equal(row?.person, "Ilian Ibarra", "the row still knows whose it is");
   assert.ok(row?.session, "the saved sign-in is not deleted");
 });
 
@@ -146,7 +146,7 @@ test("two tabs share one store: signing out in one makes the row sign-in-with-us
   assert.equal(tabA()[0]!.state, "in");
   clearStored(store, s.baseUrl); // tab B signs out, or the Space revoked this device and the gate cleared the session
   const row = tabA()[0]!;
-  assert.deepEqual([row.state, row.username, row.session], ["out", "imran", null]);
+  assert.deepEqual([row.state, row.username, row.session], ["out", "ilian", null]);
   assert.equal(tabB()[0]!.state, "out");
   for (const k of Object.keys(store.dump())) store.removeItem(k); // storage cleared
   assert.deepEqual(yourSpaces(store), []);
@@ -183,32 +183,32 @@ test("the other saved sign-ins of one Space id are found, and never deleted", ()
 
 test("a Space opened in the browser under one of the addresses the signed-in Space listed is one row; the same name at an unlisted address stays its own", () => {
   const store = memory();
-  rememberBrowserSpace({ address: "https://meier.vyre.run", name: "Meier" }, store, 400);
-  rememberBrowserSpace({ address: "https://other.vyre.run", name: "Meier" }, store, 500);
-  const s = session({ baseUrl: "https://vyre.meierfirm.com", def: { ...team, spaceId: "spc_meier", name: "Meier" } });
+  rememberBrowserSpace({ address: "https://larkin.vyre.run", name: "Larkin" }, store, 400);
+  rememberBrowserSpace({ address: "https://other.vyre.run", name: "Larkin" }, store, 500);
+  const s = session({ baseUrl: "https://vyre.larkin.example.com", def: { ...team, spaceId: "spc_larkin", name: "Larkin" } });
   writeStored(s, store);
-  rememberSession(s, store, 900, ["https://vyre.meierfirm.com", "https://meier.vyre.run"]);
+  rememberSession(s, store, 900, ["https://vyre.larkin.example.com", "https://larkin.vyre.run"]);
   assert.deepEqual(
     yourSpaces(store)
       .map((r) => [r.name, r.state, r.address, r.spaceId ?? null])
       .sort(),
     [
-      ["Meier", "browser", "https://other.vyre.run", null],
-      ["Meier", "in", "https://vyre.meierfirm.com", "spc_meier"],
+      ["Larkin", "browser", "https://other.vyre.run", null],
+      ["Larkin", "in", "https://vyre.larkin.example.com", "spc_larkin"],
     ],
   );
-  assert.deepEqual(readKnown(store).find((k) => k.spaceId === "spc_meier")?.addresses, ["https://meier.vyre.run"]);
+  assert.deepEqual(readKnown(store).find((k) => k.spaceId === "spc_larkin")?.addresses, ["https://larkin.vyre.run"]);
   // opening the relay name in the browser again does not bring the second row back
-  rememberBrowserSpace({ address: "https://meier.vyre.run", name: "Meier" }, store, 1000);
-  assert.equal(yourSpaces(store).filter((r) => r.address === "https://meier.vyre.run").length, 0);
+  rememberBrowserSpace({ address: "https://larkin.vyre.run", name: "Larkin" }, store, 1000);
+  assert.equal(yourSpaces(store).filter((r) => r.address === "https://larkin.vyre.run").length, 0);
 });
 
 test("without a list from the signed-in Space nothing is merged, and a malformed list is ignored", () => {
   const store = memory();
-  rememberBrowserSpace({ address: "https://meier.vyre.run", name: "Meier" }, store, 400);
-  const s = session({ baseUrl: "https://vyre.meierfirm.com", def: { ...team, spaceId: "spc_meier", name: "Meier" } });
+  rememberBrowserSpace({ address: "https://larkin.vyre.run", name: "Larkin" }, store, 400);
+  const s = session({ baseUrl: "https://vyre.larkin.example.com", def: { ...team, spaceId: "spc_larkin", name: "Larkin" } });
   writeStored(s, store);
   rememberSession(s, store, 900);
-  rememberSession(s, store, 901, ["not a url", "http://meier.vyre.run", "javascript:1"]);
+  rememberSession(s, store, 901, ["not a url", "http://larkin.vyre.run", "javascript:1"]);
   assert.equal(yourSpaces(store).length, 2);
 });

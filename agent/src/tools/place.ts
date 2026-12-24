@@ -1,4 +1,4 @@
-// Where a model's first file or folder goes (16 Nov 2026, finding F93: an Assistant asked to "put this table in a file in my files" was refused three times before a save went through). A model writes
+// Where a new file or folder goes: the chat's folder (agent/src/tools/home.ts), else the person's own files. First written for a model's first file (16 Nov 2026, finding F93: an Assistant asked to "put this table in a file in my files" was refused three times before a save went through). A model writes
 // `files_create {name, text}` and does not know a folder id; it writes `path: "Reports/plan.md"`, `folder: "Personal"` or a folder called by name. The tool layer takes the person's own files when no folder is
 // named, reads a path or a folder name the way the model meant it (making the folders on the way when the call is not waiting for a yes), and finds a file by its path for a write or a read. The server
 // still validates the full input and checks access: nothing here widens what an agent may do, it only fills what a model cannot know.
@@ -18,6 +18,8 @@ const FOLDER_WORDS = ["folder", "folderPath", "dir", "directory", "parent", "par
 const FILE_WORDS = ["path", "file", "filename", "fileName", "name"];
 
 const FOLDER_ID = /^fld_[a-z0-9]+$/;
+/** The top folders of the tree. A path that starts at one is a place in the tree, never a folder to make somewhere else. */
+const TREE_ROOTS = ["Projects", "Agents", "People", "Channels"];
 const ROOT_WORDS = /^(?:personal|my files|my documents|files|home|~|\.)$/i;
 
 export const placeField = (cap: string): string | undefined => PLACES[cap];
@@ -46,7 +48,13 @@ export const dateSlashes = (name: string): string => name.replace(/(\d)[\\/](?=\
  * The input with the folder or file the model meant. `run` asks the server as the agent would (a read, or, when `mayMake`, the folder it names that does not exist yet).
  * `mayMake` is false when the call is parked for a yes: nothing is made before the person has said yes.
  */
-export async function placeInput(cap: string, input: unknown, run: Run, mayMake: boolean): Promise<Placed> {
+export async function placeInput(
+  cap: string,
+  input: unknown,
+  run: Run,
+  mayMake: boolean,
+  home?: (make: boolean) => Promise<string | null>,
+): Promise<Placed> {
   if (!isRec(input)) return { input };
   const o: Record<string, unknown> = { ...input };
   const field = PLACES[cap];
@@ -80,15 +88,56 @@ export async function placeInput(cap: string, input: unknown, run: Run, mayMake:
     if (name !== undefined) o["name"] = name;
     delete o[field];
     const segs = where === undefined ? [] : parts(where);
+    // "my files" is the person's own even in a project chat
+    const own = segs.length > 0 && ROOT_WORDS.test(segs[0] as string);
     while (segs.length > 0 && ROOT_WORDS.test(segs[0] as string)) segs.shift();
-    const root = (await run("files.resolve", { path: "Personal" })) as { folderId?: string } | null;
-    if (typeof root?.folderId !== "string")
-      return {
-        input: o,
-        said: "The person's own files could not be found. Name the folder with its id (files_list shows folders).",
-      };
-    let at: string = root.folderId;
-    let walked = "Personal";
+    const chat = own || !home ? null : await home(mayMake);
+    let chatPath: string | undefined;
+    if (chat !== null && segs.length > 0) {
+      const f = (await run("files.folder.get", { folderId: chat })) as { folder?: { path?: string } } | null;
+      if (typeof f?.folder?.path !== "string")
+        return { input: o, said: "The chat's folder could not be read. Name the folder with its id (files_list shows folders)." };
+      chatPath = f.folder.path;
+    }
+    let at = "";
+    let walked = "";
+    const root = own || segs.length < 2 ? undefined : TREE_ROOTS.find((r) => r.toLowerCase() === segs[0]?.toLowerCase());
+    if (root !== undefined) {
+      // the chat's own project is found however the model cased it
+      const [top, mine] = parts(chatPath ?? "");
+      const named = segs[1] as string;
+      const path = `${root}/${top === root && mine?.toLowerCase() === named.toLowerCase() ? mine : named}`;
+      const there = (await run("files.resolve", { path })) as { kind?: string; folderId?: string } | null;
+      if (there?.kind === "folder" && typeof there.folderId === "string") {
+        at = there.folderId;
+        walked = path;
+        segs.splice(0, 2);
+      } else if (root === "Projects") {
+        // never rebuilt somewhere else: the file would be shown to other people than the ones meant
+        return {
+          input: o,
+          said: `There is no project folder ${named} that you can see. files_list shows folders. For a folder of that name in the person's own files, say my files/${segs.join("/")}.`,
+        };
+      }
+    }
+    if (at === "" && chat !== null) {
+      at = chat;
+      walked = chatPath ?? "";
+      // the chat's folder called by its own name means that folder, unless it really holds one with the same name
+      if (chatPath !== undefined && segs[0]?.toLowerCase() === parts(chatPath).pop()?.toLowerCase()) {
+        const inner = (await run("files.resolve", { path: `${chatPath}/${segs[0]}` })) as { kind?: string } | null;
+        if (inner?.kind !== "folder") segs.shift();
+      }
+    } else if (at === "") {
+      const me = (await run("files.resolve", { path: "Personal" })) as { folderId?: string } | null;
+      if (typeof me?.folderId !== "string")
+        return {
+          input: o,
+          said: "The person's own files could not be found. Name the folder with its id (files_list shows folders).",
+        };
+      at = me.folderId;
+      walked = "Personal";
+    }
     for (const seg of segs) {
       walked += `/${seg}`;
       const found = (await run("files.resolve", { path: walked })) as { kind?: string; folderId?: string } | null;

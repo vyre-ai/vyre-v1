@@ -11,7 +11,7 @@ Release a hold on a record
 | Grant level | edit |
 | Risk | medium |
 | Resource | record (/recordId) |
-| Gate | none |
+| Gate | authority (data) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

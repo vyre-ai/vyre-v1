@@ -45,6 +45,7 @@ type In = {
     kind: "person" | "guest" | "agent" | "system";
   };
   resetsAt?: number;
+  waits?: number;
   info?: {
     effort?: string;
     account?: {
@@ -60,6 +61,7 @@ type In = {
     cacheWriteTokens?: number;
     reasoningTokens?: number;
     contextTokens?: number;
+    contextWindow?: number;
     costUsd?: number;
     paid?: string;
     tools: Array<{
@@ -77,6 +79,7 @@ type In = {
         to: string;
         why: string;
       }>;
+    notes?: Array<string>;
   };
 };
 ```
@@ -110,6 +113,7 @@ type Out = {
         }>;
       traceId: string;
     };
+    waitsUntil?: number;
     nodeId?: string;
     stoppedBy?: {
       id: string;
@@ -155,9 +159,13 @@ type Out = {
       "cacheReadTokens": 1,
       "cacheWriteTokens": 1,
       "contextTokens": 1,
+      "contextWindow": 1,
       "costUsd": 1,
       "effort": "high",
       "firstTokenAt": 1760000000000,
+      "notes": [
+        "example"
+      ],
       "paid": "example",
       "reasoningTokens": 1,
       "switches": [
@@ -193,7 +201,8 @@ type Out = {
     "threadId": "thr_a1b2c3",
     "tokensIn": 1,
     "tokensOut": 1,
-    "turnId": "trn_a1b2c3"
+    "turnId": "trn_a1b2c3",
+    "waits": 1760000000000
   },
   "output": {
     "turn": {
@@ -234,7 +243,8 @@ type Out = {
       "tokensIn": 1,
       "tokensOut": 1,
       "traceId": "0123456789abcdef0123456789abcdef",
-      "turnId": "trn_a1b2c3"
+      "turnId": "trn_a1b2c3",
+      "waitsUntil": 1760000000000
     }
   }
 }

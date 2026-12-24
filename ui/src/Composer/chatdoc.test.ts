@@ -9,9 +9,9 @@ import { tokenRanges } from "./brain.ts";
 const schema = getSchema(chatExtensions());
 const DRAFT = [
   "Kickoff notes for the Moore file.",
-  "@Aliza please confirm that the engagement letter went out and that the client was able to sign it.",
+  "@Alina please confirm that the engagement letter went out and that the client was able to sign it.",
   "The retainer is paid, the intake form is complete.",
-  "@Rubab can you check the numbers on CX before Thursday, and tell us what is missing.",
+  "@Rhoda can you check the numbers on CX before Thursday, and tell us what is missing.",
   "I will draft the cover note tonight.",
   "@Sol keep an eye on the filing portal over the weekend.",
   "Thanks all.",
@@ -19,7 +19,7 @@ const DRAFT = [
   "One more line after a gap.",
   "The end.",
 ].join("\n");
-const NAMES = ["Aliza", "Rubab", "Sol"];
+const NAMES = ["Alina", "Rhoda", "Sol"];
 
 test("a draft with 3 mentions over 10 lines becomes one paragraph with three chips, and comes back as the same text", () => {
   const ranges = tokenRanges(DRAFT, [], NAMES);
@@ -27,7 +27,7 @@ test("a draft with 3 mentions over 10 lines becomes one paragraph with three chi
   schema.nodeFromJSON(d).check();
   assert.deepEqual(
     (d.content![0]!.content ?? []).filter((n) => n.type === "chip").map((n) => n.attrs!["label"]),
-    ["@Aliza", "@Rubab", "@Sol"],
+    ["@Alina", "@Rhoda", "@Sol"],
   );
   assert.equal(chatText(d), DRAFT);
   assert.equal(chatText(chatDoc("", [])), "");
@@ -35,7 +35,7 @@ test("a draft with 3 mentions over 10 lines becomes one paragraph with three chi
 });
 
 test("a character offset and a document position map both ways, across text, line breaks and chips", () => {
-  const text = "hi @Aliza there\nnext";
+  const text = "hi @Alina there\nnext";
   const d = chatDoc(text, tokenRanges(text, [], NAMES));
   // paragraph start is 1; "hi " is 3 chars, the chip is one position for 6 characters
   assert.equal(offsetToPos(d, 0), 1);
@@ -50,7 +50,7 @@ test("a character offset and a document position map both ways, across text, lin
 });
 
 test("the field leaves a document alone when it already holds the same words and chips", () => {
-  const text = "hi @Aliza";
+  const text = "hi @Alina";
   const ranges = tokenRanges(text, [], NAMES);
   assert.ok(sameDoc(chatDoc(text, ranges), chatDoc(text, ranges)));
   assert.ok(
@@ -73,12 +73,12 @@ test("a paste is plain text: lines become hard breaks, no marks", () => {
 });
 
 test("a mention that stops being one (a letter typed after it) is plain text again", () => {
-  const was = tokenRanges("@Aliza", [], NAMES);
-  const now = tokenRanges("@Alizan", [], NAMES);
+  const was = tokenRanges("@Alina", [], NAMES);
+  const now = tokenRanges("@Alinan", [], NAMES);
   assert.equal(was.length, 1);
   assert.equal(now.length, 0);
   assert.deepEqual(
-    (chatDoc("@Alizan", now).content![0]!.content ?? []).map((n) => n.type),
+    (chatDoc("@Alinan", now).content![0]!.content ?? []).map((n) => n.type),
     ["text"],
   );
 });

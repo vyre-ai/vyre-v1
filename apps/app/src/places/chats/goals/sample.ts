@@ -60,7 +60,7 @@ export function sampleGoals(now: number, state: SampleState = "active"): { page:
               : state === "active" || state === "budget"
                 ? { statusReason: "Approve: email to 1,240 Lab 7 attendees" }
                 : {}),
-    owner: "usr_imran",
+    owner: "usr_ilian",
     leadAgentId: "agt_labdesk",
     deadline: state === "missed" || state === "done" ? now - 2 * HOUR : now + 3 * DAY + 8 * HOUR,
     ...(state === "missed" || state === "done" || state === "draft" || state === "paused"
@@ -86,7 +86,7 @@ export function sampleGoals(now: number, state: SampleState = "active"): { page:
     },
     helpers: [
       { kind: "agent", id: "agt_content" },
-      { kind: "person", id: "usr_aliza" },
+      { kind: "person", id: "usr_alina" },
     ],
     recordIds: [],
     budget: { spendMicros: 25_000_000, turns: 200 },
@@ -110,7 +110,7 @@ export function sampleGoals(now: number, state: SampleState = "active"): { page:
       state === "budget" ? 20_500_000 : state === "paused" ? 25_100_000 : state === "done" ? 14_800_000 : 4_100_000,
     turns: state === "budget" ? 164 : state === "paused" ? 151 : state === "done" ? 118 : 38,
     stuckAfter: 3,
-    createdBy: "usr_imran",
+    createdBy: "usr_ilian",
     createdAt: created,
     ...(state === "missed"
       ? {
@@ -164,7 +164,7 @@ export function sampleGoals(now: number, state: SampleState = "active"): { page:
       key: "VY-313",
       title: "Two short reels from the Lab 7 recording",
       state: "done",
-      assigned: { kind: "person", id: "usr_aliza" },
+      assigned: { kind: "person", id: "usr_alina" },
       blocked: false,
     },
     {
@@ -191,14 +191,14 @@ export function sampleGoals(now: number, state: SampleState = "active"): { page:
             taskId: "tsk_hold",
             kind: "approve",
             title: "Approve: email to 1,240 Lab 7 attendees",
-            assigned: { kind: "person", id: "usr_imran" },
+            assigned: { kind: "person", id: "usr_ilian" },
             since: now - 26 * HOUR,
           },
           {
             taskId: "tsk_ask",
             kind: "answer",
             title: "Email the Lab 7 no-shows too?",
-            assigned: { kind: "person", id: "usr_imran" },
+            assigned: { kind: "person", id: "usr_ilian" },
             since: now - 3 * HOUR,
           },
         ]
@@ -219,12 +219,12 @@ export function sampleGoals(now: number, state: SampleState = "active"): { page:
       at: now - 4 * HOUR + 60_000,
       kind: "report",
       text: "212, behind pace by 30. The Lab 7 reminder is the biggest lever; it waits on your approval.",
-      by: "agt_labdesk>usr_imran",
+      by: "agt_labdesk>usr_ilian",
     },
     {
       at: now - 26 * HOUR,
       kind: "waiting",
-      text: `${whoToken("agt_labdesk")} asked ${whoToken("usr_imran")}: Approve: email to 1,240 Lab 7 attendees?`,
+      text: `${whoToken("agt_labdesk")} asked ${whoToken("usr_ilian")}: Approve: email to 1,240 Lab 7 attendees?`,
       ref: "tsk_hold",
     },
     {
@@ -242,13 +242,13 @@ export function sampleGoals(now: number, state: SampleState = "active"): { page:
     {
       at: now - 5 * DAY,
       kind: "started",
-      text: `${whoToken("usr_imran")} started the goal. Due ${atToken(goal.deadline)}.`,
+      text: `${whoToken("usr_ilian")} started the goal. Due ${atToken(goal.deadline)}.`,
     },
     {
       at: now - 5 * DAY - 60_000,
       kind: "created",
-      text: `${whoToken("agt_labdesk")} drafted this goal for ${whoToken("usr_imran")}.`,
-      by: "agt_labdesk>usr_imran",
+      text: `${whoToken("agt_labdesk")} drafted this goal for ${whoToken("usr_ilian")}.`,
+      by: "agt_labdesk>usr_ilian",
     },
   ];
   // what holds the check-ins back, in the words the server says (modules/goals life.ts blockedOut), and the Activity line that said so
@@ -312,7 +312,7 @@ export function sampleGoals(now: number, state: SampleState = "active"): { page:
               key: "reels",
               title: "Two short reels from the Lab 7 recording",
               why: "Short video moved the number last time",
-              assigned: { kind: "person" as const, id: "usr_aliza" },
+              assigned: { kind: "person" as const, id: "usr_alina" },
             },
           ],
         }
@@ -340,7 +340,7 @@ export function sampleGoals(now: number, state: SampleState = "active"): { page:
       id: "gol_onboard",
       title: "Close every onboarding task for new clients",
       status: "active",
-      owner: "usr_imran",
+      owner: "usr_ilian",
       leadAgentId: "agt_content",
       deadline: now + 4 * DAY,
       nextCheckinAt: now + 6 * HOUR,
@@ -351,7 +351,7 @@ export function sampleGoals(now: number, state: SampleState = "active"): { page:
       id: "gol_reviews",
       title: "20 new Google reviews this month",
       status: "active",
-      owner: "usr_imran",
+      owner: "usr_ilian",
       leadAgentId: "agt_labdesk",
       deadline: now + 20 * DAY,
       nextCheckinAt: now + 2 * DAY,

@@ -130,7 +130,7 @@ test("an agent's own skills/ folder is the nearest tier: it shows in that agent'
   assert.equal(mine[1].note, "Not used here: the agent's own skill of this name is used instead.");
   const text = await call(hn, "skills.load", { name: "triage", agentId: id });
   assert.equal(text.skill.tier, "agent");
-  assert.deepEqual(text.skill.files, [{ path: "notes.md", text: "extra notes" }]);
+  assert.deepEqual(text.skill.files.map((x: { path: string; text: string }) => [x.path, x.text]), [["notes.md", "extra notes"]]);
   forgetFolderSkills();
   const theirs = (await call(hn, "skills.list", { agentId: other })).skills.filter(
     (s: { name: string }) => s.name === "triage",
@@ -255,4 +255,30 @@ test("two skills with one name are both listed: a system built-in always wins an
   );
   assert.match(both[0].note, /a Vyre system skill cannot be replaced/);
   assert.equal((await call(hn, "skills.load", { name: "working-in-vyre" })).skill.tier, "builtin");
+});
+
+test("a loaded skill says whose words it holds: an agent's by the agent, one in a folder by its files, a person's nothing, shared or not", async () => {
+  const hn = harness();
+  const agentId = await agentWithFolderSkill(hn, "same-name", SKILL("same-name", "From the folder."));
+  const mine = (await call(hn, "skills.mine.add", { text: SKILL("same-name", "Mine.", "My words."), idempotencyKey: "m1" })).skill;
+  await call(hn, "skills.add", { text: SKILL("of-agent", "The agent's."), agentId });
+  await call(hn, "skills.add", { text: SKILL("of-space", "The Space's.") });
+  const load = async (name: string) => (await call(hn, "skills.load", { name, agentId })).skill;
+  const whose = (s: { agentId?: string; fileId?: string }) => [s.agentId, s.fileId];
+
+  const inFolder = await load("same-name");
+  assert.equal(inFolder.body.trim(), "Do the thing.");
+  assert.match(String(inFolder.fileId), /^fil_/);
+  assert.match(String(inFolder.files[0].fileId), /^fil_/);
+  assert.notEqual(inFolder.files[0].fileId, inFolder.fileId);
+  assert.deepEqual(whose(await load("of-agent")), [agentId, undefined]);
+  assert.deepEqual(whose(await load("of-space")), [undefined, undefined]);
+
+  const list = (await call(hn, "skills.list", { agentId })).skills as Array<{ name: string; tier: string }>;
+  const renamed = list.find((s) => s.tier === "mine")!.name;
+  assert.notEqual(renamed, "same-name");
+  const own = await load(renamed);
+  assert.deepEqual([own.body.trim(), ...whose(own)], ["My words.", undefined, undefined]);
+  await call(hn, "skills.share", { skillId: mine.skillId, space: true, idempotencyKey: "s2" });
+  assert.deepEqual(whose(await load(renamed)), [undefined, undefined], "a guest in a chat may not have what everyone has");
 });

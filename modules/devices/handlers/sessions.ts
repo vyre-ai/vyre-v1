@@ -1,6 +1,6 @@
 // Devices and sessions (spec 2.25). Own devices and sessions are the caller's to see and end; anything else needs access.manage (the manifest binds the Space at view and
 // these handlers decide, so a stranger's device reads as missing). Revoking is audited by the invoke pipeline (`audit: always`).
-import { isSystemCall } from "../../../lib/trust.ts";
+import { isHostService, isSystemCall } from "../../../lib/trust.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import type { DeviceClass, DevicesCtx, EpochReason } from "../projections.ts";
 import {
@@ -91,7 +91,9 @@ export async function rename(ctx: DevicesCtx, input: { deviceId: string; name: s
 }
 
 export async function revoke(ctx: RevokeCtx, input: { deviceId: string }) {
-  const d = mustDevice(ctx, input.deviceId);
+  // Vyre itself ends the devices of somebody who was suspended or removed (host/src/seams/leaver.ts)
+  const d = isHostService(ctx.principal) ? deviceById(ctx, input.deviceId) : mustDevice(ctx, input.deviceId);
+  if (!d) raise(ctx, "validation.not_found", "no such device");
   revokeDevice(ctx, d);
   await purgeOnSync(ctx, d); // also when it was already revoked: a retry after a failed bump heals
   return ok;
@@ -212,8 +214,11 @@ export async function touch(ctx: TouchCtx, input: { deviceId?: string; location?
       input.location ?? s.location,
       s.id,
     );
-  let back = false;
+  // Opening the app on a computer ends Away, and so does any touch while a catch-up waits for a person whose Away already ended because they acted; opening the phone alone does not (DESIGN-kernel L58). The catch-up is made as the person, here.
+  const ended = d.person === ctx.principal.id ? await endAwayOnTouch(ctx, d.class) : false;
+  let back = ended;
   if (
+    !ended &&
     before !== null &&
     now - before >= ABSENCE_MS &&
     d.person === ctx.principal.id &&
@@ -227,6 +232,24 @@ export async function touch(ctx: TouchCtx, input: { deviceId?: string; location?
     }
   }
   return { ...ok, lastSeenAt: now, ...(back ? { back: true } : {}) };
+}
+
+/** Ask whether this person is away (or has a catch-up waiting) and end it when the touch is the kind that does. A call that cannot be made leaves things as they were. */
+async function endAwayOnTouch(ctx: TouchCtx, deviceClass: string): Promise<boolean> {
+  if (typeof ctx.call !== "function") return false;
+  let facts: { away?: boolean; catchUp?: boolean } = {};
+  try {
+    facts = ((await ctx.call("notifications.away.get" as never, {})) as typeof facts | null) ?? {};
+  } catch {
+    facts = {};
+  }
+  if (!((facts.away === true && deviceClass !== "phone") || facts.catchUp === true)) return false;
+  try {
+    await ctx.call("notifications.away.clear" as never, {});
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The newest contact over a person's live devices, or null when none has been seen. */
@@ -245,20 +268,23 @@ export async function presence(ctx: TouchCtx, input: { people?: string[] }) {
   if (!ctx.principal || (ctx.principal.kind !== "person" && ctx.principal.kind !== "agent" && !isSystemCall(ctx)))
     raise(ctx, "auth.unauthenticated");
   const now = ctx.now();
+  // when somebody was last here is history: a device signed out or removed since still counts for it. Only a device still signed in can make them online
   const seen = new Map<string, number | null>();
-  for (const d of ctx.db.all(`SELECT * FROM devices_device WHERE deleted_at IS NULL`) as DeviceRec[]) {
-    if (d.revokedAt !== null) continue;
+  const live = new Map<string, number>();
+  for (const d of ctx.db.all(`SELECT * FROM devices_device`) as (DeviceRec & { deleted_at?: number | null })[]) {
     const was = seen.get(d.person);
     if (was === undefined || (d.lastSeenAt !== null && (was === null || d.lastSeenAt > was)))
       seen.set(d.person, d.lastSeenAt);
+    if (d.revokedAt === null && !d.deleted_at && d.lastSeenAt !== null)
+      live.set(d.person, Math.max(d.lastSeenAt, live.get(d.person) ?? 0));
   }
-  const away = new Map<string, number>();
+  const away = new Map<string, number | null>();
   if (typeof ctx.call === "function") {
     try {
       const out = (await ctx.call("notifications.away.who" as never, {})) as {
-        people?: { person: string; until: number }[];
+        people?: { person: string; until?: number }[];
       } | null;
-      for (const a of out?.people ?? []) away.set(a.person, a.until);
+      for (const a of out?.people ?? []) away.set(a.person, a.until ?? null);
     } catch {
       /* nobody reads as away when the list cannot be read */
     }
@@ -270,12 +296,12 @@ export async function presence(ctx: TouchCtx, input: { people?: string[] }) {
     if (want && !want.has(personId)) continue;
     const until = away.get(personId);
     const state: Presence["state"] =
-      until !== undefined ? "away" : at !== null && now - at < ONLINE_MS ? "online" : "offline";
+      away.has(personId) ? "away" : now - (live.get(personId) ?? -Infinity) < ONLINE_MS ? "online" : "offline";
     people.push({
       personId,
       state,
       ...(at !== null ? { lastSeenAt: at } : {}),
-      ...(until !== undefined ? { awayUntil: until } : {}),
+      ...(typeof until === "number" ? { awayUntil: until } : {}),
     });
   }
   people.sort((a, b) => a.personId.localeCompare(b.personId));

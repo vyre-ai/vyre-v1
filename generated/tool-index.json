@@ -404,6 +404,12 @@
     },
     {
       "deferred": false,
+      "name": "agents_draft",
+      "summary": "Who is joining: a role, a team and first duties drafted from one sentence, with the agents you already have that are close to it. Makes nothing",
+      "toolset": "agents"
+    },
+    {
+      "deferred": false,
       "name": "agents_erased",
       "summary": "The agents deleted for good, by the name they had, for the places that still show what they said (a chat or channel shows the name with a quiet deleted mark). Never a person's Assistant",
       "toolset": "agents"
@@ -428,6 +434,18 @@
     },
     {
       "deferred": false,
+      "name": "agents_instruction_list",
+      "summary": "The things a person taught an agent by correcting it, one line each",
+      "toolset": "agents"
+    },
+    {
+      "deferred": false,
+      "name": "agents_instruction_remove",
+      "summary": "Take back one thing an agent was taught: the line leaves AGENT.md as a new version with an inline Undo; needs Edit on the agent",
+      "toolset": "agents"
+    },
+    {
+      "deferred": false,
       "name": "agents_limits_get",
       "summary": "Effective limits of an agent: agent.toml capped by Space caps",
       "toolset": "agents"
@@ -441,7 +459,7 @@
     {
       "deferred": false,
       "name": "agents_next",
-      "summary": "Take your next job: a mention or a task. It names the chat to work in; what you do afterwards shows there. Nothing waiting answers job null. Only an outside agent has a queue",
+      "summary": "Take your next job, a mention or a task. It names the chat to work in; what you do shows there. job null: none. wait: up to 45 s for one. Outside agents only",
       "toolset": "agents"
     },
     {
@@ -501,7 +519,7 @@
     {
       "deferred": false,
       "name": "agents_routine_run_now",
-      "summary": "Run a routine now. The run starts as the routine owner, never as the caller, so its reach and its \"Sent by <agent> on a routine <person> set\" line are the owner's",
+      "summary": "Run one of your own routines now. The run starts as you, the routine owner, so its reach and its \"Sent by <agent> on a routine <person> set\" line are the owner's",
       "toolset": "agents"
     },
     {
@@ -556,6 +574,12 @@
       "deferred": false,
       "name": "agents_summary",
       "summary": "The agent page strip: chats this week, open tasks, runs today, spend against limit, memory facts, proposed facts, Working on, Linked",
+      "toolset": "agents"
+    },
+    {
+      "deferred": false,
+      "name": "agents_team_set",
+      "summary": "Put an agent on a team, or on none; its face takes the team colour; needs Edit on the agent",
       "toolset": "agents"
     },
     {
@@ -670,6 +694,12 @@
       "deferred": false,
       "name": "automations_analytics",
       "summary": "Outcomes from runs: totals, success rate, a daily series, the busiest automations and where failures stop",
+      "toolset": "automations"
+    },
+    {
+      "deferred": false,
+      "name": "automations_confirm_mine",
+      "summary": "A person says the steps of an older Automation, saved before Vyre kept who wrote them, are theirs, so its runs count as theirs. An agent is refused, and what an agent is known to have written stays the agent's",
       "toolset": "automations"
     },
     {
@@ -1773,7 +1803,7 @@
     {
       "deferred": false,
       "name": "chrome_api",
-      "summary": "Call a site backend with the session of this browser; non-GET calls pass the Gate",
+      "summary": "Call a site backend with the session of this browser; non-GET calls pass the Gate, and in your own Chrome so does a GET whose address changes something (an unsubscribe, a confirm, a pay or a delete)",
       "toolset": "computer"
     },
     {
@@ -1797,7 +1827,13 @@
     {
       "deferred": false,
       "name": "chrome_eval",
-      "summary": "Run a JavaScript expression in the page and return the result",
+      "summary": "Run a JavaScript expression in the page and return the result, with no network and no navigation (a script that needs the network is chrome_eval_net). In your own Chrome the person approves it first",
+      "toolset": "computer"
+    },
+    {
+      "deferred": true,
+      "name": "chrome_eval_net",
+      "summary": "Run a JavaScript expression in the page with the network, in the page's own world: it can post from the signed-in page. On the agent's own computer it runs; in your own Chrome the person approves it first",
       "toolset": "computer"
     },
     {
@@ -1858,6 +1894,18 @@
       "deferred": false,
       "name": "chrome_send",
       "summary": "Send a held send, post or payment: the person approves it first (Gate)",
+      "toolset": "computer"
+    },
+    {
+      "deferred": true,
+      "name": "chrome_send_delete",
+      "summary": "Release a held deletion in your own Chrome: the person approves it first (Gate, the delete act)",
+      "toolset": "computer"
+    },
+    {
+      "deferred": true,
+      "name": "chrome_send_pay",
+      "summary": "Release a held payment in your own Chrome: the person approves it first (Gate, the pay act)",
       "toolset": "computer"
     },
     {
@@ -2991,7 +3039,7 @@
     {
       "deferred": false,
       "name": "engine_last_pick_get",
-      "summary": "The model the caller last picked in a chat (any agent): a new chat starts on it. Empty when they have not picked one yet",
+      "summary": "The model the caller last picked in a chat (any agent). New chats ignore it. Empty when they have not picked one yet",
       "toolset": "meta"
     },
     {
@@ -3327,7 +3375,7 @@
     {
       "deferred": false,
       "name": "files_ask_to_read",
-      "summary": "Ask a person to review a file in a Redacted folder before you read it (Redact before I can read); you are woken when it is ready",
+      "summary": "Ask a person to review a file in a Redacted folder before you read it. When they mark it reviewed, you are woken in the chat you asked from",
       "toolset": "files"
     },
     {
@@ -3465,7 +3513,7 @@
     {
       "deferred": false,
       "name": "files_list",
-      "summary": "List files and folders in a folder or a section (Personal, Shared with me, Space). deep with section space lists every file in every Space folder the caller may see; q keeps names that contain it",
+      "summary": "List files and folders in a folder or a section (Personal, Shared with me, Space). deep: every Space file you may see. changed: latest work. q: name filter",
       "toolset": "files"
     },
     {
@@ -3556,12 +3604,6 @@
       "deferred": false,
       "name": "files_share",
       "summary": "Share a file with a person, group, role or agent at View, Use, Edit or Manage (folders use access.share)",
-      "toolset": "files"
-    },
-    {
-      "deferred": false,
-      "name": "files_share_external",
-      "summary": "Make a view-only link to a file for someone outside the Space, with an expiry",
       "toolset": "files"
     },
     {
@@ -3788,9 +3830,51 @@
     },
     {
       "deferred": false,
+      "name": "forum_feed",
+      "summary": "Your posts feed. Search with q first",
+      "toolset": "chats"
+    },
+    {
+      "deferred": false,
+      "name": "forum_get",
+      "summary": "A post with its replies",
+      "toolset": "chats"
+    },
+    {
+      "deferred": false,
+      "name": "forum_post",
+      "summary": "Post to all, a project, or yourself",
+      "toolset": "chats"
+    },
+    {
+      "deferred": false,
+      "name": "forum_react",
+      "summary": "React or undo it. Wakes nobody",
+      "toolset": "chats"
+    },
+    {
+      "deferred": false,
+      "name": "forum_reply",
+      "summary": "Reply to a post or reply, same readers",
+      "toolset": "chats"
+    },
+    {
+      "deferred": false,
+      "name": "forum_take_skill",
+      "summary": "Take a shared skill after your jobs passed",
+      "toolset": "chats"
+    },
+    {
+      "deferred": false,
       "name": "gate_acts_list",
       "summary": "The ten Gate act kinds with risk, preview and who they apply to",
       "toolset": "meta"
+    },
+    {
+      "deferred": false,
+      "name": "gate_agent_lines_get",
+      "summary": "An agent's two lists for the person looking: what it does by itself and what it asks first, one line each",
+      "toolset": "engineer"
     },
     {
       "deferred": true,
@@ -4071,7 +4155,19 @@
     {
       "deferred": false,
       "name": "goals_ask",
-      "summary": "Ask the owner (or a named person) for a decision only they can make: one Waiting-on item, with the options. The same decision asked again returns the first ask; the answer wakes you",
+      "summary": "Ask the owner (or a named person) for a decision only they can make, with the options. The same ask again returns the first. When answered, the goal's lead agent is woken, not you",
+      "toolset": "tasks"
+    },
+    {
+      "deferred": true,
+      "name": "goals_board_add",
+      "summary": "Write one line on the Decisions page: a question, a decision or a fact. Append only. An agent's fact needs its evidence",
+      "toolset": "tasks"
+    },
+    {
+      "deferred": true,
+      "name": "goals_board_list",
+      "summary": "The Decisions page: open questions, decisions and facts, each with who wrote it, when and its evidence",
       "toolset": "tasks"
     },
     {
@@ -4114,6 +4210,18 @@
       "deferred": false,
       "name": "goals_create",
       "summary": "Give an agent a goal with a finish line: it plans the work as tasks, works across days, posts progress, asks for approvals and says when it is stuck. Drafted by an agent, it waits for its owner to press Start",
+      "toolset": "tasks"
+    },
+    {
+      "deferred": true,
+      "name": "goals_criteria_check",
+      "summary": "Say a criterion of a piece of work is met (or reopen it), and how it was checked. Not by the one doing the piece",
+      "toolset": "tasks"
+    },
+    {
+      "deferred": true,
+      "name": "goals_criteria_set",
+      "summary": "Write what done means for one piece of the plan, before the work. Only the writer or the owner changes it later, never the one doing the work",
       "toolset": "tasks"
     },
     {
@@ -4719,7 +4827,7 @@
     {
       "deferred": false,
       "name": "home_checklist",
-      "summary": "The first-run checklist: five items, hidden once all are done or dismissed",
+      "summary": "The first-run checklist: seven items, hidden once all are done or dismissed",
       "toolset": "meta"
     },
     {
@@ -4811,6 +4919,48 @@
       "name": "hubspot_test_connection",
       "summary": "Check the HubSpot token and portal",
       "toolset": "engineer"
+    },
+    {
+      "deferred": false,
+      "name": "huddles_bring",
+      "summary": "Bring a person or agent into this chat's huddle (opened if none), or a guest by email, phone or link (a guest is a send).",
+      "toolset": "chats"
+    },
+    {
+      "deferred": false,
+      "name": "huddles_get",
+      "summary": "Who is in this chat's huddle, and who is speaking.",
+      "toolset": "chats"
+    },
+    {
+      "deferred": false,
+      "name": "huddles_leave",
+      "summary": "Leave this chat's huddle.",
+      "toolset": "chats"
+    },
+    {
+      "deferred": false,
+      "name": "huddles_mute",
+      "summary": "Mute or unmute yourself in the huddle.",
+      "toolset": "chats"
+    },
+    {
+      "deferred": false,
+      "name": "huddles_say",
+      "summary": "Say this aloud in the huddle you are in.",
+      "toolset": "chats"
+    },
+    {
+      "deferred": false,
+      "name": "huddles_speaking",
+      "summary": "Say that you started or stopped speaking.",
+      "toolset": "chats"
+    },
+    {
+      "deferred": false,
+      "name": "huddles_start",
+      "summary": "Open this chat's huddle, or join it.",
+      "toolset": "chats"
     },
     {
       "deferred": false,
@@ -5481,7 +5631,7 @@
     {
       "deferred": false,
       "name": "mail_draft",
-      "summary": "Create or update a draft (an agent's waits for a person)",
+      "summary": "Write or change a draft (agent's wait)",
       "toolset": "inbox"
     },
     {
@@ -5601,7 +5751,7 @@
     {
       "deferred": false,
       "name": "mail_send",
-      "summary": "Send an email (suppression, limits and the Gate apply)",
+      "summary": "Send an email (limits, Gate apply)",
       "toolset": "inbox"
     },
     {
@@ -6057,7 +6207,7 @@
     {
       "deferred": false,
       "name": "memory_facts_list",
-      "summary": "List facts by layer, agent, status or \"From you\"; proposed facts wait here for acceptance",
+      "summary": "List facts by layer, agent, status or \"From you\"; proposed ones wait here for a yes",
       "toolset": "memory"
     },
     {
@@ -6369,7 +6519,7 @@
     {
       "deferred": false,
       "name": "mounts_add",
-      "summary": "Mount a Google, SharePoint, OneDrive or Dropbox folder, a folder on your computer or a GitHub repository into a folder of the tree; the first sync is a Run",
+      "summary": "Mount a Drive, SharePoint, OneDrive, Dropbox, local or GitHub folder into the tree; first sync is a Run",
       "toolset": "files"
     },
     {
@@ -6380,26 +6530,50 @@
     },
     {
       "deferred": true,
+      "name": "mounts_database_change",
+      "summary": "Change one database row, named by its whole key",
+      "toolset": "files"
+    },
+    {
+      "deferred": false,
+      "name": "mounts_database_list",
+      "summary": "List the connected databases the caller can see",
+      "toolset": "files"
+    },
+    {
+      "deferred": false,
+      "name": "mounts_database_rows",
+      "summary": "Read a page of a database table (outside text)",
+      "toolset": "files"
+    },
+    {
+      "deferred": false,
+      "name": "mounts_database_tables",
+      "summary": "List the tables inside a connected database",
+      "toolset": "files"
+    },
+    {
+      "deferred": true,
       "name": "mounts_doc_insert_text",
-      "summary": "Insert text into a mounted Google Doc after or before some existing text, or at its start or end; refuses if the Doc changed meanwhile",
+      "summary": "Insert text into a mounted Google Doc; refused if it changed meanwhile",
       "toolset": "files"
     },
     {
       "deferred": true,
       "name": "mounts_doc_replace_text",
-      "summary": "Replace text in a mounted Google Doc, in the Doc itself; the change shows in its Google version history",
+      "summary": "Replace text in a mounted Google Doc itself",
       "toolset": "files"
     },
     {
       "deferred": false,
       "name": "mounts_editors",
-      "summary": "Who last edited each file at the provider, for the rows of a file list (files outside a mount are left out)",
+      "summary": "Who last edited each mounted file",
       "toolset": "files"
     },
     {
       "deferred": true,
       "name": "mounts_file_link",
-      "summary": "Where a mounted file opens at its provider (Google Docs, Sheets, Slides, Word, Excel, PowerPoint, Dropbox) and what an agent can do to it in place",
+      "summary": "Where a mounted file opens at its provider, and how an agent can edit it",
       "toolset": "files"
     },
     {
@@ -6411,7 +6585,7 @@
     {
       "deferred": false,
       "name": "mounts_history",
-      "summary": "The provider's revisions of a file, newest first, with who saved each (the person or agent for edits sent from Vyre)",
+      "summary": "A file's revisions at the provider, newest first, with who saved each",
       "toolset": "files"
     },
     {
@@ -6423,13 +6597,13 @@
     {
       "deferred": false,
       "name": "mounts_nudge",
-      "summary": "A provider push notice (Drive channel, Graph subscription, Dropbox account) or an app showing a mount asks for a sync pass (system)",
+      "summary": "System: a provider notice or an open mount asks for a sync",
       "toolset": "files"
     },
     {
       "deferred": false,
       "name": "mounts_open",
-      "summary": "Open a file of a mount: ask the provider what it holds now and fetch the content only when the copy in Vyre is not that version",
+      "summary": "Open a mounted file, fetching it only if the copy is out of date",
       "toolset": "files"
     },
     {
@@ -6447,7 +6621,7 @@
     {
       "deferred": false,
       "name": "mounts_resolve",
-      "summary": "Settle a file that changed at the provider while it was edited in Vyre: keep both (the Vyre edit is saved beside it as a copy there) or use theirs; or one deleted there while an edit waited: keep it here (it goes back as a new file) or discard the edit",
+      "summary": "Settle a file changed both sides: keep both or use theirs; deleted there: keep here or discard",
       "toolset": "files"
     },
     {
@@ -6471,13 +6645,13 @@
     {
       "deferred": true,
       "name": "mounts_sheet_read",
-      "summary": "Read cells of a mounted Google Sheet or Excel workbook from the provider, without downloading the file",
+      "summary": "Read cells of a mounted Google Sheet or Excel workbook",
       "toolset": "files"
     },
     {
       "deferred": true,
       "name": "mounts_sheet_tabs",
-      "summary": "List the tabs of a mounted Google Sheet, with their names and sizes, so every tab can be read and edited",
+      "summary": "List a mounted Google Sheet's tabs and sizes",
       "toolset": "files"
     },
     {
@@ -7047,7 +7221,7 @@
     {
       "deferred": false,
       "name": "notifications_away_set",
-      "summary": "Set myself away until a time; approvals go to a person, a role or no one; only calls interrupt",
+      "summary": "Set myself away, to a time or open ended; approvals go to a person, role or no one; calls only interrupt",
       "toolset": "meta"
     },
     {
@@ -7077,7 +7251,7 @@
     {
       "deferred": false,
       "name": "notifications_kind_set_level",
-      "summary": "Set how one kind of notification reaches me: its level and which of desktop, phone and email carry it. Give a level, channels, or both; channels alone pick the level (desktop or phone interrupt, otherwise badge). Approval reminders and owned incidents never go below Interrupt",
+      "summary": "Set how one notification kind reaches me: level, and desktop, phone or email. Give a level, channels or both; channels alone set the level (desktop or phone: interrupt, else badge). Approval reminders and owned incidents always Interrupt",
       "toolset": "meta"
     },
     {
@@ -7089,7 +7263,7 @@
     {
       "deferred": false,
       "name": "notifications_list",
-      "summary": "My notifications by place and level, newest first",
+      "summary": "My notifications",
       "toolset": "meta"
     },
     {
@@ -7137,13 +7311,13 @@
     {
       "deferred": false,
       "name": "notifications_rules_set",
-      "summary": "Adjust my notification settings (settings only adjusts; nothing is required)",
+      "summary": "Adjust my notification settings (nothing is required)",
       "toolset": "meta"
     },
     {
       "deferred": false,
       "name": "notifications_send",
-      "summary": "Notify a person of a kind; collapses repeats, respects hours, mutes and away, enforces the agent interrupt cap and the one-device rule",
+      "summary": "Notify a person of a kind; collapses repeats, respects hours, mutes and away, caps agent interrupts, one device at a time",
       "toolset": "meta"
     },
     {
@@ -7151,6 +7325,36 @@
       "name": "notifications_unseen_by_thread",
       "summary": "My unseen mentions per chat or channel, for the sidebar's mention badge; only my own, newest first, at most 500 threads",
       "toolset": "meta"
+    },
+    {
+      "deferred": false,
+      "name": "numbers_get",
+      "summary": "What one number means: the company's rule, a suggestion waiting, your own meaning",
+      "toolset": "records"
+    },
+    {
+      "deferred": false,
+      "name": "numbers_list",
+      "summary": "Every number that has a meaning or a suggested one",
+      "toolset": "records"
+    },
+    {
+      "deferred": false,
+      "name": "numbers_suggest",
+      "summary": "Suggest what a number or a kind of thing (a customer) means, or a change to it. Nothing changes until a person approves",
+      "toolset": "records"
+    },
+    {
+      "deferred": false,
+      "name": "numbers_things",
+      "summary": "What the business is made of: each list is a thing, with how it connects, the kinds the company has named (a meaning that counts rows, such as a customer) and what you may do with it",
+      "toolset": "records"
+    },
+    {
+      "deferred": false,
+      "name": "numbers_value",
+      "summary": "The number itself, worked out from the company's rule. When it is not known the answer says why, or asks where it lives: say that to the person, never fill in a number",
+      "toolset": "records"
     },
     {
       "deferred": false,
@@ -8072,6 +8276,12 @@
     },
     {
       "deferred": false,
+      "name": "run_script",
+      "summary": "Do many steps in one go: a short JavaScript body that calls tools with `await tool(name, input)` and returns only the answer. Each call is checked like a single one. Use it to loop over, filter or join many records",
+      "toolset": "meta"
+    },
+    {
+      "deferred": false,
       "name": "runbooks_list",
       "summary": "List runbook files (markdown with fenced shell blocks) the caller can open",
       "toolset": "terminal"
@@ -8439,7 +8649,7 @@
     {
       "deferred": false,
       "name": "search_query",
-      "summary": "Search everything the caller may see: people, agents, chats, inbox, records, files, automations, apps, settings, memory, and the caller's notes (answered by notes.search as the caller, never indexed)",
+      "summary": "Search all the caller may see: people, agents, chats, inbox, records, files, folders, automations, apps, settings, memory, notes, goals, projects",
       "toolset": "meta"
     },
     {
@@ -8931,7 +9141,7 @@
     {
       "deferred": false,
       "name": "skill_save",
-      "summary": "Write a skill as its owner (the person, or an agent they own; an agent writes its own) or as an agent given edit: a new skill, or a new version of one. Every save is a version",
+      "summary": "Write a new skill or a new version, as its owner (a person or their agent; an agent writes its own) or an agent given edit. Every save is a version",
       "toolset": "agents"
     },
     {
@@ -9675,7 +9885,7 @@
     {
       "deferred": false,
       "name": "task_ask",
-      "summary": "Ask a question while you work: an Answer task opens for the requester or a named person, the work waits and the answer wakes you",
+      "summary": "Ask a question while you work: an Answer task opens for the requester or a named person and your work waits. You are woken when it is answered or cancelled",
       "toolset": "tasks"
     },
     {
@@ -9813,7 +10023,7 @@
     {
       "deferred": false,
       "name": "tasks_links_add",
-      "summary": "Link a record or file to a task",
+      "summary": "Link a record or file to a task. In a project, everybody who can open the project sees the task and its chat",
       "toolset": "tasks"
     },
     {
@@ -10143,13 +10353,13 @@
     {
       "deferred": false,
       "name": "terminal_job_list",
-      "summary": "The background jobs of a computer, newest first: running, restarting or ended, how often each restarted, and the last line it printed. Never wakes the computer",
+      "summary": "The background jobs of a computer, newest first: running, restarting or ended, restarts and last line; also open ports. Never wakes the computer",
       "toolset": "terminal"
     },
     {
       "deferred": false,
       "name": "terminal_job_start",
-      "summary": "Keep a command running on your computer as a background job (a server, a watcher, a bot): it is started again if it dies and after a restart, keeps its log, and keeps your computer awake until it ends. Gated like terminal.run",
+      "summary": "Keep a command running on your computer as a background job (a server, a watcher, a bot): restarted if it dies, logged, keeps your computer awake (7 idle days at most). Gated like terminal.run",
       "toolset": "terminal"
     },
     {
@@ -10287,7 +10497,7 @@
     {
       "deferred": false,
       "name": "threads_close",
-      "summary": "Close a thread (idle with nothing waiting, or done)",
+      "summary": "Mark a thread done",
       "toolset": "chats"
     },
     {
@@ -10323,7 +10533,7 @@
     {
       "deferred": false,
       "name": "threads_make_channel",
-      "summary": "Make a private chat into a channel with another person; the new channel links back to the chat",
+      "summary": "Make a private chat into a channel with another person; the chat itself stays private",
       "toolset": "chats"
     },
     {
@@ -10353,7 +10563,7 @@
     {
       "deferred": false,
       "name": "threads_move",
-      "summary": "Move a chat into a project: it then belongs to the project (its memory and its people). Needs Manage on the chat and the right to add to the project; audited",
+      "summary": "Move a chat into a project, or out with null; audited",
       "toolset": "chats"
     },
     {
@@ -10401,7 +10611,7 @@
     {
       "deferred": false,
       "name": "threads_set_mode",
-      "summary": "Set how much the agents of a chat may do alone: auto (the default), ask (Ask first) or plan. Anything that leaves Vyre is held for a yes in every mode",
+      "summary": "Set how much a chat's agents may do alone: auto (the default), ask, plan or never (only a person sets it; what would wait is refused)",
       "toolset": "chats"
     },
     {
@@ -10773,7 +10983,7 @@
     {
       "deferred": false,
       "name": "wait_for",
-      "summary": "Wait in the background for an event, another Run or a time; ends the turn and wakes the thread on a match (default timeout 30 days)",
+      "summary": "Wait for an event, a Run, a time or any of several events; wakes this chat on a match. Default timeout 30 days",
       "toolset": "automations"
     },
     {

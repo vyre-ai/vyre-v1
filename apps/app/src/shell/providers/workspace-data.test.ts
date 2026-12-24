@@ -100,6 +100,7 @@ function wire(
     fail?: string;
     ws?: WorkspaceRead;
     projects?: Record<string, string>;
+    list?: () => readonly TerminalRowLike[];
     status?: Array<{ terminalId: string; lastCommand?: string }>;
   } = {},
 ) {
@@ -142,6 +143,10 @@ function wire(
         return { project: { title: t } };
       }
       if (cap === "terminal.status") return { rows: o.status ?? [] };
+      if (cap === "terminal.list") {
+        if (!o.list) throw new Error("down");
+        return { terminals: o.list() };
+      }
       if (o.fail) throw new Error(o.fail);
       return { terminal: { terminalId: "t_new" } };
     },
@@ -373,4 +378,39 @@ test("a row that only says someone else's terminal is there is counted and never
   const owner = workspaceView(AG, { state: "running", canAttach: true }, rows.slice(1));
   assert.equal(owner.sessions.length, 0);
   assert.equal(owner.ownPlace, undefined);
+});
+
+test("a keyboard nobody used for 15 minutes goes back with no event: the kept list still names the person, so the server is asked while someone holds it, and only then", async () => {
+  const kept = row({ terminalId: "t1", name: "main", state: "idle", heldBy: "usr_me" });
+  let server: TerminalRowLike[] = [kept];
+  let down = false;
+  const w = wire([kept], {
+    list: () => {
+      if (down) throw new Error("down");
+      return server;
+    },
+  });
+  // the question to the server is a few steps more than the other reads
+  const settle = async (): Promise<void> => {
+    for (let i = 0; i < 4; i++) await flush();
+  };
+  const seen: Array<string | undefined> = [];
+  const off = w.data.watch("agt_dex", (v) => seen.push(v.sessions[0]?.heldBy));
+  await settle();
+  assert.equal(seen.at(-1), "usr_me");
+  down = true;
+  w.ticks[0]!();
+  await settle();
+  assert.equal(seen.at(-1), "usr_me", "a server that cannot be asked takes nobody's keyboard away");
+  down = false;
+  server = [row({ terminalId: "t1", name: "main", state: "idle" })];
+  w.ticks[0]!();
+  await settle();
+  assert.equal(seen.at(-1), undefined, "the server says it ended");
+  w.rows[0] = row({ terminalId: "t1", name: "main", state: "idle" });
+  const asked = w.calls.filter((c) => c.cap === "terminal.list").length;
+  w.ticks[0]!();
+  await settle();
+  assert.equal(w.calls.filter((c) => c.cap === "terminal.list").length, asked, "nobody holds it: not asked");
+  off();
 });

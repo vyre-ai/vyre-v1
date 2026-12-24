@@ -17,12 +17,12 @@ import type { ShellRuntime } from "../../../shell/providers/runtime.tsx";
 import type { CapMap } from "../../../../../../generated/types.ts";
 import { useResume } from "../../../onboarding/resume-context.ts";
 import { SetupRows, setupNote } from "../../../onboarding/SetupRows.tsx";
-import { openOnboarding } from "../../../onboarding/store.ts";
+import { openOnboarding, watchProgress } from "../../../onboarding/store.ts";
 import { readableName } from "../../../onboarding/flow.ts";
 import { useHasMailbox, useInboxSources } from "../../../shell/rail/inbox-sources.ts";
 import { needsLine, needsRow } from "./needs-row.ts";
 import { useAddSheet, runAfterStart } from "../addsheet/index.ts";
-import { prettyModel, useAccounts } from "../conversation/brain.tsx";
+import { useAccounts } from "../conversation/brain.tsx";
 import { NewChatBrain, newChatStrip } from "../conversation/new-chat-brain.tsx";
 import type { NewChoice } from "../conversation/new-chat-brain.tsx";
 import { commandItems } from "../conversation/commands.ts";
@@ -33,7 +33,6 @@ import { useLive } from "../mounts/live.ts";
 import {
   LANDING_NEEDS,
   chatStartInput,
-  lastPick,
   moreLine,
   realAssistant,
   startFailure,
@@ -103,30 +102,11 @@ export function Landing(p: LandingProps): ReactElement {
     );
   }, [you]);
   const [choice, setChoice] = useState<NewChoice>({ mode: "auto" });
-  // the model, provider and effort this person picked last, anywhere, are what a new chat shows and starts on (owner, 6 Nov): nothing to pick again. A pick made here first is never replaced.
-  useEffect(() => {
-    let live = true;
-    void lastPick(rt.call as (cap: string, input: unknown) => Promise<unknown>).then((last) => {
-      if (!live || last === null) return;
-      setChoice((c) =>
-        c.model || c.provider || c.accountRef
-          ? c
-          : {
-              ...c,
-              model: last.model,
-              modelTitle: prettyModel(last.model),
-              ...(last.provider ? { provider: last.provider } : {}),
-              ...(last.effort ? { effort: last.effort as NonNullable<NewChoice["effort"]> } : {}),
-            },
-      );
-    });
-    return () => {
-      live = false;
-    };
-  }, [rt]);
   const needs = useLive<NeedsOut>(rt.screens, "tasks.my-work", "needs", { limit: LANDING_NEEDS });
   const recent = useLive<RecentOut>(rt.screens, "chats.sidebar", "recent", { filter: "all" });
   const accounts = useAccounts(rt);
+  // a key for everyone counts: the Assistant can run on it, so the line under the composer must not say no AI is connected
+  const spaceKey = useSpaceKey(rt);
   const resume = useResume();
   // who it starts with is the one Add people and agents sheet; a chat that does not exist yet takes the picks, and the ones chat.start cannot take are applied once it does
   const [held, setHeld] = useState<readonly AccessPick[]>([]);
@@ -358,7 +338,7 @@ export function Landing(p: LandingProps): ReactElement {
             onInterrupt={start}
           />
         </View>
-        {accounts !== null && accounts.length === 0 ? (
+        {accounts !== null && accounts.length === 0 && !spaceKey ? (
           // said once, calmly, under the composer, with the way in (a person who chose Not now on the AI card)
           <View testID="landing-no-ai" style={st.noAi}>
             <Text style={st.noAiText}>No AI is connected yet.</Text>
@@ -731,3 +711,23 @@ const st = StyleSheet.create({
   } as object,
   checkOn: { backgroundColor: "var(--accent)" as string, boxShadow: "none" } as object,
 });
+
+/** Whether the Space has an AI key for everyone, read again when a setup step changes. */
+function useSpaceKey(rt: { call(cap: string, input: unknown): unknown }): boolean {
+  const [set, setSet] = useState(false);
+  const [tick, setTick] = useState(0);
+  useEffect(() => watchProgress(() => setTick((n) => n + 1)), []);
+  useEffect(() => {
+    let live = true;
+    void Promise.resolve(rt.call("providers.space_key.get", {})).then(
+      (out) => {
+        if (live) setSet((out as { set?: boolean } | undefined)?.set === true);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [rt, tick]);
+  return set;
+}

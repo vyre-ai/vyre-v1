@@ -10,6 +10,7 @@ import { acceptPeer as accept } from "../ws.ts";
 import type { Peer } from "../ws.ts";
 import { makeError } from "./errors.ts";
 import { safeUrl } from "../safe-url.ts";
+import { yesInTime } from "./yes-in-time.ts";
 
 const TRACE = "0".repeat(32);
 const VIEW_PATH = /^\/browsers\/([A-Za-z0-9][A-Za-z0-9_-]{2,79})\/(stream|ws)$/;
@@ -27,12 +28,29 @@ export interface BrowserOpened {
 export interface BrowserStreamDeps {
   /** Spend a viewer's ticket for this agent's browser: the browser service's own addresses, who the ticket was issued to, and whether it is a take-over ticket. Null when the ticket is not good. */
   open(ticket: string, agentId: string): Promise<BrowserOpened | null>;
+  /** May this person still watch this browser? Asked when a ticket is spent and every `recheckMs` while the view is open: a view ends when its person loses the agent. */
+  maySee(agentId: string, personId: string): Promise<boolean>;
   /** Does this person still hold the controls of this agent's browser? */
   mayInput(agentId: string, personId: string): Promise<boolean>;
   now?: () => number;
   /** How often a view is pinged, and how long one that answers nothing (or a MJPEG view that takes no frames) is kept before it is closed. Default 10 s and 30 s. */
   pingMs?: number;
   deadMs?: number;
+  /** How often an open view is asked again whether its person may still watch. Default 2 s. */
+  recheckMs?: number;
+  /** How long the answer to that may take before it counts as a no (yes-in-time.ts). */
+  answerMs?: number;
+}
+
+interface OpenView {
+  agentId: string;
+  personId: string;
+  /** Ended while it was still opening: it never shows a picture. */
+  gone?: boolean;
+  asking?: boolean;
+  /** Ping it, and close it when nothing came back for too long. */
+  ping?(): void;
+  end(): void;
 }
 
 export interface BrowserStream {
@@ -45,6 +63,8 @@ export interface BrowserStream {
   endAll(): number;
   /** The person can no longer watch (signed out, suspended, removed): every view of theirs ends now. Returns how many. */
   endPerson(personId: string): number;
+  /** Somebody takes the controls of this browser: every view of anybody else ends now, also one that is just opening. Returns how many. */
+  endOthers(agentId: string, holder: string): number;
 }
 
 function plain(res: http.ServerResponse, status: number, code: string, message: string): void {
@@ -64,7 +84,49 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
   const DEAD_MS = deps.deadMs ?? 30_000;
   let views = 0;
   // the open views, by whose ticket opened them, so they can be ended the moment that person loses access
-  const open = new Set<{ personId: string; end(): void }>();
+  const open = new Set<OpenView>();
+
+  // a ticket lives for minutes, and its person may have lost the agent since it was handed out
+  // it counts as open before the question is asked, so whatever ends the views of that moment ends this one too
+  const spend = async (ticket: string, agentId: string): Promise<(BrowserOpened & { view: OpenView }) | null> => {
+    const opened = ticket ? await deps.open(ticket, agentId).catch(() => null) : null;
+    if (!opened) return null;
+    const view: OpenView = { agentId, personId: opened.personId, end: () => void (view.gone = true) };
+    open.add(view);
+    if ((await yesInTime(deps.maySee(agentId, opened.personId), deps.answerMs)) && !view.gone) return { ...opened, view };
+    open.delete(view);
+    return null;
+  };
+  const endWhere = (which: (v: OpenView) => boolean): number => {
+    let n = 0;
+    for (const v of [...open])
+      if (which(v) && open.delete(v)) {
+        v.end();
+        n++;
+      }
+    return n;
+  };
+  /** No answer is a no: the view closes, and whoever may still watch opens it again. One question at a time for each view. */
+  const recheck = async (v: OpenView): Promise<void> => {
+    if (v.asking) return;
+    v.asking = true;
+    const sees = await yesInTime(deps.maySee(v.agentId, v.personId), deps.answerMs);
+    v.asking = false;
+    if (!sees && open.delete(v)) v.end();
+  };
+  // one timer for every view: it pings the sockets and asks again who may watch, each at its own pace
+  const RECHECK_MS = deps.recheckMs ?? 2_000;
+  const BEAT_MS = Math.min(PING_MS, RECHECK_MS);
+  const pace = (ms: number): number => Math.max(1, Math.round(ms / BEAT_MS));
+  let beat = 0;
+  const beats = setInterval(() => { // standard-ok: it lives and ends with the open views, it is not a job of the Space
+    beat += 1;
+    for (const v of [...open]) {
+      if (beat % pace(PING_MS) === 0) v.ping?.();
+      if (beat % pace(RECHECK_MS) === 0) void recheck(v);
+    }
+  }, BEAT_MS);
+  beats.unref();
 
   function mjpeg(req: http.IncomingMessage, res: http.ServerResponse, agentId: string): void {
     const ticket = safeUrl(req.url, "http://x").searchParams.get("ticket") ?? "";
@@ -81,35 +143,32 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
     };
     res.once("close", finish);
     void (async () => {
-      const opened = ticket ? await deps.open(ticket, agentId).catch(() => null) : null;
+      const opened = await spend(ticket, agentId);
       if (!opened) {
         finish();
         return plain(res, 403, "permission.no_grant", "This view needs a live ticket for this browser.");
       }
+      const entry = opened.view;
+      res.once("close", () => open.delete(entry));
       let up: Response;
       try {
         up = await fetch(opened.url, { signal: abort.signal });
       } catch {
+        open.delete(entry);
         finish();
         return plain(res, 502, "provider.unavailable", "The browser did not open its view.");
       }
-      if (!up.ok || !up.body) {
+      if (!up.ok || !up.body || entry.gone) {
+        open.delete(entry);
+        abort.abort();
         finish();
         return plain(res, 502, "provider.unavailable", "The browser did not open its view.");
       }
-      const entry = {
-        personId: opened.personId,
-        end: () => {
-          abort.abort();
-          try {
-            res.end();
-          } catch {
-            /* gone */
-          }
-        },
+      entry.end = () => {
+        entry.gone = true;
+        abort.abort();
+        res.end();
       };
-      open.add(entry);
-      res.once("close", () => open.delete(entry));
       res.writeHead(200, {
         "content-type": up.headers.get("content-type") ?? "multipart/x-mixed-replace",
         "cache-control": "no-store",
@@ -166,7 +225,7 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
       try {
         for (;;) {
           const { value, done: eof } = await reader.read();
-          if (eof || done) break;
+          if (eof || done || entry.gone) break;
           pending = pending.length === 0 ? Buffer.from(value) : Buffer.concat([pending, Buffer.from(value)]);
           for (let at = pending.indexOf(BOUNDARY, 1); at > 0; at = pending.indexOf(BOUNDARY, 1)) {
             lastPart = pending.subarray(0, at);
@@ -202,11 +261,12 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
       }
     };
     void (async () => {
-      const opened = ticket ? await deps.open(ticket, agentId).catch(() => null) : null;
+      const opened = await spend(ticket, agentId);
       if (!opened) {
         release();
         return refuseUpgrade(sock, "403 Forbidden");
       }
+      const entry = opened.view;
       const up = new WebSocket(opened.ws);
       up.binaryType = "arraybuffer";
       const connected = await new Promise<boolean>((resolve) => {
@@ -214,12 +274,15 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
         up.addEventListener("error", () => resolve(false));
         up.addEventListener("close", () => resolve(false));
       });
-      if (!connected) {
+      if (!connected || entry.gone) {
+        open.delete(entry);
+        up.close();
         release();
         return refuseUpgrade(sock, "502 Bad Gateway");
       }
       const peer: Peer | null = accept(req, sock, head, MAX_VIEWER_MESSAGE);
       if (!peer) {
+        open.delete(entry);
         release();
         try {
           up.close();
@@ -229,29 +292,23 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
         return;
       }
       let inputOk = { at: 0, ok: false };
-      // alive or closed: pinged every PING_MS, closed when nothing came back for DEAD_MS
-      const alive = setInterval(() => {
-        if (!peer.open) {
-          clearInterval(alive);
-          return;
-        }
-        if (peer.heardAt && Date.now() - peer.heardAt() >= DEAD_MS) {
-          clearInterval(alive);
-          peer.close(1001);
-          try {
-            up.close();
-          } catch {
-            /* gone */
+      Object.assign(entry, {
+        // alive or closed: pinged every PING_MS, closed when nothing came back for DEAD_MS
+        ping: () => {
+          if (peer.heardAt && now() - peer.heardAt() >= DEAD_MS) {
+            open.delete(entry);
+            peer.close(1001);
+            try {
+              up.close();
+            } catch { // standard-ok: the browser service is already gone, which is what closing wants
+            }
+            release();
+            return;
           }
-          release();
-          return;
-        }
-        peer.ping?.();
-      }, PING_MS);
-      (alive as { unref?: () => void }).unref?.();
-      const entry = {
-        personId: opened.personId,
+          peer.ping?.();
+        },
         end: () => {
+          entry.gone = true;
           peer.close(1008);
           try {
             up.close();
@@ -259,10 +316,10 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
             /* gone */
           }
         },
-      };
-      open.add(entry);
+      });
       peer.onClose(() => open.delete(entry));
       up.addEventListener("message", (ev: MessageEvent) => {
+        if (entry.gone) return;
         if (typeof ev.data === "string") peer.send(ev.data);
         else peer.send(new Uint8Array(ev.data as ArrayBuffer));
       });
@@ -271,7 +328,6 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
         release();
       });
       peer.onClose(() => {
-        clearInterval(alive);
         release();
         try {
           up.close();
@@ -337,24 +393,8 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
       return true;
     },
     views: () => views,
-    endAll() {
-      let n = 0;
-      for (const e of [...open]) {
-        open.delete(e);
-        e.end();
-        n++;
-      }
-      return n;
-    },
-    endPerson(personId) {
-      let n = 0;
-      for (const e of [...open])
-        if (e.personId === personId) {
-          open.delete(e);
-          e.end();
-          n++;
-        }
-      return n;
-    },
+    endAll: () => endWhere(() => true),
+    endPerson: (personId) => endWhere((v) => v.personId === personId),
+    endOthers: (agentId, holder) => endWhere((v) => v.agentId === agentId && v.personId !== holder),
   };
 }

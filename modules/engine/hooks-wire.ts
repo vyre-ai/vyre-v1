@@ -11,12 +11,35 @@ import type { ResolvedAccount } from "../../agent/src/turn-engine/types.ts";
 import type { Invoke } from "../../host/src/invoke.ts";
 
 export function wireHooks(h: {
+  /** The host has the license rule. Off for a rig that builds its host by hand. */
+  licensed?: boolean;
   call(cap: string, input: unknown, as?: string): Promise<unknown>;
   invoke?: Invoke;
   space?: string;
   log?: (msg: string, attrs?: Record<string, unknown>) => void;
 }): HooksPort {
-  const port = hooksPortOf(h.call, h.log);
+  const port = hooksPortOf(
+    h.call,
+    h.log,
+    h.licensed !== true
+      ? undefined
+      : async () => {
+          // Fail closed, as the door does: a state that cannot be read is not an active license.
+          try {
+            const s = (await h.call("license.status", {})) as { state?: string; notice?: string };
+            if (s.state === "active" || s.state === "grace" || s.state === "dev") return null;
+            if (s.state === "none" || s.state === "lapsed")
+              return { code: s.state === "none" ? ("engine.no_license" as const) : ("engine.license" as const), reason: s.notice ?? "This Space has no active Vyre license." };
+            throw new Error("the license answered with no known state");
+          } catch (e) {
+            h.log?.("the license state could not be read", { error: e instanceof Error ? e.message : String(e) });
+            return {
+              code: "engine.license_unreadable" as const,
+              reason: "Vyre could not read its license. Open Settings, under General.",
+            };
+          }
+        },
+  );
   bindHooksPort(port);
   const rt = () => {
     const r = pluginRuntime();
@@ -70,6 +93,7 @@ export function wireHooks(h: {
         account,
         agentId: who.agentId,
         ...(acct.model ? { model: acct.model } : {}),
+        chats: [who.threadId],
         system: CHECK_SYSTEM,
         prompt: `Rule: ${instruction}\n\nEvent:\n${JSON.stringify(event).slice(0, 6000)}`,
       });

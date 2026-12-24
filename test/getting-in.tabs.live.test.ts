@@ -23,7 +23,7 @@ test("two tabs on one Space: signing out in one leaves the other at the sign-in 
     const errors: string[] = [];
     const one = await ctx.newPage();
     one.on("pageerror", (e) => errors.push(e.message));
-    await claimOwner(one, claimOnEdge(space.claim!, web.origin), "Imran Ibarra", "imran");
+    await claimOwner(one, claimOnEdge(space.claim!, web.origin), "Ilian Ibarra", "ilian");
     await dismissOnboarding(one);
     const two = await ctx.newPage();
     two.on("pageerror", (e) => errors.push(e.message));
@@ -36,7 +36,7 @@ test("two tabs on one Space: signing out in one leaves the other at the sign-in 
       await signOut(one);
       await two.reload();
       await two.getByTestId("si-user").waitFor({ timeout: 30_000 });
-      assert.equal(await two.getByTestId("si-user").inputValue(), "imran");
+      assert.equal(await two.getByTestId("si-user").inputValue(), "ilian");
       assert.equal(await two.getByTestId("shell").count(), 0, "the second tab is not left signed in");
       await shoot(two, "30-two-tabs-signed-out");
       await two.getByTestId("back").click();

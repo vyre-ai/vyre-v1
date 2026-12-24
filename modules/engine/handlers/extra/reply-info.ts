@@ -45,11 +45,12 @@ export function saveTurnInfo(
     model: t.model,
     tokensIn: t.tokensIn,
     tokensOut: t.tokensOut,
-    ...((t.driver ?? info.account?.driver) ? { driver: t.driver ?? info.account?.driver } : {}),
+    ...((t.driver ?? info.account?.driver) ? { driver: (t.driver ?? info.account?.driver)! } : {}),
     ...(info.account ? { provider: info.account.provider, accountKind: info.account.kind } : {}),
     ...(info.cacheReadTokens !== undefined ? { cacheReadTokens: info.cacheReadTokens } : {}),
     ...(info.cacheWriteTokens !== undefined ? { cacheWriteTokens: info.cacheWriteTokens } : {}),
     ...(info.costUsd !== undefined ? { costUsd: info.costUsd } : {}),
+    at: now,
   });
   db.run(
     `INSERT INTO engine_turn_info (turn_id, thread_id, reply_message_id, info, cost, updated_at) VALUES (?, ?, NULL, ?, ?, ?)

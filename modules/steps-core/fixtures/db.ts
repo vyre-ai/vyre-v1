@@ -10,7 +10,7 @@ export interface Called {
   cap: string;
   input: any;
   /** what went along to the Gate: `gate: "admin_only"` and the step the call is */
-  opts?: { gate?: string; step?: { automationId: string; nodeId: string; defHash: string; ask?: boolean } } | undefined;
+  opts?: { gate?: string; step?: { automationId: string; nodeId: string; defHash: string; ask?: boolean; byPerson?: boolean; chosen?: unknown } } | undefined;
 } // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export function harness(calls: Record<string, Callee> = {}, over: Partial<StepEnv> = {}) {

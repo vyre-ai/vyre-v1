@@ -44,6 +44,7 @@ const CASES: Array<[string, Record<string, unknown>]> = [
   ["computers.chrome.wait", { until: "load" }],
   ["computers.chrome.screenshot", { fullPage: true }],
   ["computers.chrome.eval", { expression: "document.title" }],
+  ["computers.chrome.eval_net", { expression: "document.title" }],
   ["computers.chrome.console", { level: "log", limit: 10 }],
   ["computers.chrome.net", { bodies: true }],
   ["computers.chrome.inspect", { ref: "e2" }],
@@ -52,6 +53,9 @@ const CASES: Array<[string, Record<string, unknown>]> = [
   ["computers.chrome.stop", { reason: "the person asked" }],
   ["computers.chrome.resume", {}],
   ["computers.chrome.send", { heldId: "held_1" }],
+  ["computers.chrome.held", {}],
+  ["computers.chrome.send_pay", { heldId: "held_1" }],
+  ["computers.chrome.send_delete", { heldId: "held_1" }],
   [
     "computers.chrome.batch",
     {
@@ -81,9 +85,9 @@ const CASES: Array<[string, Record<string, unknown>]> = [
   ["computers.files.delete", { path: "work/old.md" }],
 ];
 
-test("the 37 tools are 24 Chrome, 8 Screen and 5 Files, each with a handler in the module's table", () => {
-  assert.equal(mine.length, 37);
-  assert.equal(mine.filter((c) => c.name.startsWith("computers.chrome.")).length, 24);
+test("the 41 tools are 28 Chrome, 8 Screen and 5 Files, each with a handler in the module's table", () => {
+  assert.equal(mine.length, 41);
+  assert.equal(mine.filter((c) => c.name.startsWith("computers.chrome.")).length, 28);
   assert.equal(mine.filter((c) => c.name.startsWith("computers.screen.")).length, 8);
   assert.equal(mine.filter((c) => c.name.startsWith("computers.files.")).length, 5);
   for (const c of mine) assert.equal(typeof (handlers as Record<string, unknown>)[c.name], "function", c.name);
@@ -119,8 +123,8 @@ test("the same tools work for a person who names the computer, and not without i
     assert.deepEqual(contractErrors(name, "out", out), [], `${name}: output`);
   }
   for (const [name, input] of CASES) {
-    // The batch carries its own steps and reports a missing computer per step instead of refusing the whole call; the two web tools are answered by the Space and need no computer.
-    if (name === "computers.chrome.batch" || name === "computers.chrome.read" || name === "computers.chrome.search")
+    // The batch carries its own steps and reports a missing computer per step instead of refusing the whole call; the two web tools are answered by the Space and need no computer; the held cards are read from the person's own Chrome and name no computer.
+    if (name === "computers.chrome.batch" || name === "computers.chrome.read" || name === "computers.chrome.search" || name === "computers.chrome.held")
       continue;
     await assert.rejects(
       () => tool[name]!(w.h.ctx, input),

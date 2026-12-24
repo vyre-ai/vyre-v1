@@ -1,0 +1,119 @@
+{
+  "_comment": "Direct reads of the system clock per top-level folder, product code only (scripts/clock-reads.ts). May only go down; the one clock is kernel/src/clock.",
+  "total": {
+    "agent": 42,
+    "apps": 610,
+    "ci": 1,
+    "client": 13,
+    "golden": 29,
+    "host": 231,
+    "images": 78,
+    "kernel": 20,
+    "lib": 39,
+    "modules": 324,
+    "perf": 9,
+    "relay": 112,
+    "sandbox": 12,
+    "scripts": 245,
+    "sync": 15,
+    "testkit": 11,
+    "ui": 88
+  },
+  "byFolder": {
+    "agent": {
+      "Date.now": 20,
+      "setTimeout": 16,
+      "performance.now": 4,
+      "setInterval": 2
+    },
+    "apps": {
+      "Date.now": 302,
+      "setTimeout": 221,
+      "setInterval": 82,
+      "new Date()": 2,
+      "performance.now": 3
+    },
+    "ci": {
+      "Date.now": 1
+    },
+    "client": {
+      "Date.now": 5,
+      "setTimeout": 6,
+      "setInterval": 1,
+      "performance.now": 1
+    },
+    "golden": {
+      "Date.now": 21,
+      "setTimeout": 8
+    },
+    "host": {
+      "setTimeout": 66,
+      "Date.now": 109,
+      "setInterval": 26,
+      "performance.now": 30
+    },
+    "images": {
+      "setTimeout": 18,
+      "Date.now": 53,
+      "performance.now": 4,
+      "setInterval": 3
+    },
+    "kernel": {
+      "Date.now": 18,
+      "setInterval": 1,
+      "setTimeout": 1
+    },
+    "lib": {
+      "Date.now": 23,
+      "setTimeout": 9,
+      "setInterval": 1,
+      "performance.now": 6
+    },
+    "modules": {
+      "Date.now": 186,
+      "performance.now": 36,
+      "setTimeout": 90,
+      "setInterval": 10,
+      "new Date()": 2
+    },
+    "perf": {
+      "performance.now": 6,
+      "setTimeout": 2,
+      "Date.now": 1
+    },
+    "relay": {
+      "Date.now": 77,
+      "setTimeout": 30,
+      "setInterval": 4,
+      "new Date()": 1
+    },
+    "sandbox": {
+      "Date.now": 3,
+      "setTimeout": 9
+    },
+    "scripts": {
+      "new Date()": 8,
+      "setTimeout": 90,
+      "Date.now": 121,
+      "setInterval": 8,
+      "performance.now": 18
+    },
+    "sync": {
+      "performance.now": 7,
+      "Date.now": 6,
+      "setTimeout": 1,
+      "setInterval": 1
+    },
+    "testkit": {
+      "Date.now": 4,
+      "setTimeout": 1,
+      "performance.now": 6
+    },
+    "ui": {
+      "setTimeout": 47,
+      "Date.now": 32,
+      "new Date()": 5,
+      "setInterval": 4
+    }
+  }
+}

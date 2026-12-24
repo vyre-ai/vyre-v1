@@ -71,6 +71,17 @@ test("a fragment's What's new lines become the release's whats-new.json, not cha
   );
 });
 
+test("a release that writes its own card shows only those lines, however many other fragments wrote one", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "changelog-"));
+  fs.mkdirSync(path.join(root, "changelog.d"));
+  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ version: "2.0.0" }));
+  fs.writeFileSync(path.join(root, "changelog.md"), "# Changelog\n\n");
+  for (let i = 0; i < 8; i++) fs.writeFileSync(path.join(root, "changelog.d", `f${i}.md`), `- Entry ${i}.\n\n## What's new\n\n- Line ${i}.\n`);
+  fs.writeFileSync(path.join(root, "changelog.d", "release-whats-new.md"), "## What's new\n\n- The card.\n");
+  assert.deepEqual(assemble(root), { added: 8, whatsNew: 1 });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, WHATS_NEW_FILE), "utf8")).lines, ["The card."]);
+});
+
 test("a stable version gets its own What's new and changelog entries, the same as an rc does", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "changelog-"));
   fs.mkdirSync(path.join(root, "changelog.d"));

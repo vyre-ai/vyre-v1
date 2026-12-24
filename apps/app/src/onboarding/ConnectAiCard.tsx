@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { CapCall } from "../shell/session/caps.ts";
 import { SignInPanel } from "../ai-signin/SignInPanel.tsx";
 import { LOCAL_SIGNINS, SIGNIN_BUTTONS, localNote, onMacDevice, takeLocalSignin } from "../ai-signin/flow.ts";
-import { API_KEYS, saveApiKey, startSubscription } from "./connect-ai.ts";
+import { API_KEYS, saveApiKey, saveCompanyKey, startSubscription } from "./connect-ai.ts";
 import type { SignInFlow } from "./connect-ai.ts";
 import { Mark } from "./ProviderLogo.tsx";
 import { Row } from "../../../../ui/src/Row/index.tsx";
@@ -18,6 +18,8 @@ import { refreshPreview } from "./preview.ts";
 import type { AccountRow } from "./connect-change.ts";
 import { RADIUS } from "../../../../ui/src/tokens/radius.ts";
 
+const PLAN_NOTE = "A Claude or ChatGPT plan is yours alone. To give everyone AI, use an API key.";
+
 export function ConnectAiCard({
   call,
   connected,
@@ -26,6 +28,7 @@ export function ConnectAiCard({
   initialFlow,
   home = "here",
   local = false,
+  team = false,
   mac = onMacDevice(),
 }: {
   call: CapCall;
@@ -35,6 +38,7 @@ export function ConnectAiCard({
   /** Opens with this sign-in showing (screenshots and tests). */ initialFlow?: SignInFlow & { provider: string };
   /** where the person's own key can be kept from here, for the words of a refusal (ai-signin/own-ai.ts) */ home?: AiHome;
   /** A Personal Space: offer the Claude Code or Codex sign-in already on this computer first (owner decision D2). */ local?: boolean;
+  /** A Team Space: someone who may set the company key says who a pasted key is for before it is saved. */ team?: boolean;
   /** On a Mac the Claude button says the Keychain will ask once. */ mac?: boolean;
 }): ReactElement {
   const attempt = useRef(globalThis.crypto?.randomUUID?.() ?? String(Date.now()));
@@ -69,6 +73,29 @@ export function ConnectAiCard({
       off = true;
     };
   }, [call, local]);
+  // in a Team Space: may this person set the company key? Until the Space answers, no key is saved, so it never becomes only theirs without asking
+  const [mayShare, setMayShare] = useState<boolean | "unknown" | "failed">(team ? "unknown" : false);
+  const [asked, setAsked] = useState(0);
+  const [who, setWho] = useState<"everyone" | "me" | null>(null);
+  useEffect(() => {
+    if (!team) {
+      setMayShare(false);
+      return undefined;
+    }
+    let off = false;
+    setMayShare("unknown");
+    void Promise.resolve(call("providers.space_key.get", {})).then(
+      (r) => {
+        if (!off) setMayShare((r as { mayManage?: boolean }).mayManage === true);
+      },
+      () => {
+        if (!off) setMayShare("failed");
+      },
+    );
+    return () => {
+      off = true;
+    };
+  }, [call, team, asked]);
   const [fresh, setFresh] = useState(0); // bumped when the accounts changed under the list (a switch removed one), so the list reads them again
   useEffect(() => {
     if (!connected) return undefined;
@@ -274,6 +301,25 @@ export function ConnectAiCard({
         />,
       );
     }
+    const choices: ReactElement[] = [];
+    for (const o of [
+      { key: "everyone", label: "Everyone in the company" },
+      { key: "me", label: "Only me" },
+    ] as const) {
+      const on = who === o.key;
+      choices.push(
+        <Row
+          key={o.key}
+          id={`ai-who-${o.key}`}
+          title={o.label}
+          selected={on}
+          onPress={() => setWho(o.key)}
+          domProps={{ role: "radio", "aria-checked": on }}
+        />,
+      );
+    }
+    const unsaid = mayShare === "unknown" || mayShare === "failed" || (mayShare === true && who === null);
+    const blocked = busy || secret.trim() === "" || unsaid;
     return (
       <View testID="ai-key-form" style={s.col}>
         <View testID="ai-provider-list" accessibilityRole="radiogroup" style={s.list}>
@@ -307,6 +353,34 @@ export function ConnectAiCard({
             ) : null}
           </View>
         ) : null}
+        {mayShare === true ? (
+          <View style={s.col}>
+            <View
+              testID="ai-key-who"
+              accessibilityRole="radiogroup"
+              accessibilityLabel="Who is this key for"
+              style={s.list}
+            >
+              {choices}
+            </View>
+            <Text testID="ai-who-billing" style={s.dim}>
+              Everyone's use is billed to this key.
+            </Text>
+            <Text testID="ai-plan-note" style={s.dim}>
+              {PLAN_NOTE}
+            </Text>
+          </View>
+        ) : null}
+        {mayShare === "failed" ? (
+          <View style={s.row}>
+            <Text accessibilityRole="alert" style={s.warn}>
+              Could not check who this key can be for.
+            </Text>
+            <Pressable testID="ai-who-retry" accessibilityRole="button" onPress={() => setAsked((n) => n + 1)}>
+              <Text style={s.link}>Try again</Text>
+            </Pressable>
+          </View>
+        ) : null}
         <Text testID="ai-key-note" style={s.dim}>
           The key goes straight into your Vault. I never see it.
         </Text>
@@ -319,25 +393,28 @@ export function ConnectAiCard({
           <Pressable
             testID="ai-key-save"
             accessibilityRole="button"
-            disabled={busy || secret.trim() === ""}
+            disabled={blocked}
             onPress={() =>
               void run(async () => {
                 const value = secret;
                 setSecret("");
-                void connectedNew(await saveApiKey(call, provider, value, attempt.current, home));
+                const id =
+                  mayShare === true && who === "everyone"
+                    ? await saveCompanyKey(call, provider, value, `${attempt.current}:everyone:${globalThis.crypto.randomUUID()}`)
+                    : await saveApiKey(call, provider, value, attempt.current, home);
+                void connectedNew(id);
               })
             }
-            style={[s.primary, (busy || secret.trim() === "") && s.off]}
+            style={[s.primary, blocked && s.off]}
           >
-            <Text style={[s.primaryText, (busy || secret.trim() === "") && s.offText]}>
-              {busy ? "Saving" : "Save key"}
-            </Text>
+            <Text style={[s.primaryText, blocked && s.offText]}>{busy ? "Saving" : "Save key"}</Text>
           </Pressable>
           <Pressable
             testID="ai-back"
             accessibilityRole="button"
             onPress={() => {
               setSecret("");
+              setWho(null);
               setMode("tiles");
               setError("");
             }}
@@ -432,6 +509,11 @@ export function ConnectAiCard({
           ))}
         </View>
       )}
+      {mayShare === true ? (
+        <Text testID="ai-plan-note" style={s.dim}>
+          {PLAN_NOTE}
+        </Text>
+      ) : null}
       {error ? (
         <Text testID="ai-error" style={s.err}>
           {error}

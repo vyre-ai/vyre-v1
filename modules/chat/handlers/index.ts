@@ -1,7 +1,9 @@
 // Handler table of the chat module: all 65 capabilities. P-L2_10 wrote the first eight (post, start, thread, blocks, plans, channels); chat.post runs behind the sealed-thread guard of private chats
 // (P-L2_11, with the three Ask capabilities). P-L2_24a to d wrote the other 51: threads (g24a), channels (g24b), messages and pins (g24c), transcript, plans and helpers (g24d).
+import { refuseClosedWords } from "./card-check.ts";
 import { archiveHandlers } from "./archive.ts";
 import { messagePerson, mute as agentDmMute, peopleStatus } from "./agent-dm.ts";
+import { threadsMain } from "./agent-main.ts";
 import { catchUp } from "./catch-up.ts";
 import { chaptersRead, chaptersWrite } from "./chapters.ts";
 import { paceOfPerson } from "./pace.ts";
@@ -22,6 +24,7 @@ import { g24dHandlers } from "./g24d.ts";
 import { noteOfferHandlers } from "./note-offer.ts";
 import { crewLineHandlers, hookLineHandlers } from "./hook-line.ts";
 import { connectLine } from "./connect-line.ts";
+import { waitingLine } from "./waiting-line.ts";
 import { titleMake } from "./title.ts";
 import { g26Handlers } from "./g26.ts";
 import { sidebarHandlers } from "./sidebar.ts";
@@ -34,7 +37,12 @@ import { post } from "./post.ts";
 import { screenHandlers } from "./screen.ts";
 import { guardPrivate } from "./private.ts";
 import { channelErase, threadErase, transcriptPurge } from "./purge.ts";
-import { answerBlock, approvePlan, channelsCreate, makeChannel, start, thread } from "./thread.ts";
+import { continueSeated } from "./continue-seated.ts";
+import { FOLDED_READS, asParent } from "./redirect.ts";
+import { flushSeats, toldToTheDoor } from "./reach-door.ts";
+import { fold, promote, settleReplies } from "./fold.ts";
+import { readSummary, setReach } from "./reach.ts";
+import { answerBlock, approvePlan, channelsCreate, makeChannel, start, startSeated, thread } from "./thread.ts";
 import { channelsHome, channelsHomeJoin } from "./home-channel.ts";
 
 /** The Ask pane capabilities of P-L2_11. */
@@ -45,10 +53,18 @@ export const askHandlers = {
   "chat.open_as_chat": openAsChat,
 };
 
-export const handlers = {
-  "chat.post": guardPrivate(post),
+const all = {
+  "chat.post": guardPrivate(refuseClosedWords(post)),
   "chat.start": start,
-  "chat.make_task": makeTask,
+  "threads.start": startSeated,
+  "threads.main": threadsMain,
+  "threads.continue_from": continueSeated,
+  "threads.set_reach": setReach,
+  "threads.read_summary": readSummary,
+  "threads.fold": fold,
+  "threads.promote": promote,
+  "threads.settle_replies": settleReplies,
+  "chat.make_task": refuseClosedWords(makeTask, (i) => i.title),
   "chat.rewind": chatRewind,
   "chat.round.decide": decideRound,
   "chat.round.discuss": discussRound,
@@ -62,7 +78,7 @@ export const handlers = {
   "chat.chapters_write": chaptersWrite,
   "chat.pace_of": paceOfPerson,
   "chat.remember": remember,
-  "chat.noted": noted,
+  "chat.noted": refuseClosedWords(noted),
   "chat.thread": thread,
   "chat.answer_block": answerBlock,
   "chat.approve_plan": approvePlan,
@@ -91,10 +107,37 @@ export const handlers = {
   ...noteOfferHandlers,
   ...hookLineHandlers,
   "chat.connect_line": connectLine,
+  "chat.waiting_line": waitingLine,
   ...crewLineHandlers,
   // P-L2_26 replaces the group entries that had reported limits
   ...g26Handlers,
   ...g27Handlers,
   ...followHandlers,
   ...sidebarHandlers,
+};
+
+/** What changes who is in a thread, which project it is in or how far it reaches tells the door when it is done (handlers/reach-door.ts). */
+const SEATING = [
+  "threads.set_reach",
+  "threads.move",
+  "threads.start",
+  "threads.main",
+  "chat.start",
+  "threads.continue_from",
+  "chat.thread",
+  "threads.members.add",
+  "threads.members.remove",
+] as const;
+/** The ones that change many threads at once: a fold, a promotion, a backfill. */
+const SEATING_BULK = ["threads.fold", "threads.promote", "threads.settle_replies", "threads.assign_project"] as const;
+
+/** Reads of a thread that was folded into another answer as the parent (handlers/redirect.ts). */
+export const handlers: typeof all = {
+  ...all,
+  ...Object.fromEntries(
+    Object.entries(all).map(([name, fn]) => [name, typeof fn === "function" ? flushSeats(fn as never) : fn]),
+  ),
+  ...Object.fromEntries(FOLDED_READS.map((name) => [name, asParent(name, all[name] as never)])),
+  ...Object.fromEntries(SEATING.map((name) => [name, toldToTheDoor(all[name] as never)])),
+  ...Object.fromEntries(SEATING_BULK.map((name) => [name, toldToTheDoor(all[name] as never, true)])),
 };

@@ -21,5 +21,11 @@ type Payload = {
   runId: string;
   by: string;
   reason?: string;
+  wake?: {
+    threadId: string;
+    agentId: string;
+    personId: string;
+    messageId?: string;
+  };
 };
 ```

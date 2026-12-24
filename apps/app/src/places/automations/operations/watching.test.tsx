@@ -59,12 +59,12 @@ test("the line under a watch says how often and when it last changed", () => {
 
 test("the table's cells: when it last changed, and who hears of it", () => {
   const [w] = watchItems({
-    watches: [raw({ tell: ["usr_aliza"], tellThreads: ["thr_a", "thr_b"], goalId: "gol_1" })],
+    watches: [raw({ tell: ["usr_alina"], tellThreads: ["thr_a", "thr_b"], goalId: "gol_1" })],
   })!;
   assert.equal(lastWords(w!, NOW), "Changed 40 min ago");
   assert.equal(
-    tellWords(w!, (id) => (id === "usr_aliza" ? "Aliza" : id)),
-    "You, Aliza, 2 channels",
+    tellWords(w!, (id) => (id === "usr_alina" ? "Alina" : id)),
+    "You, Alina, 2 channels",
   );
   assert.equal(
     tellWords({ ...w!, tell: [], tellThreads: 0 }, (id) => id),

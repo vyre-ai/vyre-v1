@@ -1,0 +1,117 @@
+// Markup for the shell's panels: the account menu, the need-you panel, search, and the history list. Pure functions; every value from data goes through esc().
+import type { Agent, Ask, CatchUp, Hit, Person, Project, SpaceRef } from "./types.ts";
+import { ago } from "../forum/render.ts";
+import { knownName } from "../faces/shapes.ts";
+import { esc, faceHtml, ic, personHtml } from "./util.ts";
+
+export interface AccountOpts {
+  me: Person;
+  spaces: SpaceRef[];
+  away: boolean;
+  /** The person's role here, when the product says. */
+  role?: string | undefined;
+  email?: string | undefined;
+}
+/** The account menu: Spaces with a plus, Team, AI accounts, Skills and Connectors, then one icon row (Customize, Settings, Away, Sign out). */
+export function accountHtml(o: AccountOpts): string {
+  const row = (act: string, attrs: string, icon: string, label: string): string => `<button data-act="${act}" ${attrs} role="menuitem">${ic(icon)}${esc(label)}</button>`;
+  const spaces = o.spaces
+    .map((s) => `<button data-act="space" data-id="${esc(s.id)}" role="menuitemradio" aria-checked="${s.active}">${s.active ? ic("check") : '<span class="x7-nock"></span>'}${esc(s.name)}${s.signIn ? ' <span class="dim">Sign in again</span>' : ""}</button>`)
+    .join("");
+  const icon = (act: string, icon: string, label: string, extra = ""): string =>
+    `<button class="ib${extra ? " " + extra : ""}" data-act="${act}" aria-label="${esc(label)}" title="${esc(label)}"${act === "away-toggle" ? ` aria-pressed="${o.away}"` : ""} role="menuitem">${ic(icon)}</button>`;
+  return (
+    `<div class="sg-menu x7-acct" role="menu" aria-label="Account"><div class="sg-mh">${personHtml(o.me, 32)}<span><b>${esc(o.me.name)}</b><span class="dim">${esc([o.role, o.email ?? o.me.email].filter(Boolean).join(" \u00b7 "))}</span></span></div>` +
+    `<div class="x7-ml"><span>Spaces</span><button class="ib" data-act="space-add" aria-label="New space" title="New space">${ic("plus")}</button></div>${spaces}` +
+    `<i class="sep"></i>${row("open-tool", 'data-k="team"', "person", "Team")}${row("open-tool", 'data-k="ai"', "gauge", "AI accounts")}${row("open-tool", 'data-k="skills"', "plug", "Skills & Connectors")}` +
+    `<i class="sep"></i><div class="x7-mi">${icon("open-tool", "opts", "Customize").replace('data-act="open-tool"', 'data-act="open-tool" data-k="customize"')}${icon("open-tool", "gear", "Settings").replace('data-act="open-tool"', 'data-act="open-tool" data-k="settings"')}${icon("away-toggle", "moon", "Away", "x7-awayb")}<span class="sp"></span>${icon("signout", "signout", "Sign out")}</div></div>`
+  );
+}
+
+/** The panel's head says the same words as the top line that opened it. */
+export const trayHead = (n: number, catchup: boolean): string => (catchup ? "While you were away" : n === 0 ? "Nothing needs you" : `${n} ${n === 1 ? "needs" : "need"} you`);
+
+const CHEV = '<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.5L10 8l-3.5 3.5"/></svg>';
+const waitedFor = (since: number, now: number): string => (now - since < 7 * 86_400_000 ? ago(since, now) : `${Math.floor((now - since) / 86_400_000)} d`);
+
+export interface TrayOpts {
+  asks: Ask[];
+  projects: Project[];
+  dark: boolean;
+  away: boolean;
+  /** Set when the person has just come back: the panel reads as the one catch-up. */
+  catchup?: CatchUp | null;
+  /** The app's clock, for how long each one has waited. */
+  now?: number | undefined;
+  /** The choice picked on each question, not yet approved. */
+  picked?: Record<string, string> | undefined;
+}
+/** The need-you panel: one card per question, in one form: a face, the question, the project it belongs to, what waiting costs, then Approve and the project. */
+export function trayHtml(o: TrayOpts): string {
+  const agentOf = (a: Ask): Agent | undefined => {
+    if (!a.by) return undefined;
+    const name = knownName(a.by) ?? o.projects.flatMap((p) => p.team).find((x) => x.id === a.by && x.name !== x.id)?.name;
+    return name ? { id: a.by, name } : undefined;
+  };
+  const cards = o.asks
+    .map((a, i) => {
+      const p = o.projects.find((x) => x.id === a.project);
+      const ag = agentOf(a);
+      const face = ag ? faceHtml({ ...ag, state: "needs" }, 32) : "";
+      const where = `${ag ? esc(ag.name) + " &middot; " : ""}${esc(p?.title ?? "")}`;
+      /* say it once: the line under the question is only there when it adds something, and the project line only when it names something else */
+      const same = (x: string): boolean => !!x && (a.text.toLowerCase().includes(x.trim().toLowerCase()) || x.trim().toLowerCase().includes(a.text.toLowerCase()));
+      const extra = a.detail && !same(a.detail) ? a.detail : "";
+      const showWhere = !!p && !same(p.title);
+      const waited = a.waited ?? (a.since !== undefined && o.now !== undefined ? waitedFor(a.since, o.now) : "");
+      const long = ag && waited ? `Blocking ${esc(ag.name)}, ${esc(waited)}` : waited ? `Waiting ${esc(waited)}` : "";
+      const wait = [a.urgent ? "Urgent" : "", long].filter(Boolean).join(" &middot; ");
+      const g = a.goes;
+      const goes = g ? `<details class="x7-goes" data-act="peek"><summary>${esc(g.line)}</summary><div>${g.to ? `<p class="dim">To ${esc(g.to)}</p>` : ""}${g.subject ? `<p><b>${esc(g.subject)}</b></p>` : ""}<p class="x7-goes-b">${esc(g.body)}</p></div></details>` : "";
+      /* the choices are picked, then approved: nothing is picked for the person, since nothing says which the agent would take */
+      const picked = a.choices?.find((c) => c.key === o.picked?.[a.id])?.key;
+      const picks = a.choices ? `<div class="x7-picks" role="radiogroup" aria-label="Choices">${a.choices.map((c) => `<button class="btn q line" role="radio" aria-checked="${c.key === picked}" data-act="pick" data-ask="${esc(a.id)}" data-pick="${esc(c.key)}"><b>${esc(c.label)}</b>${c.detail ? `<span class="dim">${esc(c.detail)}</span>` : ""}</button>`).join("")}</div>` : "";
+      const yes = a.choices ? `data-pick="${esc(picked ?? "")}"${picked ? "" : " disabled"}` : "";
+      const main = `<button class="btn wkp big2" data-act="approve" data-ask="${esc(a.id)}" ${yes}>${esc(a.choices ? "Approve" : a.action)}</button>`;
+      return `<div class="dcard n" data-id="${esc(a.id)}"${p ? ` data-act="open-card" data-open="${esc(p.id)}"` : ""}><div class="dc-h">${face}<div class="dc-t"><b>${esc(a.text)}</b>${showWhere && p ? `<button class="dc-j" data-act="open-project" data-id="${esc(p.id)}">${where}${CHEV}</button>` : ""}</div>${o.asks.length > 1 ? `<span class="dn-pos">${i + 1} of ${o.asks.length}</span>` : ""}</div>${extra || wait ? `<span class="cost n${face ? " f" : ""}"><i></i>${[extra ? esc(extra) : "", wait].filter(Boolean).join(" ")}</span>` : ""}${goes}${picks}<div class="nacts">${main}${a.link || a.start ? "" : `<button class="btn q line big2" data-act="reject" data-ask="${esc(a.id)}">${esc(a.no?.label ?? "Not now")}</button>`}</div></div>`;
+    })
+    .join("");
+  const row = (t: { id: string; text: string; project?: string | undefined }, undo: boolean): string => {
+    const p = o.projects.find((x) => x.id === t.project);
+    return `<div class="x7-catch-r"><span>${esc(t.text)}${p ? `<span class="dim"> ${esc(p.short)}</span>` : ""}</span>${undo ? `<button class="x7-catch-u" data-act="undo" data-id="${esc(t.id)}">Undo</button>` : ""}</div>`;
+  };
+  const c = o.catchup;
+  const more = c
+    ? (c.did.length ? `<h5 class="x7-catch-h">Done without asking</h5>${c.did.map((t) => row(t, true)).join("")}` : "") +
+      (c.changed.length ? `<h5 class="x7-catch-h">What changed</h5>${c.changed.map((t) => row(t, false)).join("")}` : "")
+    : "";
+  const body = o.asks.length || more ? `${o.asks.length ? `<div class="nlist">${cards}</div>` : ""}${more}` : '<p class="x7-scre">Nothing is waiting for you.</p>';
+  return `<div class="sg-trayscrim" data-act="tray"></div><aside class="sg-tray vg" role="dialog" aria-label="${esc(trayHead(o.asks.length, !!o.catchup))}"><div class="sg-trh"><b>${esc(trayHead(o.asks.length, !!o.catchup))}</b><span class="sp"></span><button class="ib" data-act="tray" aria-label="Close" title="Close">${ic("close")}</button></div><div class="sg-trb"><div class="wkhost vwk${o.dark ? " dark" : ""}" data-theme="${o.dark ? "dark" : "light"}">${body}</div></div></aside>`;
+}
+
+export interface PaletteOpts {
+  q: string;
+  hits: Hit[];
+  sel: number;
+}
+/** Search (Cmd K): ask anyone or go anywhere. Return takes the lit row; a typed sentence can always be asked. */
+export function paletteHtml(o: PaletteOpts): string {
+  const pic = (h: Hit): string => (h.agent ? faceHtml(h.agent, 24) : h.person ? personHtml(h.person, 24) : `<span class="pi">${ic(h.icon ?? "proj")}</span>`);
+  const rows = o.hits
+    .map((h, i) => `<button class="pal-r${i === o.sel ? " on" : ""}" data-act="pal-go" data-i="${i}" role="option" aria-selected="${i === o.sel}">${pic(h)}<b>${esc(h.title)}</b><span class="dim">${esc(h.sub)}</span>${i === o.sel ? "<kbd>Return</kbd>" : ""}</button>`)
+    .join("");
+  const ask = o.q.trim() ? `<button class="pal-r ask" data-act="pal-ask">${ic("up")}<b>Ask: ${esc(o.q)}</b><span class="dim">Vyre picks who</span></button>` : "";
+  return `<div class="scrim" data-act="pal-close"></div><div class="pal" role="dialog" aria-label="Search"><label class="pal-f">${ic("search")}<input class="x7-palq" placeholder="Ask anyone, or go anywhere" value="${esc(o.q)}" autocomplete="off" aria-label="Search"></label><div class="pal-l" role="listbox">${rows}${ask}</div></div>`;
+}
+
+/** The last places looked at, under the back or forward arrow. */
+/** What + on Home offers. */
+export function addMenuHtml(x: number, y: number, dashboard = false): string {
+  const row = (act: string, icon: string, label: string): string => `<button data-act="${act}" role="menuitem">${ic(icon)}<span>${label}</span></button>`;
+  return `<div class="sg-menu x7-addm" role="menu" aria-label="Add" style="left:${Math.round(x)}px;top:${Math.round(y)}px;right:auto">${row("add-project", "plus", "New project")}${row("add-screen", "panes", "New screen")}${dashboard ? "" : row("add-dashboard", "panes", "Dashboard")}</div>`;
+}
+
+export function historyHtml(items: Array<{ index: number; title: string; here: boolean }>, x: number, y: number): string {
+  const rows = items.map((it) => `<button data-act="nav-to" data-i="${it.index}" role="menuitem">${it.here ? ic("check") : '<span class="x7-nock"></span>'}${esc(it.title)}</button>`).join("");
+  return `<div class="sg-menu x7-hist" role="menu" aria-label="History" style="left:${Math.round(x)}px;top:${Math.round(y)}px;right:auto">${rows}</div>`;
+}

@@ -1,0 +1,7 @@
+- An agent somebody keeps to themselves now answers, in every action, like an agent that never existed. Only somebody who may use an agent can bring it into a project or make it lead.
+- A task given to a private agent is closed like the agent: its title, chat, lists and search are there for the agent's person and for those it is shared with. A task put into a project belongs to that project. Tasks from before close at the next start.
+- Somebody a person puts on a private agent's task, to do, review or approve it, sees that one task and its chat, and nothing else of the agent. Taken off the task, they no longer see it. A guest is not let in this way.
+- In a chat with others, a person's own agent goes on answering everybody there while its person is in the chat.
+- An agent given to all members is the team's: admins manage it, and its routines are counted when somebody is removed.
+- The folder of a private agent, and what is in it, also answers like something that does not exist, for example when somebody stars it.
+- The list of who has access to a private agent no longer names people who only have access to the whole Space, because they do not reach it.

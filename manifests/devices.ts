@@ -103,6 +103,7 @@ export default defineManifest({
     }),
     write("devices.revoke", "Revoke a device: its sessions end and its replica is purged on next contact", {
       ...V,
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { deviceId: id.device },
       out: ok,
       emits: ["device.revoked", "session.revoked", "epoch.bumped"],
@@ -112,6 +113,7 @@ export default defineManifest({
     }),
     write("devices.revoke_others", "Sign out everywhere except this device", {
       ...V,
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: {},
       out: { revoked: t.int({ minimum: 0 }) },
       emits: ["device.revoked", "session.revoked", "epoch.bumped"],
@@ -127,6 +129,7 @@ export default defineManifest({
     }),
     write("devices.sessions.revoke", "End one session", {
       ...V,
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { sessionId: id.session },
       out: ok,
       emits: ["session.revoked"],
@@ -140,6 +143,7 @@ export default defineManifest({
       {
         ...V,
         idem: "key",
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { reason: t.opt(t.str()) },
         out: { epoch: t.int({ minimum: 0 }) },
         perm: "access.manage",
@@ -158,6 +162,7 @@ export default defineManifest({
       {
         ...V,
         idem: "key",
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { person: id.user, name: t.str(), class: klass },
         out: { device: deviceRow, sessionId: id.session },
         emits: ["device.registered", "session.started"],
@@ -204,6 +209,7 @@ export default defineManifest({
       "System: advance a person epoch (device revoked, suspended, removed, password reset, clearance lowered)",
       {
         ...V,
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { person: id.user, reason: epochReason },
         out: { epoch: t.int({ minimum: 0 }) },
         emits: ["epoch.bumped"],

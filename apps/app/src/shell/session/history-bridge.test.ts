@@ -8,6 +8,7 @@ import { startHistoryBridge } from "./history-bridge.ts";
 import type { BridgeWindow } from "./history-bridge.ts";
 import { registerPhoneBack } from "./phone-back.ts";
 import { consumeBrowserInvite } from "./entry.ts";
+import { readUrlIntoHub } from "./url.ts";
 
 function fakeWindow(url: string): BridgeWindow & {
   entries: { state: unknown; url: string }[];
@@ -69,7 +70,7 @@ const boot = () => {
   const hub = createShellHub({
     spaces: SEED_DEFS,
     openId: SEED_DEFS[0]!.spaceId,
-    personId: "imran",
+    personId: "ilian",
     deviceId: "web",
     storage: null,
     skeletonMs: 0,
@@ -129,7 +130,7 @@ test("once the address names another Space, the leaving Space's hub no longer wr
   const hub = createShellHub({
     spaces: SEED_DEFS,
     openId: SEED_DEFS[0]!.spaceId,
-    personId: "imran",
+    personId: "ilian",
     deviceId: "web",
     storage: null,
     skeletonMs: 0,
@@ -185,7 +186,7 @@ test("a page loaded on a popover address (the Terminals list) lands on the place
   const hub = createShellHub({
     spaces: SEED_DEFS,
     openId: SEED_DEFS[0]!.spaceId,
-    personId: "imran",
+    personId: "ilian",
     deviceId: "web",
     storage: null,
     skeletonMs: 0,
@@ -195,5 +196,33 @@ test("a page loaded on a popover address (the Terminals list) lands on the place
   assert.equal(hub.state().place, "chats");
   assert.equal(hub.state().hash, "");
   assert.equal(win.location.hash, "");
+  stop();
+});
+
+// The screen can be clicked a moment before the bridge starts (it waits for the shell to draw). The page's own address was already opened when the hub was made.
+test("a press made before the bridge started is not undone by the address the page was loaded with", () => {
+  const hub = createShellHub({ spaces: SEED_DEFS, openId: SEED_DEFS[0]!.spaceId, personId: "ilian", deviceId: "web", storage: null, skeletonMs: 0 });
+  const win = fakeWindow("/records");
+  readUrlIntoHub(hub, win.location, { load: true });
+  hub.go("files");
+  const stop = startHistoryBridge(hub, win);
+  assert.equal(hub.state().place, "files");
+  assert.equal(win.location.pathname, "/files", "the address names what is on screen");
+  stop();
+});
+
+test("a person who pressed before the bridge started still has the browser's Back: it stays in the app", async () => {
+  const hub = createShellHub({ spaces: SEED_DEFS, openId: SEED_DEFS[0]!.spaceId, personId: "ilian", deviceId: "web", storage: null, skeletonMs: 0 });
+  const win = fakeWindow("/records");
+  readUrlIntoHub(hub, win.location, { load: true });
+  hub.go("files");
+  const stop = startHistoryBridge(hub, Object.assign(win, { navigator: { userActivation: { hasBeenActive: true } } }));
+  await win.settle();
+  assert.deepEqual(win.entries.map((e) => (e.state as { vyre: string }).vyre), ["back", "here", "fwd"]);
+  assert.equal(win.at, 1);
+  win.history.go(-1);
+  await win.settle();
+  assert.equal(hub.state().place, "records");
+  assert.equal(win.location.pathname, "/records");
   stop();
 });

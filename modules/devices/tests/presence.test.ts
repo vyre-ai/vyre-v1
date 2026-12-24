@@ -84,3 +84,16 @@ test("presence: online, away and offline as a teammate sees them", async () => {
   assert.equal(out.awayUntil, until);
   assert.ok(out.lastSeenAt! > 0, "last seen still shows");
 });
+
+test("presence: signing a device out does not make it look as if the person was never here", async () => {
+  const h = harness();
+  const mac = await handlers["devices.register"](h.host(), { person: "usr_maya", name: "Maya Mac", class: "desktop" });
+  await handlers["devices.register"](h.host(), { person: "usr_omar", name: "Omar laptop", class: "desktop" });
+  const maya = async () => (await handlers["devices.presence"](withCall(h.as("usr_omar"), []), { people: ["usr_maya"] })).people[0];
+  const before = (await maya())!.lastSeenAt;
+  assert.ok(before);
+  await handlers["devices.revoke"](h.as("usr_maya"), { deviceId: mac.device.id } as never);
+  const after = await maya();
+  assert.equal(after?.lastSeenAt, before, "when they were last here is still known");
+  assert.equal(after?.state, "offline", "a signed-out device never reads as online");
+});

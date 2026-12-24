@@ -58,6 +58,7 @@ type Out = {
     };
     site?: string;
     builtin: boolean;
+    addedBy?: string;
     host?: string;
     hosts: Array<string>;
     checks: boolean;
@@ -96,6 +97,7 @@ type Out = {
       "state": "pending"
     },
     "connector": {
+      "addedBy": "example",
       "builtin": true,
       "checks": true,
       "choice": {

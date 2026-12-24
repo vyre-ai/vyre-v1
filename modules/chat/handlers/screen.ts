@@ -6,7 +6,7 @@ import { parseScreen } from "../../../agent/src/turn-engine/context.ts";
 import type { ScreenContext } from "../../../agent/src/turn-engine/context.ts";
 import { askerOf, ensure, raise, threadBy } from "../projections.ts";
 import type { ChatCtx, Db } from "../projections.ts";
-import { canSpeak } from "./post.ts";
+import { canSpeak } from "./may-read.ts";
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS chat_screen (

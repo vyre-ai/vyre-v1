@@ -17,6 +17,7 @@ import { InterviewCard } from "./InterviewCard.tsx";
 import { InterviewKnows, useKnown } from "./InterviewKnows.tsx";
 import { interviewAsk, interviewDone } from "./interview.ts";
 import { takeTeamNext } from "./doors.ts";
+import { savedBack } from "../v2/older.ts";
 import { TeamBridgeCard } from "./TeamBridgeCard.tsx";
 import { OPEN_TARGETS, OpenCard } from "./OpenCard.tsx";
 import { PairPhoneCard } from "./PairPhoneCard.tsx";
@@ -26,7 +27,7 @@ import { AssistantThread } from "./AssistantThreadLazy.tsx";
 import { PreviewPane } from "./PreviewPane.tsx";
 import type { ShellRuntime } from "../shell/providers/runtime.tsx";
 import { DirectoryCard, InvitesCard, SSO_SETUP_HASH, SignInDomainCard, WorkspaceCard } from "./SuiteCards.tsx";
-import { readableName, shouldAutoOpen, stepsOf } from "./flow.ts";
+import { openKey, readableName, shouldAutoOpen, stepsOf } from "./flow.ts";
 import { scriptFor } from "./script.ts";
 import type { CardKind, FlowKind, Progress, StepState } from "./flow.ts";
 import { OnboardingScreen } from "./OnboardingScreen.tsx";
@@ -66,6 +67,8 @@ export interface OnboardingHostProps {
   onGo?: (place: string, hash?: string) => void;
   /** this is the desktop app on a Mac */
   mac?: boolean;
+  /** false on an old page reached from 2.0, which has its own first steps: nothing opens by itself there */
+  firstRun?: boolean;
   /** extra cards, by kind, supplied as they are built */
   cards?: Partial<Record<CardKind, (ctx: CardContext) => ReactNode>>;
 }
@@ -77,6 +80,7 @@ export function OnboardingHost({
   cards,
   onAddSpace,
   mac = false,
+  firstRun = true,
   address,
   onGo,
   personalCall = null,
@@ -98,7 +102,7 @@ export function OnboardingHost({
   const [first, setFirst] = useState(false);
   const [aiProvider, setAiProvider] = useState<string | null>(null);
   const [hasAi, setHasAi] = useState(false);
-  // the Space's name as the owner types it on Your organisation, so the preview follows each key; never a raw id
+  // the Space's name as the owner types it on Your organization, so the preview follows each key; never a raw id
   const [typedName, setTypedName] = useState<string | null>(null);
   const shownName = typedName ?? readableName(space.name);
   // the Assistant is live once an AI account of the person's exists here
@@ -139,7 +143,8 @@ export function OnboardingHost({
           setShown(true);
           return;
         }
-        if (shouldAutoOpen(f, state.progress, before)) {
+        // somebody who pressed a line in 2.0 came for that page: not covered, and not marked seen
+        if (firstRun && savedBack() === null && shouldAutoOpen(f, state.progress, before)) {
           await markSeen(call, f).catch(() => undefined);
           setFirst(true);
           setShown(true);
@@ -151,16 +156,16 @@ export function OnboardingHost({
     return () => {
       off = true;
     };
-  }, [call, space.kind]);
+  }, [call, space.kind, firstRun]);
 
   useEffect(
     () =>
       registerOnboardingOpener((s) => {
         setFirst(false);
-        setStep(s ?? null);
+        setStep(openKey(flow, s));
         setShown(true);
       }),
-    [],
+    [flow],
   );
 
   const onStep = useCallback(
@@ -210,6 +215,7 @@ export function OnboardingHost({
                 home={home}
                 call={call}
                 local={space.kind === "personal"}
+                team={space.kind === "team"}
                 connected={aiProvider !== null || progress["ai"] === "done"}
                 onConnected={(id) => {
                   setAiProvider(id);
@@ -303,6 +309,8 @@ export function OnboardingHost({
               team={call}
               personal={personalCall}
               onConnected={(id) => setAiProvider(id)}
+              onSaved={() => ctx.markDone()}
+              nextTitle={ctx.nextTitle}
               gate={ctx.gate}
               me={{ id: person ?? "", name: personName ?? "" }}
             />
@@ -470,6 +478,7 @@ export function OnboardingHost({
                 home={home}
                 call={call}
                 local={space.kind === "personal"}
+                team={space.kind === "team"}
                 connected={aiProvider !== null || progress["ai"] === "done"}
                 onConnected={(id) => {
                   setAiProvider(id);

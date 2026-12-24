@@ -3,7 +3,7 @@ export { onAccountFailure, ACCOUNT_FAILURE_CODES } from "./fallback.ts";
 export type { FallbackDecision } from "./fallback.ts";
 export { captureSubscription, draftFor, serverMayUse, setSpaceUse } from "./subscription.ts";
 export type { ShareDeps, SubscriptionCapture, SubscriptionItemDraft, VaultItems } from "./subscription.ts";
-export { providerOfModel } from "./provider.ts";
+export { canServe, providerOfModel, sameProviderFamily } from "./provider.ts";
 export { costTier } from "./cost.ts";
 export { ownerWords, payLine, splitPaid } from "./paid.ts";
 export { probeAccount, statusAfter, UnknownAccount } from "./probe.ts";

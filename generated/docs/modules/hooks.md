@@ -4,10 +4,11 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (14)
+## Capabilities (15)
 
-- [hooks.allow_always](../capabilities/hooks.allow_always.md): Always allow: from now on this hook lets the same kind of act (the one its newest stop in this chat was about) go by, in its own scope, and keeps guarding the rest. A person presses it, where they may change the hook
-- [hooks.allow_once](../capabilities/hooks.allow_once.md): Let a hook that stopped something go by, once, in this chat: the next time it would stop the same kind of call it lets it through. A person presses it, never an agent; a Space hook only an admin may let through. The pass ends after one use or ten minutes
+- [hooks.allow_always](../capabilities/hooks.allow_always.md): Always allow: from now on this hook lets the act on the stop line you name go by, for everyone that line names, and keeps guarding the rest. Only for an email, a text, a link, a file or one exact command that the line shows in full. A person presses it, where they may change the hook
+- [hooks.allow_keep](../capabilities/hooks.allow_keep.md): Keep an older always-allow rule after a look: it stays as it is and is no longer marked
+- [hooks.allow_once](../capabilities/hooks.allow_once.md): Let a hook that stopped something go by, once, in this chat: the act on the stop line you name, by the same agent, goes through one time. A person presses it, never an agent; a Space hook only an admin may let through. The pass ends after one use or ten minutes
 - [hooks.allow_remove](../capabilities/hooks.allow_remove.md): Take an always-allow rule away: the hook guards that kind of act again
 - [hooks.ask_admin](../capabilities/hooks.ask_admin.md): Ask the Space admins about a hook that stopped something: one Inbox line for each admin, and a quiet line in the chat saying you asked
 - [hooks.deny](../capabilities/hooks.deny.md): Deny: the stop stands. The stop line is marked for everyone in the chat and the agent is told on its next turn. A person presses it, where they may change the hook

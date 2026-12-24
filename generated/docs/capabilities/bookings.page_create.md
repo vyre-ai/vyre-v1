@@ -11,7 +11,7 @@ Create a booking page with host or round-robin pool, length, buffer and question
 | Grant level | edit |
 | Risk | medium |
 | Resource | form (create under /recordType) |
-| Gate | none |
+| Gate | authority (public) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

@@ -98,10 +98,10 @@ const note = (title: string) => ({
 });
 
 function refusedAsNotOwner(r: Reply): void {
-  assert.equal(r.status, 404, r.text);
-  const error = r.json["error"] as { code?: string; message?: string } | undefined;
+  assert.notEqual(r.status, 200, r.text);
+  const error = r.json["error"] as { code?: string } | undefined;
+  // a stranger does not learn that it is there
   assert.equal(error?.code, "permission.not_found", r.text);
-  assert.match(error?.message ?? "", /personal automation runs only as its owner/, r.text);
 }
 
 /** The daemon writes module tables to modules.db. The copied events.db is only the log. */
@@ -135,8 +135,7 @@ test("Olivia cannot run Noah's personal automation, and Noah still can", async (
     const row = made["automation"] as { ownerId?: string; kind?: string };
     assert.equal(row.ownerId, "usr_noah");
     assert.equal(row.kind, "personal");
-    const seen = await ok(d, "/v1/automations/get", { automationId: id }, OWNER);
-    assert.equal((seen["automation"] as { id?: string }).id, id, "a space owner may still read it");
+    refusedAsNotOwner(await call(d, "/v1/automations/get", { automationId: id }, OWNER));
     refusedAsNotOwner(await call(d, "/v1/automations/run", { automationId: id, idempotencyKey: "olivia-run" }, OWNER));
     refusedAsNotOwner(await call(d, "/v1/automations/test", { automationId: id }, OWNER));
     refusedAsNotOwner(

@@ -1,4 +1,4 @@
-// The tenant-host door (lane r42-mcp, 19 Nov 2026): the connector door for a connector whose host comes from the call (a tenant subdomain, as the Meier n8n connector has), on a booted daemon with its Gate hook. A
+// The tenant-host door (lane r42-mcp, 19 Nov 2026): the connector door for a connector whose host comes from the call (a tenant subdomain, as the Larkin n8n connector has), on a booted daemon with its Gate hook. A
 // key goes only to hosts a person approved for it, so an agent that binds it, or republishes the connector with a domain of its own, cannot make it travel there. (Older header follows.) The connector door (review, second look): an agent defines a connector whose domains it chose, publishes it, binds a Vault key to it and runs it through a test of an Automation. A key goes only
 // to a host a person approved for that key, so: the agent's binding to unapproved domains waits for a person; a request that carries the key to a host nobody approved is refused at run time
 // with a plain line, whoever saved the step; once a person approves the hosts (or binds the key themselves) the request goes.

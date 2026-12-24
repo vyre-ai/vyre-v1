@@ -41,7 +41,7 @@ test("a browser at the Space's address: Your Spaces after Sign Out, and a server
     });
 
     await t.test("1 after Sign Out the Space is one press away, with the username already there", async () => {
-      await claimOwner(page, claimOnEdge(space.claim!, web.origin), "Imran Ibarra", "imran");
+      await claimOwner(page, claimOnEdge(space.claim!, web.origin), "Ilian Ibarra", "ilian");
       await dismissOnboarding(page);
       await signOut(page);
       await page.getByTestId("back").click();
@@ -50,7 +50,7 @@ test("a browser at the Space's address: Your Spaces after Sign Out, and a server
       await shoot(page, "20-web-your-spaces");
       await page.getByTestId("your-space-0").click();
       await page.getByTestId("si-user").waitFor({ timeout: 15_000 });
-      assert.equal(await page.getByTestId("si-user").inputValue(), "imran");
+      assert.equal(await page.getByTestId("si-user").inputValue(), "ilian");
     });
 
     await t.test(
@@ -101,7 +101,7 @@ test("a browser at the Space's address: Your Spaces after Sign Out, and a server
         up = true;
         await page.getByTestId("not-answering-retry").click();
         await page.getByTestId("si-user").waitFor({ timeout: 20_000 });
-        assert.equal(await page.getByTestId("si-user").inputValue(), "imran");
+        assert.equal(await page.getByTestId("si-user").inputValue(), "ilian");
       },
     );
     assert.deepEqual(errors, [], "no page error on the way");

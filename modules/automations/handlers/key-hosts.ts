@@ -5,15 +5,16 @@ import { keyRefResolver } from "../key-ref-port.ts";
 import type { KeyHostDb } from "../key-hosts.ts";
 import { allAutomations, raise } from "../projections.ts";
 import { hostOfUrl } from "../../../lib/key-target.ts";
+import { CHANGE } from "../key-steps.ts";
 import { canView } from "./defs.ts";
-import type { AutoCtx } from "../projections.ts";
+import { openAmong } from "../shut.ts";
+import type { AutoCtx, Automation } from "../projections.ts";
 
 interface SeenItem {
   id: string;
   handle: string;
   yourLevel: string;
 }
-const USE = new Set(["use", "edit", "manage"]);
 
 /** The item the caller can see, by id (vit_...) or handle (#Name or #Name.field). Null when they cannot see it: the same answer as an item that does not exist. */
 async function seenItem(ctx: AutoCtx, ref: unknown): Promise<SeenItem | null> {
@@ -42,7 +43,7 @@ async function seenItem(ctx: AutoCtx, ref: unknown): Promise<SeenItem | null> {
   return null;
 }
 
-const NOT_YOURS = "You cannot use this key, so you cannot choose where it is sent.";
+const NOT_YOURS = "Only someone who can change this key can choose where it is sent.";
 const personOnly = (ctx: AutoCtx): void => {
   if (ctx.principal.kind !== "person")
     raise(ctx, "permission.role_lacks_permission", "Only a person chooses where a key is sent.", {
@@ -51,11 +52,11 @@ const personOnly = (ctx: AutoCtx): void => {
 };
 
 /** The Automations (the caller can open) whose HTTP steps send this key to `host`, by name; and how many more the caller cannot open. */
-function usersOf(ctx: AutoCtx, handle: string, host: string): { usedBy: string[]; hidden: number } {
+function usersOf(all: readonly Automation[], open: ReadonlySet<string>, handle: string, host: string): { usedBy: string[]; hidden: number } {
   const usedBy: string[] = [];
   let hidden = 0;
   const want = handle.toLowerCase();
-  for (const a of allAutomations(ctx.db)) {
+  for (const a of all) {
     const uses = a.definition.nodes.some((n) => {
       const input = n.input as Record<string, unknown> | undefined;
       const h = (input?.["auth"] as { handle?: unknown } | undefined)?.handle;
@@ -68,7 +69,7 @@ function usersOf(ctx: AutoCtx, handle: string, host: string): { usedBy: string[]
       );
     });
     if (!uses) continue;
-    if (canView(ctx, a)) usedBy.push(a.name);
+    if (open.has(a.id)) usedBy.push(a.name);
     else hidden += 1;
   }
   return { usedBy: usedBy.sort(), hidden };
@@ -80,9 +81,11 @@ export async function keyHostsList(
 ): Promise<{ hosts: { host: string; by: string; at: number; usedBy: string[]; hidden?: number }[] }> {
   const item = await seenItem(ctx, input.itemId);
   if (!item) return { hosts: [] };
+  const all = allAutomations(ctx.db);
+  const open = new Set((await openAmong(ctx, all.filter((a) => canView(ctx, a)))).map((a) => a.id));
   return {
     hosts: keyHostsOf(ctx.db as unknown as KeyHostDb, item.id).map((h) => {
-      const u = usersOf(ctx, item.handle, h.host);
+      const u = usersOf(all, open, item.handle, h.host);
       return { ...h, usedBy: u.usedBy, ...(u.hidden > 0 ? { hidden: u.hidden } : {}) };
     }),
   };
@@ -96,7 +99,7 @@ export async function keyHostsAllow(
   const host = typeof input.host === "string" ? normalHost(input.host) : null;
   if (!host) raise(ctx, "validation.bad_input", "That is not a host name.");
   const item = await seenItem(ctx, input.vaultItemId);
-  if (!item || !USE.has(item.yourLevel)) raise(ctx, "permission.no_grant", NOT_YOURS);
+  if (!item || !CHANGE.has(item.yourLevel)) raise(ctx, "permission.no_grant", NOT_YOURS);
   allowKeyHost(ctx.db as unknown as KeyHostDb, item.id, host, ctx.principal.id, ctx.now());
   return { hosts: keyHostsOf(ctx.db as unknown as KeyHostDb, item.id) };
 }
@@ -109,7 +112,7 @@ export async function keyHostsRemove(
   const host = typeof input.host === "string" ? normalHost(input.host) : null;
   if (!host) raise(ctx, "validation.bad_input", "That is not a host name.");
   const item = await seenItem(ctx, input.itemId);
-  if (!item || !USE.has(item.yourLevel)) raise(ctx, "permission.no_grant", NOT_YOURS);
+  if (!item || !CHANGE.has(item.yourLevel)) raise(ctx, "permission.no_grant", NOT_YOURS);
   return { removed: removeKeyHost(ctx.db as unknown as KeyHostDb, item.id, host, ctx.principal.id, ctx.now()) };
 }
 

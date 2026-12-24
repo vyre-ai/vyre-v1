@@ -400,7 +400,11 @@ function YourSpaces(): ReactElement {
                   .catch((e: unknown) => saved.failed(e instanceof Error ? e.message : "That did not work."))
               }
               onCancel={() => setSure(null)}
-            />
+            >
+              <Text testID="leave-hand-over" style={{ fontSize: 12, color: "var(--ink-3)" as string }}>
+                Hand over the agents others need first.
+              </Text>
+            </InlineConfirm>
           ) : (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
               {sp.current ? (

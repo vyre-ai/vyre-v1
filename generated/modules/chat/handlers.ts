@@ -81,6 +81,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "chat.rewind": Handler<"chat.rewind", X>;
   "chat.round.decide": Handler<"chat.round.decide", X>;
   "chat.round.discuss": Handler<"chat.round.discuss", X>;
+  "chat.rule_line": Handler<"chat.rule_line", X>;
   "chat.screen.get": Handler<"chat.screen.get", X>;
   "chat.search": Handler<"chat.search", X>;
   "chat.share": Handler<"chat.share", X>;
@@ -88,6 +89,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "chat.thread": Handler<"chat.thread", X>;
   "chat.title_make": Handler<"chat.title_make", X>;
   "chat.transcript.append": Handler<"chat.transcript.append", X>;
+  "chat.transcript.brief": Handler<"chat.transcript.brief", X>;
   "chat.transcript.get": Handler<"chat.transcript.get", X>;
   "chat.transcript.purge": Handler<"chat.transcript.purge", X>;
   "chat.transcript.read": Handler<"chat.transcript.read", X>;
@@ -95,6 +97,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "chat.transcript.summarize": Handler<"chat.transcript.summarize", X>;
   "chat.transcript.summary": Handler<"chat.transcript.summary", X>;
   "chat.unpin": Handler<"chat.unpin", X>;
+  "chat.waiting_line": Handler<"chat.waiting_line", X>;
   "chats.presence": Handler<"chats.presence", X>;
   "chats.sidebar": Handler<"chats.sidebar", X>;
   "threads.add_agent": Handler<"threads.add_agent", X>;
@@ -102,14 +105,20 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "threads.agent.create": Handler<"threads.agent.create", X>;
   "threads.agent_settings.set": Handler<"threads.agent_settings.set", X>;
   "threads.archive": Handler<"threads.archive", X>;
+  "threads.assign_project": Handler<"threads.assign_project", X>;
   "threads.close": Handler<"threads.close", X>;
+  "threads.continue_from": Handler<"threads.continue_from", X>;
   "threads.delete": Handler<"threads.delete", X>;
   "threads.erase": Handler<"threads.erase", X>;
+  "threads.fold": Handler<"threads.fold", X>;
   "threads.follow": Handler<"threads.follow", X>;
   "threads.get": Handler<"threads.get", X>;
+  "threads.given_to": Handler<"threads.given_to", X>;
   "threads.invite_guest": Handler<"threads.invite_guest", X>;
   "threads.leave": Handler<"threads.leave", X>;
   "threads.list": Handler<"threads.list", X>;
+  "threads.list_with_state": Handler<"threads.list_with_state", X>;
+  "threads.main": Handler<"threads.main", X>;
   "threads.make_channel": Handler<"threads.make_channel", X>;
   "threads.mark_read": Handler<"threads.mark_read", X>;
   "threads.mark_unread_from": Handler<"threads.mark_unread_from", X>;
@@ -120,6 +129,8 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "threads.outside_agent.add": Handler<"threads.outside_agent.add", X>;
   "threads.outside_agent.remove": Handler<"threads.outside_agent.remove", X>;
   "threads.poke": Handler<"threads.poke", X>;
+  "threads.promote": Handler<"threads.promote", X>;
+  "threads.read_summary": Handler<"threads.read_summary", X>;
   "threads.remove_agent": Handler<"threads.remove_agent", X>;
   "threads.reopen": Handler<"threads.reopen", X>;
   "threads.restore": Handler<"threads.restore", X>;
@@ -127,6 +138,9 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "threads.set_folder": Handler<"threads.set_folder", X>;
   "threads.set_mode": Handler<"threads.set_mode", X>;
   "threads.set_plan_mode": Handler<"threads.set_plan_mode", X>;
+  "threads.set_reach": Handler<"threads.set_reach", X>;
+  "threads.settle_replies": Handler<"threads.settle_replies", X>;
+  "threads.start": Handler<"threads.start", X>;
   "threads.unarchive": Handler<"threads.unarchive", X>;
   "threads.update": Handler<"threads.update", X>;
 }

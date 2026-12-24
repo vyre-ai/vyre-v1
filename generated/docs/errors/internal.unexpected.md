@@ -18,6 +18,8 @@ HTTP 500. Retryable: yes.
 - access.automation_senders
 - access.check
 - access.clears
+- access.client_link
+- access.company_holds
 - access.connector_builder.grant
 - access.connector_builder.status
 - access.deciders
@@ -29,5 +31,3 @@ HTTP 500. Retryable: yes.
 - access.folder_narrow
 - access.grants.list
 - access.grants.update
-- access.groups.add_member
-- access.groups.create

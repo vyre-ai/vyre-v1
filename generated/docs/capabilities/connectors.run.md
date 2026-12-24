@@ -30,6 +30,7 @@ type In = {
   connectionId: string;
   input: unknown;
   dryRun?: boolean;
+  expectHosts?: Array<string>;
   idempotencyKey: string;
 };
 ```
@@ -63,6 +64,9 @@ type Out = {
     "action": "example",
     "connectionId": "con_a1b2c3",
     "dryRun": true,
+    "expectHosts": [
+      "example"
+    ],
     "idempotencyKey": "idem_1",
     "input": {},
     "key": "hubspot"

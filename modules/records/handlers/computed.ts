@@ -200,7 +200,7 @@ export async function recomputeRecord(
   const values: Record<string, unknown> = { ...row.data };
   const changed: string[] = [];
   // The writes are kept until every value is known and then made in ONE transaction: each statement outside one is a commit of its own (a disk sync), and a record of a firm's size ended with four to
-  // seven of them in a row with the loop not given back between them (the longest stretch of computed.meier.test.ts was these, not the reads).
+  // seven of them in a row with the loop not given back between them (the longest stretch of computed.larkin.test.ts was these, not the reads).
   const writes: Array<() => void> = [];
   for (const d of inOrder(type, defs, shapes)) {
     const inputs = inputsOf(shapes, type, { key: d.key, type: d.type, options: d.options });

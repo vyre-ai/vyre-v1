@@ -1,7 +1,7 @@
 // The agent page's logic, with no renderer (spec 2.6 Agent, 3.2 Agent page): the five tabs, the status line, the role line and what may be saved, the strip of numbers, the
 // routine label every routine post carries, and the settings rows. Nothing here reads the replica, so the tests drive every rule directly.
 import type { CapMap } from "../../../../../../generated/types.ts";
-import { agoLabel, cronWords, nextLabel } from "../rightpane/model.ts";
+import { agoLabel, cronWords, nextLabel, routineShift } from "../rightpane/model.ts";
 import type { Clock } from "../rightpane/model.ts";
 
 export type { Clock } from "../rightpane/model.ts";
@@ -175,7 +175,7 @@ export function mineOnly(routines: readonly Routine[], meId: string): Routine[] 
 }
 
 export function routineNote(r: Routine, c: Clock): string {
-  const words = r.kind === "watch" ? "On new messages" : cronWords(r.cron ?? "", c);
+  const words = r.kind === "watch" ? "On new messages" : cronWords(r.cron ?? "", routineShift(r, c));
   const when = r.enabled ? words : `Paused · ${words}`;
   if (r.enabled && r.nextRunAt !== undefined) return `${when} · next ${nextLabel(r.nextRunAt, c)}`;
   return when;

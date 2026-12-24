@@ -97,7 +97,7 @@ export class Client {
     assert.equal(r.status, 201, r.text);
     this.clientId = JSON.parse(r.text).client_id;
   }
-  async authorize(): Promise<{ requestId: string; proof: string; page: Awaited<ReturnType<typeof raw>> }> {
+  async authorize(): Promise<{ requestId: string; proof: string; number: string; page: Awaited<ReturnType<typeof raw>> }> {
     const q = new URLSearchParams({
       client_id: this.clientId,
       redirect_uri: this.redirect,
@@ -110,7 +110,9 @@ export class Client {
     const page = await raw(this.door(`/oauth/authorize?${q}`), { headers: this.extra });
     assert.equal(page.status, 200, page.text);
     const data = JSON.parse(/var d=(\{.*?\}),\$=/.exec(page.text)![1]!) as { request: string; proof: string };
-    return { requestId: data.request, proof: data.proof, page };
+    // what a person reads off the tab and types in Vyre: the only way Vyre is told which app is asking
+    const number = /id="code">([0-9]{6})</.exec(page.text)![1]!;
+    return { requestId: data.request, proof: data.proof, number, page };
   }
   async wait(requestId: string, proof: string): Promise<Json> {
     const r = await raw(this.door("/oauth/wait"), {
@@ -213,10 +215,10 @@ export async function signIn(
 ): Promise<{ agentId: string; requestId: string }> {
   await c.discover();
   await c.register();
-  const { requestId, proof } = await c.authorize();
+  const { requestId, proof, number } = await c.authorize();
   assert.equal((await c.wait(requestId, proof)).status, "waiting");
   const allow = expectStatus(
-    await s.call("mcp.oauth.allow", person, { requestId, ...(o.setup === true ? { setup: true } : {}) }),
+    await s.call("mcp.oauth.allow", person, { code: number, ...(o.setup === true ? { setup: true } : {}) }),
     200,
     "mcp.oauth.allow",
   );
@@ -234,13 +236,21 @@ export async function signIn(
 export const OUTSIDE_LIVE: readonly string[] = [...LIVE_FOR_GATE_REPLY, "mcp", "audit", "spaces"];
 
 /** One test on its own booted Space: the owner, Olivia, signed in, and the Space's /mcp address. `extra` names more modules to have live. */
+/** The provider's model list, as a real one answers a key it accepts. */
+const providerStub = (async () =>
+  new Response(JSON.stringify({ data: [{ id: "claude-sonnet-5-5" }] }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  })) as unknown as typeof fetch;
+
 export function withOutsideSpace(
   name: string,
   f: (s: FlowSpace, owner: string, mcp: string) => Promise<void>,
   extra: readonly string[] = [],
 ): void {
   test(name, async () => {
-    const s = await bootAgentGateSpace([...OUTSIDE_LIVE, ...extra]);
+    // providers.add asks the provider whether it accepts a key before saving it: a stand-in answers, so no test reaches an outside service or spends a key
+    const s = await bootAgentGateSpace([...OUTSIDE_LIVE, ...extra], { providerFetch: providerStub });
     try {
       await f(s, s.signedIn("usr_olivia"), `${s.d.url}/mcp`);
     } finally {

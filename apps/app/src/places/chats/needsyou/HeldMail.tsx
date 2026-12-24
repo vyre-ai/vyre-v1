@@ -59,6 +59,14 @@ export function HeldMailCard({
             <Text style={s.v}>{mail.cc.join(", ")}</Text>
           </View>
         ) : null}
+        {mail.bcc ? (
+          <View style={s.meta}>
+            <Text style={s.k}>{mail.bcc.length > 3 ? `Bcc (${mail.bcc.length})` : "Bcc"}</Text>
+            <Text style={s.v} testID="held-bcc">
+              {mail.bcc.join(", ")}
+            </Text>
+          </View>
+        ) : null}
         <View style={s.meta}>
           <Text style={s.k}>Subject</Text>
           <Text style={[s.v, s.subject]} testID="held-subject">
@@ -68,8 +76,8 @@ export function HeldMailCard({
         <Text style={s.body} testID="held-body">
           {mail.body || "No text."}
         </Text>
-        {mail.attachments > 0 ? (
-          <Text style={s.k}>{`${mail.attachments} ${mail.attachments === 1 ? "attachment" : "attachments"}`}</Text>
+        {mail.attachments.length > 0 ? (
+          <Text style={s.k} testID="held-files">{`Attachments:\n${mail.attachments.join("\n")}`}</Text>
         ) : null}
       </View>
       {mail.recordId ? (

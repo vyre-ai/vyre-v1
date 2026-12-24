@@ -6,6 +6,9 @@ import { parseCheck, redact } from "../../../lib/hooks.ts";
 
 const stop = { code: 2, stdout: "", stderr: "Not on a Friday.", timedOut: false };
 
+/** The id of the newest line a hook left in a chat. */
+const lastLine = (w: ReturnType<typeof world>): string => `msg_${w.s.lines.length}`;
+
 test("scope order: Space, person, agent, chat, run; an admin's block ends the run of hooks and wins", async () => {
   const w = world();
   const c = (scope: string, who = maya, extra: Record<string, unknown> = {}) =>
@@ -444,7 +447,7 @@ test("Allow this once: a person lets a hook go by once, the pass is used up, an 
   ).hook;
   assert.ok((await w.fire({ event: "tool.before", tool: "files_tree" })).block, "it stops the call");
   await assert.rejects(w.call("hooks.allow_once", { id: mine.id, threadId: "thr_a" }, agent()), /Only a person/);
-  const got = await w.call("hooks.allow_once", { id: mine.id, threadId: "thr_a" }, maya);
+  const got = await w.call("hooks.allow_once", { id: mine.id, threadId: "thr_a", messageId: lastLine(w) }, maya);
   assert.equal(got.allowed, true);
   assert.equal((await w.fire({ event: "tool.before", tool: "files_tree" })).block, null, "let through once");
   assert.ok((await w.fire({ event: "tool.before", tool: "files_tree" })).block, "the pass is used up");
@@ -467,7 +470,8 @@ test("Allow this once: a person lets a hook go by once, the pass is used up, an 
     w.call("hooks.allow_once", { id: space.id, threadId: "thr_a" }, maya),
     /Only an admin can let a Space hook go by/,
   );
-  await w.call("hooks.allow_once", { id: space.id, threadId: "thr_a" }, admin);
+  assert.ok((await w.fire({ event: "tool.before", tool: "files_tree", threadId: "thr_b" })).block);
+  await w.call("hooks.allow_once", { id: space.id, threadId: "thr_b", messageId: lastLine(w) }, admin);
   const other = world();
   await assert.rejects(other.call("hooks.allow_once", { id: "hok_none", threadId: "thr_a" }, maya), /does not exist/);
 });
@@ -769,7 +773,7 @@ test("a helper's very first call is bound by the chat's rules even before the he
   );
 });
 
-test("Always allow lets the same kind of act go by from now on while the hook keeps guarding everything else; only where the person may change the hook; it can be removed", async () => {
+test("Always allow lets the act on the line go by from now on while the hook keeps guarding everything else; only where the person may change the hook; it can be removed", async () => {
   const w = world();
   w.s.command = async () => stop;
   const h = (
@@ -788,21 +792,22 @@ test("Always allow lets the same kind of act go by from now on while the hook ke
   ).hook;
   await assert.rejects(
     w.call("hooks.allow_always", { id: h.id, threadId: "thr_a" }, maya),
-    /has not stopped anything here yet/,
+    /This line can not be allowed/,
   );
-  assert.ok((await w.fire({ event: "tool.before", tool: "mail_send" })).block);
+  assert.ok((await w.fire({ event: "tool.before", tool: "mail_send", input: { to: ["sara@acme.com"] } })).block);
   await assert.rejects(w.call("hooks.allow_always", { id: h.id, threadId: "thr_a" }, agent()), /Only a person decides/);
-  const got = await w.call("hooks.allow_always", { id: h.id, threadId: "thr_a", messageId: "msg_stop" }, maya);
-  assert.equal(got.allowed.what, "every email", "an act with no target falls back to the tool, and the words say so");
+  const line = lastLine(w);
+  const got = await w.call("hooks.allow_always", { id: h.id, threadId: "thr_a", messageId: line }, maya);
+  assert.equal(got.allowed.what, "sending an email to sara@acme.com");
   assert.deepEqual(
     w.s.resolved.map((r) => [r["messageId"], r["resolution"]]),
-    [["msg_stop", "always"]],
+    [[line, "always"]],
     "the stop line is marked answered for everyone",
   );
   assert.equal(
-    (await w.fire({ event: "tool.before", tool: "mail_send" })).block,
+    (await w.fire({ event: "tool.before", tool: "mail_send", input: { to: ["sara@acme.com"] } })).block,
     null,
-    "the same kind of act passes from now on",
+    "the same act passes from now on",
   );
   assert.ok((await w.fire({ event: "tool.before", tool: "files_write" })).block, "a different act is still stopped");
   const row = (await w.call("hooks.list", { threadId: "thr_a" }, maya)).hooks.find(
@@ -810,7 +815,7 @@ test("Always allow lets the same kind of act go by from now on while the hook ke
   );
   assert.deepEqual(
     row.allowed.map((r: { what: string }) => r.what),
-    ["every email"],
+    ["sending an email to sara@acme.com"],
     "shown in the hook's row",
   );
   const runs = (await w.call("hooks.runs.list", { hookId: h.id }, maya)).runs.map(
@@ -821,13 +826,13 @@ test("Always allow lets the same kind of act go by from now on while the hook ke
   const sp = (
     await w.call("hooks.set", { scope: "space", event: "tool.before", kind: "command", command: "rule" }, admin)
   ).hook;
-  assert.ok((await w.fire({ event: "tool.before", tool: "stripe_charge", threadId: "thr_b" })).block);
+  assert.ok((await w.fire({ event: "tool.before", tool: "WebFetch", input: { url: "https://acme.com/a" }, threadId: "thr_b" })).block);
   await assert.rejects(
     w.call("hooks.allow_always", { id: sp.id, threadId: "thr_b" }, maya),
     /Only an admin can decide about a Space hook/,
   );
-  await w.call("hooks.allow_always", { id: sp.id, threadId: "thr_b" }, admin);
-  const passed = await w.fire({ event: "tool.before", tool: "stripe_charge", threadId: "thr_b" });
+  await w.call("hooks.allow_always", { id: sp.id, threadId: "thr_b", messageId: lastLine(w) }, admin);
+  const passed = await w.fire({ event: "tool.before", tool: "WebFetch", input: { url: "https://acme.com/a" }, threadId: "thr_b" });
   assert.deepEqual(
     [passed.block, passed.ran],
     [null, 1],
@@ -841,7 +846,7 @@ test("Always allow lets the same kind of act go by from now on while the hook ke
   await assert.rejects(w.call("hooks.allow_remove", { id: ruleId }, { id: "usr_other", kind: "person" }), /not yours/);
   assert.equal((await w.call("hooks.allow_remove", { id: ruleId }, maya)).removed, true);
   assert.ok(
-    (await w.fire({ event: "tool.before", tool: "mail_send" })).block,
+    (await w.fire({ event: "tool.before", tool: "mail_send", input: { to: ["sara@acme.com"] } })).block,
     "removed: the hook guards that act again",
   );
 });
@@ -864,18 +869,19 @@ test("Deny marks the stop line for everyone and tells the agent on its next turn
     )
   ).hook;
   await w.fire({ event: "tool.before", tool: "mail_send" });
+  const line = `msg_${w.s.lines.length}`;
   await assert.rejects(
-    w.call("hooks.deny", { id: h.id, threadId: "thr_a", messageId: "msg_stop" }, agent()),
+    w.call("hooks.deny", { id: h.id, threadId: "thr_a", messageId: line }, agent()),
     /Only a person decides/,
   );
   await assert.rejects(
-    w.call("hooks.deny", { id: h.id, threadId: "thr_a", messageId: "msg_stop" }, { id: "usr_other", kind: "person" }),
+    w.call("hooks.deny", { id: h.id, threadId: "thr_a", messageId: line }, { id: "usr_other", kind: "person" }),
     /not yours to decide/,
   );
-  assert.equal((await w.call("hooks.deny", { id: h.id, threadId: "thr_a", messageId: "msg_stop" }, maya)).denied, true);
+  assert.equal((await w.call("hooks.deny", { id: h.id, threadId: "thr_a", messageId: line }, maya)).denied, true);
   assert.deepEqual(
     w.s.resolved.map((r) => [r["messageId"], r["resolution"], r["by"]]),
-    [["msg_stop", "denied", MAYA]],
+    [[line, "denied", MAYA]],
     "recorded on the stop event itself, so it survives a reload and shows for everyone",
   );
   const next = await w.fire({ event: "prompt.submit", prompt: "try again" });
@@ -884,16 +890,8 @@ test("Deny marks the stop line for everyone and tells the agent on its next turn
   await assert.rejects(w.call("hooks.deny", { id: "hok_none", threadId: "thr_a" }, maya), /does not exist/);
 });
 
-test("Always allow carries the target: the same act to the same address passes, the same tool to another address is still stopped, and an act with no target falls back to the tool", async () => {
-  const { targetsOf, ruleWords } = await import("../../../lib/hooks.ts");
-  assert.deepEqual(targetsOf("mail_send", { to: [{ address: "Sara@Acme.com" }], cc: ["lee@acme.com"] }), [
-    "lee@acme.com",
-    "sara@acme.com",
-  ]);
-  assert.deepEqual(targetsOf("WebFetch", { url: "https://www.acme.com/pricing?x=1" }), ["acme.com"]);
-  assert.deepEqual(targetsOf("Write", { file_path: "/work/notes/a.md" }), ["/work/notes/a.md"]);
-  assert.deepEqual(targetsOf("Bash", { command: "/usr/bin/git push origin main" }), ["git"]);
-  assert.deepEqual(targetsOf("files_tree", { path: "/x" }), [], "a tool with no plain kind has no target");
+test("Always allow carries the target: the same act to the same address passes, the same tool to another address is still stopped, and an act with no target is never always allowed", async () => {
+  const { ruleWords } = await import("../../../lib/hooks.ts");
   assert.equal(ruleWords("mail_send", "sara@acme.com"), "sending an email to sara@acme.com");
   assert.equal(ruleWords("mail_send", ""), "every email");
   const w = world();
@@ -915,7 +913,7 @@ test("Always allow carries the target: the same act to the same address passes, 
   const send = (to: string[] | undefined, tool = "mail_send") =>
     w.fire({ event: "tool.before", tool, cap: "mail.send", ...(to ? { input: { to } } : {}) });
   assert.ok((await send(["sara@acme.com"])).block);
-  const got = await w.call("hooks.allow_always", { id: h.id, threadId: "thr_a", messageId: "msg_stop" }, maya);
+  const got = await w.call("hooks.allow_always", { id: h.id, threadId: "thr_a", messageId: lastLine(w) }, maya);
   assert.equal(got.allowed.what, "sending an email to sara@acme.com");
   assert.equal(
     w.s.resolved[0]!["what"],
@@ -930,29 +928,10 @@ test("Always allow carries the target: the same act to the same address passes, 
     "an act aimed at one more address is stopped: every target must be allowed",
   );
   assert.ok((await send(undefined)).block, "a rule for one target does not cover an act with no target");
-  // a stop with no target: the rule falls back to the tool, for acts with no target
-  const w2 = world();
-  w2.s.command = async () => stop;
-  const h2 = (
-    await w2.call(
-      "hooks.set",
-      { scope: "chat", threadId: "thr_a", event: "tool.before", kind: "command", command: "guard" },
-      maya,
-    )
-  ).hook;
-  assert.ok((await w2.fire({ event: "tool.before", tool: "mail_send" })).block);
-  assert.equal(
-    (await w2.call("hooks.allow_always", { id: h2.id, threadId: "thr_a" }, maya)).allowed.what,
-    "every email",
-  );
-  assert.equal(
-    (await w2.fire({ event: "tool.before", tool: "mail_send" })).block,
-    null,
-    "an act with no target passes",
-  );
-  assert.ok(
-    (await w2.fire({ event: "tool.before", tool: "mail_send", input: { to: ["x@y.com"] } })).block,
-    "a rule for the whole tool never covers an act that has a target",
+  // the stop with no target is the last line
+  await assert.rejects(
+    w.call("hooks.allow_always", { id: h.id, threadId: "thr_a", messageId: lastLine(w) }, maya),
+    /can not be always allowed/,
   );
 });
 

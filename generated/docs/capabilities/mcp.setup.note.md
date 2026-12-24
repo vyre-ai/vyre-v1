@@ -1,0 +1,67 @@
+# mcp.setup.note
+
+System: an authority act ran under a setup grant; files the line its giver reads when they catch up
+
+| | |
+|---|---|
+| Module | mcp |
+| Version | 1 (since 1.0.0) |
+| Effects | write |
+| Permission | grant only |
+| Grant level | edit |
+| Risk | low |
+| Resource | space |
+| Gate | none |
+| Idempotency | natural |
+| Offline | online |
+| Audit | none |
+| Team Space only | no |
+| HTTP | POST /v1/mcp/setup/note |
+| MCP tool | none |
+| CLI | none |
+| Emits | mcp.setup_used |
+
+## Input
+
+```ts
+type In = {
+  agentId: string;
+  giver: string;
+  cap: string;
+  did: string;
+  at: number;
+};
+```
+
+## Output
+
+```ts
+type Out = {
+  noted: boolean;
+};
+```
+
+## Errors
+
+- internal.unexpected
+- permission.above_clearance
+- permission.no_grant
+- validation.bad_input
+
+## Example
+
+```json
+{
+  "name": "example",
+  "input": {
+    "agentId": "agt_a1b2c3",
+    "at": 1760000000000,
+    "cap": "example",
+    "did": "example",
+    "giver": "example"
+  },
+  "output": {
+    "noted": true
+  }
+}
+```

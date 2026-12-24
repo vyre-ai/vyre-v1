@@ -66,7 +66,7 @@ export function LinkCard({
             onPress={asked ? undefined : onAskAccess}
             style={asked ? st.title : st.link}
           >
-            {asked ? "Asked for access" : "Ask for access"}
+            {asked ? "If it exists, its owner has been asked." : "Ask for access"}
           </Text>
         ) : null}
       </Text>

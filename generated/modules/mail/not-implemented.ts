@@ -47,6 +47,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "mail.route.set": async (ctx) => { throw new VyreErr(notImplemented("mail.route.set", ctx.trace)); },
   "mail.send": async (ctx) => { throw new VyreErr(notImplemented("mail.send", ctx.trace)); },
   "mail.send_as": async (ctx) => { throw new VyreErr(notImplemented("mail.send_as", ctx.trace)); },
+  "mail.send_cancel": async (ctx) => { throw new VyreErr(notImplemented("mail.send_cancel", ctx.trace)); },
   "mail.send_preview": async (ctx) => { throw new VyreErr(notImplemented("mail.send_preview", ctx.trace)); },
   "mail.setup.status": async (ctx) => { throw new VyreErr(notImplemented("mail.setup.status", ctx.trace)); },
   "mail.setup.test_send": async (ctx) => { throw new VyreErr(notImplemented("mail.setup.test_send", ctx.trace)); },

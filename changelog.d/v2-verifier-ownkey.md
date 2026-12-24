@@ -1,0 +1,1 @@
+- When somebody else puts your own paid key on an agent's backup list, you are asked before it pays. A key you named as your backup yourself still pays at once.

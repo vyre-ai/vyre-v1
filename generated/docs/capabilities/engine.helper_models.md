@@ -95,7 +95,7 @@ type Out = {
   "output": {
     "accounts": [
       {
-        "label": "OpenAI · imran@northwind.example",
+        "label": "OpenAI · ilian@northwind.example",
         "mine": true,
         "models": [
           {

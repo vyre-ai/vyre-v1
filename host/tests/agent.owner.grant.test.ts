@@ -93,8 +93,8 @@ test("the owner of a new agent reaches its folder from the start; after a reassi
       made.body.data.agent as { agentId: string; folderId: string },
     );
 
-    const sharesOf = async (type: string, id: string): Promise<string[]> => {
-      const r = await post(owner, "/v1/access/shares_of", { resource: { type, id } });
+    const sharesOf = async (type: string, id: string, as = owner): Promise<string[]> => {
+      const r = await post(as, "/v1/access/shares_of", { resource: { type, id } });
       assert.equal(r.status, 200, JSON.stringify(r.body));
       return (r.body.data.shares as { grant: { subject: { id: string } }; through: string }[]).map(
         (x) => `${x.through}:${x.grant.subject.id}`,
@@ -141,7 +141,10 @@ test("the owner of a new agent reaches its folder from the start; after a reassi
     });
     assert.equal(mine.status, 200, JSON.stringify(mine.body));
     const mineId = mine.body.data.agent.agentId as string;
-    const mineShares = await sharesOf("agent", mineId);
+    const mineShares = await sharesOf("agent", mineId, member.token);
+    // it is the member's alone until they share it: to an admin it does not exist
+    const adminAsks = await post(owner, "/v1/access/shares_of", { resource: { type: "agent", id: mineId } });
+    assert.equal(adminAsks.status, 404, JSON.stringify(adminAsks.body));
     const mineResource = d.db!.all("SELECT id, owner_id FROM access_resources WHERE id = ?", mineId);
     assert.ok(
       mineShares.includes(`owner:${member.id}`),

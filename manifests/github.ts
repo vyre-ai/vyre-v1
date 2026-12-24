@@ -151,6 +151,7 @@ const capabilities = [
     "github.app.complete",
     "Finish the manifest flow: exchange the code, store the app key in the Vault and return the install link",
     {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { code: t.str(), state: t.str() },
       out: { appId: t.int(), slug: t.str(), installUrl: t.str() },
       perm: "connectors.manage",
@@ -392,6 +393,7 @@ const capabilities = [
     "github.me.complete",
     "Finish connecting my GitHub: GitHub sent me back with a code; trade it, learn who I am on GitHub and keep the refresh token in my Vault",
     {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { code: t.str(), state: t.str() },
       out: { login: t.str(), source: t.enm("space", "vyre") },
       level: "use",
@@ -436,6 +438,7 @@ const capabilities = [
     "github.me.policy.set",
     "Change what I let a kind of use do: read, push a branch, open a pull request, comment, merge, push to the default branch",
     {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: {
         policy: t.obj({
           read: t.opt(meMode),
@@ -512,6 +515,7 @@ const capabilities = [
     "github.runners.jit_config",
     "Make a just-in-time runner for one job: GitHub answers a config the new machine runs with, once. Called by the CI module; the config is never stored",
     {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: {
         repo,
         name: t.str({ pattern: "^[A-Za-z0-9_.-]{1,64}$" }),

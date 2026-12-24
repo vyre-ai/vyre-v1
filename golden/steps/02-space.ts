@@ -81,7 +81,7 @@ export interface FlowSpace {
   /** Every event in the log, optionally only those of this flow's trace. */
   events(onlyTrace?: boolean): Promise<Observed[]>;
   stop(): Promise<void>;
-  /** Stops the daemon and starts it again on the same data directory and port, waiting until it is ready (what a staged restore needs to apply). `d` is the new daemon afterwards. */
+  /** Stops the daemon and starts it again on the same data directory, on any free port, waiting until it is ready (what a staged restore needs to apply). `d` is the new daemon afterwards. */
   restart(): Promise<void>;
 }
 
@@ -97,6 +97,8 @@ export async function bootFlowSpace(
     realClock?: boolean;
     fetch?: FetchFn & SeamFetch;
     vault?: { secret(handle: string): Promise<string>; signRs256(): Promise<string> };
+    /** What answers when a key is checked against its provider (providers.add), so a test never reaches an outside service */
+    providerFetch?: typeof fetch;
   } = {},
 ): Promise<FlowSpace> {
   const dir = await seededDir();
@@ -137,6 +139,7 @@ export async function bootFlowSpace(
       ...(opts.engineCli !== undefined ? { engineCli: opts.engineCli } : {}),
       ...(opts.engineOpenSession !== undefined ? { engineOpenSession: opts.engineOpenSession as never } : {}),
       ...(opts.vault ? { vault: opts.vault } : {}),
+      ...(opts.providerFetch ? { providerFetch: opts.providerFetch } : {}),
       intervals: {
         fast: 3_600_000,
         slow: 3_600_000,
@@ -220,9 +223,9 @@ export async function bootFlowSpace(
     },
     stop: () => d.stop(),
     async restart() {
-      const port = String(new URL(d.url).port);
       await d.stop();
-      d = await start(port);
+      // any free port: on a busy machine another program can take the old one in between
+      d = await start("0");
     },
   };
 }

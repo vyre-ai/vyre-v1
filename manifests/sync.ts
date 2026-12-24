@@ -280,6 +280,7 @@ export default defineManifest({
       "sync.epoch.bump",
       "Raise a person sync epoch (device revoked, person suspended or removed, password reset, clearance lowered, key rotation) so old replicas purge",
       {
+        gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
         in: {
           personId: id.user,
           reason: t.enm(

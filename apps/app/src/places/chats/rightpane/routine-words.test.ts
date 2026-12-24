@@ -2,8 +2,9 @@
 // instructions as names, and one Next line under the title.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CUSTOM_SCHEDULE, cronWords, idName, idParts, nextLine, shortSchedule } from "./model.ts";
+import { CUSTOM_SCHEDULE, cronWords, idName, idParts, nextLine, routineNote, shortSchedule } from "./model.ts";
 import type { Routine } from "./model.ts";
+import { routineBody } from "./actions.ts";
 import { creditLine } from "../../../shell/session/private-agents.ts";
 
 const PKT = { offsetMin: 300 };
@@ -138,4 +139,50 @@ test("Last run says how the last run went once its agent's turn ended", async ()
   assert.equal(lastRunLine(r("stopped"), c), "Stopped 2 min ago");
   assert.equal(lastRunLine(r("running"), c), "Running, started 2 min ago");
   assert.equal(lastRunLine(r(), c), "2 min ago");
+});
+
+test("words only when exact: a step that does not divide the hour, or a day some months lack, is not put in words", () => {
+  for (const odd of ["*/45 * * * *", "0 9 31 * *"]) assert.equal(cronWords(odd), CUSTOM_SCHEDULE, odd);
+});
+
+test("a routine at 9 in New York reads 9:00 there in winter and in summer, also for the run after the clocks change", () => {
+  const was = process.env["TZ"];
+  process.env["TZ"] = "America/New_York";
+  try {
+    const at = (now: number, nextRunAt: number): string =>
+      routineNote(
+        {
+          routineId: "rtn_1",
+          agentId: "agt_1",
+          title: "Numbers",
+          cron: "0 9 * * *",
+          tz: "America/New_York",
+          prompt: "p",
+          enabled: true,
+          ownerId: "usr_me",
+          nextRunAt,
+        } as Routine,
+        { now, offsetMin: -new Date(now).getTimezoneOffset() },
+      );
+    assert.match(at(Date.UTC(2027, 0, 5, 12), Date.UTC(2027, 0, 5, 14)), /^every day 9:00 · next/);
+    assert.match(at(Date.UTC(2027, 6, 5, 12), Date.UTC(2027, 6, 5, 13)), /^every day 9:00 · next/);
+    const next = (now: number, nextRunAt: number): string =>
+      nextLine(
+        { cron: "0 9 * * *", tz: "America/New_York", enabled: true, nextRunAt } as Routine,
+        { now, offsetMin: -new Date(now).getTimezoneOffset() },
+      );
+    assert.equal(next(Date.UTC(2027, 2, 13, 20), Date.UTC(2027, 2, 14, 13)), "Next: tomorrow 09:00", "the clocks go forward on 14 March");
+    assert.equal(next(Date.UTC(2027, 10, 6, 20), Date.UTC(2027, 10, 7, 14)), "Next: tomorrow 09:00", "and back on 7 November");
+  } finally {
+    if (was === undefined) delete process.env["TZ"];
+    else process.env["TZ"] = was;
+  }
+});
+
+test("a viewer elsewhere sees the hour on their own clock, and switching a routine on or off keeps its zone", () => {
+  const now = Date.UTC(2027, 0, 5, 12);
+  const r = { cron: "0 9 * * *", tz: "America/New_York", enabled: true } as Routine;
+  assert.equal(routineNote(r, { now, offsetMin: 300 }), "every day 19:00");
+  assert.equal(routineNote({ cron: "0 4 * * *", enabled: true } as Routine, { now, offsetMin: 300 }), "every day 9:00", "from 1.0: on UTC");
+  assert.deepEqual(routineBody(r), { cron: "0 9 * * *", tz: "America/New_York" });
 });

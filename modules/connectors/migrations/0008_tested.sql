@@ -1,4 +1,4 @@
--- The first time a call to a connector's app came back with a success (2xx or 3xx): a connector with no row here is "untested" (r43 meier-apps, 24 Nov 2026). One row per connector, so asking never reads the call log,
+-- The first time a call to a connector's app came back with a success (2xx or 3xx): a connector with no row here is "untested" (r43 larkin-apps, 24 Nov 2026). One row per connector, so asking never reads the call log,
 -- and the fact stays if the log is ever pruned. Connectors that were answered before this table exists get their row once, from the log.
 CREATE TABLE IF NOT EXISTS cn_tested (key TEXT PRIMARY KEY, at INTEGER NOT NULL);
 -- The back-fill runs once (the marker row), not at every start: the log can be large.

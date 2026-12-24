@@ -7,7 +7,6 @@ HTTP 422. Retryable: no.
 ## Raised by
 
 - access.groups.create
-- access.request
 - access.roles.create
 - access.roles.update
 - agents.create
@@ -31,3 +30,4 @@ HTTP 422. Retryable: no.
 - journeys.to_pipeline
 - mail.address.add
 - mail.address.move
+- mail.configure

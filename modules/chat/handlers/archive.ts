@@ -8,8 +8,8 @@
 import { askerOf, ensure, isMember, membersOf, raise } from "../projections.ts";
 import type { ChatCtx, ThreadRec } from "../projections.ts";
 import { ensureArchiveTables } from "./archive-state.ts";
-import { load, out } from "./g24a.ts";
-import { rootOf } from "./post.ts";
+import { load, out } from "./load.ts";
+import { rootOf } from "./may-read.ts";
 import { ownedIn, trashOwned } from "./owned.ts";
 
 type Row = Record<string, unknown>;

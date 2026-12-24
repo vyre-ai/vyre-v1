@@ -1,0 +1,2 @@
+- An agent that imports a list now asks once before anything is written, with the count, the file and a few of the rows.
+- An import where no column is named for spotting duplicates no longer fails as it starts.

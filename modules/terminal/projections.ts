@@ -7,6 +7,7 @@
 // @reads /modules/terminal/migrations/0009_job_loops.sql
 // Durable rows of the terminal module (sessions, commands, rules, attach tickets), the port to the machine a session lives on, the rule matcher and the per-session secret scrubbers.
 // Every statement names a terminal_* table, which is all ctx.db lets a module touch. The migration file is the one source of the schema.
+import type { EdgeKey } from "./edge.ts";
 import { readFileSync } from "node:fs";
 import { fail } from "../../host/src/routes/errors.ts";
 import { mintUuid } from "../../lib/ids.ts";
@@ -24,6 +25,8 @@ export interface TermCtx {
   space: string;
   principal: { kind: "person" | "agent" | "actor" | "service"; id: string };
   actingFor?: string | undefined;
+  /** The person who said yes to this call, when it ran from their card. */
+  approvedBy?: string | undefined;
   run?: string | undefined;
   /** The chat the call came from (an agent's tool call names it). */
   thread?: string | undefined;
@@ -100,11 +103,21 @@ export interface TerminalHost {
     o: {
       command: string;
       cwd?: string;
+      /** A command a person said yes to: not typed into a terminal; a shell of its own that reads no file first. */
+      clean?: boolean;
       env: Readonly<Record<string, string>>;
+      /** Keys this command may use without holding them: the host gives it placeholders and a proxy for the length of the command (edge.ts). Never in `env`. */
+      edge?: readonly EdgeKey[];
+      /** The chat this command is for: what the money it costs is recorded under. */
+      threadId?: string;
+      /** The person the command is for: whose key the proxy asks the Vault for again when it watches a run. */
+      asker?: string;
       timeoutMs: number;
       signal?: AbortSignal;
     },
   ): Promise<{ exitCode: number | null; output: string; truncated: boolean; durationMs: number; full?: string }>;
+  /** Can a command in this session be given keys at the network edge (edge.ts)? Absent or false: no, and a value is filled into its environment only for a command a person allowed. */
+  canEdge?(terminalId: string): Promise<boolean>;
   status(
     terminalIds: readonly string[],
   ): Promise<Array<{ terminalId: string; state: TermState; lastLine?: string; exitCode: number | null }>>;
@@ -233,6 +246,7 @@ export interface WorkspaceJobs {
   list(agentId: string): Promise<import("./workspace.ts").JobRow[]>;
   start(agentId: string, spec: import("./workspace.ts").JobSpec): Promise<import("./workspace.ts").JobRow>;
   stop(agentId: string, jobId: string): Promise<import("./workspace.ts").JobRow | null>;
+  ports?(agentId: string): Promise<import("./ports.ts").OpenPort[]>;
 }
 let jobsPort: WorkspaceJobs | null = null;
 export function bindWorkspaceJobs(f: WorkspaceJobs | null): void {
@@ -287,6 +301,13 @@ const TABS_SCHEMA = readFileSync(new URL("./migrations/0002_tabs.sql", import.me
   .split(";")
   .map((x) => x.trim())
   .filter((x) => x.length > 0);
+const CLEANUP_SCHEMA = readFileSync(new URL("./migrations/0011_idle_cleanup.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((x) => x.trim())
+  .filter(Boolean);
 const GONE_SCHEMA = readFileSync(new URL("./migrations/0003_gone.sql", import.meta.url), "utf8")
   .split("\n")
   .filter((l) => !l.trimStart().startsWith("--"))
@@ -329,6 +350,13 @@ const CMDLOG_SCHEMA = readFileSync(new URL("./migrations/0008_cmd_log.sql", impo
   .split(";")
   .map((x) => x.trim())
   .filter((x) => x.length > 0);
+const STAMPS_SCHEMA = readFileSync(new URL("./migrations/0010_rule_stamps.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((x) => x.trim())
+  .filter((x) => x.length > 0);
 const JOBLOOP_SCHEMA = readFileSync(new URL("./migrations/0009_job_loops.sql", import.meta.url), "utf8")
   .split("\n")
   .filter((l) => !l.trimStart().startsWith("--"))
@@ -344,6 +372,12 @@ export function ensure(db: Db): void {
     db.all("SELECT ticket_hash FROM terminal_tickets WHERE terminal_id = ?", "probe");
   } catch {
     for (const stmt of SCHEMA) db.run(stmt);
+  }
+  // a Space made before the day an Allow rule lasts has no time on each entry
+  try {
+    db.all("SELECT allow_at FROM terminal_rules WHERE person_id = ?", "probe");
+  } catch {
+    for (const stmt of STAMPS_SCHEMA) db.run(stmt);
   }
   // a Space made before background jobs has no table of crash loops
   try {
@@ -393,6 +427,8 @@ export function ensure(db: Db): void {
   } catch {
     for (const stmt of CMDLOG_SCHEMA) db.run(stmt);
   }
+  // and before agent tabs were cleaned up: each statement may run again
+  for (const stmt of CLEANUP_SCHEMA) db.run(stmt);
   ready.add(db);
 }
 
@@ -600,6 +636,27 @@ export const EMPTY_RULES: Readonly<Rules> = Object.freeze({ allow: [], ask: [], 
 export const MAX_RULES = 200;
 export const MAX_RULE_CHARS = 200;
 
+/** When a person made or confirmed each Allow entry (entry to ms), and when they last saved the list (the time of an entry that has none). */
+export function rulesStamps(db: Db, personId: string): { updated: number; at: Record<string, number> } {
+  const r = (db.all("SELECT updated_at, allow_at FROM terminal_rules WHERE person_id = ?", personId) as Row[])[0];
+  if (!r) return { updated: 0, at: {} };
+  let at: Record<string, number> = {};
+  try {
+    const j = JSON.parse(s(r["allow_at"])) as unknown;
+    if (j && typeof j === "object")
+      at = Object.fromEntries(Object.entries(j).filter(([, v]) => typeof v === "number")) as Record<string, number>;
+  } catch {
+    at = {};
+  }
+  return { updated: Number(r["updated_at"]), at };
+}
+
+/** When this person last saved their rules, or null when they never have. */
+export function rulesUpdatedAt(db: Db, personId: string): number | null {
+  const r = (db.all("SELECT updated_at FROM terminal_rules WHERE person_id = ?", personId) as Row[])[0];
+  return r ? Number(r["updated_at"]) : null;
+}
+
 export function rulesOf(db: Db, personId: string): Rules {
   const r = (db.all("SELECT * FROM terminal_rules WHERE person_id = ?", personId) as Row[])[0];
   if (!r) return { allow: [], ask: [], deny: [], folders: [] };
@@ -688,7 +745,18 @@ export interface Secret {
 }
 export type Where = "host" | "device" | "computer";
 export type Lookup =
-  | { kind: "value"; itemId: string; value: string; spaceOnly: boolean; injectIntoDeployments: boolean }
+  | {
+      kind: "value";
+      itemId: string;
+      value: string;
+      spaceOnly: boolean;
+      injectIntoDeployments: boolean;
+      /** Where a sandbox may send this key (the item's Allowed hosts): a command is given a placeholder and a proxy fills it only for these. */
+      allowedHosts?: readonly string[];
+      allowedPaths?: readonly string[];
+      allowedMethods?: readonly string[];
+      allowedPlaces?: readonly string[];
+    }
   | { kind: "unknown" }
   | {
       kind: "denied";
@@ -702,6 +770,11 @@ export type Lookup =
         | "needs_approval";
     };
 export interface ValueSource {
+  /** Is `handle` an item the caller may use, and does it allow hosts a sandbox may send its key to? Records no use. Optional. */
+  exists?(
+    handle: string,
+    who: { agentId: string; asker: string; where: Where; place?: string; device?: string },
+  ): Promise<{ exists: boolean; allowsHosts: boolean }>;
   lookup(
     handle: string,
     who: { agentId: string; asker: string; where: Where; place?: string; device?: string },

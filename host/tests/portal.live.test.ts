@@ -369,3 +369,64 @@ test("portal live: a temporary guest without sites.deploy cannot invite", async 
     /* the shared daemon stops after the last test */
   }
 });
+
+test("portal live: a file link gives the client the file, until their record stops naming it", async () => {
+  const sent = sharedSent;
+  sent.length = 0;
+  const d = await sharedDaemon();
+  await serviceMailbox(d);
+  const made = await invite(d, OWNER_TOKEN, "pat5@client.test");
+  assert.equal(made.status, 200, JSON.stringify(made.data));
+  await fetch(`${d.url}${linkOf(sent)}`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+
+  const ok = async (cap: string, body: Record<string, unknown>) => {
+    const r = await post(d, OWNER_TOKEN, cap, body);
+    assert.equal(r.status, 200, `${cap}: ${JSON.stringify(r.data)}`);
+    return r.data;
+  };
+  const top = (await ok("files.tree", {})) as Record<string, unknown>;
+  const parentId = /fld_[a-z0-9_]+/.exec(JSON.stringify(top))?.[0] ?? assert.fail(JSON.stringify(top));
+  const folderId = (await ok("files.folder.create", { parentId, name: "For Pat" })).folder.folderId as string;
+  const fileId = (await ok("files.create", { folderId, name: "Terms (final).txt", content: { text: "The terms." } })).file
+    .fileId as string;
+  const record = (await ok("records.create", { type: "contact", fields: { name: fileId } })).record;
+  const recordId = (record.recordId ?? record.id) as string;
+  await ok("portal.link_record", {
+    accountId: made.data.account.accountId,
+    recordId,
+    rowRule: { recordType: "contact", fields: ["name"] },
+  });
+  const link = await ok("portal.file_link", { accountId: made.data.account.accountId, fileId, expiresInMinutes: 10 });
+
+  const got = await get(d, link.url as string);
+  assert.equal(got.status, 200, got.text);
+  assert.equal(got.text, "The terms.");
+  assert.match(got.headers.get("content-disposition") ?? "", /^attachment; filename="Terms \(final\)\.txt"/);
+  assert.equal(got.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(got.headers.get("cache-control"), "no-store");
+
+  const wrong = await get(d, `${link.url as string}x`);
+  assert.equal(wrong.status, 404);
+  const direct = await post(d, OWNER_TOKEN, "portal.file_open", { token: (link.url as string).split("/").at(-1) });
+  assert.ok(direct.status === 403 || direct.status === 404, `only the server opens a link: got ${direct.status}`);
+
+  // the label that counts is the one on the file or any folder above it, however it was put there
+  const again = { accountId: made.data.account.accountId, fileId, expiresInMinutes: 10 };
+  for (const resource of [{ type: "file", id: fileId }, { type: "folder", id: folderId }]) {
+    await ok("access.labels.set", { resource, label: "confidential" });
+    assert.equal((await get(d, link.url as string)).status, 404, `an old link stops: ${resource.type} labelled`);
+    assert.notEqual((await post(d, OWNER_TOKEN, "portal.file_link", again)).status, 200, `no new link: ${resource.type}`);
+    await ok("access.labels.set", { resource, label: "internal" });
+    assert.equal((await get(d, link.url as string)).status, 200, `and works again: ${resource.type}`);
+  }
+  await ok("access.policies.set", { key: "sharing.public_links", scope: "space", value: "off" });
+  assert.equal((await get(d, link.url as string)).status, 404, "public links switched off stops client links too");
+  assert.notEqual((await post(d, OWNER_TOKEN, "portal.file_link", again)).status, 200);
+  await ok("access.policies.set", { key: "sharing.public_links", scope: "space", value: "admins" });
+  assert.equal((await get(d, link.url as string)).status, 200);
+
+  await ok("records.update", { type: "contact", recordId, patch: { name: "Pat" } });
+  const after = await get(d, link.url as string);
+  assert.equal(after.status, 404, after.text);
+  assert.equal(after.text, wrong.text, "one answer for every link that does not work");
+});

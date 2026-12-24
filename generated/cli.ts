@@ -461,6 +461,11 @@ export const cliCommands: Array<{ command: string; cap: string; v: number }> = [
     "v": 1
   },
   {
+    "command": "vyre thread start",
+    "cap": "threads.start",
+    "v": 1
+  },
+  {
     "command": "vyre vault get",
     "cap": "vault.item.get",
     "v": 1

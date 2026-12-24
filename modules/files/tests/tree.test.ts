@@ -202,7 +202,8 @@ function open(): { ctx: Ctx; events: { name: string; payload: unknown }[]; db: R
         payload,
       };
     },
-    call: async () => {
+    call: async (cap: string) => {
+      if (cap === "host.hook.call.governance.on_hold") return { held: [], overridden: false }; // nothing is on legal hold here
       throw new Error("call is not used");
     },
     authorize: () => ({ effect: "allow", reason: "test", decisionId: "dec_test" }),
@@ -1021,4 +1022,43 @@ test("a folder row's updatedAt follows the files THIS reader may see: a member w
         : { effect: "allow", reason: "test", decisionId: "dec_allow" },
   };
   assert.equal(await rowOf(member), folderTime, "X's change time is not told to a reader who cannot see X");
+});
+
+test("a file in the Trash opens only for somebody who may edit it, whether it or its folder was trashed", async () => {
+  const { ctx } = open();
+  await handlers["files.tree"](ctx, {});
+  const roots = await handlers["files.tree"](ctx, {});
+  const personalId = idOf(roots.roots.find((r) => r.key === "personal")?.folderId, "personal");
+  const folder = await handlers["files.folder.create"](ctx, { parentId: personalId, name: "Shared" });
+  const alone = await handlers["files.create"](ctx, { folderId: personalId, name: "alone.md", content: { text: "secret one" } });
+  const inside = await handlers["files.create"](ctx, {
+    folderId: folder.folder.folderId,
+    name: "inside.md",
+    content: { text: "secret two" },
+  });
+  const viewer: Ctx = {
+    ...ctx,
+    principal: { kind: "person", id: "per_guest" },
+    authorize: (action) =>
+      action.level === "view"
+        ? { effect: "allow", reason: "test", decisionId: "dec_allow" }
+        : { effect: "deny", reason: "test", decisionId: "dec_deny" },
+  };
+  const ids = [alone.file.fileId, inside.file.fileId];
+  for (const fileId of ids) await handlers["files.read"](viewer, { fileId }); // open while it is not in the Trash
+
+  await handlers["files.delete"](ctx, { fileId: alone.file.fileId });
+  await handlers["files.folder.delete"](ctx, { folderId: folder.folder.folderId });
+  for (const fileId of ids) {
+    await expectCode("validation.not_found", () => handlers["files.read"](viewer, { fileId }));
+    await handlers["files.get"](viewer, { fileId }); // name and size stay, as in the Trash list
+    await expectCode("validation.not_found", () => handlers["files.versions"](viewer, { fileId }));
+    await expectCode("validation.not_found", () => handlers["files.diff"](viewer, { fileId }));
+    // the server's own upkeep holds no grant, and is what puts an agent's own file back out of the Trash
+    await handlers["files.read"]({ ...viewer, principal: { kind: "service", id: "svc_host" } }, { fileId });
+    // who may bring it back still opens it, to decide whether to
+    assert.match(String((await handlers["files.read"](ctx, { fileId })).text), /^secret/);
+    await handlers["files.get"](ctx, { fileId });
+    await handlers["files.versions"](ctx, { fileId });
+  }
 });

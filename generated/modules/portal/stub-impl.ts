@@ -8,6 +8,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "portal.account_disable": async () => ({"ok":true} as unknown) as never,
   "portal.accounts": async () => ({"accounts":[{"accountId":"pac_a1b2c3","email":"example","recordId":"rec_a1b2c3","siteId":"sit_a1b2c3","state":"invited"}],"next":"example","total":1} as unknown) as never,
   "portal.file_link": async () => ({"expiresAt":1760000000000,"url":"example"} as unknown) as never,
+  "portal.file_open": async () => ({"base64":"example","mime":"example","name":"example"} as unknown) as never,
   "portal.link_record": async () => ({"ok":true} as unknown) as never,
   "portal.post": async () => ({"messageId":"msg_a1b2c3"} as unknown) as never,
   "portal.rules": async () => ({"rules":[{"accountId":"pac_a1b2c3","recordType":"contact","rule":{}}]} as unknown) as never,

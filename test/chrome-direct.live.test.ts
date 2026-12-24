@@ -239,6 +239,9 @@ test("the Space's own socket answers a device session as its person, and turns a
       (await ext.rpc({ type: "invoke", capability: "records.delete", input: {} }))["error"].code,
       "not_allowed",
     );
+    // the extension decides only a send its OWN Chrome holds (lib/chrome-socket.ts decideOwn, tested in lib/tests/chrome-socket.decide.test.ts); with no task, or any other approval, release or send, it is refused
+    for (const capability of ["tasks.act", "tasks.decide", "gate.deny", "gate.release", "computers.chrome.send"])
+      assert.equal((await ext.rpc({ type: "invoke", capability, input: {} }))["error"].code, "not_allowed", capability);
 
     // signed out (the session row is revoked, as Settings, Sign-in and devices does): the very next call is refused by the Space
     d.db!.run(`UPDATE devices_session SET revoked_at = ? WHERE id = 'ses_noah01'`, Date.now());

@@ -6,7 +6,7 @@ import { nodeOfTurn, setTurnStop, stopOfTurn, whereOfTurn } from "../../node-tur
 import { REFUSAL_WORDS, egressOfTurn } from "../../egress-log.ts";
 import { engines } from "../../engine-install.ts";
 import { PRIORITY_INTERRUPT } from "../../../../agent/src/turn-engine/queue.ts";
-import { actorOf, engineIfBound, mintId, raise, sqlQueue } from "../../projections.ts";
+import { actorOf, engineIfBound, foldedDone, mintId, raise, sqlQueue } from "../../projections.ts";
 import { open } from "../control.ts";
 import type { EngineCtx } from "../../projections.ts";
 import { blockedBy, readPolicy } from "./config.ts";
@@ -14,6 +14,7 @@ import { ensureExtra } from "./schema.ts";
 import { ensureInfo, saveTurnInfo } from "./reply-info.ts";
 import type { TurnInfo } from "../../../../agent/src/turn-engine/types.ts";
 import { num, optStr, pageOf, rows, str, turnOf } from "./util.ts";
+import { isInChat } from "../../../../lib/in-chat.ts";
 import { isSystemCall } from "../../../../lib/trust.ts";
 import type { ErrShape, Row, TurnOut, TurnState } from "./util.ts";
 
@@ -48,6 +49,18 @@ export function loadTurn(ctx: EngineCtx, turnId: string): Row {
   return withNode(ctx, r);
 }
 
+const loadTurnIfAny = (ctx: EngineCtx, turnId: string): Row | undefined =>
+  rows(ctx, "SELECT turn_id FROM engine_turns WHERE turn_id = ?", turnId)[0] ? loadTurn(ctx, turnId) : undefined;
+const rowOf = (ctx: EngineCtx, threadId: string, qseq: number): Row | undefined =>
+  rows(ctx, "SELECT * FROM engine_thread_queue WHERE thread_id = ? AND qseq = ?", threadId, qseq)[0];
+
+const stoppedWhileHeld = (ctx: EngineCtx, turnId: string): boolean =>
+  rows(
+    ctx,
+    "SELECT 1 FROM engine_thread_queue WHERE turn_id = ? AND held_until IS NOT NULL AND state = 'cancelled'",
+    turnId,
+  ).length > 0;
+
 const isOpen = (state: string): boolean => state === "running" || state === "waiting" || state === "queued";
 
 // ---- enqueue
@@ -71,7 +84,7 @@ export function turnEnqueue(
     )[0];
     if (dup) return { qseq: num(dup["qseq"]) };
   }
-  const item = sqlQueue(ctx.db).enqueue({
+  const item = sqlQueue(ctx.db, () => ctx.now()).enqueue({
     threadId: input.threadId,
     kind: input.kind,
     messageId: input.messageId ?? null,
@@ -120,7 +133,7 @@ export function turnStart(
     raise(ctx, "validation.bad_input", "That queue row belongs to another agent.", { qseq: input.qseq });
   const existing = rows(
     ctx,
-    "SELECT * FROM engine_turns WHERE thread_id = ? AND qseq = ?",
+    "SELECT * FROM engine_turns WHERE thread_id = ? AND COALESCE(row_qseq, qseq) = ? ORDER BY started_at DESC LIMIT 1",
     input.threadId,
     input.qseq,
   )[0];
@@ -147,8 +160,8 @@ export function turnStart(
   } else {
     turnId = mintId("trn", now);
     ctx.db.run(
-      `INSERT INTO engine_turns (turn_id, thread_id, agent_id, asker, account_ref, engine, model, placement, state, trace_id, run_id, qseq, started_at, ended_at, tokens_in, tokens_out, cost_micros, error, retry_of)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, NULL, ?, ?, NULL, 0, 0, 0, NULL, NULL)`,
+      `INSERT INTO engine_turns (turn_id, thread_id, agent_id, asker, account_ref, engine, model, placement, state, trace_id, run_id, qseq, started_at, ended_at, tokens_in, tokens_out, cost_micros, error, retry_of, row_qseq)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, NULL, ?, ?, NULL, 0, 0, 0, NULL, NULL, ?)`,
       turnId,
       input.threadId,
       input.agentId,
@@ -160,6 +173,7 @@ export function turnStart(
       ctx.trace.traceId,
       input.qseq,
       now,
+      input.qseq,
     );
   }
   ctx.db.run(
@@ -349,6 +363,7 @@ export async function turnFinish(
     str(t["thread_id"]),
     num(t["qseq"]),
   );
+  if (input.outcome !== "cancelled") foldedDone(ctx.db, str(t["thread_id"]), num(t["qseq"]), now);
   // Release the lease this turn held, so the next turn of the thread is not kept waiting for the 20 second expiry. Agents asked together run together (one turn per agent), so the lease stays while
   // another turn of the thread still runs: the row of this turn is already closed above.
   ctx.db.run(
@@ -425,6 +440,8 @@ export async function turnRecord(
     message?: string;
     stoppedBy?: { id: string; kind: "person" | "guest" | "agent" | "system" };
     resetsAt?: number;
+    /** a failed turn whose work is not over: it goes on by itself at this time */
+    waits?: number;
     info?: TurnInfo;
   },
 ): Promise<{ turn: TurnOut }> {
@@ -440,7 +457,7 @@ export async function turnRecord(
   const now = ctx.now();
   // a retry made a queued row for this queue slot: the engine's turn is that retry, so the row takes its id instead of leaving a queued row behind for ever
   ctx.db.run(
-    "UPDATE engine_turns SET turn_id = ?, state = 'running', started_at = ? WHERE thread_id = ? AND qseq = ? AND state = 'queued' AND retry_of IS NOT NULL AND NOT EXISTS (SELECT 1 FROM engine_turns WHERE turn_id = ?)",
+    "UPDATE engine_turns SET turn_id = ?, state = 'running', started_at = ? WHERE thread_id = ? AND COALESCE(row_qseq, qseq) = ? AND state = 'queued' AND retry_of IS NOT NULL AND NOT EXISTS (SELECT 1 FROM engine_turns WHERE turn_id = ?)",
     input.turnId,
     now,
     input.threadId,
@@ -449,15 +466,29 @@ export async function turnRecord(
   );
   let row = rows(ctx, "SELECT * FROM engine_turns WHERE turn_id = ?", input.turnId)[0];
   if (!row) {
+    // one queue row runs one turn at a time: an earlier one that still reads as running died with its server before it did anything, and this turn does its work
+    ctx.db.run(
+      "UPDATE engine_turns SET state = 'failed', ended_at = ?, error = ? WHERE thread_id = ? AND row_qseq = ? AND turn_id <> ? AND state = 'running'",
+      now,
+      JSON.stringify({
+        code: "host_restarted",
+        message: "The server stopped before this began. The work started again.",
+        next: [],
+        traceId: ctx.trace.traceId,
+      } satisfies ErrShape),
+      input.threadId,
+      input.qseq,
+      input.turnId,
+    );
     // The in-process engine counts its turns from 1 on every boot, so its number can already be taken by an earlier run's row: the number is chosen inside the one INSERT (the next free one when taken),
     // never read first and written later, so two turns starting together cannot both take it.
     const engine = input.engine ?? "chat",
       model = input.model ?? "";
     ctx.db.run(
-      `INSERT INTO engine_turns (turn_id, thread_id, agent_id, asker, account_ref, engine, model, placement, state, trace_id, run_id, qseq, started_at, ended_at, tokens_in, tokens_out, cost_micros, error, retry_of)
+      `INSERT INTO engine_turns (turn_id, thread_id, agent_id, asker, account_ref, engine, model, placement, state, trace_id, run_id, qseq, started_at, ended_at, tokens_in, tokens_out, cost_micros, error, retry_of, row_qseq)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'host', 'running', ?, NULL,
          CASE WHEN EXISTS (SELECT 1 FROM engine_turns WHERE thread_id = ? AND qseq = ?) THEN (SELECT MAX(qseq) + 1 FROM engine_turns WHERE thread_id = ?) ELSE ? END,
-         ?, NULL, 0, 0, 0, NULL, NULL)`,
+         ?, NULL, 0, 0, 0, NULL, NULL, ?)`,
       input.turnId,
       input.threadId,
       input.agentId,
@@ -471,6 +502,7 @@ export async function turnRecord(
       input.threadId,
       input.qseq,
       now,
+      input.qseq,
     );
     ctx.emit("turn.started", input.threadId, {
       turnId: input.turnId,
@@ -483,7 +515,9 @@ export async function turnRecord(
     });
     row = loadTurn(ctx, input.turnId);
   }
-  if (input.phase === "started" || !isOpen(str(row["state"]))) return { turn: turnOf(row) };
+  // a Stop on work that waited for a full AI plan ends the turn that was told as waiting, though that try itself failed
+  const heldEnd = input.phase === "cancelled" && str(row["state"]) === "failed" && stoppedWhileHeld(ctx, input.turnId);
+  if (input.phase === "started" || (!isOpen(str(row["state"])) && !heldEnd)) return { turn: turnOf(row) };
 
   // a turn parked on a hold or a question: what it cost so far is kept now, the row waits, and the turn ends when its wake starts
   if (input.phase === "waiting") {
@@ -566,6 +600,7 @@ export async function turnRecord(
       Number.isFinite(input.resetsAt)
         ? { resetsAt: Math.trunc(input.resetsAt) }
         : {}),
+      ...(typeof input.waits === "number" && Number.isFinite(input.waits) ? { waits: Math.trunc(input.waits) } : {}),
     });
   } else {
     if (input.stoppedBy) setTurnStop(ctx.db, input.turnId, input.stoppedBy);
@@ -665,10 +700,10 @@ function withoutAccount<T extends { accountRef?: unknown }>(turn: T): T {
   return rest as T;
 }
 
-export function turnGet(
+export async function turnGet(
   ctx: EngineCtx,
   input: { turnId: string },
-): {
+): Promise<{
   what: {
     turn: TurnOut;
     machine: "host" | "device";
@@ -679,19 +714,15 @@ export function turnGet(
     fallbacks: Array<{ kind: string; to: string; at: number }>;
     reached?: string[];
   };
-} {
+}> {
   const t = loadTurn(ctx, input.turnId);
-  // the turn of a chat you cannot open does not exist for you, as the chat itself does not (its id alone used to be enough to read it)
-  if (
-    str(t["asker"]) !== actorOf(ctx) &&
-    ctx.authorize({ perm: null, level: "view" }, { type: "thread", id: str(t["thread_id"]) }).effect !== "allow"
-  ) {
-    raise(ctx, "validation.not_found", "There is no such turn.", { turnId: input.turnId });
-  }
   // which key paid, what it cost, which sites the engine reached and where it switched are the asker's, and the managers of AI spend's: everyone else who reads the chat is told only what ran (F51)
+  const asked = str(t["asker"]) === actorOf(ctx);
   const full =
-    str(t["asker"]) === actorOf(ctx) ||
-    ctx.authorize({ perm: "ai.spend", level: "manage" }, { type: "space", id: ctx.space }).effect === "allow";
+    asked || ctx.authorize({ perm: "ai.spend", level: "manage" }, { type: "space", id: ctx.space }).effect === "allow";
+  // the turn of a chat you cannot open does not exist for you, as the chat itself does not (its id alone used to be enough to read it); a manager of AI spend outside the chat still sees who ran, who paid and what it cost, never what the agent did there
+  const open = asked || (await isInChat(ctx, str(t["thread_id"]), "view"));
+  if (!full && !open) raise(ctx, "validation.not_found", "There is no such turn.", { turnId: input.turnId });
   const blocks = rows(ctx, "SELECT * FROM engine_turn_blocks WHERE turn_id = ? ORDER BY idx ASC", input.turnId);
   let prev = num(t["started_at"]);
   const steps: Step[] = [];
@@ -734,10 +765,10 @@ export function turnGet(
       machine: str(t["placement"]) === "device" || firstRan === "computer" ? "device" : "host",
       ...(key === undefined || !full ? {} : { keyUsed: key }),
       ...(full && paidOf(ctx, input.turnId) ? { paid: paidOf(ctx, input.turnId) } : {}),
-      steps,
-      denials: full ? denials : denials.filter((d) => d.cap !== "internet"),
+      steps: open ? steps : [],
+      denials: !open ? [] : full ? denials : denials.filter((d) => d.cap !== "internet"),
       fallbacks: full ? fallbacks : fallbacks.map((f) => ({ kind: f.kind, to: "", at: f.at })),
-      ...(full && net.reached.length > 0 ? { reached: net.reached } : {}),
+      ...(full && open && net.reached.length > 0 ? { reached: net.reached } : {}),
     },
   };
 }
@@ -748,6 +779,14 @@ export function turnsList(
 ): { turns: TurnOut[]; next?: string; total?: number } {
   ensureExtra(ctx.db);
   const states = input.state && input.state.length > 0 ? input.state : null;
+  // read from the queue each time, never kept on the turn: a Stop or an early start ends the wait
+  const waiting = new Map(
+    rows(
+      ctx,
+      "SELECT turn_id, held_until FROM engine_thread_queue WHERE thread_id = ? AND state = 'queued' AND held_until IS NOT NULL AND turn_id IS NOT NULL",
+      input.threadId,
+    ).map((q) => [str(q["turn_id"]), num(q["held_until"])] as const),
+  );
   const where = states ? ` AND state IN (${states.map(() => "?").join(", ")})` : "";
   const all = rows(
     ctx,
@@ -755,7 +794,8 @@ export function turnsList(
     input.threadId,
     ...(states ?? []),
   ).map((r) => {
-    const out = turnOf(withNode(ctx, r));
+    const until = waiting.get(str(r["turn_id"]));
+    const out: TurnOut = { ...turnOf(withNode(ctx, r)), ...(until === undefined ? {} : { waitsUntil: until }) };
     // the account a turn ran on is the asker's, and the managers of AI spend's (F51)
     return str(r["asker"]) === actorOf(ctx) || spendManager(ctx) ? out : withoutAccount(out);
   });
@@ -814,19 +854,26 @@ export async function turnRetry(
   ctx: EngineCtx,
   input: { turnId: string; model?: string; provider?: string; accountRef?: string },
 ): Promise<{ turn: TurnOut }> {
-  const old = loadTurn(ctx, input.turnId);
-  if (str(old["state"]) !== "failed" && str(old["state"]) !== "cancelled")
+  let old = loadTurn(ctx, input.turnId);
+  // whoever may not write in the chat hears the same as for a turn that does not exist
+  if (!(await isInChat(ctx, str(old["thread_id"]), "use")))
+    raise(ctx, "validation.not_found", "There is no such turn.", { turnId: input.turnId });
+  // an old failure can still be on the screen: what counts is the newest try made from it
+  for (;;) {
+    const next = rows(ctx, "SELECT * FROM engine_turns WHERE retry_of = ? ORDER BY started_at DESC, rowid DESC LIMIT 1", str(old["turn_id"]))[0];
+    if (!next) break;
+    // a try the chat threw away before it began is no try: its turn still says queued
+    if (str(next["state"]) === "queued" && str(rowOf(ctx, str(next["thread_id"]), num(next["row_qseq"] ?? next["qseq"]))?.["state"]) === "cancelled") break;
+    old = next;
+  }
+  if (str(old["state"]) !== "failed" && str(old["state"]) !== "cancelled") {
+    // queued, running or finished: a second click, or the old card again, runs nothing twice
+    if (str(old["turn_id"]) !== input.turnId) return { turn: turnOf(old) };
     raise(ctx, "validation.precondition_failed", "Only a failed or stopped turn can be retried.", {
       turnId: input.turnId,
       state: str(old["state"]),
     });
-  // A retry that is already queued or running is the answer to a second click.
-  const again = rows(
-    ctx,
-    "SELECT * FROM engine_turns WHERE retry_of = ? AND state IN ('queued', 'running', 'waiting') ORDER BY started_at DESC LIMIT 1",
-    input.turnId,
-  )[0];
-  if (again) return { turn: turnOf(again) };
+  }
   const spend = rows(ctx, "SELECT paused FROM engine_spend_state WHERE id = 'space'")[0];
   if (spend && num(spend["paused"]) === 1)
     raise(ctx, "permission.limit", "AI spend is paused in this Space.", { reason: "spend_paused" });
@@ -843,15 +890,37 @@ export async function turnRetry(
   const threadId = str(old["thread_id"]);
   // the Install button on a turn whose engine was missing is this retry: the try starts afresh, so the turn waits for the install again instead of handing over to another account
   if (str(old["error"]).includes("engine.cli_missing")) engines()?.forget();
-  const oldQ = rows(
-    ctx,
-    "SELECT kind, message_id, routine FROM engine_thread_queue WHERE thread_id = ? AND qseq = ?",
-    threadId,
-    num(old["qseq"]),
-  )[0];
+  const oldSeq = num(old["row_qseq"] ?? old["qseq"]);
+  const oldQ = rowOf(ctx, threadId, oldSeq);
+  const queue = sqlQueue(ctx.db, () => ctx.now());
+  const agentId = str(old["agent_id"]);
+  const engine = engineIfBound();
+  const pick = async (): Promise<void> => {
+    if (!engine) return;
+    await open(ctx, threadId);
+    if (input.model !== undefined || input.accountRef !== undefined)
+      engine.setAgent(threadId, agentId, {
+        ...(input.model === undefined ? {} : { model: input.model }),
+        ...(input.accountRef === undefined ? {} : { accountRef: input.accountRef }),
+      });
+    engine.kick(threadId);
+  };
+  // the work of this turn never ended: it waits for its account, runs again or is done by a later try. Try again makes no second copy of it, it only starts it now.
+  if (oldQ && oldQ["held_until"] != null && ["queued", "running", "consumed", "done"].includes(str(oldQ["state"]))) {
+    const row = str(oldQ["state"]) === "consumed" ? (rowOf(ctx, threadId, num(oldQ["folded_into"])) ?? oldQ) : oldQ;
+    const latest = row["turn_id"] == null ? undefined : loadTurnIfAny(ctx, str(row["turn_id"]));
+    const over = str(row["state"]) === "done" && (!latest || str(latest["state"]) !== "completed");
+    if (!over) {
+      if (str(row["state"]) === "queued") {
+        queue.hold(threadId, num(row["qseq"]), ctx.now());
+        await pick();
+      }
+      return { turn: turnOf(latest ?? old) };
+    }
+  }
   const kind = (oldQ ? str(oldQ["kind"]) : "message") as Kind;
   const messageId = oldQ ? optStr(oldQ["message_id"]) : undefined;
-  const item = sqlQueue(ctx.db).enqueue({
+  const item = queue.enqueue({
     threadId,
     kind,
     messageId: messageId ?? null,
@@ -862,10 +931,14 @@ export async function turnRetry(
     routine: oldQ ? num(oldQ["routine"]) === 1 : false,
     steer: false,
   });
+  // the messages that were read together in the failed turn are read together again
+  queue.relink(threadId, oldSeq, item.qseq);
   const turnId = mintId("trn", ctx.now());
   ctx.db.run(
-    `INSERT INTO engine_turns (turn_id, thread_id, agent_id, asker, account_ref, engine, model, placement, state, trace_id, run_id, qseq, started_at, ended_at, tokens_in, tokens_out, cost_micros, error, retry_of)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, NULL, ?, ?, NULL, 0, 0, 0, NULL, ?)`,
+    `INSERT INTO engine_turns (turn_id, thread_id, agent_id, asker, account_ref, engine, model, placement, state, trace_id, run_id, qseq, started_at, ended_at, tokens_in, tokens_out, cost_micros, error, retry_of, row_qseq)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, NULL,
+       CASE WHEN EXISTS (SELECT 1 FROM engine_turns WHERE thread_id = ? AND qseq = ?) THEN (SELECT MAX(qseq) + 1 FROM engine_turns WHERE thread_id = ?) ELSE ? END,
+       ?, NULL, 0, 0, 0, NULL, ?, ?)`,
     turnId,
     threadId,
     str(old["agent_id"]),
@@ -875,9 +948,13 @@ export async function turnRetry(
     model,
     str(old["placement"]),
     ctx.trace.traceId,
+    threadId,
+    item.qseq,
+    threadId,
     item.qseq,
     ctx.now(),
-    input.turnId,
+    str(old["turn_id"]),
+    item.qseq,
   );
   ctx.emit("turn.queued", threadId, {
     threadId,
@@ -887,15 +964,6 @@ export async function turnRetry(
     ...(messageId === undefined ? {} : { messageId }),
   });
   // the row is durable, but the engine runs what it is told about: without this the retry sat in the queue until the next message came along
-  const engine = engineIfBound();
-  if (engine) {
-    await open(ctx, threadId);
-    if (input.model !== undefined || input.accountRef !== undefined)
-      engine.setAgent(threadId, str(old["agent_id"]), {
-        ...(input.model === undefined ? {} : { model: input.model }),
-        ...(input.accountRef === undefined ? {} : { accountRef: input.accountRef }),
-      });
-    engine.kick(threadId);
-  }
+  await pick();
   return { turn: turnOf(loadTurn(ctx, turnId)) };
 }

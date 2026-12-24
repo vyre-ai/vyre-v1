@@ -11,7 +11,7 @@ Put an item in a folder; a shared folder shares it, nothing is copied
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when folders.place_widens(input) |
 | Idempotency | natural |
 | Offline | queue |
 | Audit | none |

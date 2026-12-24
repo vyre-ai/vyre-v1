@@ -10,6 +10,7 @@ import type { JsonSchema } from "../../../packages/contracts/src/types.ts";
 import { stepError } from "../projections.ts";
 import { buildBrief, isOutside, MAX_BRIEF_INPUT } from "./brief.ts";
 import type { LoadedSkill } from "./brief.ts";
+import { withStep } from "./step-ref.ts";
 import type { StepCall, StepEnv, StepNode, StepResult } from "./control.ts";
 
 /** A Run a stranger could start (an email, a form, a webhook): its trigger and inputs go in the brief as outside content. */
@@ -191,7 +192,7 @@ export async function aiStep(env: StepEnv, node: StepNode, input: Rec, call: Ste
     ...(approver ? { approver } : {}),
     source: { kind: "run", id: env.run.id },
     idempotencyKey: `${call.key}:review`,
-  })) as { task?: { id?: string } };
+  }, withStep(env, node))) as { task?: { id?: string } };
   const taskId = made?.task?.id;
   if (!taskId) throw stepError("internal.unexpected", "The review task was not created.", true);
   if (!call.resumed) return { wait: { reason: "approval", taskId, on: "a review", cancelOn: ["task.withdrawn"] } };
@@ -346,7 +347,7 @@ async function taskStep(env: StepEnv, node: StepNode, cfg: Rec, call: StepCall, 
     notes,
     source: { kind: "run", id: env.run.id },
     idempotencyKey: `${call.key}:task`,
-  })) as { task?: { id?: string; threadId?: string } };
+  }, withStep(env, node))) as { task?: { id?: string; threadId?: string } };
   const taskId = made?.task?.id;
   if (!taskId) throw stepError("internal.unexpected", "The task for the AI step was not created.", true);
   const waiting: StepResult = {

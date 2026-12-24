@@ -116,7 +116,7 @@ function pickRow(a, key, label, on, icon, radio = false) {
   );
 }
 
-/** "Only you", "You and Aliza", "You, Aliza and #marketing". @param {any} w @param {any} dir */
+/** "Only you", "You and Alina", "You, Alina and #marketing". @param {any} w @param {any} dir */
 export function tellWords(w, dir) {
   const names = [
     ...w.tellPeople.map(

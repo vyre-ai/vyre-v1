@@ -1,4 +1,4 @@
-// "Your organisation" step, the Kit part: the person picks the Kit that fits their kind of work from the Kits this Space can install. The names come from kits.list, so industry
+// "Your organization" step, the Kit part: the person picks the Kit that fits their kind of work from the Kits this Space can install. The names come from kits.list, so industry
 // words live only in the Kits. The install sheet is shown before anything is applied; a Kit with problems in its sheet is not installable from here.
 import type { CapCall } from "../shell/session/caps.ts";
 

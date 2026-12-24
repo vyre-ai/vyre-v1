@@ -46,7 +46,7 @@ export async function runningHere(
         try {
           const t = (
             ctx.db.all(
-              "SELECT turn_id FROM engine_turns WHERE thread_id = ? AND qseq = ? ORDER BY started_at DESC LIMIT 1",
+              "SELECT turn_id FROM engine_turns WHERE thread_id = ? AND COALESCE(row_qseq, qseq) = ? ORDER BY started_at DESC LIMIT 1",
               String(r["thread"]),
               Number(r["qseq"]),
             ) as Row[]

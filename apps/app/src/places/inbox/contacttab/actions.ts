@@ -42,9 +42,16 @@ export interface FullDraft {
   subject: string;
   to: ReadonlyArray<{ address: string; name?: string | undefined; contactId?: string | undefined }>;
   cc: ReadonlyArray<{ address: string; name?: string | undefined; contactId?: string | undefined }>;
+  bcc: ReadonlyArray<{ address: string; name?: string | undefined; contactId?: string | undefined }>;
+  /** The files by id, handed back with Send. */
+  fileIds: string[];
   contactId?: string | undefined;
   threadId: string;
   mailboxId: string;
+  /** The files that go with it, by name. */
+  files: string[];
+  /** The mark over what was read: handed back with Send, so a draft that changed since sends nothing. */
+  stamp?: string;
 }
 
 export async function loadDraft(data: InboxData, draftId: string): Promise<FullDraft> {
@@ -55,9 +62,13 @@ export async function loadDraft(data: InboxData, draftId: string): Promise<FullD
     subject: m.subject,
     to: m.to,
     cc: m.cc,
+    bcc: out.bcc ?? [],
+    fileIds: (out.attachments ?? []).flatMap((a) => (a.fileId ? [a.fileId] : [])),
     ...(m.contactId ? { contactId: m.contactId } : {}),
     threadId: m.threadId,
     mailboxId: m.mailboxId,
+    files: (out.attachments ?? []).map((a) => a.name),
+    ...(out.stamp ? { stamp: out.stamp } : {}),
   };
 }
 
@@ -75,6 +86,8 @@ export async function saveDraft(
   card: DraftCard,
   edit: { text: string; subject: string },
   key: string = newKey(),
+  /** The mark of the draft the person was editing: the save is refused when it changed since. */
+  stamp?: string,
 ): Promise<void> {
   if (cutOff(edit.text, "")) throw new Error(CUT_OFF_NOTE);
   await data.call("mail.draft", {
@@ -82,6 +95,7 @@ export async function saveDraft(
     draftId: card.id,
     text: edit.text,
     ...(card.channel === "sms" ? {} : { subject: edit.subject }),
+    ...(stamp === undefined ? {} : { stamp }),
     idempotencyKey: key,
   });
 }
@@ -97,17 +111,24 @@ export async function sendAgentDraft(
   edited: string,
   subject: string,
   key: string = newKey(),
+  /** The mark of the draft the card showed. With it nothing is saved here: the card saved its edits already, and what is stored now may be words the person never saw. */
+  stamp?: string,
 ): Promise<string> {
   const full = await loadDraft(data, card.id);
-  const text = edited !== "" ? edited : full.text;
+  const seen = stamp !== undefined;
+  // a text has no server check of its own, so it is compared here
+  if (seen && card.channel === "sms" && (edited !== full.text || full.stamp !== stamp))
+    throw new Error("This draft changed since you read it. Nothing was sent.");
+  const text = edited !== "" && !seen ? edited : full.text;
   // the person's edit is saved to the draft first: the server sends the draft as stored
-  if (edited !== "" && edited !== full.text && !cutOff(edited, edited))
+  if (!seen && edited !== "" && edited !== full.text && !cutOff(edited, edited))
     await saveDraft(data, card, { text: edited, subject: subject !== "" ? subject : full.subject });
   if (text.trim() === "") throw new Error("There is nothing in this draft to send.");
   // only what the person typed may end that way: the stored text and the card's preview never go out cut
   if (cutOff(text) && !(edited !== "" && edited !== card.body)) throw new Error(CUT_OFF_NOTE);
   if (card.channel === "sms") {
-    const to = card.to[0] ?? "";
+    // the number of the draft as it is stored (the one the card just read), never the list's older copy
+    const to = full.to[0]?.address ?? card.to[0] ?? "";
     const sms = (await data.call("telephony.send_sms", {
       numberId: card.mailboxId,
       to,
@@ -134,10 +155,21 @@ export async function sendAgentDraft(
           })),
         }
       : {}),
-    subject: (subject !== "" ? subject : full.subject).trim(),
+    ...(full.bcc.length
+      ? {
+          bcc: full.bcc.map((p) => ({
+            address: p.address,
+            ...(p.name ? { name: p.name } : {}),
+            ...(p.contactId ? { contactId: p.contactId } : {}),
+          })),
+        }
+      : {}),
+    ...(full.fileIds.length ? { attachments: [...full.fileIds] } : {}),
+    subject: (subject !== "" && !seen ? subject : full.subject).trim(),
     text,
     ...(full.contactId ? { contactId: full.contactId } : {}),
     draftId: card.id,
+    ...(stamp ? { stamp } : {}),
     idempotencyKey: key,
   };
   const out = (await data.call("mail.send", input)) as CapMap["mail.send"]["out"];

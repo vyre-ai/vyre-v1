@@ -7,6 +7,7 @@
 //  - `--mcp-config` means what it means for Claude Code, and the prompt is read from stdin when -p has no value;
 //  - tool approval in headless mode: the docs name only `--always-approve`; Vyre does not pass it (its tools are gated by Vyre), so whether Grok's MCP calls run unattended is unproven.
 // Measured in 0.6 on Grok Build 1.0.46: it imports MCP servers from ~/.claude.json and ~/.cursor/mcp.json unless switched off, so a Vyre session turns both off and gets Vyre's server only.
+import { builtinNames } from "../../tools/builtins.ts";
 import { createClaudeDecoder, mcpConfigJson } from "./claude.ts";
 import type { Effort } from "../../turn-engine/types.ts";
 import type { CliAdapter, CommandOptions } from "./types.ts";
@@ -20,7 +21,7 @@ export function grokPermission(
   o: Pick<CommandOptions, "mode" | "planMode">,
 ): "default" | "acceptEdits" | "plan" | null {
   const mode = o.mode ?? (o.planMode ? "plan" : undefined);
-  return mode === undefined ? null : mode === "plan" ? "plan" : mode === "auto" ? "acceptEdits" : "default";
+  return mode === undefined ? null : mode === "plan" ? "plan" : mode === "auto" || mode === "never" ? "acceptEdits" : "default";
 }
 export const grokEffort = (e: Effort | null | undefined): string | null =>
   e === undefined || e === null ? null : e === "max" ? "high" : e;
@@ -49,6 +50,8 @@ export const grok: CliAdapter = {
       ...(o.model !== null ? ["-m", o.model] : []),
       ...(grokEffort(o.effort) !== null ? ["--reasoning-effort", grokEffort(o.effort)!] : []),
       ...(o.resume !== null ? ["--resume", o.resume] : []),
+      ...(o.builtinsOff?.length ? ["--disallowed-tools", builtinNames("grok", o.builtinsOff).join(",")] : []),
+      ...(o.builtinsOff?.includes("web_search") && o.builtinsOff.includes("web_fetch") ? ["--disable-web-search"] : []),
     ];
   },
   encode: (prompt) => prompt,

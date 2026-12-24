@@ -1,4 +1,4 @@
-// Built-in signing, end to end on a booted Space (lane r33-sign-core, 17 Nov 2026). A fresh Space with NO provider account, NO key and NO mailbox: Imran Ibarra's side (the Space's owner) sends a PDF for
+// Built-in signing, end to end on a booted Space (lane r33-sign-core, 17 Nov 2026). A fresh Space with NO provider account, NO key and NO mailbox: Ilian Ibarra's side (the Space's owner) sends a PDF for
 // signature to Andrea Lindahl at northwind.example; she opens the link with no session, signs in the page's own way, and the sender reads the signed file back from Files with its audit page. Then the same
 // through the relay's box half (servePublic: only /p/*, no cookie, no Authorization, the visitor named by the relay). Nothing is ever sent to a real address: the sample people and domain are invented and the
 // Space has no mailbox, so no mail leaves.

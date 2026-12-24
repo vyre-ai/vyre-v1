@@ -449,7 +449,7 @@ export const permissions: Registry["permissions"] = [
     "key": "files.share_external",
     "module": "access",
     "risk": "medium",
-    "title": "Share files outside the Space"
+    "title": "Take back outside links to files"
   },
   {
     "appliesTo": [

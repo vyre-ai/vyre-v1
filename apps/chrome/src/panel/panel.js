@@ -5,6 +5,7 @@
 // Everything is built node by node (ui/dom.js): page titles, messages and names are text, never markup.
 
 import { h, mount } from "../ui/dom.js";
+import { RECORDING } from "../ui/recording.js";
 import { face, ic, mark, spaceTile } from "../ui/icons.js";
 import { recLine, showSheet, watchSheet, watchingSheet } from "./sheets.js";
 import { FREQS, runsOnFor } from "../ui/watch-model.js";
@@ -1114,15 +1115,19 @@ const A = /** @type {Record<string, (el: HTMLElement) => void | Promise<void>>} 
             render();
           },
         },
-        {
-          icon: "rec",
-          label: "Show Vyre how",
-          disabled: !can || S.rec.running,
-          run: () => {
-            enterView("show");
-            render();
-          },
-        },
+        ...(RECORDING
+          ? [
+              {
+                icon: "rec",
+                label: "Show Vyre how",
+                disabled: !can || S.rec.running,
+                run: () => {
+                  enterView("show");
+                  render();
+                },
+              },
+            ]
+          : []),
         "-",
         {
           icon: "gear",

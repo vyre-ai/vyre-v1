@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { withReleaseVersion } from "../../../lib/chrome-version.ts";
+import { stampBuild } from "../../../scripts/release/license-stamp.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO = path.resolve(HERE, "..", "..", "..");
@@ -87,6 +88,13 @@ function copyTree(src: string, dst: string, rel: string): void {
   }
 }
 
+/** Installed packages the staged server never loads, whose paths are too long for Windows: the installer builder stops past 260 characters. React Native's C++ sources are only for building a phone app. */
+export const UNUSED_PACKAGE_DIRS = ["node_modules/react-native/ReactCommon"] as const;
+
+export function pruneRuntime(runtime: string): void {
+  for (const d of UNUSED_PACKAGE_DIRS) fs.rmSync(path.join(runtime, d), { recursive: true, force: true });
+}
+
 /**
  * The Vyre for Chrome extension, as the desktop app hands it to a person who clicks "Install Vyre for Chrome": a folder Chrome can load unpacked, with the app's version in its manifest.
  * It sits beside the daemon's program in the bundle (runtime/chrome-extension) and is copied to the person's app folder at install time (src/chrome.rs).
@@ -115,6 +123,20 @@ export function stageAppWeb(runtime: string, from: string = path.join(REPO, "app
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.cpSync(from, dest, { recursive: true });
   return dest;
+}
+
+/**
+ * The app carries its own copy of the server (a Personal Space, or this Mac as the Space server), so a release build of it must
+ * hold Vyre's license key and address like the server image does. A developer's build has neither and is left as it is; a release
+ * (VYRE_LICENSE_REQUIRED=1), or one with only half of them, stops.
+ */
+export function stampLicense(runtime: string, env: Readonly<Record<string, string | undefined>>): boolean {
+  const key = env["VYRE_LICENSE_PUBKEY"] || undefined;
+  const url = env["VYRE_LICENSE_URL"] || undefined;
+  if (env["VYRE_LICENSE_REQUIRED"] !== "1" && key === undefined && url === undefined) return false;
+  const file = path.join(runtime, "kernel", "src", "license", "build.ts");
+  fs.writeFileSync(file, stampBuild(fs.readFileSync(file, "utf8"), key, url));
+  return true;
 }
 
 function main(): void {
@@ -156,11 +178,13 @@ function main(): void {
     fs.mkdirSync(path.join(runtime, d), { recursive: true });
     fs.copyFileSync(path.join(REPO, d, "package.json"), path.join(runtime, d, "package.json"));
   }
+  if (stampLicense(runtime, process.env)) process.stdout.write("stamped the license key and address into the staged server\n");
   execFileSync("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund", "--ignore-scripts"], {
     cwd: runtime,
     stdio: "inherit",
     shell: os.platform() === "win32",
   });
+  pruneRuntime(runtime);
   const shell = JSON.parse(fs.readFileSync(path.join(HERE, "tauri.conf.json"), "utf8")) as { version: string };
   stageChromeExtension(runtime, shell.version);
   if (!stageAppWeb(runtime))

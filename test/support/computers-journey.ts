@@ -91,8 +91,9 @@ export function scriptedTerminal(): TerminalHost {
     async interrupt() {},
     async resize() {},
     async read(id, o) {
-      const all = screens.get(id) ?? "";
-      return { text: all.slice(o.since ?? 0), next: all.length };
+      // as a real terminal answers: whole lines from `since`, and the line being typed on is `next`, sent again until it ends
+      const lines = (screens.get(id) ?? "").split(/\r\n?|\n/);
+      return { text: lines.slice(o.since ?? 0).join("\n"), next: lines.length - 1 };
     },
     async run(_id, o) {
       return { exitCode: 0, output: `ran: ${o.command}`, truncated: false, durationMs: 5 };
@@ -110,13 +111,28 @@ export function scriptedTerminal(): TerminalHost {
 /** A Space browser that keeps one profile row per agent: who holds the controls is the row's, the way the browser service keeps it. */
 export function fakeSpaceBrowser(): { sb: SpaceBrowser; rows: Map<string, ProfileRow> } {
   const rows = new Map<string, ProfileRow>();
+  // a profile is used once a page was opened in it, as in the real one: a fixed answer would refuse a person their own browser whatever the code does
+  const used = new Set<string>();
   const sb: SpaceBrowser = {
     async available() {
       return true;
     },
-    async tool(a?: { tool?: string }) {
+    async tool(a?: { tool?: string; profileId?: string }) {
+      if (a?.tool === "chrome_open" && a.profileId !== undefined) used.add(a.profileId);
       // a held send that the person allowed is sent
       if (a?.tool === "chrome_send") return { sent: true };
+      // what a click would do, asked before it is made: this page only looks things up
+      if (a?.tool === "chrome_judge")
+        return {
+          judged: true,
+          act: "none",
+          kind: "none",
+          why: "",
+          cantTell: false,
+          origin: "https://www.harborquotes.com",
+          path: "/pricing",
+          stable: "e1",
+        };
       // a page the agent has opened, as browserd answers a step
       return {
         url: "https://www.harborquotes.com/pricing",
@@ -172,8 +188,8 @@ export function fakeSpaceBrowser(): { sb: SpaceBrowser; rows: Map<string, Profil
     async signOut() {
       return true;
     },
-    async profileUsed() {
-      return false;
+    async profileUsed(profileId) {
+      return used.has(profileId);
     },
     async importChrome() {
       return { bytes: 0 };

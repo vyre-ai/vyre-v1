@@ -3,6 +3,7 @@
 // else's folder), and the text of a source comes from the same indexed row that passed it. Memory (the private profile) is never asked for: it is not a source of a shared answer. With nothing to
 // read the answer is the fixed "no access" line and no model is called, so there is nothing to leak. Otherwise the numbered sources go to one model request on the asker's own AI account
 // (engine.complete as the asker: a Mine account first, else the Space's shared account they may use), never anyone else's. Citations the model writes that name no source are dropped.
+import { refusedChats } from "../../../packages/contracts/src/errors.ts";
 import { askerOf, ensure } from "../projections.ts";
 import type { Kind, SearchCtx } from "../projections.ts";
 import { agentBound } from "../../../lib/redact.ts";
@@ -165,22 +166,38 @@ export async function ask(ctx: SearchCtx, input: { q: string }): Promise<AskOut>
   const account = pickAccount(list.accounts ?? []);
   if (!account) return { state: "no_account", sources, cited: [] };
   const texts = await Promise.all(sources.map((s) => textOf(ctx, s)));
-  const prompt = `Question: ${q}\n\nSources:\n${sources.map((s, i) => `[${s.n}] ${s.where}: ${s.title}${s.path ? ` (${s.path})` : ""}\n${texts[i]}`).join("\n\n")}`;
   const who = { title: account.name ?? account.title, mine: account.mine };
+  const request = (from: readonly AskSource[], text: readonly string[]) =>
+    ctx.call("engine.complete", {
+      accountRef: account.ref,
+      system: SYSTEM,
+      prompt: `Question: ${q}\n\nSources:\n${from.map((s, i) => `[${s.n}] ${s.where}: ${s.title}${s.path ? ` (${s.path})` : ""}\n${text[i]}`).join("\n\n")}`,
+      chats: from.filter((s) => s.kind === "chat").map((s) => s.id),
+    }) as Promise<{ text: string }>;
+  let used: AskSource[] = sources;
   let text: string;
   try {
-    text = (
-      (await ctx.call("engine.complete", { accountRef: account.ref, system: SYSTEM, prompt })) as { text: string }
-    ).text;
+    try {
+      text = (await request(used, texts)).text;
+    } catch (e) {
+      // a chat the Space's AI rule keeps from this company is left out, and the answer comes from the rest
+      const no = new Set(refusedChats(e) ?? []);
+      const keep = sources.map((s, i) => ({ s, text: texts[i]! })).filter((x) => !(x.s.kind === "chat" && no.has(x.s.id)));
+      if (no.size === 0 || keep.length === 0) throw e;
+      used = keep.map((x, i) => ({ ...x.s, n: i + 1 }));
+      text = (await request(used, keep.map((x) => x.text))).text;
+    }
   } catch (e) {
     ctx.log.warn("ask the space: the model request failed", {
       asker: askerOf(ctx),
       reason: e instanceof Error ? e.name : "error",
     });
-    return { state: "failed", sources, cited: [], account: who };
+    // with no license the sentence is the answer: nothing else would tell the person why
+    const why = (e as { code?: unknown } | null)?.code === "permission.license_required" ? (e as Error).message : undefined;
+    return { state: "failed", ...(why ? { answer: why } : {}), sources, cited: [], account: who };
   }
-  const got = citations(text, sources.length);
+  const got = citations(text, used.length);
   if (got.text === "" || got.text.startsWith(NO_ACCESS))
     return { state: "no_access", answer: NO_ACCESS, sources: [], cited: [], account: who };
-  return { state: "answered", answer: got.text, sources, cited: got.cited, account: who };
+  return { state: "answered", answer: got.text, sources: used, cited: got.cited, account: who };
 }

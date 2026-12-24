@@ -8,6 +8,7 @@ import type { LogEvent } from "../consumers.ts";
 import { SPACE, ctxOf, fresh, sync } from "../fixtures/incremental.ts";
 import { loadStore, isTrashed } from "../projections.ts";
 import { hostCalls } from "../consumers.ts";
+import { timeCpu, wallCeiling } from "../../../testkit/src/cpu-time.ts";
 
 const pending = hostCalls["access.trash_pending"] as unknown as (ctx: unknown) => number;
 
@@ -52,23 +53,24 @@ test(
     // the host folds an event, then calls again with no events until nothing is pending; the longest block is the longest of those calls
     const run = (label: string, events: LogEvent[]): number => {
       let worst = 0,
+        wall = 0,
         calls = 0,
         total = 0;
+      // the longest block is in this thread's own CPU time: a busy machine stretches the clock, not the work
       for (let batch = events; calls === 0 || pending(ctx()) > 0; batch = [], calls++) {
-        const t0 = performance.now();
-        sync(ctx(), { events: batch.slice(0, 40) });
-        for (let more = batch.slice(40); more.length; more = more.slice(40)) {
-          // the host's own slice of 40 events a call
-          const t1 = performance.now();
-          sync(ctx(), { events: more.slice(0, 40) });
-          worst = Math.max(worst, performance.now() - t1);
-        }
-        const ms = performance.now() - t0;
-        total += ms;
-        if (batch.length <= 40) worst = Math.max(worst, ms);
+        let at = 0;
+        // the host's own slice of 40 events a call
+        do {
+          const { cpuMs, wallMs } = timeCpu(() => sync(ctx(), { events: batch.slice(at, at + 40) }));
+          worst = Math.max(worst, cpuMs);
+          wall = Math.max(wall, wallMs);
+          total += cpuMs;
+          at += 40;
+        } while (at < batch.length);
       }
+      assert.ok(wall < wallCeiling(BOUND_MS), `${label}: ${wall.toFixed(0)} ms on the clock in one call, something hangs`);
       console.log(
-        `MEASURE ${label}: longest block ${worst.toFixed(0)} ms in ${calls} calls, ${total.toFixed(0)} ms in all`,
+        `MEASURE ${label}: longest block ${worst.toFixed(0)} ms of CPU in ${calls} calls, ${total.toFixed(0)} ms in all`,
       );
       return worst;
     };

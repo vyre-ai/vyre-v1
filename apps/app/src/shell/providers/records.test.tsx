@@ -17,7 +17,7 @@ import RecordsPlace from "./records.tsx";
 import { recordsData } from "./records-data.ts";
 import { nameLookup } from "./records-live.ts";
 import { PlaceHashProvider } from "../hash/context.tsx";
-import { resolveRecordType } from "./record-detail.tsx";
+import { resolveRecordType } from "./record-type.ts";
 import { ShellRuntimeProvider } from "./runtime.tsx";
 import type { ShellRuntime } from "./runtime.tsx";
 
@@ -41,7 +41,7 @@ function runtimeOver(
       getSnapshot: () => ({ status: "ready", data: [{ id: "usr_maya", name: "Maya Chen", kind: "person" }] }),
     },
     recordTitle: () => undefined,
-    me: { id: "usr_imran", name: "Imran Ibarra", kind: "person" },
+    me: { id: "usr_ilian", name: "Ilian Ibarra", kind: "person" },
     clock: () => ({ now: 0, offsetMin: 0 }),
     space: { id: "northwind", kind: "team", name: "Northwind" },
     assistant: { id: "agt_assistant", name: "Assistant" },
@@ -174,7 +174,7 @@ test("a name is looked up from the Space's people, then yourself, else a plain w
   const rt = runtimeOver(createSampleFiles());
   const name = nameLookup(rt);
   assert.equal(name("usr_maya"), "Maya Chen");
-  assert.equal(name("usr_imran"), "Imran Ibarra");
+  assert.equal(name("usr_ilian"), "Ilian Ibarra");
   assert.equal(name("usr_zed"), "Someone");
   assert.equal(name("svc_host"), "Vyre", "the server itself reads as Vyre");
   assert.equal(name("agt_gone"), "An agent");

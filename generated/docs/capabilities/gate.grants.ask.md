@@ -11,7 +11,7 @@ What a person asks for in their own message: one single-use grant per act and ta
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
@@ -28,10 +28,15 @@ type In = {
   threadId: string;
   messageId: string;
   asked: Array<{
-      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
       target: string;
     }>;
   links?: Array<string>;
+  stopped?: Array<string>;
+  named?: Array<string>;
+  changes?: Array<string>;
+  ends?: "none" | "sent" | "all";
+  takeBack?: boolean;
   since?: number;
 };
 ```
@@ -63,11 +68,22 @@ type Out = {
         "target": "example"
       }
     ],
+    "changes": [
+      "example"
+    ],
+    "ends": "none",
     "links": [
       "example"
     ],
     "messageId": "msg_a1b2c3",
+    "named": [
+      "example"
+    ],
     "since": 1760000000000,
+    "stopped": [
+      "example"
+    ],
+    "takeBack": true,
     "threadId": "thr_a1b2c3"
   },
   "output": {

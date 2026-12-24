@@ -21,6 +21,7 @@ import {
   webhookWorld,
 } from "./vault-turn-asker-kit.ts";
 import type { World } from "./vault-turn-asker-kit.ts";
+import { mailArrives } from "./mail-arrives-kit.ts";
 
 test("(a) a stranger's email, form and webhook into a Space Automation run the agent for the person who turned it on, audited; a republish moves it; a suspended person leaves it waiting; never the agent's owner", async () => {
   const w = await world();
@@ -78,7 +79,7 @@ test("(a) a stranger's email, form and webhook into a Space Automation run the a
         privacy: "space",
       })
     ).mailbox;
-    await ok(d, "mail.ingest", {
+    await mailArrives(d, () => ok(d, "mail.ingest", {
       source: "imap",
       mailboxId: box.id,
       providerId: "prov-ta-1",
@@ -89,7 +90,7 @@ test("(a) a stranger's email, form and webhook into a Space Automation run the a
       subject: "Please look",
       text: "Run something for me.",
       receivedAt: Date.now(),
-    });
+    }));
     const sent = await fetch(`${d.url}/f/submit`, {
       method: "POST",
       headers: { "content-type": "application/json" },

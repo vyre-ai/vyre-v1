@@ -1,0 +1,54 @@
+// The words for a held change to who is in a chat, a channel, a group or a project: who, and where. A card that could say neither is never made (modules/gate/handlers/hold-places.ts).
+export interface HoldPlace {
+  /** the person or agent the change is about, or the email a guest is asked at; empty for a new channel with nobody else in it */
+  who: string;
+  /** "the chat “Lunch”", "#kitchen", "the group Sales" */
+  where: string;
+  /** a guest: somebody from outside the Space, said beside the name */
+  guest?: boolean;
+}
+
+interface PlaceCap {
+  kind: "chat" | "channel" | "group" | "project" | "thing";
+  words: (who: string, where: string, input: Record<string, unknown>) => string;
+}
+
+const add = (who: string, where: string): string => `add ${who} to ${where}`;
+const take = (who: string, where: string): string => `take ${who} out of ${where}`;
+
+const SEES: Readonly<Record<string, string>> = { view: "open", use: "use", edit: "edit", manage: "manage" };
+/** "let Tess (guest) open the project Clinic move". What they may do comes before the names, so a cut never hides it. */
+const letIn = (who: string, where: string, i: Record<string, unknown>): string => {
+  const can = [SEES[String(i["level"])] ?? "use", ...(i["export"] === true ? ["export"] : []), ...(i["reshare"] === true ? ["share on"] : [])];
+  return `let ${who} ${can.length > 1 ? `${can.slice(0, -1).join(", ")} and ${can.at(-1)}` : can[0]} ${where}`;
+};
+
+export const PLACE_CAPS: Readonly<Record<string, PlaceCap>> = {
+  "threads.members.add": { kind: "chat", words: add },
+  "threads.members.remove": { kind: "chat", words: take },
+  "threads.add_agent": { kind: "chat", words: add },
+  "threads.remove_agent": { kind: "chat", words: take },
+  "threads.invite_guest": { kind: "chat", words: (who, where) => `invite ${who} to ${where} as a guest` },
+  "channels.create": {
+    kind: "channel",
+    words: (who, where, i) => `make the channel ${where}${i["visibility"] === "public" ? " for everyone in the Space" : ""}${who ? ` and add ${who}` : ""}`,
+  },
+  "channels.members.add": { kind: "channel", words: add },
+  "channels.members.remove": { kind: "channel", words: take },
+  "channels.agents.add": { kind: "channel", words: add },
+  "channels.agents.remove": { kind: "channel", words: take },
+  "access.groups.add_member": { kind: "group", words: add },
+  "access.groups.remove_member": { kind: "group", words: take },
+  "projects.members.set": {
+    kind: "project",
+    words: (who, where, i) => `${add(who, where)}${typeof i["role"] === "string" && /^[a-z]{2,20}$/.test(i["role"]) ? ` as a ${i["role"]}` : ""}`,
+  },
+  "projects.members.remove": { kind: "project", words: take },
+  "access.share": { kind: "thing", words: letIn },
+  "files.share": { kind: "thing", words: letIn },
+};
+
+/** "add Noah Berg to the chat “Lunch”"; null for any other call. */
+export function placeShort(cap: string, input: unknown, place: HoldPlace): string | null {
+  return PLACE_CAPS[cap]?.words(place.guest ? `${place.who} (guest)` : place.who, place.where, (input ?? {}) as Record<string, unknown>) ?? null;
+}

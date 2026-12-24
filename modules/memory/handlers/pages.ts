@@ -1,6 +1,8 @@
 // Living pages (owner design 30 Oct 2026, ruling 4), the capabilities: read a page (its facts, its Notes, the [[links]] it makes and the places that link to it), write its Notes as a new version, list pages,
 // see and restore versions, delete a page to Trash (memory.restore brings it back), read the backlinks from chats, runs, records and other pages, and export the whole brain a reader can see as Markdown.
 // A personal page is sealed to its owner: nobody else sees it, in a read, a list, a backlink or the export.
+import { forgetSources, keepSources, refuseWide } from "../read-words.ts";
+import type { Target } from "../read-words.ts";
 import {
   createPage,
   findPage,
@@ -67,6 +69,14 @@ const ownerFor = (ctx: MemCtx, layer: Layer, agentId: string | null, projectId: 
         ? (projectId ?? "")
         : ctx.space;
 
+/** Who reads a page: everybody who can open its layer. */
+const pageTarget = (p: Page): Target => ({
+  layer: p.layer,
+  owner: p.ownerRef,
+  agentId: p.agentId,
+  projectId: p.projectId,
+});
+
 // ---- write
 
 export async function pagePut(
@@ -108,6 +118,7 @@ export async function pagePut(
     if (!page) {
       if (!(await mayEdit(ctx, access, { layer, ownerRef: owner, agentId, projectId } as Page)))
         raise(ctx, "permission.no_grant", "You cannot add to this memory.");
+      await refuseWide(ctx, { layer, owner, agentId, projectId });
       // the first Notes are version 1 of the page
       page = createPage(
         ctx,
@@ -125,6 +136,7 @@ export async function pagePut(
         },
         { ...(input.reason ? { reason: input.reason } : {}) },
       );
+      keepSources(ctx, { kind: "page", id: page.id });
       created = true;
     }
   }
@@ -136,6 +148,10 @@ export async function pagePut(
       pageId: page.id,
       version: page.version,
     });
+  }
+  if (!created) {
+    await refuseWide(ctx, pageTarget(page));
+    keepSources(ctx, { kind: "page", id: page.id });
   }
   let saved = created ? page : saveNotes(ctx, page, input.notes, { ...(input.reason ? { reason: input.reason } : {}) });
   if (!created && (input.subtitle !== undefined || input.blurb !== undefined))
@@ -420,6 +436,7 @@ export async function pageRestoreVersion(ctx: MemCtx, input: { pageId: string; v
   if (page.trashedAt !== null) raise(ctx, "validation.precondition_failed", "This page is in Trash. Restore it first.");
   const old = (await pageVersions(ctx, { pageId: page.id })).versions.find((v) => v.version === input.version);
   if (!old) raise(ctx, "validation.not_found", "There is no such version.", { version: input.version });
+  await refuseWide(ctx, pageTarget(page), [{ kind: "page", id: page.id }], false);
   const saved = saveNotes(ctx, page, old.notes, { reason: `restored version ${input.version}` });
   return { page: pageOut(saved) };
 }
@@ -454,6 +471,7 @@ export async function pageSetVisibility(
     raise(ctx, "permission.no_grant", "You cannot add to that memory.");
   if (findPage(ctx, input.layer, owner, subjectKey(page.title)))
     raise(ctx, "validation.precondition_failed", "A page with this title is already there.", { title: page.title });
+  await refuseWide(ctx, { layer: input.layer, owner, agentId, projectId }, [{ kind: "page", id: page.id }], false);
   const moved = movePage(ctx, page, { layer: input.layer, ownerRef: owner, agentId, projectId });
   return { page: pageOut(moved), moved: true };
 }
@@ -482,6 +500,7 @@ export function erasePage(ctx: MemCtx, p: Page, reason?: string): void {
   ctx.db.run("DELETE FROM memory_page_versions WHERE page_id = ?", p.id);
   ctx.db.run("DELETE FROM memory_page_links WHERE from_page = ? OR to_page = ?", p.id, p.id);
   ctx.db.run("DELETE FROM memory_mentions WHERE page_id = ?", p.id);
+  forgetSources(ctx.db, { kind: "page", id: p.id });
   ctx.db.run("DELETE FROM memory_vectors WHERE doc_kind = 'page' AND doc_id = ?", p.id);
   ctx.db.run("DELETE FROM memory_graph_nodes WHERE node_id = ?", `page:${p.id}`);
   ctx.db.run("DELETE FROM memory_pages WHERE page_id = ?", p.id);

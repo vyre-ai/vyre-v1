@@ -1,0 +1,328 @@
+// The phone: the whole app in one column. This slice draws Home (the top line, one card per project with the question that waits, the composer). Further screens arrive as views of this same surface.
+
+
+import type { Surface, SurfaceCtx } from '../surface.ts';
+import { esc } from '../esc.ts';
+import { picksAWord } from '../keys.ts';
+import type { ShellCtx } from '../shell/types.ts';
+import { makeClick } from './click.ts';
+import { CANNOT_KEEP, letGo, onArrived } from '../outbox.ts';
+import { createAgain, troubleOf } from '../room/again.ts';
+import { createCards } from '../room/card.ts';
+import { watched } from './watched.ts';
+import { phoneWindow, putMore } from './more.ts';
+import { boxOf, catchUp, openHit, openNewChat, sendWords } from './send.ts';
+import { openTalk } from './talk.ts';
+import { VIEWS, bodyOf, emptyData, loadScreen } from './screens.ts';
+import type { Ui } from './screens.ts';
+import { goneLine, viewLost, whatOf } from './lost.ts';
+import { listenForJoins, withJoins } from './joins.ts';
+import type { Asks, FindResult } from './types.ts';
+import { caretAfter, redrawGate } from './typing.ts';
+import { atEnd } from '../room/atend.ts';
+
+export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
+  let ctx: SurfaceCtx = { ...ctx0 };
+  const ac = new AbortController();
+  let alive = true;
+  let off: () => void = () => undefined;
+  const D = emptyData();
+  const u: Ui = { ask: { id: '', pick: {}, ev: false, more: false, how: false, say: false, notes: {}, done: '' }, mail: { channel: 'mail', open: '', aopen: '', more: false, live: {}, out: {}, filter: '' }, settings: { part: '', sub: '', choice: '' }, doneOpen: false, lockOpen: false, meOpen: false, menu: null, draft: ctx0.draft ?? '', note: '', oops: '', open: {}, straightDone: false, q: '', skills: { tab: 'all', item: '' }, huddle: { agenda: false }, door: { id: '', note: '' }, project: { tab: 'overview', piece: '', kind: 'decision', text: '' } };
+  const undoCancel: Record<string, () => void> = {};
+  const view = (): string => (VIEWS.includes(ctx.view) ? ctx.view : 'home');
+  const tokens = (): string[] => (ctx.start ?? []).map(String);
+
+  /** The project's browser and terminals are the work surface's own view: one implementation, mounted in the phone's page. */
+  let child: Surface | null = null;
+  const mountWork = (): void => {
+    el.classList.add('v2', 'v2-phone', 'v2-faces');
+    el.dataset['theme'] = ctx.theme;
+    if (child) return;
+    el.innerHTML = '<div class="sc"><div class="wkmount"></div></div>';
+    const into = el.querySelector<HTMLElement>('.wkmount')!;
+    child = (ctx as ShellCtx).mountSurface?.('work', into, { ...ctx, view: 'work' }) ?? null;
+    if (!child) into.innerHTML = `<p class="wempty">${esc('Browser')}</p>`;
+  };
+
+  const cards = createCards(el, () => ctx);
+  const gate = redrawGate(() => render());
+  const joins = listenForJoins(() => ctx, () => render());
+  const render = (): void => {
+    if (!alive || gate.wait()) return;
+    const v = view();
+    if (v === 'work') return mountWork();
+    D.asks = withJoins(D.asks, joins.asks());
+    const body = lost ? viewLost(v, lost) : bodyOf(v, D, u);
+    if (!body) return;
+    el.classList.add('v2', 'v2-phone', 'v2-faces');
+    el.dataset['theme'] = ctx.theme;
+    // the same sentence is not read out again on the same page; another page may have a Back, or none
+    const said = lost && `${place()} ${lost}`;
+    if (said && said === lostSaid) return;
+    lostSaid = said;
+    const before = el.querySelector('.scr, .at');
+    const keep = before?.scrollTop ?? 0;
+    // a chat stays at its end when a message arrives; one that was not on the screen opens there
+    const end = !before?.classList.contains('thr') || atEnd(before);
+    // a redraw while the person types (a message arriving) must not take the cursor away
+    const typing = el.ownerDocument.activeElement as HTMLInputElement | null;
+    const field = typing && el.contains(typing) ? typing.dataset['in'] : undefined;
+    const caret = field ? [typing!.selectionStart, typing!.selectionEnd] : null;
+    const was = field ? typing!.value : '';
+    el.innerHTML = body; // standard-ok: every value is escaped with esc() where the markup is built
+    if (field) {
+      const again = el.querySelector<HTMLInputElement>(`input[data-in="${field}"]`);
+      again?.focus();
+      const moved = (n: number | null): number | null => (n === null ? null : caretAfter(was, again!.value, n));
+      again?.setSelectionRange(moved(caret![0] ?? null), moved(caret![1] ?? null));
+    }
+    if (u.oops) {
+      const line = el.ownerDocument.createElement('p');
+      line.className = 'cm-note oops';
+      line.setAttribute('role', 'alert');
+      line.textContent = u.oops;
+      (el.querySelector('.sc') ?? el).append(line);
+    }
+    // above the message box; a list has none, so there the line stands at its top
+    const box = u.note ? el.querySelector('.cm') : null;
+    const list = u.note && !box ? el.querySelector('.tl3, .at') : null;
+    if (box || list) {
+      const line = el.ownerDocument.createElement('p');
+      line.className = box ? 'cm-note' : 'wempty';
+      line.setAttribute('role', 'status');
+      line.textContent = u.note;
+      if (box) box.before(line);
+      else list!.prepend(line);
+    }
+    // before the scroll is set: a card adds height at the end of the chat
+    if (v === 'thread' && D.thread && !lost) cards.draw((ctx.id ?? '').split(':')[1] ?? '', D.thread.messages.flatMap((m) => (m.k === 'ask' ? [m.ask] : [])), D.people?.me ?? '', D.people?.names ?? {});
+    const head = el.querySelector<HTMLElement>('.at-top, .rm-top');
+    const win = phoneWindow(v, ctx.id ?? '', D.behind);
+    if (head && win) putMore(head, win, ctx.older);
+    const s = el.querySelector('.scr, .at');
+    if (s) s.scrollTop = v === 'thread' && end ? s.scrollHeight : keep;
+    const vf = (globalThis as unknown as { VyFaces?: { scan?: (e: HTMLElement) => void } }).VyFaces;
+    vf?.scan?.(el);
+  };
+
+  /** Why the screen in view could not be read; "" while it can. It stands until a read comes through. */
+  let lost = '';
+  /** The page and sentence last drawn for it; "" when the screen shows something else. */
+  let lostSaid = '';
+  const showLost = (why: string): void => {
+    lost = why;
+    render();
+  };
+  const again = createAgain((ms, fn) => ctx.later(ms, fn), (why) => alive && showLost(why), () => whatOf(view()));
+  const read = async (): Promise<void> => {
+    if (view() === 'work') return render();
+    const at = place();
+    const still = (): boolean => alive && place() === at;
+    if (view() === 'talk') {
+      render();
+      return openTalk({ ctx: () => ctx, still, failed: (why) => { u.note = why; render(); } });
+    }
+    // an answer that comes after the person went on belongs to the screen they left: it is dropped, and moves them nowhere
+    const mineOnly = new Proxy(D, { set: (d, k, x) => !still() || Reflect.set(d, k, x) });
+    const from: SurfaceCtx = { ...ctx, onOpen: (t) => void (still() && ctx.onOpen(t)) };
+    const setOff = (fn: () => void): void => {
+      if (!still()) return fn();
+      const prev = off;
+      off = () => { prev(); fn(); };
+    };
+    try {
+      await loadScreen(view(), { ctx: () => from, tokens, D: mineOnly, u, render, setOff });
+    } catch (e) {
+      if (!still()) return;
+      if (troubleOf(e) !== null) throw e;
+      return showLost(goneLine(view()));
+    }
+    if (!still()) return;
+    lost = '';
+    const old = catchUp({ ctx: () => ctx, view, failed: () => undefined, ...mine });
+    if (old && !u.draft) u.draft = old;
+    render();
+    pumpHuddle();
+    if (!el.firstElementChild) {
+      el.classList.add('v2', 'v2-phone', 'v2-faces');
+      el.innerHTML = `<div class="sc"><p class="wempty">${esc('Nothing here yet.')}</p></div>`;
+    }
+  };
+  const load = (): Promise<void> => {
+    lost = '';
+    return again.run(read);
+  };
+
+  const reloadAsks = async (): Promise<void> => {
+    D.asks = (await ctx.data.get('phone.asks', {})) as Asks;
+    render();
+  };
+
+  /** Who is writing, and what of theirs the chat on screen already shows: for the words that are on their way. */
+  const mine = {
+    me: (): string => D.people.me,
+    had: (text: string): number => (view() === 'thread' ? (D.thread?.messages ?? []).filter((m) => m.k === 'm' && m.by === D.people.me && m.t === text).length : 0),
+  };
+
+  /** Unsent words stay with the screen they were typed on. */
+  const drafts = new Map<string, string>();
+  const place = (): string => `${ctx.view}:${ctx.id ?? ''}`;
+  // words that arrived from another screen leave every box that still shows them
+  const unhear = onArrived((e) => {
+    const here = (v: string, id: string): boolean => [e.thread, e.from].includes(boxOf(v, id) ?? undefined);
+    for (const [at, words] of drafts) {
+      const [v = '', ...id] = at.split(':');
+      if (words.trim() === e.text && here(v, id.join(':'))) drafts.delete(at);
+    }
+    if (u.draft.trim() === e.text && here(view(), ctx.id ?? '')) (u.draft = ''), render();
+  });
+  const send = (): void => {
+    const text = u.draft.trim();
+    if (!text) return;
+    const at = place();
+    u.draft = '';
+    u.note = '';
+    ctx.onAction({ type: 'say', text });
+    const failed = (words: string, why: string): void => {
+      if (gate.picking()) return gate.after(() => failed(words, why));
+      // what was typed since is kept after the words that did not go
+      const both = (typed: string): string => (typed.trim() && typed.trim() !== words ? `${words} ${typed}` : words);
+      if (place() !== at) return void drafts.set(at, both(drafts.get(at) ?? ''));
+      u.draft = both(u.draft);
+      u.note = why;
+      render();
+    };
+    // words this browser cannot keep go back into the box until they have arrived
+    const unkept = (words: string): void => {
+      if (place() !== at) return void drafts.set(at, words);
+      u.draft = words;
+      u.note = CANNOT_KEEP;
+      render();
+    };
+    const arrived = (words: string): void => {
+      if (place() !== at) return void (drafts.get(at) === words && drafts.delete(at));
+      if (u.draft.trim() === words) u.draft = '';
+      if (u.note === CANNOT_KEEP) u.note = '';
+      render();
+    };
+    void sendWords({ ctx: () => ctx, view, failed, unkept, arrived, ...mine }, text).then(() => alive && render());
+    render();
+  };
+
+  el.classList.add('v2', 'v2-phone', 'v2-faces');
+  const said = { ctx: () => ctx, view, failed: (_words: string, why: string): void => { u.note = why; render(); } };
+  el.addEventListener('click', () => { u.oops = ''; el.querySelector('.oops')?.remove(); }, { signal: ac.signal, capture: true });
+  el.addEventListener('click', makeClick({ el, ctx: () => watched(ctx, (why) => { u.oops = why; render(); }), D, u, undoCancel, render, view, reloadAsks, send, hit: (to) => void openHit(said, to), newChat: (project) => void openNewChat(said, project), off: () => off(), setOff: (fn) => (off = fn) }), { signal: ac.signal });
+  el.addEventListener(
+    'input',
+    (e) => {
+      const t = e.target as HTMLInputElement;
+      if (t.dataset['in'] === 'find') {
+        u.q = t.value;
+        void ctx.data.get('phone.find', { q: u.q }).then((r) => {
+          if ((r as FindResult).q !== u.q) return; // an answer to words that were typed over since
+          D.find = r as FindResult;
+          render();
+          if (gate.picking()) return;
+          const f = el.querySelector<HTMLInputElement>('input[data-in=find]');
+          f?.focus();
+          f?.setSelectionRange(f.value.length, f.value.length);
+        });
+        return;
+      }
+      if (t.dataset['in'] === 'cmname') {
+        if (u.menu) u.menu.text = t.value;
+        return;
+      }
+      if (t.dataset['in'] === 'bdin') {
+        u.project.text = t.value;
+        return;
+      }
+      if (t.dataset['in'] === 'note') {
+        u.ask.notes[t.dataset['id'] ?? u.ask.id] = t.value;
+        return;
+      }
+      if (t.dataset['in'] !== 'draft') return;
+      const box = boxOf(view(), ctx.id ?? '');
+      if (u.draft.trim() && !t.value.trim() && box !== null) letGo(box, mine.me());
+      u.draft = t.value;
+      el.querySelector('.cm')?.classList.toggle('has', !!u.draft.trim());
+    },
+    { signal: ac.signal },
+  );
+  el.addEventListener('compositionstart', () => gate.start(), { signal: ac.signal });
+  el.addEventListener('compositionend', () => gate.end(), { signal: ac.signal });
+  // Escape closes the chat's menu wherever the focus is; its own Close button does the closing
+  el.ownerDocument.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape' && u.menu) el.querySelector<HTMLElement>('[data-a="cmx"]')?.click();
+    },
+    { signal: ac.signal },
+  );
+  el.addEventListener(
+    'keydown',
+    (e) => {
+      // an Enter that only picks a word, as in Japanese or Chinese, sends nothing
+      if (e.key === 'Enter' && !picksAWord(e) && (e.target as HTMLElement).dataset['in'] === 'draft') send();
+    },
+    { signal: ac.signal },
+  );
+  /** While a huddle runs, the next spoken line arrives every 2.5 s on the shared clock (live, speech arrives as it is said). */
+  let cancelHud: () => void = () => undefined;
+  const pumpHuddle = (): void => {
+    cancelHud();
+    const hd = D.huddle;
+    if (!alive || view() !== 'huddle' || !hd || hd.ended || hd.said >= hd.lines.length || ctx.start?.includes('done')) return;
+    cancelHud = ctx.later(2500, () => {
+      void ctx.data.act('phone.huddleStep', { id: ctx.id ?? 'calls' }).then(pumpHuddle);
+    });
+  };
+  void load();
+  joins.start();
+
+  return {
+    update(next: Partial<SurfaceCtx>): void {
+      const before = place();
+      ctx = { ...ctx, ...next };
+      if (view() === 'work' && child) {
+        child.update({ ...next, view: 'work' });
+        return;
+      }
+      if (before !== place()) {
+        gate.drop();
+        drafts.set(before, u.draft);
+        u.draft = drafts.get(place()) ?? '';
+        u.note = '';
+        off();
+        off = () => undefined;
+        void load();
+        joins.start();
+      } else render();
+    },
+    say(text: string): boolean {
+      const t = String(text || '').trim();
+      if (!t || !(D.home || D.thread)) return false;
+      u.draft = t;
+      send();
+      return true;
+    },
+    hint: () => 'Ask or start anything',
+    unmount(): void {
+      alive = false;
+      again.stop();
+      child?.unmount();
+      cards.stop();
+      child = null;
+      cancelHud();
+      joins.stop();
+      ac.abort();
+      unhear();
+      off();
+      for (const c of Object.values(undoCancel)) c();
+      el.innerHTML = '';
+      el.classList.remove('v2', 'v2-phone', 'v2-faces');
+      delete el.dataset['theme'];
+    },
+  };
+}

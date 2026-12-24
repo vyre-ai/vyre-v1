@@ -179,6 +179,7 @@ async function siteWorld() {
     own: (h) => h === "space.test",
     site: (h) => (h === "cx.space.test" ? site : null),
     ticket: async () => null,
+    spendLink: async () => null,
     may: () => true,
     checkPassword: async () => false,
     newSession: async () => "x",

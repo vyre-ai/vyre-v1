@@ -29,7 +29,7 @@
 //
 // What keeps one node out of another's computers: the Space chooses the node from the register (computers.stream_open), mints the view id itself, and only sends `open` on that node's socket. A frame, a
 // message or an `ended` carrying a view id that is not one of this socket's views is dropped. Input is passed on only for a take-over ticket, and only while the person still holds the controls (asked of the
-// module again every half second), so nothing gets through before take-over or after a give-back; agentd's own check is the second lock. A node that is removed has its sockets closed the moment the Space
+// module again every half second), so nothing gets through before take-over or after a give-back; agentd's own check is the second lock. A view whose person may no longer see the agent is closed within `recheckMs`. A node that is removed has its sockets closed the moment the Space
 // hears of it (closeNode) and, as a backstop, within `recheckMs`.
 import type http from "node:http";
 import type { Duplex } from "node:stream";
@@ -40,6 +40,7 @@ import { sourceOfReq } from "../daemon/preauth.ts";
 import { clientOf } from "../daemon/proxy-trust.ts";
 import type { PortRequest, PortSink } from "../seams/port-fetch.ts";
 import { safeUrl } from "../safe-url.ts";
+import { yesInTime } from "./yes-in-time.ts";
 
 const TRACE = "0".repeat(32);
 const NODE_PATH = "/compute/stream";
@@ -72,6 +73,8 @@ export interface ComputeStreamDeps {
   device?(token: string): Promise<{ person: string; device: string; name?: string; sessionId?: string } | null>;
   /** Spend a viewer's ticket for this computer: the node it lives on, who the ticket was issued to, and whether that person holds the controls. Null when the ticket is not good. */
   open(ticket: string, computerId: string): Promise<{ nodeId: string; personId: string; input: boolean } | null>;
+  /** May this person still see the agent whose computer this is? Asked when a ticket is spent and every `recheckMs` while the view is open. */
+  maySee(computerId: string, personId: string): Promise<boolean>;
   /** Does this person still hold the controls of this computer? */
   mayInput(computerId: string, personId: string): Promise<boolean>;
   /** A computer's report of its load, specs and what it runs, every 30 s (machines: host/src/machines/report.ts). `serverId` is set for a node that joined with a credential (`owner` is who added it); `device` for a person's own computer; `latencyMs` is the Space's own measure of the round trip. The host hands it to the Machines module. */
@@ -84,6 +87,8 @@ export interface ComputeStreamDeps {
   now?: () => number;
   /** How often a connected node's credential is checked again. Default 2 s. */
   recheckMs?: number;
+  /** How long the answer of `maySee` may take before it counts as a no (yes-in-time.ts). */
+  answerMs?: number;
   /** A node that has said nothing for this long is dropped. Default 60 s. */
   deadMs?: number;
   /** A person's computer reports what its Chrome did for an agent (held sends, pictures): handed on as it comes, never stored here. */
@@ -141,6 +146,8 @@ export interface ComputeStream {
   upgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void;
   /** GET /computers/<id>/stream. False when the request is not for this route. */
   handle(req: http.IncomingMessage, res: http.ServerResponse): boolean;
+  /** Somebody takes the controls of this computer: every view of anybody else ends now, also one that is just opening. Returns how many. */
+  endOthers(computerId: string, holder: string): number;
   /** The node left the Space: close its socket and end its views. Returns how many sockets were closed. */
   closeNode(nodeId: string): number;
   /**
@@ -210,6 +217,14 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
   const now = deps.now ?? Date.now;
   const nodes = new Map<string, NodeConn>();
   const views = new Map<string, View>();
+  /** Views whose person is being asked about right now: whatever ends the views of that moment ends these too. */
+  const opening = new Set<{ computerId: string; personId: string; gone: boolean }>();
+  const endViews = (which: (v: { computerId: string; personId: string }) => boolean): number => {
+    for (const o of opening) if (which(o)) o.gone = true;
+    const hit = [...views.values()].filter(which);
+    for (const v of hit) dropView(v.id, true);
+    return hit.length;
+  };
   const procs = new Map<string, ProcState>();
   const hits = new Map<string, number[]>();
   /** requests to a port and questions in flight, by id; each belongs to one node */
@@ -551,7 +566,13 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
     ) => Omit<View, "id" | "nodeId" | "computerId" | "personId" | "input" | "inputOk">,
   ): Promise<{ ok: true; view: View } | { ok: false; status: number; message: string }> {
     const opened = ticket ? await deps.open(ticket, computerId).catch(() => null) : null;
-    if (!opened) return { ok: false, status: 403, message: "This view needs a live ticket for this computer." };
+    // a ticket lives sixty seconds, and its person may have lost the agent since it was handed out
+    const asked = { computerId, personId: opened?.personId ?? "", gone: false };
+    opening.add(asked);
+    const sees = opened !== null && (await yesInTime(deps.maySee(computerId, opened.personId), deps.answerMs));
+    opening.delete(asked);
+    if (!opened || !sees || asked.gone)
+      return { ok: false, status: 403, message: "This view needs a live ticket for this computer." };
     const node = nodes.get(opened.nodeId);
     if (!node?.peer.open)
       return { ok: false, status: 503, message: "The computer is not connected to the Space right now." };
@@ -734,7 +755,19 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
   // ---- liveness: a node that was removed, or has gone quiet, is dropped
 
   const deadMs = deps.deadMs ?? 60_000;
+  const asking = new Set<string>();
+  /** A view ends when its person may no longer see the agent. No answer is a no: the view closes, and whoever may still see the agent opens it again. One question at a time for each view. */
+  const recheckView = async (v: View): Promise<void> => {
+    if (asking.has(v.id)) return;
+    asking.add(v.id);
+    try {
+      if (!(await yesInTime(deps.maySee(v.computerId, v.personId), deps.answerMs))) dropView(v.id, true);
+    } finally {
+      asking.delete(v.id);
+    }
+  };
   const timer = setInterval(() => {
+    for (const v of [...views.values()]) void recheckView(v);
     for (const n of [...nodes.values()]) {
       if (now() - n.lastSeen > deadMs) {
         dropNode(n, 4001);
@@ -907,11 +940,6 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
         ? [...nodes.values()].reduce((n, c) => n + c.procs.size, 0)
         : (nodes.get(nodeId)?.procs.size ?? 0);
     },
-    running(nodeId) {
-      return nodeId === undefined
-        ? [...nodes.values()].reduce((n, c) => n + c.procs.size, 0)
-        : (nodes.get(nodeId)?.procs.size ?? 0);
-    },
     peerAddress(nodeId) {
       return nodes.get(nodeId)?.address ?? null;
     },
@@ -983,14 +1011,10 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
         }
       }
       const who = viewer ?? m.person;
-      if (who !== undefined)
-        for (const v of [...views.values()])
-          if (v.personId === who) {
-            dropView(v.id, true);
-            n++;
-          }
+      if (who !== undefined) n += endViews((v) => v.personId === who);
       return n;
     },
+    endOthers: (computerId, holder) => endViews((v) => v.computerId === computerId && v.personId !== holder),
     closeNode(nodeId) {
       const n = nodes.get(nodeId);
       if (!n) return 0;

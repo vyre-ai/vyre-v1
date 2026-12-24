@@ -1,0 +1,1 @@
+- The release's security check passes again, and every join now runs it over the whole code.

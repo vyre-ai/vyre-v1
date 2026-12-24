@@ -11,7 +11,7 @@ Take an Always allow rule or an automation's permission back. It stops at the ne
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

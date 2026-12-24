@@ -4,7 +4,6 @@ import { isAssistantRow } from "../../../../../../lib/agent-kind.ts";
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import type { VirtualWindow } from "../../../../../../ui/src/VirtualList/index.tsx";
 import type { CapMap } from "../../../../../../generated/types.ts";
 import { Icon, LeadIcon, PaneList, TextButton } from "../rightpane/parts.tsx";
 import { Switch } from "../../../../../../ui/src/Switch/index.tsx";
@@ -12,6 +11,7 @@ import type { Entry } from "../rightpane/parts.tsx";
 import { acceptSuggestion, dismissSuggestion, moveToTrash, pause, resume, setRoutine } from "./actions.ts";
 import type { PageDeps } from "./actions.ts";
 import { useAccountEntries } from "./AccountsRows.tsx";
+import { useVoiceRow } from "./VoiceRow.tsx";
 import { hasComputers } from "../rightpane/data.tsx";
 import { usesWorkModel } from "../rightpane/WorkSections.tsx";
 import { useAgentPageData, useScreenQuery } from "./data.tsx";
@@ -38,11 +38,9 @@ type AccountsOut = CapMap["engine.accounts.list"]["out"];
 export function SettingsTab({
   agent,
   deps,
-  window,
 }: {
   agent: AgentRow;
   deps: PageDeps;
-  window?: VirtualWindow;
 }): ReactElement {
   const data = useAgentPageData();
   const agentId = data.agent.agentId;
@@ -56,6 +54,7 @@ export function SettingsTab({
     accounts: accountsQ.status === "ready" ? accountsQ.data.accounts : [],
     canEdit: data.canEdit,
   });
+  const voice = useVoiceRow({ agent, deps, canEdit: data.canEdit });
   const [trash, setTrash] = useState(false);
   const clock = data.clock();
   const name = data.agent.name;
@@ -130,6 +129,7 @@ export function SettingsTab({
       : "The Space default",
     testID: "setting-model",
   });
+  entries.push(voice.entry);
   entries.push({
     key: "m-account",
     type: "row",
@@ -187,6 +187,14 @@ export function SettingsTab({
       title: "Tools denied",
       note: agent.toolsDenied.join(", "),
       testID: "setting-denied",
+    });
+  // what the two lists cannot reach is said here, not left silent (modules/engine/tool-limits.ts)
+  if (agent.toolsAllowed.length > 0 || agent.toolsDenied.length > 0)
+    entries.push({
+      key: "a-gap",
+      type: "empty",
+      text: "These lists stop tools, not information: search and the list of events can still show what a forbidden tool holds. A terminal, when allowed, can still read and change files where it runs. Tools from a plugin are not covered.",
+      testID: "setting-tools-gap",
     });
   entries.push({
     key: "a-keys",
@@ -310,8 +318,10 @@ export function SettingsTab({
   }
   return (
     <>
-      <PaneList entries={entries} {...(window ? { window } : {})} testID="settings-list" />
+      {/* drawn whole: Tab only reaches drawn rows, and a run of rows with nothing to press would keep a windowed list from ever drawing Pause and Move to Trash */}
+      <PaneList entries={entries} plain testID="settings-list" />
       {accounts.element}
+      {voice.element}
     </>
   );
 }

@@ -443,3 +443,30 @@ test("a node whose limits were unknown when it began is not saved as an unrestri
   await h.call("runs.node.save_as_agent", { runId: n.id, name: "Pricer" }, owner);
   assert.deepEqual(seen.created[0]!["tools"], { allowed: ["web_search"], denied: ["mail_send"] });
 });
+
+test("save as agent says the tool limits are copied, and passes on which names were left out", async () => {
+  const { h, seen } = rig();
+  h.callee("agents.create", (i) => {
+    seen.created.push(i as never);
+    return { agent: {}, leftOut: ["no.such.tool"] };
+  });
+  const { n } = await helper(h, { brief: { goal: "g", instructions: "x" }, policy: { tools: { allowed: [], denied: ["no.such.tool"] } } });
+  const out = await h.call("runs.node.save_as_agent", { runId: n.id, name: "Pricer" }, owner);
+  assert.equal(seen.created[0]!["copiedTools"], true);
+  assert.deepEqual(out.leftOut, ["no.such.tool"]);
+});
+
+test("save as agent: a reply that has no limits written down takes the agent's limits as they are now, and is refused when they cannot be read", async () => {
+  const { h, seen } = rig();
+  const { n } = await helper(h, { kind: "turn", brief: { goal: "g", instructions: "x" } });
+  h.callee("agents.get", () => {
+    throw Object.assign(new Error("That agent is private."), { code: "validation.not_found" });
+  });
+  const refused = await h.call("runs.node.save_as_agent", { runId: n.id, name: "Pricer" }, owner).catch((e) => e);
+  assert.equal(reasonOf(refused), "limits_unknown");
+  assert.equal(seen.created.length, 0);
+  h.callee("agents.get", () => ({ agent: { toolsAllowed: ["chats"], toolsDenied: ["records"] } }));
+  const out = await h.call("runs.node.save_as_agent", { runId: n.id, name: "Pricer" }, owner);
+  assert.deepEqual(seen.created[0]!["tools"], { allowed: ["chats"], denied: ["records"] });
+  assert.equal(out.toolsCarried, "kept");
+});

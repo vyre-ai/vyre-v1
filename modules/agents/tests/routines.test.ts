@@ -256,13 +256,23 @@ test("run now starts one run as the routine owner, never the caller, and leaves 
   });
   hn.clear();
   hn.advance(60_000);
-  // Maya can use the agent; she asks, the run is still Dana's
-  const out = await call(
-    hn,
-    "agents.routine.run_now",
-    { agentId: id, routineId: routine.routineId, idempotencyKey: "rn1" },
-    hn.as({ kind: "person", id: MAYA }),
+  // Maya can use the agent, but the routine and what it says are Dana's alone
+  await assert.rejects(
+    () =>
+      call(
+        hn,
+        "agents.routine.run_now",
+        { agentId: id, routineId: routine.routineId, idempotencyKey: "rn0" },
+        hn.as({ kind: "person", id: MAYA }),
+      ),
+    /That routine does not exist/,
   );
+  assert.equal(started.length, 0);
+  const out = await call(hn, "agents.routine.run_now", {
+    agentId: id,
+    routineId: routine.routineId,
+    idempotencyKey: "rn1",
+  });
   assert.equal(out.runId, "run_a1b2c3");
   assert.equal(started.length, 1);
   assert.deepEqual([started[0].kind, started[0].owner, started[0].name], ["routine", DANA, "Morning digest"]);
@@ -278,7 +288,7 @@ test("run now starts one run as the routine owner, never the caller, and leaves 
     routineId: routine.routineId,
     runId: "run_a1b2c3",
     ownerId: DANA,
-    requestedBy: MAYA,
+    requestedBy: DANA,
   });
   assert.deepEqual(assertEventsConform(hn), []);
 });

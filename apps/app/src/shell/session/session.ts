@@ -1,3 +1,4 @@
+import { QUIET_MS, isOwnAction } from "./quiet-reads.ts";
 import { createRoundCoalescer } from "./round-coalesce.ts";
 import { setLinkOrigin } from "../../share/rows.ts";
 import { judge, needsJudging, noAccessLine } from "../reach/target.ts";
@@ -50,9 +51,8 @@ import { directoryOf, standInsOf } from "./private-agents.ts";
 import { setAgentFaces, setAgentStatuses, setStandIns } from "../../../../../ui/src/Avatar/assistant.ts";
 import { setFaceImageLoader } from "../../../../../ui/src/Avatar/faceimages.ts";
 import { createRemoteScreenHooks, stableJson } from "./remote-hooks.ts";
-import { mayKeep } from "./kept.ts";
+import { mayKeep, refusedBySpace } from "./kept.ts";
 import type { KeptSession } from "./kept.ts";
-const SIDEBAR_QUIET_MS = 1_000;
 import type { RemoteHooks } from "./remote-hooks.ts";
 import { onRetryLoads } from "../../../../../ui/src/States/retry.ts";
 import { speed } from "../../speed/recorder.ts";
@@ -176,6 +176,10 @@ export async function railConsole(roles: readonly string[], ask: () => Promise<b
 /** Only the built-in Member or Guest roles, in a Team Space: no console.access, connectors.manage or schema.manage, so the UI asks for none of them (ShellRuntime.plainRole). */
 export const plainRoleOnly = (roles: readonly string[], kind: string): boolean =>
   kind === "team" && roles.length > 0 && roles.every((r) => holdsRole([r], ...PLAIN_ROLES));
+
+/** Every role this person holds is the built-in Guest one. */
+export const guestOnly = (roles: readonly string[]): boolean =>
+  roles.length > 0 && roles.every((r) => holdsRole([r], "guest"));
 
 const RAIL_PLACES: readonly PlaceId[] = [
   "home",
@@ -349,6 +353,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     name: who.name,
     kind: "person",
     ...(o.username ? { username: o.username } : {}),
+    ...(guestOnly(who.roles) ? { guest: true } : {}),
   };
   // a place whose first permission the role lacks is off the rail and never warmed (a guest: no Mine automations, nothing kept in the Vault)
   // the person's permissions, kept live: a change to their role or a permission exception reaches an open session (the set is the runtime's own object, so every gate reads the new answer)
@@ -383,18 +388,21 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     screens,
     read: (cap, input) => reach(cap, input),
     ignoreError: (e) => e instanceof CapError && e.status === 401,
-    // a busy Space asks for the sidebar again and again; once a second is as fresh as a person can tell (their own actions are read at once)
-    quietMs: { "chats.sidebar": SIDEBAR_QUIET_MS },
+    quietMs: QUIET_MS,
     // what this device kept is drawn at once and read again; an answer the Space refuses (access taken away, the thing gone) is dropped, one it could not be asked about stays
     ...(o.kept ? { kept: o.kept } : {}),
-    refused: (e) =>
-      e instanceof CapError && e.status >= 400 && e.status < 500 && ![401, 408, 425, 429].includes(e.status),
+    refused: refusedBySpace,
   });
   const stopPerms = livePerms ? hooks.onInvalidate(rereadPerms) : (): void => undefined;
   // While the window is hidden a change re-reads the screen at most every HIDDEN_REFRESH_MS; showing it again re-reads at once whatever is waiting.
   // a tick asks for ONE round of re-reads, started once the round in flight is over and its short wait has passed, however many ticks came meanwhile (round-coalesce.ts)
   const reread = (urgent = false): void => {
-    if (!closed) hooks.invalidate(urgent ? { now: true } : undefined);
+    // a round is only about work when every tick in it was
+    const now = urgent || ownAction;
+    const work = !now && !moreThanWork;
+    moreThanWork = false;
+    ownAction = false;
+    if (!closed) hooks.invalidate(now ? { now } : work ? { work } : undefined);
   };
   const rounds = createRoundCoalescer({
     run: () => reread(),
@@ -404,7 +412,11 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     // the page first: what a press asked for is read before the shell catches up (a round is held for the page's reads, one second at most)
     page: { busy: () => hooks.pageBusy(), onIdle: (f) => hooks.onPageIdle(f), holdMs: PAGE_FIRST_MS },
   });
-  const refresh = (): void => {
+  let moreThanWork = false;
+  // the person did something: the next round reads the side lists too, without their wait (quiet-reads.ts)
+  let ownAction = false;
+  const refresh = (_seq?: number, work?: boolean): void => {
+    if (!work) moreThanWork = true;
     if (!closed) rounds.tick();
   };
   const page = (
@@ -429,7 +441,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   page?.addEventListener?.("visibilitychange", shown);
   // Retry on a failed or stalled load (ui/States Loads and Quiet) re-reads what is on screen
   const offRetry = onRetryLoads(() => {
-    if (!closed) hooks.invalidate();
+    if (!closed) hooks.invalidate({ now: true });
   });
   // A read changes nothing, so it does not re-read the screen. Re-reading after every read made a loop: a screen that reads on render re-rendered on the re-read and read again, every two
   // seconds, whole screens at a time (about 15 reads a second from an idle Mac). Until the route table has loaded, every call re-reads, as before.
@@ -466,6 +478,10 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     let r: unknown;
     try {
       r = await reach(cap, input, opts);
+    } catch (e) {
+      // nothing somebody may no longer open stays on this device
+      if (o.kept && refusedBySpace(e)) o.kept.drop(cap, (input ?? {}) as Record<string, unknown>);
+      throw e;
     } finally {
       endPage();
     }
@@ -479,8 +495,10 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     )
       o.kept.wrote(cap, (input ?? {}) as Record<string, unknown>, r, stableJson(r).length);
     // an Automation made, copied or promoted is in the list at once (not after the quiet 120 ms): a person's own action is read at once
-    if (!reads?.has(cap))
+    if (!reads?.has(cap)) {
+      if (reads !== null && isOwnAction(cap)) ownAction = true;
       /^automations\.(create|templates\.use|promote|make_personal_copy)$/.test(cap) ? reread(true) : refresh();
+    }
     return r;
   };
   // where the Space runs (ai-signin/own-ai.ts), for the words of a refusal
@@ -515,6 +533,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   let lostTimer: (() => void) | null = null;
   const clock = o.scheduler ?? realScheduler;
   const turns = createTurnStreams();
+  const frameListeners = new Set<(f: { t: string; [k: string]: unknown }) => void>();
   let sendFrame: (f: unknown) => boolean = () => false;
   const typing = createTyping({ send: (f) => sendFrame(f), me: () => who.principal.id });
   const link: LiveLink = createLiveLink({
@@ -548,6 +567,9 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     },
     onTurn: (f) => turns.onFrame(f),
     onTyping: (f) => typing.onFrame(f),
+    onFrame: (f) => {
+      for (const l of [...frameListeners]) l(f as { t: string });
+    },
     onPurge: (epoch) => {
       for (const l of [...purgeListeners]) l(epoch);
     },
@@ -638,7 +660,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   const principals = derived<Principal[]>([principalsList, groupsList, agentsList, erasedList], ([p, g, ag]) => {
     const own = assistant();
     const list = new Map<string, Principal>([[me.id, me]]);
-    // the agents this person may use are what agents.list answers (the agents module's visibility rule); any other agent is someone else's private one, credited to its person ("Imran Ibarra (Agent)") and never offered
+    // the agents this person may use are what agents.list answers (the agents module's visibility rule); any other agent is someone else's private one, credited to its person ("Ilian Ibarra (Agent)") and never offered
     const usable =
       ag?.status === "ready" ? new Set((ag.data as Out<"agents.list">).agents.map((a) => a.agentId)) : null;
     // what was picked on an agent's page shows on every face of that agent, in every place (not only Chats)
@@ -780,8 +802,14 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
         now: o.now ?? Date.now,
       }),
     screens: hooks,
-    changes: { subscribe: (l) => hooks.onInvalidate(l) },
+    changes: { subscribe: (l) => hooks.onInvalidate(l), quietMs: QUIET_MS },
     turns,
+    frames: {
+      subscribe: (l) => {
+        frameListeners.add(l);
+        return () => frameListeners.delete(l);
+      },
+    },
     typing,
     call: (cap, input) => call(cap, input),
     callIn: async (spaceId, cap, input) => {
@@ -866,6 +894,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
       return connected(CALENDAR_CONNECTORS);
     },
     plainRole: plainRoleOnly(who.roles, space.kind),
+    companyOwner: holdsRole(who.roles, "owner"),
     ...(livePerms ? { permissions: livePerms } : {}),
     deferredModules: deferred.deferredModules,
     isDeferred: deferred.isDeferred,

@@ -108,7 +108,7 @@ test("discuss: the thread under the ask gets one message from the person with bo
     body: "The server disk.",
     idempotencyKey: key(),
   });
-  const out = await h["chat.round.discuss"]!(hn.ctx, { threadId: t, messageId: asked, idempotencyKey: "disc-1" });
+  const out = await h["chat.round.discuss"]!({ ...hn.ctx, origin: "user", depth: 0 }, { threadId: t, messageId: asked, idempotencyKey: "disc-1" });
   const seeds = hn.rows("SELECT id, body, kind, author, blocks FROM chat_message WHERE thread = ?", out.threadId);
   assert.equal(seeds.length, 1);
   const seed = seeds[0]!;
@@ -124,6 +124,9 @@ test("discuss: the thread under the ask gets one message from the person with bo
   assert.match(String(seed["body"]), /Intake: Object storage\./);
   assert.match(String(seed["body"]), /Drafter: The server disk\./);
   assert.match(String(seed["body"]), /Decided:/);
+  const sent = hn.named("message.received").find((e) => e.payload["messageId"] === seed["id"]);
+  assert.ok(sent, "the first agent is told");
+  assert.equal(sent.payload["typed"], undefined, "it quotes what agents wrote, so it never counts as the person's own words");
   assert.doesNotMatch(
     String(seed["body"]),
     /you answered on your own/,

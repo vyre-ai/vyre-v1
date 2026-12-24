@@ -7,8 +7,13 @@ export const HOUR = 3_600_000;
 
 export interface Caller {
   id: string;
+  /** the action that made this call, as the server says it */
+  callerCap?: string;
   kind?: "person" | "agent" | "actor" | "service";
   actingFor?: string;
+  /** the chat the call comes from, and the Run whose step makes it */
+  thread?: string;
+  run?: string;
 }
 export const alice: Caller = { id: "usr_alice", kind: "person" };
 export const bob: Caller = { id: "usr_bob", kind: "person" };

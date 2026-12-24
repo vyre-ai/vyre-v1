@@ -101,28 +101,18 @@ test("rules.get and rules.set: per person, tidied, with the stricter list winnin
   assert.deepEqual((await call(hn, "terminal.rules.get", {}, ravi)).rules, rules({}));
   await call(hn, "terminal.rules.set", { rules: rules({ allow: ["make"] }) }, ravi);
   assert.deepEqual(rulesOf(hn.db, "usr_dana").allow, ["ls", "npm test"]);
-  // An agent acting for Dana changes Dana's rules, not its own; and since 12 Nov (lead's decision) only to make them stricter: a looser change needs Dana herself.
+  // An agent acting for Dana does not change her rules, not even to make them stricter (a day's Allow rule is counted from when a person made it): only Dana does
   const agent = hn.as({ kind: "agent", id: "agt_intake" }, "usr_dana");
   const before = rulesOf(hn.db, "usr_dana");
-  await call(
-    hn,
-    "terminal.rules.set",
-    {
-      rules: {
-        ...before,
-        allow: before.allow.slice(1),
-        ask: [...before.ask, "git push"],
-        deny: [...before.deny, "curl"],
-      },
-    },
-    agent,
+  assert.equal(
+    await rejects(() =>
+      h["terminal.rules.set"]!(agent, {
+        rules: { ...before, allow: before.allow.slice(1), deny: [...before.deny, "curl"] },
+      }),
+    ),
+    "permission.role_lacks_permission",
   );
-  const after = rulesOf(hn.db, "usr_dana");
-  assert.deepEqual(
-    [after.allow, after.ask.includes("git push"), after.deny.includes("curl")],
-    [before.allow.slice(1), true, true],
-    "stricter: an allow entry gone, an ask and a deny entry added",
-  );
+  assert.deepEqual(rulesOf(hn.db, "usr_dana"), before, "nothing changed");
   assert.deepEqual(rulesOf(hn.db, "agt_intake").allow, []);
 });
 
@@ -148,14 +138,16 @@ test("an agent cannot loosen the rules of the person it acts for: a new allow en
     assert.equal(codeOf(err), "permission.role_lacks_permission", what);
     assert.match(
       (err as { error: { message: string } }).error.message,
-      /only make your terminal rules stricter[\s\S]*Terminal rules/,
+      /Only a person changes terminal rules[\s\S]*Terminal rules/,
       what,
     );
     assert.deepEqual(rulesOf(hn.db, "usr_dana"), base, `${what}: nothing changed`);
   }
-  // an ask entry moved to deny is stricter
-  await call(hn, "terminal.rules.set", { rules: { ...base, ask: [], deny: ["rm -rf", "git push"] } }, agent);
-  assert.deepEqual(rulesOf(hn.db, "usr_dana").deny, ["rm -rf", "git push"]);
+  // not even a stricter list: only a person changes terminal rules
+  await assert.rejects(async () =>
+    h["terminal.rules.set"]!(agent, { rules: { ...base, ask: [], deny: ["rm -rf", "git push"] } }),
+  );
+  assert.deepEqual(rulesOf(hn.db, "usr_dana"), base);
   // the person loosens them herself
   await call(hn, "terminal.rules.set", { rules: rules({ allow: ["ls", "pwd"] }) });
   assert.deepEqual(rulesOf(hn.db, "usr_dana").allow, ["ls", "pwd"]);
@@ -225,7 +217,7 @@ test("a deny rule stops a command in the module itself, whoever sends it; allow 
   assert.equal(host.count("run"), 2, "nothing of theirs reached the terminal");
 });
 
-test("S4: an Automation or any other service acting for a person may only tighten that person's rules too", async () => {
+test("S4: an Automation or any other service acting for a person may not change that person's rules at all", async () => {
   reset();
   const hn = harness();
   await call(hn, "terminal.rules.set", { rules: rules({ allow: ["ls"], deny: ["rm -rf"] }) });
@@ -240,6 +232,12 @@ test("S4: an Automation or any other service acting for a person may only tighte
     await rejects(() => h["terminal.rules.set"]!(automation, { rules: rules({ allow: ["ls"] }) })),
     "permission.role_lacks_permission",
   );
-  await call(hn, "terminal.rules.set", { rules: rules({ allow: ["ls"], deny: ["rm -rf", "curl"] }) }, automation);
-  assert.deepEqual(rulesOf(hn.db, "usr_dana").deny, ["rm -rf", "curl"], "a stricter change goes through");
+  assert.equal(
+    await rejects(() =>
+      h["terminal.rules.set"]!(automation, { rules: rules({ allow: ["ls"], deny: ["rm -rf", "curl"] }) }),
+    ),
+    "permission.role_lacks_permission",
+    "not even a stricter one",
+  );
+  assert.deepEqual(rulesOf(hn.db, "usr_dana").deny, ["rm -rf"]);
 });

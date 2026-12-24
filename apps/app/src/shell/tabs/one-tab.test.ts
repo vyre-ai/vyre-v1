@@ -137,7 +137,7 @@ test("a chat is named by its one name (lib/chat-name.ts): a person for a direct 
   const call = async (cap: string): Promise<unknown> =>
     cap === "agents.list"
       ? { agents: [{ agentId: "agt_dex", name: "Dex" }] }
-      : { principals: [{ id: "usr_aliza", name: "Aliza" }] };
+      : { principals: [{ id: "usr_alina", name: "Alina" }] };
   const resolve = (thread: Record<string, unknown>) => ask.resolve!({ thread }, call, "usr_me");
   assert.equal(
     await resolve({
@@ -146,10 +146,10 @@ test("a chat is named by its one name (lib/chat-name.ts): a person for a direct 
       agents: [],
       members: [
         { kind: "person", id: "usr_me" },
-        { kind: "person", id: "usr_aliza" },
+        { kind: "person", id: "usr_alina" },
       ],
     }),
-    "Aliza",
+    "Alina",
     "a direct message is the person, title or not",
   );
   assert.equal(
@@ -176,7 +176,7 @@ test("the controller stamps the tab in use, saves it, and closes a saved duplica
       data.set(k, v);
     },
   };
-  const key = tabsStorageKey("mac", "imran", "nw");
+  const key = tabsStorageKey("mac", "ilian", "nw");
   data.set(
     key,
     writeTabs(
@@ -190,7 +190,7 @@ test("the controller stamps the tab in use, saves it, and closes a saved duplica
       ),
     ),
   );
-  const c = createTabsController({ deviceId: "mac", personId: "imran", spaceId: "nw", storage, start: "chats" });
+  const c = createTabsController({ deviceId: "mac", personId: "ilian", spaceId: "nw", storage, start: "chats" });
   assert.deepEqual(
     c
       .state()
@@ -216,7 +216,7 @@ test("New chat goes to the blank chat that is open: the tab count never goes up 
       data.set(k, v);
     },
   };
-  const c = createTabsController({ deviceId: "mac", personId: "imran", spaceId: "nw", storage, start: "chats" });
+  const c = createTabsController({ deviceId: "mac", personId: "ilian", spaceId: "nw", storage, start: "chats" });
   const counts: number[] = [];
   c.subscribe(() => counts.push(c.state().tabs.length));
   c.openPlace("chats", "subject=thread:thr_1", "New chat");

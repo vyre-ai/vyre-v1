@@ -12,7 +12,7 @@ const TTL_MS = 15_000;
 
 /** Tools that change something on a page. chrome_act is split by its action below; chrome_api only when it is not a GET. */
 export const ACTING = Object.freeze(
-  new Set(["chrome_click", "chrome_type", "chrome_fill", "chrome_eval", "chrome_send"]),
+  new Set(["chrome_click", "chrome_type", "chrome_fill", "chrome_eval", "chrome_eval_net", "chrome_send", "chrome_send_pay", "chrome_send_delete"]),
 );
 /** chrome_act actions that only look or move. */
 export const LOOKING = Object.freeze(new Set(["scroll", "hover", "focus"]));

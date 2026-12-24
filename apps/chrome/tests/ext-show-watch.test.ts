@@ -12,7 +12,7 @@ import { createPrivacy } from "../src/worker/privacy.js";
 import { createStore } from "../src/worker/store.js";
 import { parseSkill } from "../../../lib/skill-md.ts";
 import { skillPerms } from "../../../lib/skill-import.ts";
-import { CAPABILITIES, request } from "../src/worker/protocol.js";
+import { CAPABILITIES, request, wordsFor } from "../src/worker/protocol.js";
 
 const memory = () => {
   const d: Record<string, unknown> = {};
@@ -92,6 +92,7 @@ async function recorder(o: { hosts?: string[]; bridge?: any } = {}) {
     },
   };
   const r = createRecorder({
+    on: true,
     ext: f.ext,
     bridge,
     privacy: await never(o.hosts),
@@ -392,6 +393,23 @@ test("a login is one step, 'Sign in with Vault': the username typed before it go
   assert.deepEqual(((await r.get(id)) as any).words[1], "Sign in to app.crm.example with Vault");
 });
 
+test("while recording is switched off, starting one is refused in plain words and nothing is recorded", async () => {
+  const f = fakeExt();
+  const r = createRecorder({
+    ext: f.ext,
+    bridge: { invoke: async () => ({}), op: async () => ({}) },
+    privacy: await never(),
+    on: false,
+  });
+  const e = await r.start(TAB).then(
+    () => null,
+    (x: unknown) => x,
+  );
+  assert.equal(wordsFor(e), "Recording in Chrome is switched off for now. It comes back in the next version.");
+  assert.deepEqual(await r.state(), { running: false });
+  assert.deepEqual(f.injected, []);
+});
+
 test("a card number is a step with no value that is asked for each time", async () => {
   const { r } = await recorder();
   const { id } = await r.start(TAB);
@@ -474,6 +492,7 @@ test("a recording stops growing at the step limit, and survives the worker being
   assert.equal(((await r.state()) as any).count, MAX_STEPS);
   // a new recorder on the same session storage picks the running recording up
   const again = createRecorder({
+    on: true,
     ext: f.ext,
     bridge: {} as any,
     privacy: await never(),

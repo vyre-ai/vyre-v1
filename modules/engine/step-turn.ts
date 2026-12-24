@@ -6,14 +6,14 @@
 //   no tools      the session is opened with tools "none": no Vyre tools, no MCP session, and for a CLI engine none of its own either. The turn answers in words and sends nothing.
 //   the key       is a handle all the way: the opener fills it into the request at the last moment. Neither the prompt, the result nor the error holds it.
 //   a repeat      of the same attempt key returns the stored answer and asks nothing again, so a retry, a reviewer's wait or a recovered Run never pays twice.
-import { resolveAccount, providerOfModel } from "../../agent/src/accounts/index.ts";
+import { resolveAccount, providerOfModel, sameProviderFamily } from "../../agent/src/accounts/index.ts";
 import type { AccountRow } from "../../agent/src/accounts/index.ts";
 import type { DriverEvent, EngineAgent, SessionSpec, StoredMessage } from "../../agent/src/turn-engine/types.ts";
-import { load } from "./handlers/accounts.ts";
+import { canonical, load } from "./handlers/accounts.ts";
 import { isPaused, limitReached, recordStepUsage } from "./handlers/spend.ts";
 import { ensure, raise, stepOpenOf } from "./projections.ts";
 import type { EngineCtx } from "./projections.ts";
-import { failureWhy } from "../../lib/words/failure.ts";
+import { AI_PAUSED, SPEND_LIMIT, failureWhy } from "../../lib/words/failure.ts";
 import { providerOfDriver } from "./runtime.ts";
 import { PROVIDER_DEFAULT_DRIVERS, PROVIDER_DEFAULT_WORDS, providerDefaultBlocked } from "./handlers/extra/config.ts";
 import { defaultModelFor } from "./first-model.ts";
@@ -68,6 +68,9 @@ interface PolicyOut {
   allowedAccounts: "any" | "company";
   allowedModels?: string[];
   allowedProviders?: string[];
+}
+interface DefaultsOut {
+  fallback: Array<{ accountRef?: string }>;
 }
 interface FactsOut {
   facts?: Array<{ text?: string; layer?: string }>;
@@ -134,6 +137,8 @@ async function agentContext(ctx: EngineCtx, agentId: string): Promise<{ agent: A
     const out = (await ctx.call("memory.facts.list", {
       agentId,
       status: ["current"],
+      // the next step may post the answer anywhere, and nothing there says which memory a line came from
+      forEveryone: true,
       limit: MEMORY_FACTS,
     })) as FactsOut;
     for (const f of out.facts ?? []) {
@@ -161,7 +166,8 @@ async function accountFor(
   service: boolean,
   agent: AgentOut["agent"] | undefined,
 ): Promise<{ row: AccountRow; itemId?: string; payer: string }> {
-  const { rows, itemByRef, idByRef } = await load(ctx as never);
+  const loaded = await load(ctx as never);
+  const { rows, itemByRef, idByRef } = loaded;
   // The step names its key the way the place shows it: the provider id, the Vault item id, the handle or the name. The accounts are matched by handle, so the name is turned into the handle first.
   const refFor = (key: string | undefined): string | undefined => {
     if (key === undefined) return undefined;
@@ -175,6 +181,13 @@ async function accountFor(
   const policy = (await ctx.call("engine.policy.get", {})) as PolicyOut;
   const usable = service ? rows.filter((r) => !r.mine) : rows;
   const provider = agent?.model ? providerOfModel(agent.model) : undefined;
+  // On the person's own accounts, the ones they named as backup pay last, as in a chat. Only their own that fit the agent's model: a named Space account pays here only when it is kept for automations.
+  const named: string[] = [];
+  if (!service && !keyRef && agent?.accountPolicy !== "key")
+    for (const f of ((await ctx.call("engine.defaults.get", {})) as DefaultsOut).fallback) {
+      const r = f.accountRef ? rows.find((x) => x.ref === canonical(loaded, f.accountRef!)) : undefined;
+      if (r?.mine && (provider === undefined || sameProviderFamily(r.provider, provider))) named.push(r.ref);
+    }
   const res = resolveAccount({
     starter: asker,
     // an automation's step: its key, then the Space AI accounts kept for automations, then the person's own (a sign-in only with "Let the Space run work on my subscription" on)
@@ -184,10 +197,11 @@ async function accountFor(
       ...(agent?.agentId ? { agentId: agent.agentId } : {}),
       accountPolicy: agent?.accountPolicy ?? "asker",
       ...(agent?.accountKey ? { accountKey: agent.accountKey } : {}),
+      ...(agent?.accountPickedBy ? { accountKeyBy: agent.accountPickedBy } : {}),
       ...(provider ? { provider } : {}),
     },
     ...(agent?.model ? { model: agent.model } : {}),
-    backupRefs: backupRef ? [backupRef] : [],
+    backupRefs: [...(backupRef ? [backupRef] : []), ...named],
     ...(i.keyFrom === "automation"
       ? { useChecked: [keyRef, backupRef].filter((x): x is string => x !== undefined) }
       : {}),
@@ -231,13 +245,15 @@ export async function stepTurn(ctx: EngineCtx, input: StepTurnIn): Promise<StepT
     raise(ctx, "validation.bad_input", "An AI step needs a prompt.");
   const service = ctx.principal.kind === "service";
   const asker = ctx.actingFor ?? ctx.principal.id;
-  if (isPaused(ctx))
+  const paused = (): never =>
     raise(
       ctx,
       "permission.limit",
       "All AI spend is paused in this Space, so this AI step is waiting for it to resume.",
       { reason: "spend_paused" },
     );
+  const limited = (line: string): never => raise(ctx, "permission.limit", line, { reason: "limit" });
+  if (isPaused(ctx)) paused();
 
   const withAgent = input.agentId ? await agentContext(ctx, input.agentId) : undefined;
   const agentKey = withAgent?.agent.agentId ?? STEP_AGENT;
@@ -368,7 +384,11 @@ export async function stepTurn(ctx: EngineCtx, input: StepTurnIn): Promise<StepT
   const minutes = Math.min(30, Math.max(1, input.timeoutMinutes ?? DEFAULT_MINUTES));
   const session = await open(spec).catch((e: unknown) => {
     const c = (e as { code?: unknown } | null)?.code;
+    if (c === AI_PAUSED) paused();
+    if (c === SPEND_LIMIT) limited((e as Error).message);
     if (c === "engine.no_model") raise(ctx, "validation.precondition_failed", NO_MODEL_STEP, { reason: "no_model" });
+    // the Space's rule: the person reads which rule, and trying again would change nothing
+    if (c === "engine.policy_model") raise(ctx, "validation.precondition_failed", (e as Error).message, { reason: "policy_model" });
     const mapped = codeOfDriver(typeof c === "string" ? c : "");
     raise(ctx, mapped.code as never, (typeof c === "string" ? personWords(c) : undefined) ?? whyOf(mapped.code), {
       reason: "open_failed",
@@ -379,6 +399,7 @@ export async function stepTurn(ctx: EngineCtx, input: StepTurnIn): Promise<StepT
   let tokensOut = 0;
   let failure: { code: string; message: string } | null = null;
   let timedOut = false;
+  let finished = false;
   const timer = setTimeout(() => {
     timedOut = true;
     void session.cancel();
@@ -404,8 +425,13 @@ export async function stepTurn(ctx: EngineCtx, input: StepTurnIn): Promise<StepT
         failure = { code: "engine.no_tools", message: "The AI engine asked for a tool, and this step gives it none." };
         await session.cancel();
         break;
-      } else if (ev.type === "done") break;
+      } else if (ev.type === "done") {
+        finished = true;
+        break;
+      }
     }
+    // the session was closed under the step (the server stops): what was said so far is not the answer
+    if (!finished) failure ??= { code: "engine.closing", message: "The AI session was closed before it had answered." };
   } finally {
     clearTimeout(timer);
     try {
@@ -429,6 +455,8 @@ export async function stepTurn(ctx: EngineCtx, input: StepTurnIn): Promise<StepT
     raise(ctx, "timeout.deadline", `The AI step did not answer within ${minutes} minutes.`, { reason: "timeout" });
   if (failure) {
     // the account needs a model and the step gave it none: plain words, not "the provider could not answer" (a subscription runs on its CLI's own default and never says this)
+    if (failure.code === AI_PAUSED) paused();
+    if (failure.code === SPEND_LIMIT) limited(failure.message);
     if (failure.code === "engine.no_model")
       raise(ctx, "validation.precondition_failed", NO_MODEL_STEP, { reason: "no_model" });
     const mapped = codeOfDriver(failure.code);

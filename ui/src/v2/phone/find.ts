@@ -1,0 +1,19 @@
+// Find anything: one field at the thumb, results by kind. Pure functions of the data.
+import { castName } from '../cast.ts';
+import { esc } from '../esc.ts';
+import { I } from './icons.ts';
+import type { FindResult } from './types.ts';
+
+const E = esc;
+
+export function viewFind(d: FindResult, q: string, space: string): string {
+  const here = E(space || 'this space');
+  const flat = d.groups.flatMap((g) => g.items);
+  let n = -1;
+  const rows = d.groups
+    .map((g) => `<h4>${E(g.kind)}</h4>${g.items.map((o) => { n++; return `<button class="row2 fr" data-a="fopen" data-n="${n}"><span class="r2t"><b>${E(o.t)}</b><span>${E(o.r)}</span></span>${I.chev}</button>`; }).join('')}`)
+    .join('');
+  void flat;
+  return `<div class="sc"><div class="edge"></div><div class="at pg fd">${rows || `<p class="dim">Nothing in ${here} is called that.</p>`}</div><div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><span class="cap vg vg-cap">Find anything</span><span class="rbtn"></span></div>
+    <div class="cm vg vg-cap${q ? ' has' : ''}"><span class="cm-f ph">${I.search}</span><input data-in="find" type="text" placeholder="Find anything in ${here}" value="${E(q)}" autocomplete="off" aria-label="Find anything in ${here}"></div></div>`;
+}

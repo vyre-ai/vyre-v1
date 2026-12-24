@@ -11,7 +11,7 @@ Replace the content of a file, at most 256 KB at once. In a Review changes folde
 | Grant level | edit |
 | Risk | medium |
 | Resource | file (/fileId) |
-| Gate | none |
+| Gate | authority (agents) when files.policy_file(input) |
 | Idempotency | natural |
 | Offline | queue |
 | Audit | none |

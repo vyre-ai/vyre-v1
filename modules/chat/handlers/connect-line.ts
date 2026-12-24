@@ -2,23 +2,21 @@
 // (not in their messages, their search or their export) and carries no name. It still starts the agent's turn: the agent is mentioned on it, as the person it works for.
 // The caller gives only the answered request's id. The chat, the agent, the asker and the words come from that request (vault.connect_card.line), never from the caller; only the person the card was asked for may call it,
 // the agent must be one of the chat's, and the line is never the person's typed words (the review of 77603b1d6, blocker 1).
-import { insertMessage, messageBy, raise, threadBy } from "../projections.ts";
+import { lineId } from "../../../lib/line-id.ts";
+import { insertMessage, messageBy, raise, threadBy, together } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
 import { agentsOf } from "../projections.ts";
-import { canSpeak, deliver, rootOf } from "./post.ts";
+import { deliver } from "./post.ts";
+import { canSpeak, rootOf } from "./may-read.ts";
 
-/** A message id (`msg_` and 32 hex digits) that is the same for the same request and answer: four seeded 32-bit mixes of the text. */
-function lineId(requestId: string, answer: string): string {
-  const text = `${requestId}|${answer}`;
-  let out = "";
-  for (const seed of [0x811c9dc5, 0x01000193, 0x9e3779b1, 0x85ebca6b]) {
-    let h = seed >>> 0;
-    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
-    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0;
-    out += h.toString(16).padStart(8, "0");
-  }
-  return `msg_${out}`;
-}
+/** A name someone else chose, made safe to stand in a line of the server's: one line, no control characters, at most 60 characters. */
+export const oneLine = (name: string): string =>
+  name
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60)
+    .trim();
 
 export async function connectLine(ctx: ChatCtx, input: { requestId: string }) {
   const refuse = (): never => raise(ctx, "permission.no_grant", "That is not yours to answer.");
@@ -48,13 +46,8 @@ export async function connectLine(ctx: ChatCtx, input: { requestId: string }) {
     !agentsOf(ctx.db, root.id).some((a) => a.agentId === agentId)
   )
     return refuse();
-  // the service's title is text a connector's publisher wrote: one line, no control characters, at most 60 characters, before it goes into the words an agent is woken with
-  const title = line.service
-    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 60)
-    .trim();
+  // the service's title is text a connector's publisher wrote: it is cleaned before it goes into the words an agent is woken with
+  const title = oneLine(line.service);
   if (title === "") return refuse();
   const body =
     line.state === "connected" ? `${title} is connected.` : `Not connecting ${title} now. Carry on without it.`;
@@ -63,14 +56,20 @@ export async function connectLine(ctx: ChatCtx, input: { requestId: string }) {
   const id = lineId(input.requestId, `${line.state}:${line.answeredAt ?? 0}`);
   const had = messageBy(ctx.db, id);
   if (had) return { messageId: had.id };
-  const m = insertMessage(ctx, t.id, { id, author: agentId, kind: "quiet", body });
-  deliver(
-    ctx,
-    t,
-    m,
-    [{ kind: "agent", id: agentId }],
-    { kind: "person", id: line.asker },
-    { notify: false, quiet: true },
-  );
+  const { asker } = line;
+  const m = together(ctx, () => {
+    const m = insertMessage(ctx, t.id, { id, author: agentId, kind: "quiet", body });
+    deliver(
+      ctx,
+      t,
+      m,
+      [{ kind: "agent", id: agentId }],
+      { kind: "person", id: asker },
+      { notify: false, quiet: true },
+    );
+    return m;
+  });
   return { messageId: m.id };
 }
+
+export { lineId };

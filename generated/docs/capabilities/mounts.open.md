@@ -1,6 +1,6 @@
 # mounts.open
 
-Open a file of a mount: ask the provider what it holds now and fetch the content only when the copy in Vyre is not that version
+Open a mounted file, fetching it only if the copy is out of date
 
 | | |
 |---|---|

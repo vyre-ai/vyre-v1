@@ -6,13 +6,13 @@ import {
   DAY,
   GB,
   HOUR,
-  IMRAN,
+  ILIAN,
   MAYA,
   MIN,
   T0,
   admin,
   host,
-  imran,
+  ilian,
   maya,
   report,
   world,
@@ -20,14 +20,14 @@ import {
 import { compact } from "../projections.ts";
 
 const SRV = "srv_berlin1";
-const IMRAN_MAC = "device:dev_imranmac";
+const ILIAN_MAC = "device:dev_ilianmac";
 const MAYA_AIR = "device:dev_mayaair";
 
 function fleet(f: Parameters<typeof world>[0] = {}) {
   const w = world({
     servers: [{ serverId: SRV, name: "Berlin box" }],
     devices: [
-      { id: "dev_imranmac", name: "Imran's MacBook Pro", person: IMRAN },
+      { id: "dev_ilianmac", name: "Ilian's MacBook Pro", person: ILIAN },
       { id: "dev_mayaair", name: "Maya's MacBook Air", person: MAYA },
     ],
     ...f,
@@ -43,10 +43,10 @@ function fleet(f: Parameters<typeof world>[0] = {}) {
     "server",
     "Berlin box",
     report({ cpu: 46, mem: 66, cores: 4, can: ["claude_code", "docker"], turns: 2 }),
-    { ownerId: IMRAN, latencyMs: 34 },
+    { ownerId: ILIAN, latencyMs: 34 },
   );
-  w.feed(IMRAN_MAC, "computer", "Imran's MacBook Pro", report({ cpu: 58, mem: 81, turns: 4 }), {
-    ownerId: IMRAN,
+  w.feed(ILIAN_MAC, "computer", "Ilian's MacBook Pro", report({ cpu: 58, mem: 81, turns: 4 }), {
+    ownerId: ILIAN,
     latencyMs: 18,
   });
   w.feed(MAYA_AIR, "computer", "Maya's MacBook Air", report({ cpu: 22, mem: 58, turns: 1, vyreCpu: 5 }), {
@@ -61,7 +61,7 @@ test("a report makes a row; the admin's list shows every machine with its load, 
   const { machines, summary } = await w.call("machines.list", {}, admin);
   assert.deepEqual(
     machines.map((m: { machineId: string }) => m.machineId),
-    ["space", SRV, IMRAN_MAC, MAYA_AIR],
+    ["space", SRV, ILIAN_MAC, MAYA_AIR],
   );
   const space = machines[0];
   assert.equal(space.kind, "space");
@@ -116,8 +116,8 @@ test("an admin sees only name, online, capacity and Vyre's own work on a member'
   assert.equal(own.diskBytes, 500 * GB);
   assert.equal("vyreLoad" in own, false);
   // the admin's own computer is theirs in full, and a server is not a member's private machine
-  const mine = (await w.call("machines.list", {}, { ...admin, id: IMRAN })).machines.find(
-    (m: { machineId: string }) => m.machineId === IMRAN_MAC,
+  const mine = (await w.call("machines.list", {}, { ...admin, id: ILIAN })).machines.find(
+    (m: { machineId: string }) => m.machineId === ILIAN_MAC,
   );
   assert.equal(mine.restricted, false);
   assert.equal(
@@ -245,7 +245,7 @@ test("machines.set: the owner names and limits their server, an admin may drain 
   const r1 = await w.call(
     "machines.set",
     { machineId: SRV, nickname: "Berlin", maxTurns: 6, maxAgentComputers: 3 },
-    { ...imran },
+    { ...ilian },
   );
   assert.equal(r1.machine.name, "Berlin");
   assert.equal(r1.machine.limits.maxTurns, 6);
@@ -261,7 +261,7 @@ test("machines.set: the owner names and limits their server, an admin may drain 
     w.call("machines.set", { machineId: MAYA_AIR, maxTurns: 9 }, admin),
     /Only the person it belongs to/,
   );
-  await assert.rejects(w.call("machines.set", { machineId: MAYA_AIR, drain: false }, imran), /not in this Space/);
+  await assert.rejects(w.call("machines.set", { machineId: MAYA_AIR, drain: false }, ilian), /not in this Space/);
   await assert.rejects(w.call("machines.set", { machineId: "space", drain: true }, maya), /not in this Space/);
   const ok = await w.call(
     "machines.set",
@@ -285,12 +285,12 @@ test("machines.set: the owner names and limits their server, an admin may drain 
 test("alerts: disk under 10%, memory pressure with yesterday's number, offline with pinned work, update waiting, backup failed", async () => {
   const w = fleet({ updates: { current: "1.4.1", available: "1.4.2" }, backup: { state: "down" } });
   w.advance(MIN);
-  w.feed(SRV, "server", "Berlin box", report({ diskFree: 6, mem: 40 }), { ownerId: IMRAN });
+  w.feed(SRV, "server", "Berlin box", report({ diskFree: 6, mem: 40 }), { ownerId: ILIAN });
   w.advance(DAY);
-  w.feed(SRV, "server", "Berlin box", report({ diskFree: 6, mem: 90, version: "1.4.0" }), { ownerId: IMRAN });
+  w.feed(SRV, "server", "Berlin box", report({ diskFree: 6, mem: 90, version: "1.4.0" }), { ownerId: ILIAN });
   w.feed("space", "space", "Northwind server", report({ version: "1.4.1" }));
   w.feed(MAYA_AIR, "computer", "Maya's MacBook Air", report({ diskFree: 3, mem: 95 }), { ownerId: MAYA });
-  await w.call("machines.set", { machineId: IMRAN_MAC, pinAgent: { agentId: "agt_scout", pinned: true } }, imran);
+  await w.call("machines.set", { machineId: ILIAN_MAC, pinAgent: { agentId: "agt_scout", pinned: true } }, ilian);
   const kinds = (a: Array<{ kind: string; machineId: string }>) => a.map((x) => `${x.kind}:${x.machineId}`).sort();
   const adminAlerts = (await w.call("machines.alerts", {}, admin)).alerts;
   assert.deepEqual(
@@ -299,7 +299,7 @@ test("alerts: disk under 10%, memory pressure with yesterday's number, offline w
       `backup_failed:space`,
       `disk_low:${SRV}`,
       `memory_pressure:${SRV}`,
-      `offline_pinned:${IMRAN_MAC}`,
+      `offline_pinned:${ILIAN_MAC}`,
       `update_waiting:${SRV}`,
       `update_waiting:space`,
     ].sort(),
@@ -319,8 +319,8 @@ test("alerts: disk under 10%, memory pressure with yesterday's number, offline w
 test("machines.rooms: the score the Machines page shows is the score placement gets, with the words for why", async () => {
   const w = fleet();
   const r = await w.rooms();
-  assert.equal(r[IMRAN_MAC]!.score, 0);
-  assert.equal(r[IMRAN_MAC]!.why, "4 of 4 turns");
+  assert.equal(r[ILIAN_MAC]!.score, 0);
+  assert.equal(r[ILIAN_MAC]!.why, "4 of 4 turns");
   assert.equal(r["space"]!.score > 0, true);
   const list = (await w.call("machines.list", {}, admin)).machines;
   for (const m of list) assert.equal(m.room.score, r[m.machineId]!.score);
@@ -333,7 +333,7 @@ test("a removed server or a signed-out computer leaves the list", async () => {
   const w = fleet();
   w.state.fakes.servers = [];
   w.state.fakes.devices = [
-    { id: "dev_imranmac", name: "x", person: IMRAN, revokedAt: T0 },
+    { id: "dev_ilianmac", name: "x", person: ILIAN, revokedAt: T0 },
     { id: "dev_mayaair", name: "Maya's MacBook Air", person: MAYA },
   ];
   const ids = (await w.call("machines.list", {}, admin)).machines.map((m: { machineId: string }) => m.machineId);
@@ -363,8 +363,8 @@ void ADMIN;
 test("machines.rooms: a person asks for their own machines and the Space's and gets no words about another person's CPU or disk", async () => {
   const w = fleet();
   w.feed(MAYA_AIR, "computer", "Maya's MacBook Air", report({ cpu: 99 }), { ownerId: MAYA });
-  const mine = await w.rooms(imran);
-  assert.equal(mine[IMRAN_MAC]!.why, "4 of 4 turns");
+  const mine = await w.rooms(ilian);
+  assert.equal(mine[ILIAN_MAC]!.why, "4 of 4 turns");
   assert.equal(mine[MAYA_AIR], undefined, "another member's computer is not one to place on, and not one to ask about");
   const asAdmin = await w.rooms(admin);
   assert.equal(asAdmin[MAYA_AIR]!.why, "busy", "an admin sees that it is busy and not why");
@@ -378,13 +378,13 @@ test("a machine's page: its findings with the Fix to press, the work on it, and 
     turns: [
       {
         agentId: "agt_scout",
-        asker: IMRAN,
+        asker: ILIAN,
         startedAt: T0 - 5 * MIN,
-        where: { kind: "computer", name: "Imran's MacBook Pro", nodeId: IMRAN_MAC },
+        where: { kind: "computer", name: "Ilian's MacBook Pro", nodeId: ILIAN_MAC },
       },
       {
         agentId: "agt_billing",
-        asker: IMRAN,
+        asker: ILIAN,
         startedAt: T0 - 9 * MIN,
         where: { kind: "space", name: "the Space's server" },
       },
@@ -402,7 +402,7 @@ test("a machine's page: its findings with the Fix to press, the work on it, and 
     ],
     automations: [{ name: "Invoice reminders" }],
   });
-  w.feed(SRV, "server", "Berlin box", report({ diskFree: 6, mem: 90, version: "1.4.0" }), { ownerId: IMRAN });
+  w.feed(SRV, "server", "Berlin box", report({ diskFree: 6, mem: 90, version: "1.4.0" }), { ownerId: ILIAN });
   const box = await w.call("machines.get", { machineId: SRV }, admin);
   const fixOf = (g: { findings: Array<{ key: string; fix: string | null; state: string }> }, key: string) =>
     g.findings.find((f) => f.key === key);
@@ -421,7 +421,7 @@ test("a machine's page: its findings with the Fix to press, the work on it, and 
     ],
     "live turns, live sites on the server (not on an agent computer, not stopped ones) and automations that are on",
   );
-  const mac = await w.call("machines.get", { machineId: IMRAN_MAC }, imran);
+  const mac = await w.call("machines.get", { machineId: ILIAN_MAC }, ilian);
   assert.deepEqual(
     mac.work.map((x: { agentId?: string }) => x.agentId),
     ["agt_scout"],
@@ -483,12 +483,12 @@ test("Recent moves: the engine records each move; an admin reads all of them, a 
   w.advance(MIN);
   await w.call(
     "machines.move_record",
-    { asker: IMRAN, from: "Imran's MacBook Pro", to: "Northwind server", why: "it is draining" },
+    { asker: ILIAN, from: "Ilian's MacBook Pro", to: "Northwind server", why: "it is draining" },
     host,
   );
   assert.deepEqual(
     (await w.call("machines.moves", {}, admin)).moves.map((m: { from: string; to: string }) => `${m.from} > ${m.to}`),
-    ["Imran's MacBook Pro > Northwind server", "Maya's MacBook Air > Berlin box"],
+    ["Ilian's MacBook Pro > Northwind server", "Maya's MacBook Air > Berlin box"],
     "newest first",
   );
   assert.deepEqual(
@@ -522,27 +522,27 @@ test("machine.changed: drain, limits, running out of room and having room again,
   await w.call("machines.alerts_notify", {}, host);
   assert.deepEqual(
     told(),
-    [`${SRV}:full`, `${IMRAN_MAC}:full`],
-    "Berlin box (2 of 2 turns, as limited above) and Imran's computer (4 of 4) are full: told once",
+    [`${SRV}:full`, `${ILIAN_MAC}:full`],
+    "Berlin box (2 of 2 turns, as limited above) and Ilian's computer (4 of 4) are full: told once",
   );
-  w.feed(IMRAN_MAC, "computer", "Imran's MacBook Pro", report({ cpu: 20, mem: 40, turns: 0 }), { ownerId: IMRAN });
+  w.feed(ILIAN_MAC, "computer", "Ilian's MacBook Pro", report({ cpu: 20, mem: 40, turns: 0 }), { ownerId: ILIAN });
   w.state.events.length = 0;
   await w.call("machines.alerts_notify", {}, host);
-  assert.deepEqual(told(), [`${IMRAN_MAC}:room`]);
+  assert.deepEqual(told(), [`${ILIAN_MAC}:room`]);
   await assert.rejects(w.call("machines.alerts_notify", {}, admin), /Only the host/);
 });
 
 test("alerts reach the Inbox once while they last, and again after they cleared", async () => {
   const w = fleet({ backup: { state: "down" } });
   const sent = () => w.state.events.filter((e) => e.name === "machine.alert").length;
-  w.feed(SRV, "server", "Berlin box", report({ diskFree: 5 }), { ownerId: IMRAN });
+  w.feed(SRV, "server", "Berlin box", report({ diskFree: 5 }), { ownerId: ILIAN });
   assert.equal((await w.call("machines.alerts_notify", {}, host)).sent, 2, "the disk and the failed backup");
   assert.equal((await w.call("machines.alerts_notify", {}, host)).sent, 0);
   assert.equal(sent(), 2);
-  w.feed(SRV, "server", "Berlin box", report({ diskFree: 60 }), { ownerId: IMRAN });
+  w.feed(SRV, "server", "Berlin box", report({ diskFree: 60 }), { ownerId: ILIAN });
   await w.call("machines.alerts_notify", {}, host);
   w.advance(MIN);
-  w.feed(SRV, "server", "Berlin box", report({ diskFree: 5 }), { ownerId: IMRAN });
+  w.feed(SRV, "server", "Berlin box", report({ diskFree: 5 }), { ownerId: ILIAN });
   assert.equal((await w.call("machines.alerts_notify", {}, host)).sent, 1, "rings again");
 });
 
@@ -557,11 +557,11 @@ test("an agent is pinned to one machine at a time, and machines.rooms names the 
     [["space", 1]],
   );
   assert.equal(
-    (await w.call("machines.rooms", { ids: ["space", SRV], agentId: "agt_scout" }, imran)).pinnedTo,
+    (await w.call("machines.rooms", { ids: ["space", SRV], agentId: "agt_scout" }, ilian)).pinnedTo,
     "space",
   );
   assert.equal(
-    (await w.call("machines.rooms", { ids: [SRV], agentId: "agt_scout" }, imran)).pinnedTo,
+    (await w.call("machines.rooms", { ids: [SRV], agentId: "agt_scout" }, ilian)).pinnedTo,
     undefined,
     "a pin on a machine not asked about is not a pin for this turn",
   );
@@ -587,7 +587,7 @@ test("machines.sync: the host calls it when a turn starts or ends on a machine, 
   const { hostCalls } = await import("../impl.ts");
   const w = fleet();
   let live = 1;
-  w.bind({ turns: (id) => (id === IMRAN_MAC ? live : undefined) });
+  w.bind({ turns: (id) => (id === ILIAN_MAC ? live : undefined) });
   const sync = async () => {
     await hostCalls["machines.sync"](w.ctxFor(host));
   };
@@ -596,14 +596,14 @@ test("machines.sync: the host calls it when a turn starts or ends on a machine, 
       .filter((e) => e.name === "machine.changed")
       .map((e) => `${e.subject}:${(e.payload.what as string[]).join()}`);
   await sync();
-  assert.deepEqual(told(), [`${SRV}:full`], "Berlin box runs 2 of 2 turns already; Imran's computer, 1 of 4, has room");
+  assert.deepEqual(told(), [`${SRV}:full`], "Berlin box runs 2 of 2 turns already; Ilian's computer, 1 of 4, has room");
   live = 4;
   await sync();
   await sync();
-  assert.deepEqual(told(), [`${SRV}:full`, `${IMRAN_MAC}:full`], "the fourth turn started: full, told once");
+  assert.deepEqual(told(), [`${SRV}:full`, `${ILIAN_MAC}:full`], "the fourth turn started: full, told once");
   live = 3;
   await sync();
-  assert.deepEqual(told(), [`${SRV}:full`, `${IMRAN_MAC}:full`, `${IMRAN_MAC}:room`], "one ended: room again");
+  assert.deepEqual(told(), [`${SRV}:full`, `${ILIAN_MAC}:full`, `${ILIAN_MAC}:room`], "one ended: room again");
   w.bind(null);
 });
 
@@ -625,7 +625,7 @@ test("stop idle sessions: the Space server's is Space-wide; on a member's own co
     [
       ["space", undefined],
       [MAYA_AIR, MAYA],
-      [SRV, IMRAN],
+      [SRV, ILIAN],
     ],
     "the Space is asked for everyone's; a computer or a server for its owner's",
   );
@@ -668,7 +668,7 @@ test("a server the Space approved that has not reported yet is listed offline an
 test("machines.rooms carries the most agent computers a machine runs, the same number the list shows, and the Space server's reaches a member", async () => {
   const w = fleet();
   const list = (await w.call("machines.list", {}, admin)).machines;
-  const asked = await w.call("machines.rooms", { ids: ["space"] }, { ...admin, id: IMRAN });
+  const asked = await w.call("machines.rooms", { ids: ["space"] }, { ...admin, id: ILIAN });
   const room = asked.rooms.find((x: { machineId: string }) => x.machineId === "space");
   assert.equal(typeof room.maxAgentComputers, "number");
   assert.equal(

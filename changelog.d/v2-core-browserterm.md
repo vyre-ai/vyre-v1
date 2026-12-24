@@ -1,0 +1,1 @@
+- "Browser and terminal" in a project or a goal shows the browsers and terminals of the agents on its team. It used to open as an empty area. With nothing open it says so, and when it can not be read it says that and offers to try again. Taking control now counts only for the tab or terminal you took.

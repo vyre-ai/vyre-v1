@@ -4,7 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers, consumers } from "../impl.ts";
 import { approveInChat, onCardAnswered, onDirectReply, sendDue, saysFact } from "../handlers/agent-dm.ts";
-import { insertMessage } from "../projections.ts";
+import { addMember, insertMessage } from "../projections.ts";
+import { registry } from "../../../generated/registry.ts";
 import { DANA, INTAKE, MAYA, NOW, assertEventsConform, codeOf, contractErrors, harness } from "../fixtures/harness.ts";
 
 type Fn = (ctx: any, input: any) => Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -440,10 +441,16 @@ test("a plain yes in Dana's own words presses the Send this to Maya card: noted 
     },
   };
   const acted: unknown[] = [];
+  let unreadable = "";
   const h2 = harness({
     raw: hn.raw,
     calls: {
-      "tasks.get": () => held,
+      "tasks.get": (i: unknown) => {
+        if ((i as { taskId: string }).taskId === unreadable) throw new Error("no access");
+        return held;
+      },
+      "threads.get": (i: unknown) => h["threads.get"]!(hn.ctx, i),
+      "channels.get": () => ({ channel: { visibility: "invite", members: [{ kind: "person", id: DANA }] } }),
       "access.principals.get": () => ({ principal: { kind: "person", name: "Maya Chen", status: "active" } }),
       "tasks.working_notes.set": (i) => {
         acted.push(["note", i]);
@@ -477,11 +484,87 @@ test("a plain yes in Dana's own words presses the Send this to Maya card: noted 
     ["note", { taskId: "tsk_held", key: "approved_in", value: "chat" }],
     ["act", { taskId: "tsk_held", action: "approve", note: "Approved in chat" }],
   ]);
-  assert.deepEqual(
-    await approveInChat(h2.ctx, origin, "tell Maya yes"),
-    ["tsk_held"],
-    "a send that names her covers it too",
-  );
+  for (const line of [
+    "Please do not send that",
+    "Please do this: write the letter",
+    "Ok wait, do not send it yet",
+    "Ok, and what about the van?",
+    "Please do the letter first",
+    "No, but send the other one",
+    "tell Maya yes",
+  ])
+    assert.deepEqual(await approveInChat(h2.ctx, origin, line), [], line);
+  assert.deepEqual(await approveInChat(h2.ctx, origin, "yes", { more: true }), [], "a file or a quote came with it");
+
+  // the agent says something that asks nothing: the card is still the last thing asked
+  const said = (body: string, author = INTAKE, kind: "agent" | "text" = "agent", blocks: Array<Record<string, unknown>> = []) =>
+    insertMessage(h2.ctx, origin, { author, kind, body, blocks });
+  said("The card is above.");
+  assert.deepEqual(await approveInChat(h2.ctx, origin, "yes"), ["tsk_held"], "nothing asked since");
+
+  // anything asked since, or someone else writing: only the button answers the card. Each is tried on its own.
+  const newer: Array<[string, () => Array<{ id: string }>]> = [
+    ["another question", () => [said("Shall I also book the room?")]],
+    ["a question with no question mark", () => [said("Tell me if I should delete the folder.")]],
+    ["a question about sending something else", () => [said("Shall I send the invoice to Bob?")]],
+    ["a question about the card itself", () => [said("Shall I send it?")]],
+    ["a question, then a plain line", () => [said("Shall I book the van?"), said("Noah is free on Friday.")]],
+    [
+      "a question card, which has no body",
+      () => [said("", INTAKE, "agent", [{ type: "question", v: 1, id: "blk_q", state: "waiting", data: {} }])],
+    ],
+    ["someone else wrote", () => [said("Here is the invoice.", MAYA, "text")]],
+  ];
+  for (const [what, write] of newer) {
+    const wrote = write();
+    assert.deepEqual(await approveInChat(h2.ctx, origin, "yes"), [], what);
+    for (const m of wrote) h2.ctx.db.run("UPDATE chat_message SET deleted_at = ? WHERE id = ?", NOW, m.id);
+  }
+  // the yes knows where it stands: a card that came after it is not the one it answered
+  assert.deepEqual(await approveInChat(h2.ctx, origin, "yes", { seq: 1 }), [], "the card came later");
+
+  // the same yes through the product: a quoted message with it presses nothing, alone it presses the card
+  acted.length = 0;
+  const typed = { ...h2.ctx, origin: "user" as const, depth: 0 };
+  const post = (extra: object) => h["chat.post"]!(typed, { threadId: origin, body: "yes", idempotencyKey: key(), ...extra });
+  const quoted = said("The card is above.");
+  await post({ replyTo: quoted.id });
+  assert.deepEqual(acted, [], "a quote came with it");
+  await post({});
+  assert.equal(acted.length, 2, "a plain yes, posted");
+
+  // anybody else in the chat, also one who never writes: only the button
+  addMember(h2.ctx, origin, MAYA);
+  assert.deepEqual(await approveInChat(h2.ctx, origin, "yes"), [], "another person is in the chat");
+  h2.ctx.db.run("DELETE FROM chat_thread_member WHERE thread = ? AND principal = ?", origin, MAYA);
+  h2.ctx.db.run("UPDATE chat_thread SET channelId = ? WHERE id = ?", "chn_1", origin);
+  assert.deepEqual(await approveInChat(h2.ctx, origin, "yes"), [], "a channel, even with only Dana in it now");
+  h2.ctx.db.run("UPDATE chat_thread SET channelId = NULL WHERE id = ?", origin);
+  assert.deepEqual(await approveInChat(h2.ctx, origin, "yes"), ["tsk_held"], "alone again");
+
+  // a card for something else is not pressed by words
+  held.task.blocks[0]!.data.cap = "files.delete";
+  assert.deepEqual(await approveInChat(h2.ctx, origin, "yes"), [], "another kind of card");
+  held.task.blocks[0]!.data.cap = "chat.message_person";
+
+  // two cards wait: a typed yes does not say which
+  insertMessage(h2.ctx, origin, {
+    author: INTAKE,
+    kind: "agent",
+    body: "",
+    blocks: [
+      {
+        type: "link_card",
+        v: 1,
+        id: "blk_h2",
+        state: "done",
+        data: { icon: "approval", lead: "Message", title: "Another", target: { type: "task", id: "tsk_other" } },
+      },
+    ],
+  });
+  assert.deepEqual(await approveInChat(h2.ctx, origin, "yes"), [], "two cards wait");
+  unreadable = "tsk_other";
+  assert.deepEqual(await approveInChat(h2.ctx, origin, "yes"), [], "a card that can not be read may be waiting");
 });
 
 // ---- a Space agent writes as itself (owner ruling 4 Nov 2026) ----
@@ -690,4 +773,25 @@ test("a person who started a chat can still write in it after its agent was swit
     "validation.not_found",
     "a stranger still gets not_found, by design",
   );
+});
+
+test("a message to someone who has no chat with the agent yet: everything it announces is declared, or the door answers 500 after the yes and nothing is sent", async () => {
+  const declared = registry.capabilities.find((c) => c.name === "chat.message_person")!.emits as readonly string[];
+  for (const kind of ["assistant", "agent"]) {
+    const { hn } = world({ kind });
+    const { agent } = await asked(hn);
+    hn.clear();
+    const out = await h["chat.message_person"]!(agent, {
+      to: MAYA,
+      body: "The Rivera draft is ready for you.",
+      idempotencyKey: key(),
+    });
+    assert.equal(out.state, "sent");
+    assert.ok(hn.names().includes("thread.started"), "this message opened the chat");
+    assert.deepEqual(
+      hn.names().filter((name) => !declared.includes(name)),
+      [],
+      `${kind}: announced and not declared`,
+    );
+  }
 });

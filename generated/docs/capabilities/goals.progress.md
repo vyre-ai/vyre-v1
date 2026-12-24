@@ -51,6 +51,10 @@ type Out = {
       value?: number;
       ok: boolean;
       error?: string;
+      entered?: {
+        kind: "person" | "agent" | "group" | "role";
+        id: string;
+      };
     }>;
 };
 ```
@@ -88,6 +92,10 @@ type Out = {
     "readings": [
       {
         "at": 1760000000000,
+        "entered": {
+          "id": "agt_a1b2c3",
+          "kind": "person"
+        },
         "error": "example",
         "ok": true,
         "value": 1

@@ -8,7 +8,19 @@ import type { Place } from "./handles.ts";
 export type Where = "host" | "device" | "computer";
 
 export type Lookup =
-  | { kind: "value"; itemId: string; value: string; spaceOnly: boolean; injectIntoDeployments: boolean }
+  | {
+      kind: "value";
+      itemId: string;
+      value: string;
+      spaceOnly: boolean;
+      injectIntoDeployments: boolean;
+      /** Where a sandbox may send this key (the item's Allowed hosts). Absent or empty: nowhere. */
+      allowedHosts?: readonly string[];
+      /** Path prefixes and methods the key is limited to within those hosts. Absent or empty: any. */
+      allowedPaths?: readonly string[];
+      allowedMethods?: readonly string[];
+      allowedPlaces?: readonly string[];
+    }
   | { kind: "unknown" }
   | {
       kind: "denied";
@@ -20,9 +32,18 @@ export type Lookup =
         | "team_shared"
         | "team_unknown_agent"
         | "needs_approval";
+      /** The Gate task that decides a use held for approval (reason needs_approval). */
+      taskId?: string;
     };
 
 export interface ValueSource {
+  /**
+   * Is `handle` an item this caller may use, and has it hosts a sandbox may send its key to? Records no use. Optional: a source without it is asked only through `lookup`.
+   */
+  exists?(
+    handle: string,
+    who: { agentId: string; asker: string; where: Where; place?: string; device?: string },
+  ): Promise<{ exists: boolean; allowsHosts: boolean }>;
   /**
    * Resolve a handle for the agent acting for the asker, in the process that will use it. The value stays in this process. `account`: the turn's own account key going into the provider request
    * (the driver's authorizer), the only place the Space AI key may be filled. A tool call never sets it.
@@ -34,6 +55,7 @@ export interface ValueSource {
       asker: string;
       where: Where;
       account?: boolean;
+      /** The chat the use is made in (the turn's), so a use held for approval belongs to it. */ threadId?: string;
       /** The agent whose computer the value goes into, when not the caller (a helper in its parent's workspace). */ place?: string;
       /** The person's own computer the command runs on (a device session). */ device?: string;
     },
@@ -54,6 +76,7 @@ export interface VaultCall {
   asker: string;
   where: Where;
   /** The driver's account key, never a tool call (see ValueSource). */ account?: boolean;
+  /** The chat the call is made in (ValueSource). */ threadId?: string;
   /** The agent whose computer the value goes into (ValueSource). */ place?: string;
   /** The person's computer the command runs on (ValueSource). */ device?: string;
 }
@@ -79,9 +102,16 @@ export type VaultRun =
       display: unknown;
       used: Used[];
       error: {
-        code: "permission.no_grant" | "permission.provider_label" | "validation.bad_input" | "provider.unavailable";
+        code:
+          | "permission.no_grant"
+          | "permission.provider_label"
+          | "permission.needs_approval"
+          | "validation.bad_input"
+          | "provider.unavailable";
         message: string;
         handle?: string;
+        /** The Gate task a use held for approval waits on. */
+        taskId?: string;
       };
     };
 
@@ -92,7 +122,7 @@ export function deniedLine(handle: string, reason: string): string {
   if (reason === "team_agent")
     return `${handle} is your own item, and this is a team agent: everyone who can ask it shares its computer. Share the item with the agent, or ask your own Assistant.`;
   if (reason === "team_shared")
-    return `${handle} is shared, but not with this agent or not with everyone who can ask it, and this is a team agent: everyone who can ask it shares its computer. Share the item with the agent, or ask your own Assistant.`;
+    return `This agent cannot use ${handle} while somebody who can ask it, such as a guest, has no access to the item. Share the item with the agent directly, then it works, for everyone who can ask the agent.`;
   if (reason === "team_unknown_agent")
     return `Vault values are not handed to this agent: Vyre cannot tell who shares its computer, so ${handle} stays out of it.`;
   if (reason === "needs_approval")
@@ -114,13 +144,21 @@ export async function runWithVault(deps: VaultRunDeps, call: VaultCall, exec: Ex
       asker: call.asker,
       where: call.where,
       ...(call.account === true ? { account: true } : {}),
+      ...(call.threadId !== undefined ? { threadId: call.threadId } : {}),
       ...(call.place !== undefined ? { place: call.place } : {}),
       ...(call.device !== undefined ? { device: call.device } : {}),
     });
     if (r.kind === "unknown") continue; // not a Vault handle after all (a hashtag, a color): leave the text alone
     if (r.kind === "denied") {
-      const code = r.reason === "provider_label" ? "permission.provider_label" : "permission.no_grant";
-      return { ok: false, display: call.args, used, error: { code, handle: h, message: deniedLine(h, r.reason) } };
+      // the turn's own account key held for approval is its own case (the turn waits for the answer); any other held use stays the refusal it was
+      const held = r.reason === "needs_approval" && call.account === true && r.taskId !== undefined;
+      const code = r.reason === "provider_label" ? "permission.provider_label" : held ? "permission.needs_approval" : "permission.no_grant";
+      return {
+        ok: false,
+        display: call.args,
+        used,
+        error: { code, handle: h, message: deniedLine(h, r.reason), ...(held ? { taskId: r.taskId } : {}) },
+      };
     }
     if (r.spaceOnly && call.where !== "host") {
       return {

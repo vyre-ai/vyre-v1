@@ -1003,6 +1003,27 @@ test("a path or a name does not find what the caller may not view: files.resolve
   await expectCode("validation.not_found", () => handlers["files.resolve"](noa, { path: "Personal/Docs/plan.txt" }));
   assert.deepEqual((await handlers["files.folder.search"](noa, { q: "docs" })).folders, []);
 });
+test("folders in agents homes never push an ordinary folder past the limit of files.folder.search", async () => {
+  const { ctx } = await setup();
+  const roots = (await handlers["files.tree"](ctx, {})).roots;
+  const under = async (key: string, name: string) =>
+    (await handlers["files.folder.create"](ctx, { parentId: idOf(roots.find((r) => r.key === key)?.folderId, key), name })).folder.folderId;
+  for (let i = 0; i < 55; i++) await under("agents", `Zebra ${i}`);
+  const real = await under("projects", "Zebra plans");
+  const found = (await handlers["files.folder.search"](ctx, { q: "zebra", limit: 50 })).folders;
+  assert.equal(found[0]?.folderId, real);
+  assert.equal(found.length, 50);
+});
+test("the folder with exactly the typed name comes first in files.folder.search, then names that start with it", async () => {
+  const { ctx } = await setup();
+  const roots = (await handlers["files.tree"](ctx, {})).roots;
+  const projects = idOf(roots.find((r) => r.key === "projects")?.folderId, "projects");
+  const under = async (name: string) => (await handlers["files.folder.create"](ctx, { parentId: projects, name })).folder.folderId;
+  const holds = await under("Old quill");
+  const starts = await under("Quill 2");
+  const exact = await under("Quill");
+  assert.deepEqual((await handlers["files.folder.search"](ctx, { q: "quill" })).folders.map((f) => f.folderId), [exact, starts, holds]);
+});
 test("the server's own services find what they set up (the Assistant's home, a project folder) with no grant; a tenant's service, a person and an agent do not", async () => {
   const { ctx, docs } = await setup();
   const deny = () => ({ effect: "deny", reason: "test", decisionId: "dec_n" }) as const;

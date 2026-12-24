@@ -11,7 +11,8 @@ import type { JsonSchema } from "../../../packages/contracts/src/types.ts";
 import { NOW, trace, world } from "../fixtures/world.ts";
 import type { World } from "../fixtures/world.ts";
 import { configureReports, handlers } from "../handlers/index.ts";
-import type { Bundle, ReportsCtx } from "../handlers/index.ts";
+import type { ReportsCtx } from "../handlers/index.ts";
+import type { Bundle } from "../handlers/submit.ts";
 
 interface RegCap {
   name: string;

@@ -7,10 +7,9 @@ import { bootFlowSpace, expectStatus, short, Trail } from "./02-space.ts";
 import type { Gap } from "./02-space.ts";
 import type { Observed } from "../harness/index.ts";
 
-export const LIVE_FOR_MATRIX = ["access", "members", "files", "devices", "spaces", "tasks"];
+export const LIVE_FOR_MATRIX = ["access", "members", "files", "devices", "spaces", "tasks", "chat"];
 
 const TESS = { kind: "person", id: "usr_tess" } as const;
-const CHANNEL = { type: "channel", id: "chn_general" } as const;
 
 /** Why this flow is a todo today (ruling 53). */
 export const GAPS: Gap[] = [];
@@ -21,12 +20,30 @@ export async function runMatrix(live: readonly string[]): Promise<{ events: Obse
   try {
     const admin = s.d.token;
     const tess = s.signedIn("usr_tess");
-    const allowed = async (what: string): Promise<boolean> =>
+    const mayView = async (what: string, resource: { type: string; id: string }): Promise<boolean> =>
       expectStatus(
-        await s.call("access.check", admin, { principal: TESS, action: { level: "view" }, resource: CHANNEL }),
+        await s.call("access.check", admin, { principal: TESS, action: { level: "view" }, resource }),
         200,
         `access.check ${what}`,
       ).decision.effect === "allow";
+    const CHANNEL = {
+      type: "channel",
+      id: expectStatus(
+        await s.call("channels.create", admin, {
+          idempotencyKey: "golden-12-channel",
+          name: "clients",
+          visibility: "invite",
+        }),
+        200,
+        "channels.create",
+      ).channel.channelId as string,
+    };
+    const ITEM = {
+      type: "record",
+      id: expectStatus(await s.call("records.query", admin, { type: "contact", limit: 1 }), 200, "records.query")
+        .rows[0].id as string,
+    };
+    const allowed = (what: string): Promise<boolean> => mayView(what, ITEM);
 
     await trail.step("every built-in role holds exactly the catalogue's permissions", async () => {
       const roles = expectStatus(await s.call("access.roles.list", admin, {}), 200, "access.roles.list").roles as {
@@ -82,8 +99,9 @@ export async function runMatrix(live: readonly string[]): Promise<{ events: Obse
       const r = await s.call("access.view_as", tess, { person: "usr_noah" });
       assert.equal(r.status, 403, `access.view_as as a temp: ${r.status} ${short(r.body?.error ?? r.body)}`);
     });
-    await trail.step("the General channel is not visible to Tess", async () => {
+    await trail.step("neither the contact nor the channel is visible to Tess", async () => {
       assert.equal(await allowed("before"), false);
+      assert.equal(await mayView("the channel before", CHANNEL), false);
     });
     const folder = await trail.step(
       "a Clients folder is made",
@@ -91,7 +109,7 @@ export async function runMatrix(live: readonly string[]): Promise<{ events: Obse
         expectStatus(
           await s.call("folders.create", admin, {
             idempotencyKey: "golden-12-folder",
-            type: "channel",
+            type: "record",
             name: "Clients",
             scope: "space",
           }),
@@ -117,11 +135,7 @@ export async function runMatrix(live: readonly string[]): Promise<{ events: Obse
     await trail.step(
       "an item placed in the shared folder is visible to Tess",
       async () => {
-        expectStatus(
-          await s.call("folders.place", admin, { resource: CHANNEL, folderId: folder! }),
-          200,
-          "folders.place",
-        );
+        expectStatus(await s.call("folders.place", admin, { resource: ITEM, folderId: folder! }), 200, "folders.place");
         assert.equal(await allowed("placed"), true);
       },
       ["the Clients folder is shared with Tess"],
@@ -129,10 +143,27 @@ export async function runMatrix(live: readonly string[]): Promise<{ events: Obse
     await trail.step(
       "moved out of the shared folder it is hidden again",
       async () => {
-        expectStatus(await s.call("folders.unplace", admin, { resource: CHANNEL }), 200, "folders.unplace");
+        expectStatus(await s.call("folders.unplace", admin, { resource: ITEM }), 200, "folders.unplace");
         assert.equal(await allowed("moved out"), false);
       },
       ["an item placed in the shared folder is visible to Tess"],
+    );
+    await trail.step(
+      "a channel shared by a grant alone stays closed to Tess: its own list says who is in it",
+      async () => {
+        const out = expectStatus(
+          await s.call("access.share", admin, {
+            idempotencyKey: "golden-12-channel-share",
+            resource: CHANNEL,
+            subject: TESS,
+            level: "view",
+          }),
+          200,
+          "access.share the channel",
+        );
+        assert.equal(await mayView("the channel with a grant", CHANNEL), false);
+        expectStatus(await s.call("access.unshare", admin, { grantId: out.grant.id }), 200, "access.unshare");
+      },
     );
     await trail.step(
       "the share is revoked",
@@ -147,7 +178,7 @@ export async function runMatrix(live: readonly string[]): Promise<{ events: Obse
         idempotencyKey: "golden-12-guest-ask",
         resource: CHANNEL,
         level: "view",
-        note: "I need the general channel",
+        note: "I need the clients channel",
       });
       assert.equal(r.status, 403, short(r.body?.error ?? r.body));
       assert.equal(
@@ -163,7 +194,7 @@ export async function runMatrix(live: readonly string[]): Promise<{ events: Obse
           idempotencyKey: "golden-12-ask",
           resource: CHANNEL,
           level: "view",
-          note: "I need the general channel",
+          note: "I need the clients channel",
         }),
         200,
         "access.request",

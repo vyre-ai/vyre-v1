@@ -24,5 +24,6 @@ type Payload = {
   code: string;
   message: string;
   resetsAt?: number;
+  waits?: number;
 };
 ```

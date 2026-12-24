@@ -8,11 +8,13 @@
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import { mintUuid } from "../../../lib/ids.ts";
 import {
+  FILE_CONTENT,
   REDACTED,
   agentName,
   classify,
   detect,
   isAgentAccess,
+  namesIn,
   reanchor,
   redactedTexts,
   renderForAgent,
@@ -21,7 +23,7 @@ import {
   type AgentAccess,
   type Mark,
 } from "../../../lib/redact.ts";
-import { bytesToB64, fail, many, one, num, rec, optStr, optInt, treeHandlers } from "./tree.ts";
+import { type FileOut, bytesToB64, fail, many, one, num, rec, optStr, optInt, treeHandlers } from "./tree.ts";
 
 type Row = Record<string, unknown>;
 type O = Record<string, unknown>;
@@ -130,14 +132,17 @@ function nameMarks(ctx: Ctx, fileId: string | null, folderId: string | null): Ma
 }
 
 async function textOf(ctx: Ctx, fileId: string, versionId?: string): Promise<string | null> {
+  return (await readText(ctx, fileId, versionId))?.text ?? null;
+}
+/** The words of a file, and whether they stop before its end (a long file). Null when they cannot be read. */
+async function readText(ctx: Ctx, fileId: string, versionId?: string): Promise<{ text: string; cut: boolean } | null> {
   try {
-    return str(
-      (
-        (await treeHandlers["files.read"](ctx, { fileId, as: "text", ...(versionId ? { versionId } : {}) })) as {
-          text?: string;
-        }
-      ).text,
-    );
+    const r = (await treeHandlers["files.read"](ctx, {
+      fileId,
+      as: "text",
+      ...(versionId ? { versionId } : {}),
+    })) as { text?: string; truncated?: boolean };
+    return { text: str(r.text), cut: r.truncated === true };
   } catch {
     return null;
   }
@@ -148,9 +153,65 @@ const versionIdOf = (ctx: Ctx, fileId: string, n: number): string | undefined =>
 };
 
 /**
- * Carry the marks of an older version to the current one (once per new version). Marks whose text is gone are unplaced; any unplaced redaction makes the file Needs review, and a reviewed file whose
- * redactions all carried over stays reviewed on the new version.
+ * The text of a file with hidden parts changed: nobody has looked at the new words, so they wait for a review, and agents keep the last version a person looked at, with what was hidden on it. That is
+ * the reviewed one; in an Available folder, where no review is asked for, or when nobody ever reviewed it, it is the one a part was last hidden on (keptOf gives that one only where no review is asked
+ * for). Only the very same bytes stay reviewed: marks that all still fit say nothing about a new name beside them.
  */
+function holdBack(ctx: Ctx, file: Row, access: AgentAccess): void {
+  const fileId = str(file.id),
+    cur = num(file.version);
+  const rev = one(ctx, "SELECT * FROM files_review WHERE file_id = ?", fileId);
+  if (access === "off" || (rev && str(rev.state) === "needs")) return;
+  const rows = liveRows(ctx, fileId).filter((r) => str(r.shape) !== "name"),
+    red = rows.filter((r) => str(r.kind) === "redact");
+  if (access !== "redact" && !red.length) return;
+  const seen = rev ? num(rev.version) : 0,
+    base = access === "on" || seen === 0 ? Math.max(seen, ...red.map((r) => num(r.version))) : seen;
+  if (base === 0 || base >= cur) return;
+  const blobOf = (n: number): string =>
+    str(one(ctx, "SELECT blob FROM files_file_version WHERE file_id = ? AND n = ?", fileId, n)?.blob);
+  const was = blobOf(base);
+  if (was !== "" && was === blobOf(cur)) {
+    if (rev && base === seen) putReview(ctx, fileId, cur, "reviewed", str(rev.by));
+    return;
+  }
+  const marks = rows.map((r) => (num(r.version) === base ? toMark(r) : { ...toMark(r), occurrence: null }));
+  ctx.db.run(
+    "INSERT INTO files_review_kept (file_id, version, marks, by, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(file_id) DO UPDATE SET version = excluded.version, marks = excluded.marks, by = excluded.by, at = excluded.at",
+    fileId,
+    base,
+    JSON.stringify(marks),
+    rev && base === seen ? str(rev.by) : null,
+    ctx.now(),
+  );
+  putReview(ctx, fileId, cur, "needs", rev ? str(rev.by) : null);
+}
+
+/** Before the marks change: a change to them must not make new text the one a person looked at. A file that is Not available now may be available again later. */
+function holdBeforeMarks(ctx: Ctx, file: Row): void {
+  const now = accessOf(ctx, { fileId: str(file.id) }).value;
+  holdBack(ctx, file, now === "off" ? "on" : now);
+}
+
+export interface Kept {
+  version: number;
+  versionId: string;
+  marks: Mark[];
+}
+/** The version agents keep while a newer one waits. In a Redacted folder only one a person marked reviewed. Null when there is none, or it is no longer stored. */
+function keptOf(ctx: Ctx, fileId: string, access: AgentAccess): Kept | null {
+  const k = one(ctx, "SELECT * FROM files_review_kept WHERE file_id = ?", fileId);
+  if (!k || access === "off" || (access === "redact" && !k.by)) return null;
+  const versionId = versionIdOf(ctx, fileId, num(k.version));
+  if (!versionId) return null;
+  // what was hidden since then is hidden here too, wherever it stands
+  const since = liveRows(ctx, fileId)
+    .filter((r) => str(r.kind) === "redact" && str(r.shape) !== "name")
+    .map((r) => ({ ...toMark(r), occurrence: null }));
+  return { version: num(k.version), versionId, marks: [...(JSON.parse(str(k.marks)) as Mark[]), ...since] };
+}
+
+/** Carry the marks of an older version to the current one (once per new version). Marks whose text is gone are unplaced; any unplaced redaction makes the file Needs review. */
 async function anchor(ctx: Ctx, file: Row): Promise<void> {
   const fileId = str(file.id),
     cur = num(file.version);
@@ -177,8 +238,7 @@ async function anchor(ctx: Ctx, file: Row): Promise<void> {
   if (lost) {
     putReview(ctx, fileId, cur, "needs", rev ? str(rev.by) : null);
     ctx.emit("file.needs_review", `file/${fileId}`, { fileId, version: cur, unplaced: lost });
-  } else if (rev && str(rev.state) === "reviewed" && num(rev.version) < cur)
-    putReview(ctx, fileId, cur, "reviewed", str(rev.by));
+  }
 }
 function putReview(ctx: Ctx, fileId: string, version: number, state: "reviewed" | "needs", by: string | null): void {
   ctx.db.run(
@@ -198,6 +258,8 @@ export interface StateOut {
   marks: Mark[];
   unplaced: number;
   reviewed: { by: string; at: number; version: number } | null;
+  /** While a changed file waits for a new review: what agents read meanwhile. */
+  kept: Kept | null;
   file: Row;
 }
 
@@ -207,6 +269,7 @@ export async function stateOf(ctx: Ctx, fileId: string): Promise<StateOut | null
   if (!file) return null;
   const access = accessOf(ctx, { fileId });
   if (access.value !== "off") {
+    holdBack(ctx, file, access.value);
     await anchor(ctx, file);
     file = fileRow(ctx, fileId) ?? file;
   }
@@ -218,9 +281,10 @@ export async function stateOf(ctx: Ctx, fileId: string): Promise<StateOut | null
     rev && str(rev.state) === "reviewed" && num(rev.version) >= num(file.version)
       ? { by: str(rev.by), at: num(rev.at), version: num(rev.version) }
       : null;
-  const base = { access, marks, unplaced, reviewed, file };
+  const base = { access, marks, unplaced, reviewed, kept: null, file };
   if (access.value === "off") return { state: "off", ...base };
-  if (unplaced > 0 || (rev && str(rev.state) === "needs")) return { state: "needs", ...base };
+  if (unplaced > 0 || (rev && str(rev.state) === "needs"))
+    return { state: "needs", ...base, kept: keptOf(ctx, fileId, access.value) };
   if (access.value === "redact" && !reviewed) return { state: "needs", ...base };
   return {
     state: marks.some((m) => m.kind === "redact") || marks.some((m) => m.kind === "highlight") ? "redacted" : "clear",
@@ -232,10 +296,16 @@ const CODE_EXT = /\.(ts|tsx|js|jsx|mjs|py|rb|go|rs|java|c|h|cpp|cs|php|sh|sql|to
 const withHighlights = (file: Row): boolean => !CODE_EXT.test(str(file.name)) && str(file.kind) !== "code";
 
 /** The whole text of a file version as an agent reads it, or null when it has none. */
-export async function agentText(ctx: Ctx, s: StateOut, versionId?: string): Promise<string | null> {
+export async function agentText(ctx: Ctx, s: StateOut, versionId?: string, highlights = true): Promise<string | null> {
   const t = await textOf(ctx, str(s.file.id), versionId);
   if (t === null) return null;
-  return renderForAgent(t, s.marks, { highlights: withHighlights(s.file) });
+  return renderForAgent(t, s.marks, { highlights: highlights && withHighlights(s.file) });
+}
+
+/** The words agents keep of a changed file until it is reviewed again. */
+async function keptText(ctx: Ctx, s: StateOut, k: Kept, highlights = true): Promise<string | null> {
+  const t = await textOf(ctx, str(s.file.id), k.versionId);
+  return t === null ? null : renderForAgent(t, k.marks, { highlights: highlights && withHighlights(s.file) });
 }
 
 // ---- who is reading, requests and the read note ----
@@ -310,6 +380,20 @@ const refuseNeeds = (name: string, id: string, requestId: string): Gate => ({
     details: { reason: "needs_review", fileId: id, requestId },
   },
 });
+const refuseChanged = (name: string, id: string, requestId: string): Gate => ({
+  refuse: {
+    code: "permission.needs_approval",
+    message: `${name || "This file"} changed since a person last looked at what to hide from AI. Until a person reviews it again, read it as text (files_read, without a version): you get the last reviewed version. A person has been asked to review the new one. Do not guess what changed.`,
+    details: { reason: "needs_review", fileId: id, requestId },
+  },
+});
+const refuseOver = (name: string, id: string): Gate => ({
+  refuse: {
+    code: "validation.version_conflict",
+    message: `${name || "This file"} changed since the version you can read, and a person has to review the new text first. Nothing was saved, so what was added since is not lost. Try again after the review.`,
+    details: { reason: "needs_review", fileId: id },
+  },
+});
 const refuseBinary = (name: string, id: string): Gate => ({
   refuse: {
     code: "validation.unsupported",
@@ -318,26 +402,63 @@ const refuseBinary = (name: string, id: string): Gate => ({
   },
 });
 
-/** Content capabilities: the output is the file's content and the input names the file. */
-const CONTENT = new Set([
-  "files.read",
-  "files.viewer_data",
-  "files.diff",
-  "sheets.info",
-  "sheets.read_rows",
-  "files.lint",
-  "previews.text",
-  "previews.get",
-  "previews.pages",
-  "previews.thumbnails",
-  "files.markup.get",
-  "mounts.sheet_read",
-  "mounts.open",
-  "mounts.history",
-]);
+const refuseCarry = (name: string, id: string): Gate => ({
+  refuse: {
+    code: "permission.no_grant",
+    message: `${name || "This file"} has parts hidden from AI, so an agent may not copy, move, send or use it here. A person can.`,
+    details: { reason: "redacted_file", fileId: id },
+  },
+});
+const refuseFolder = (folderId: string, what: string): Gate => ({
+  refuse: {
+    code: "permission.no_grant",
+    message: `Something in this folder is hidden from AI, so an agent may not ${what}. A person can.`,
+    details: { reason: "redacted_folder", folderId },
+  },
+});
+const hides = (s: StateOut): boolean => s.state === "off" || s.state === "needs" || s.marks.some((m) => m.kind === "redact");
+
+/** Has this file parts hidden from AI, or does its folder ask for a review first? Then only the version a person reviewed may reach an agent. */
+const guarded = (s: StateOut): boolean =>
+  s.state === "needs" || s.access.value !== "on" || s.marks.some((m) => m.kind === "redact");
+/** The marks sit on the current version. An earlier one may hold names that were never marked, or the same words in another place. */
+const refuseEarlier = (name: string, id: string): Gate => ({
+  refuse: {
+    code: "permission.no_grant",
+    message: `${name || "This file"} has parts hidden from AI, and only its current version was reviewed. Agents cannot open, compare or bring back earlier versions. Read the current one.`,
+    details: { reason: "redacted_earlier_version", fileId: id },
+  },
+});
+function showsEarlier(ctx: Ctx, s: StateOut, cap: string, inp: unknown): boolean {
+  if (cap === "files.diff") return true;
+  const asked = isObj(inp) && typeof inp.versionId === "string" ? inp.versionId : undefined;
+  return asked !== undefined && asked !== versionIdOf(ctx, str(s.file.id), num(s.file.version));
+}
+
 const PICTURES = new Set(["previews.get", "previews.pages", "previews.thumbnails"]);
 /** Writes an agent may not make on a file it cannot read as it is: a copy or a move would carry it out of its Redacted or Not available folder without its layer. */
-const CARRY = new Set(["files.copy", "files.move", "files.folder.move", "files.share_external", "mail.send_file"]);
+const CARRY = new Set(["files.copy", "files.move", "files.folder.move", "mail.send_file"]);
+/** Bringing an earlier version back would make words nobody reviewed the current ones. */
+const BACK = new Set(["files.restore_version", "mounts.restore"]);
+
+/**
+ * A write that puts a whole new text in a file. While a changed file waits, an agent reads the version before: written back, that would undo what a person added since. The version number it sends says
+ * nothing: Vyre fills in the newest one for an agent that never saw that text. Only an agent that
+ * wrote every version since the reviewed one goes on writing: with a version of anybody else in between, or one that is no longer stored, somebody has to look first.
+ */
+const OVER = new Set(["files.write", "files.save"]);
+const wroteAllSince = (ctx: Ctx, file: Row, kept: number, who: string): boolean =>
+  num(
+    one(
+      ctx,
+      "SELECT count(*) AS own FROM files_file_version WHERE file_id = ? AND n > ? AND n <= ? AND actor = ?",
+      str(file.id),
+      kept,
+      num(file.version),
+      who,
+    )?.own,
+  ) ===
+  num(file.version) - kept;
 
 const fileIdIn = (input: unknown): string | undefined =>
   isObj(input) && typeof input.fileId === "string" ? input.fileId : undefined;
@@ -365,6 +486,7 @@ async function unclearBelow(ctx: Ctx, folderId: string): Promise<boolean> {
       const s = setting(ctx, "file", str(f.id));
       if (s && str(s.value) !== "on") return true;
       if (liveRows(ctx, str(f.id)).some((r) => str(r.kind) === "redact")) return true;
+      if (one(ctx, "SELECT file_id FROM files_review WHERE file_id = ? AND state = 'needs'", str(f.id))) return true;
     }
     if (liveRows(ctx, fo).some((r) => str(r.shape) === "name")) return true;
   }
@@ -428,6 +550,40 @@ async function namesPass(ctx: Ctx, v: unknown, cache: Map<string, Look>): Promis
 }
 const DROP = Symbol("drop");
 
+/** A read of a changed file that waits for a review: the last reviewed version as text, never anything of the new one. Null when this read cannot be answered that way. */
+async function keptRead(
+  ctx: Ctx,
+  s: StateOut,
+  k: Kept,
+  cap: string,
+  inp: unknown,
+  out: unknown,
+  w: Who,
+  highlights: boolean,
+): Promise<Gate | null> {
+  if (cap !== "files.read" || !isObj(out) || !isObj(inp)) return null;
+  if (inp.versionId !== undefined && inp.versionId !== k.versionId) return null;
+  const mime = str(out.mime),
+    asText = typeof out.text === "string";
+  if (!asText && !(typeof out.base64 === "string" && (mime.startsWith("text/") || mime === "application/json")))
+    return null;
+  const whole = await keptText(ctx, s, k, highlights);
+  if (whole === null) return null;
+  noteRead(ctx, { ...s, state: "redacted", file: { ...s.file, version: k.version } }, w);
+  const bytes = new TextEncoder().encode(whole),
+    same = { mime, size: bytes.byteLength, version: k.version };
+  if (!asText) return { output: { ...same, base64: bytesToB64(bytes), truncated: false } };
+  const off = optInt(ctx, inp, "offset") ?? 0,
+    len = optInt(ctx, inp, "length");
+  return {
+    output: {
+      ...same,
+      text: whole.slice(Math.min(off, whole.length), len === undefined ? undefined : off + len),
+      truncated: off > 0 || (len !== undefined && off + len < whole.length),
+    },
+  };
+}
+
 /**
  * The read gate's files half. `phase` before: a write an agent may not make (carry a file out of its layer). `phase` after: the output an agent may have. Every capability named here is one an agent
  * reaches content or names through; anything else comes back as it was.
@@ -439,29 +595,33 @@ export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
     out = o.output,
     w = (isObj(o.who) ? o.who : { principal: { kind: "agent", id: "" } }) as unknown as Who;
   const fid = fileIdIn(inp);
+  // another action opened this on its way (seams/agent-read.ts): one that reads gets the blacked-out text, one that writes or sends gets the file as it is or not at all
+  const by = isObj(o.by) ? str(o.by.effects) : undefined,
+    carries = by !== undefined && by !== "read";
   if (str(o.phase) === "before") {
+    if (Array.isArray(o.sends))
+      for (const id of o.sends) {
+        const s = await stateOf(ctx, str(id));
+        if (s && hides(s)) return refuseCarry(str(s.file.name), str(id));
+      }
+    if (BACK.has(cap) && fid) {
+      const s = await stateOf(ctx, fid);
+      if (s && guarded(s)) return refuseEarlier(str(s.file.name), fid);
+    }
+    if (OVER.has(cap) && fid) {
+      const s = await stateOf(ctx, fid);
+      if (s?.kept && !wroteAllSince(ctx, s.file, s.kept.version, w.principal.id)) return refuseOver(str(s.file.name), fid);
+    }
     if (CARRY.has(cap)) {
       if (fid) {
         const s = await stateOf(ctx, fid);
-        if (s && s.state !== "clear")
-          return {
-            refuse: {
-              code: "permission.no_grant",
-              message: `${str(s.file.name)} has parts hidden from AI, so an agent may not copy, move or send it. A person can.`,
-              details: { reason: "redacted_file", fileId: fid },
-            },
-          };
+        if (s && s.state !== "clear") return refuseCarry(str(s.file.name), fid);
       }
       const folderId = isObj(inp) && typeof inp.folderId === "string" ? inp.folderId : undefined;
-      if (folderId && (await unclearBelow(ctx, folderId)))
-        return {
-          refuse: {
-            code: "permission.no_grant",
-            message: "Something in this folder is hidden from AI, so an agent may not move it. A person can.",
-            details: { reason: "redacted_folder", folderId },
-          },
-        };
+      if (folderId && (await unclearBelow(ctx, folderId))) return refuseFolder(folderId, "move it");
     }
+    const tree = cap === "git.push" || cap === "git.sync" ? (isObj(inp) ? str(inp.folderId) : "") : "";
+    if (tree && (await unclearBelow(ctx, tree))) return refuseFolder(tree, "send it to another server");
     return { output: out };
   }
   // a folder handed to a CLI engine on a person's computer, read straight from disk: only folders with nothing hidden from AI below them
@@ -515,6 +675,11 @@ export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
       };
     return { output: out };
   }
+  // an action that sends looks a file up before it attaches it by its id: the id goes nowhere when the file has hidden parts
+  if (cap === "files.get" && by !== undefined) {
+    const s = by === "outward" && fid ? await stateOf(ctx, fid) : null;
+    return s && hides(s) ? refuseCarry(str(s.file.name), fid!) : { output: out };
+  }
   if (cap === "changesets.diff" || cap === "changesets.get") {
     const csId = isObj(inp) && typeof inp.changesetId === "string" ? inp.changesetId : "";
     const ids = csId
@@ -528,8 +693,12 @@ export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
       if (!s) continue;
       if (s.state === "off") return refuseOff(str(s.file.name), id);
       if (s.state === "needs") return refuseNeeds(str(s.file.name), id, askToRedact(ctx, s.file, w));
+      // what a change replaces or proposes was not reviewed either
+      if (cap === "changesets.diff" && guarded(s)) return refuseEarlier(str(s.file.name), id);
+      if (carries && hides(s)) return refuseCarry(str(s.file.name), id);
       texts = texts.concat(redactedTexts(s.marks));
     }
+    if (carries) return { output: out };
     return { output: scrubDeep(await namesPass(ctx, out, new Map()), texts) };
   }
   if (cap === "files.comments.list" && fid) {
@@ -539,12 +708,40 @@ export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
       return { output: { ...(isObj(out) ? out : {}), comments: [] } };
     return { output: out };
   }
-  if (CONTENT.has(cap) && fid) {
+  if (FILE_CONTENT.has(cap) && fid) {
     const s = await stateOf(ctx, fid);
     if (!s) return { output: out };
     const name = str(s.file.name);
+    // what to redact is a person's list: it names the very words, and other forms of them
+    if (cap === "files.redact.detect")
+      return {
+        refuse: {
+          code: "permission.no_grant",
+          message: "Only a person can look for things to redact.",
+          details: { reason: "person_only", fileId: fid },
+        },
+      };
     if (s.state === "off") return refuseOff(name, fid);
+    if (s.state === "needs" && s.kept) {
+      if (carries) return refuseCarry(name, fid);
+      return (
+        (await keptRead(ctx, s, s.kept, cap, inp, out, w, by === undefined)) ??
+        refuseChanged(name, fid, askToRedact(ctx, s.file, w))
+      );
+    }
     if (s.state === "needs") return refuseNeeds(name, fid, askToRedact(ctx, s.file, w));
+    if (guarded(s) && showsEarlier(ctx, s, cap, inp)) return refuseEarlier(name, fid);
+    if (carries) {
+      if (hides(s)) return refuseCarry(name, fid);
+      noteRead(ctx, s, w);
+      return { output: out };
+    }
+    // the marks themselves hold the words they hide: an agent sees the highlights only
+    if (cap === "files.marks.list" && isObj(out)) {
+      const seen = (v: unknown): unknown[] => (Array.isArray(v) ? v.filter((m) => isObj(m) && m.kind === "highlight") : []);
+      const shown = { ...out, marks: seen(out.marks), unplaced: seen(out.unplaced), names: [] };
+      return { output: await namesPass(ctx, scrubDeep(shown, redactedTexts(s.marks)), new Map()) };
+    }
     if (s.state === "clear") {
       noteRead(ctx, s, w);
       return { output: await namesPass(ctx, out, new Map()) };
@@ -559,7 +756,7 @@ export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
     if (cap === "files.read" && isObj(out)) {
       const versionId = isObj(inp) && typeof inp.versionId === "string" ? inp.versionId : undefined;
       if (typeof out.text === "string") {
-        const whole = await agentText(ctx, s, versionId);
+        const whole = await agentText(ctx, s, versionId, by === undefined);
         const off = isObj(inp) ? (optInt(ctx, inp, "offset") ?? 0) : 0,
           len = isObj(inp) ? optInt(ctx, inp, "length") : undefined;
         const text =
@@ -582,7 +779,7 @@ export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
         }
         const mime = str(out.mime);
         if (typeof out.base64 === "string" && (mime.startsWith("text/") || mime === "application/json")) {
-          const whole = (await agentText(ctx, s, versionId)) ?? "";
+          const whole = (await agentText(ctx, s, versionId, by === undefined)) ?? "";
           const bytes = new TextEncoder().encode(whole);
           noteRead(ctx, s, w);
           return { output: { ...out, base64: bytesToB64(bytes), size: bytes.byteLength, truncated: false } };
@@ -811,6 +1008,7 @@ async function marksAdd(ctx: Ctx, input: unknown): Promise<O> {
     if (!text || !name.includes(text))
       fail(ctx, "validation.bad_input", "A name piece must be part of the name.", { field: "text" });
   }
+  if (file) holdBeforeMarks(ctx, file);
   const id = nid(ctx, "mrk"),
     occ = typeof o.occurrence === "number" ? Math.max(0, Math.floor(o.occurrence)) : null;
   const label = optStr(ctx, o, "label") ?? (kind === "redact" && text ? classify(text) : null);
@@ -853,9 +1051,11 @@ async function marksRemove(ctx: Ctx, input: unknown): Promise<O> {
     fail(ctx, "validation.not_found", "That mark is not here.", { markId: id });
   // an agent may add a redaction but never take one off: it would read what it hides
   if (str(row.kind) === "redact") mustPerson(ctx, "un-redact");
-  ctx.db.run("UPDATE files_mark SET removed_at = ?, removed_by = ? WHERE id = ?", ctx.now(), person(ctx), id);
   const target = str(row.target_id),
-    isFolder = !fileRow(ctx, target);
+    file = fileRow(ctx, target),
+    isFolder = !file;
+  if (file) holdBeforeMarks(ctx, file);
+  ctx.db.run("UPDATE files_mark SET removed_at = ?, removed_by = ? WHERE id = ?", ctx.now(), person(ctx), id);
   ctx.emit(
     str(row.kind) === "redact" ? "file.unredacted" : "file.highlight_removed",
     `${isFolder ? "folder" : "file"}/${target}`,
@@ -870,7 +1070,7 @@ async function marksRemove(ctx: Ctx, input: unknown): Promise<O> {
   return { removed: true };
 }
 
-/** A redaction a new version could not place: put it on a near match, or drop it. */
+/** A redaction a new version could not place: put it on a near match, or drop it. The file still waits for its review: the rest of the new text is new too. */
 async function marksPlace(ctx: Ctx, input: unknown): Promise<O> {
   mustPerson(ctx, "place a redaction");
   const o = rec(ctx, input),
@@ -900,11 +1100,33 @@ async function marksPlace(ctx: Ctx, input: unknown): Promise<O> {
     by: person(ctx),
     ...(o.drop === true ? { dropped: true } : { placed: true }),
   });
-  if (!liveRows(ctx, str(file.id)).some((r) => num(r.unplaced) === 1 && str(r.kind) === "redact")) {
-    const rev = one(ctx, "SELECT * FROM files_review WHERE file_id = ?", str(file.id));
-    if (rev && str(rev.state) === "needs") ctx.db.run("DELETE FROM files_review WHERE file_id = ?", str(file.id));
-  }
   return { ok: true };
+}
+
+/** A copy holds the same words, so it takes the hidden parts and highlights along, and it waits for a review when the file it came from does. */
+async function copyWithMarks(ctx: Ctx, input: unknown): Promise<{ file: FileOut }> {
+  const from = fileRow(ctx, str(rec(ctx, input).fileId));
+  if (from) {
+    holdBeforeMarks(ctx, from);
+    await anchor(ctx, from);
+  }
+  const out = await treeHandlers["files.copy"](ctx, input);
+  const id = out.file.fileId,
+    source = str(rec(ctx, input).fileId),
+    rows = liveRows(ctx, source);
+  for (const r of rows)
+    ctx.db.run(
+      "INSERT INTO files_mark (id, target_id, version, kind, shape, text, occurrence, page, box, range_from, range_to, label, by, by_agent, via, at, unplaced) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      nid(ctx, "mrk"),
+      id,
+      ...[r.kind, r.shape, r.text, r.occurrence, r.page, r.box, r.range_from, r.range_to, r.label, r.by, r.by_agent, r.via, r.at].map((v) => v ?? null),
+      num(r.unplaced),
+    );
+  // text that came in while this ran carries marks of the version before it: it was looked at by nobody
+  const behind = rows.some((r) => str(r.shape) !== "name" && num(r.unplaced) === 0 && num(r.version) !== num(fileRow(ctx, source)?.version));
+  if (behind || str(one(ctx, "SELECT * FROM files_review WHERE file_id = ?", source)?.state) === "needs")
+    putReview(ctx, id, 1, "needs", null);
+  return out;
 }
 
 /** Mark reviewed, or Done on a request: agents may now read the redacted version, and every agent that asked is told. */
@@ -925,7 +1147,17 @@ async function review(ctx: Ctx, input: unknown): Promise<O> {
     fail(ctx, "validation.precondition_failed", "This file is not available to AI, so there is nothing to review.", {
       fileId,
     });
+  // the person looked at one version: text that came in since then is not reviewed by it
+  const saw = optInt(ctx, o, "version");
+  if (saw !== undefined && saw !== num(s.file.version))
+    fail(
+      ctx,
+      "validation.version_conflict",
+      "This file changed while you looked at it. Look at the new text, then mark it reviewed.",
+      { fileId, version: num(s.file.version) },
+    );
   putReview(ctx, fileId, num(s.file.version), "reviewed", person(ctx));
+  ctx.db.run("DELETE FROM files_review_kept WHERE file_id = ?", fileId);
   const waiting = many(ctx, "SELECT * FROM files_redact_request WHERE file_id = ? AND state = ?", fileId, "waiting");
   for (const r of waiting) {
     ctx.db.run(
@@ -986,24 +1218,48 @@ async function requestAsk(ctx: Ctx, input: unknown): Promise<O> {
   };
 }
 
-/** Names of the Space's people and contacts, for the name detector. A Space without Records answers none. */
-async function recordNames(ctx: Ctx): Promise<string[]> {
+const NAME_PAGE = 500;
+/** More contacts than this are not read for one check: it says the list was not read whole. */
+const NAME_PAGES_MAX = 400;
+
+/**
+ * Names of the Space's contacts and people that the caller may see, for the name detector: every page of them, not the first. `complete` is false when a list could not be read to its end, so nobody
+ * takes a file for checked against names that were never read. Only `person` may be missing (a Space need not have that type).
+ */
+async function recordNames(ctx: Ctx): Promise<{ names: string[]; complete: boolean }> {
   const out = new Set<string>();
-  for (const [cap, inp] of [
-    ["records.query", { type: "contact", limit: 500 }],
-    ["records.query", { type: "person", limit: 500 }],
-  ] as const) {
+  let complete = true;
+  for (const type of ["contact", "person"] as const) {
     try {
-      const r = (await ctx.call(cap as never, inp)) as { rows?: { title?: unknown; name?: unknown; values?: O }[] };
-      for (const row of r.rows ?? []) {
-        const n = str(row.title ?? row.name ?? row.values?.["name"]).trim();
-        if (n.includes(" ")) out.add(n);
-      }
-    } catch {
-      /* no Records here */
+      const def = (await ctx.call("schema.types.get" as never, { type })) as { type: { titleField: string } };
+      const field = def.type.titleField;
+      let cursor: string | undefined,
+        pages = 0;
+      do {
+        const r = (await ctx.call(
+          "records.query" as never,
+          {
+            type,
+            fields: [field],
+            limit: NAME_PAGE,
+            ...(cursor ? { cursor } : {}),
+          } as never,
+        )) as { rows: { fields: O }[]; next?: string };
+        for (const row of r.rows) {
+          const n = str(row.fields[field]).trim();
+          if (n) out.add(n);
+        }
+        cursor = r.next;
+      } while (cursor && ++pages < NAME_PAGES_MAX);
+      if (cursor) complete = false;
+    } catch (e) {
+      const code = (e as { error?: { code?: string } } | null)?.error?.code ?? "";
+      if (type === "person" && code.endsWith(".not_found")) continue;
+      complete = false;
+      ctx.log.warn("the names for a redaction check could not all be read", { type, code });
     }
   }
-  return [...out];
+  return { names: [...out], complete };
 }
 
 /** Find things to redact: server checks, no AI. Names from Records, SSNs, dates of birth, account and case numbers, phones, emails, addresses, and the file's own name. */
@@ -1015,7 +1271,9 @@ async function detectCap(ctx: Ctx, input: unknown): Promise<O> {
     fileId = reqId(ctx, o, "fileId");
   const file = fileRow(ctx, fileId);
   if (!file) fail(ctx, "validation.not_found", "That file is not here.", { fileId });
-  const text = (await textOf(ctx, fileId)) ?? "";
+  const read = await readText(ctx, fileId),
+    text = read?.text ?? "",
+    contacts = await recordNames(ctx);
   const live = liveRows(ctx, fileId).filter((r) => str(r.kind) === "redact" && r.text);
   const have = live.map((r) => str(r.text));
   // the names already hidden here count as names too, so an email or handle built from one (elena.rivera@...) is suggested beside it: leaving it would give the name away
@@ -1025,19 +1283,29 @@ async function detectCap(ctx: Ctx, input: unknown): Promise<O> {
   const names = [
     ...new Set([
       ...(Array.isArray(o.names) ? o.names.filter((x): x is string => typeof x === "string") : []),
-      ...(await recordNames(ctx)),
       ...hidden,
     ]),
   ];
-  const found = detect(text, { names, skip: have });
+  const found = detect(text, { names, contacts: contacts.names, skip: have });
+  // a contact counts for the file name when it stands in the text or whole in the name: a piece of any contact at all (Will, Mark) would mark ordinary words
   const fname = str(file.name),
-    inName = names.flatMap((n) => n.split(" ")).filter((p) => p.length >= 3 && fname.includes(p) && !have.includes(p));
+    about = [
+      ...names,
+      ...namesIn(text, contacts.names).map((n) => n.name),
+      ...namesIn(fname.replaceAll(/[_.-]/g, " "), contacts.names).map((n) => n.name),
+    ],
+    inName = about.flatMap((n) => n.split(" ")).filter((p) => p.length >= 3 && fname.includes(p) && !have.includes(p));
+  const gaps = [
+    ...(contacts.complete ? [] : ["contacts"]),
+    ...(text.trim() === "" && num(file.size) > 0 ? ["text"] : read?.cut ? ["text_cut"] : []),
+  ];
   return {
     suggestions: [
       ...found,
       ...[...new Set(inName)].map((p) => ({ kind: "file_name", label: "Name in the file name", text: p, count: 1 })),
     ],
     textLayer: text.trim() !== "",
+    gaps,
     checkedBy: "patterns",
   };
 }
@@ -1050,18 +1318,23 @@ async function agentView(ctx: Ctx, input: unknown): Promise<O> {
   if (!s) fail(ctx, "validation.not_found", "That file is not here.", { fileId });
   const name = agentName(str(s.file.name), nameMarks(ctx, fileId, null)),
     path = agentPath(ctx, str(s.file.folder_id));
+  if (s.state === "needs" && s.kept)
+    return { state: "redacted", name, path, text: await keptText(ctx, s, s.kept), boxes: boxesOf(s.kept.marks) };
   if (s.state === "off" || s.state === "needs") return { state: s.state, name, path, text: null };
   const versionId = optStr(ctx, o, "versionId");
+  // the marks sit on the current version: an earlier one may hold names nobody marked
+  if (versionId && guarded(s) && versionId !== versionIdOf(ctx, fileId, num(s.file.version)))
+    return { state: s.state, name, path, text: null };
   return {
     state: s.state,
     name,
     path,
     text: await agentText(ctx, s, versionId),
-    boxes: s.marks
-      .filter((m) => m.kind === "redact" && m.shape === "box")
-      .map((m) => ({ page: m.page ?? 1, box: m.box })),
+    boxes: boxesOf(s.marks),
   };
 }
+const boxesOf = (marks: Mark[]): O[] =>
+  marks.filter((m) => m.kind === "redact" && m.shape === "box").map((m) => ({ page: m.page ?? 1, box: m.box }));
 function agentPath(ctx: Ctx, folderId: string): string {
   return folderChain(ctx, folderId)
     .reverse()
@@ -1205,6 +1478,7 @@ async function agentStates(ctx: Ctx, input: unknown): Promise<O> {
 }
 
 export const redactHandlers = {
+  "files.copy": copyWithMarks,
   "files.agent_access.get": accessGet,
   "files.agent_access.set": accessSet,
   "files.marks.list": marksList,

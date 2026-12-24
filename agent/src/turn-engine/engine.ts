@@ -9,10 +9,13 @@ import { invalidateReads } from "../tools/reads-epoch.ts";
 import { plainToolWords } from "../../../lib/plain-words.ts";
 import { nextDepth, route } from "../../../lib/route.ts";
 import { payLine } from "../accounts/paid.ts";
+import { brake } from "./brake.ts";
 import { createMemoryQueue } from "./queue.ts";
 import type { QueueStore } from "./queue.ts";
 import { HEARTBEAT_MS, createMemoryLeases } from "./lease.ts";
-import { createMemoryJournal, planResume, resumeNote, scrubInput, summaryOf } from "./journal.ts";
+import { budgetHoldUntil, busyHoldUntil, holdUntil, isNews } from "./hold.ts";
+import { AI_PAUSED, GOAL_BUDGET, GOAL_BUDGET_BUSY } from "../../../lib/words/failure.ts";
+import { createMemoryJournal, limitNote, MAY_BE_DONE, mayBeDone, planResume, resumeNote, scrubInput, summaryOf, takenOver, untoldKey, untoldNote, untoldOf } from "./journal.ts";
 import type { JournalStore, ResumePlan, Safety } from "./journal.ts";
 import type { LeaseStore } from "./lease.ts";
 import { createMemoryMessages, createMemoryWaits } from "./stores.ts";
@@ -102,6 +105,14 @@ export interface InterruptResult {
 export type ResumeOutcome = { approved: boolean; result?: ToolResult };
 
 export interface EngineOptions {
+  /** Wakes for the same thing over and over (brake.ts): "on" slows and then stops them; otherwise they are only counted (wake.braked). */
+  brake?: "on" | "count";
+  /**
+   * Run synchronous writes as one transaction. A message and the agents lined up for it are saved together: a stop
+   * between the two would leave a message that every later delivery takes for handled, with nobody to answer it.
+   * Omitted where the stores have no transactions (in memory): the writes are made one by one.
+   */
+  atomic?: <T>(fn: () => T) => T;
   /** The one hooks layer (modules/hooks): asked around every turn of every driver (session.start, prompt.submit, helper.start, turn.end, helper.end). A block stops the turn with code hook_blocked. */
   hooks?: HooksPort;
   /**
@@ -162,6 +173,10 @@ export interface EngineOptions {
   onTurnEnd?: (turn: Readonly<TurnRow>, account: ResolvedAccount | null) => Promise<void> | void;
   /** A turn ended without waiting while a question it asked is still open: withdraw it, so no card or task is left behind for nobody. */
   onQuestionsLeft?: (turn: Readonly<TurnRow>, blockIds: readonly string[]) => Promise<void> | void;
+  /** How many times an agent's conversation in a chat has been erased, read at the moment a turn takes its history (so an erase after it is seen by the session's log). */
+  generationOf?: (threadId: string, agentId: string) => number;
+  /** A turn reached its ceiling and is parked as paused (engine/loop.ts CHECKPOINT_CODE): raise the one question to the person whose answer lets it go on. Never fails the turn. */
+  onCheckpoint?: (turn: Readonly<TurnRow>) => Promise<void> | void;
   /** The engine of a turn reported a limit window of the paying account (percent used and reset time). Keep the latest per account; it must never fail the turn. */
   onLimits?: (
     account: ResolvedAccount,
@@ -191,6 +206,8 @@ export interface EngineOptions {
    * that had called tools when its host died is resumed from its journal instead of ending host_lost; without it every such turn ends host_lost, as before.
    */
   toolSafety?: (name: string) => Safety;
+  /** True from the moment the server closes its sessions to stop. A turn whose session ends then without having finished was cut, not answered: it is left for the next start (recover). */
+  stopping?: () => boolean;
   /**
    * What other nodes of the work have said to this turn since it last asked (messages between helpers of one job): read after each tool call and handed to the model at the step boundary, like a person's steering.
    * Each is the sender's name and the words. A failure is no news: the turn goes on.
@@ -257,6 +274,8 @@ const ACCOUNT_FAILURE: ReadonlySet<string> = new Set([
 /** The vendor is busy (owner ruling, 3 Nov 2026): one more try on the same account before the backup takes the turn. Not a limit. */
 const OVERLOADED = "provider.overloaded";
 const MODEL_GONE = "engine.model_unavailable";
+/** The turn ended because the plan is full: by the provider, or because what is left is a paid key that waits for a yes (modules/engine/switch-on-limit.ts). */
+const PLAN_FULL: ReadonlySet<string> = new Set(["provider.rate_limited", "paid_fallback"]);
 /** How many models a turn moves through before it gives up. */
 const MAX_MODEL_SWITCHES = 4;
 const MAX_FALLBACKS = 8;
@@ -274,8 +293,21 @@ interface Running {
   /** a pause was asked for: the turn stops at its next safe point (after the tool call it is on) and keeps its place */ pausing?: string;
   /** the turn runs on an engine that runs its own tools (a command-line engine) */ cli?: boolean;
 }
+/** What stops work only for a while: it stays in the queue and goes on by itself. */
+const WAITED_FOR: ReadonlySet<string> = new Set([...PLAN_FULL, GOAL_BUDGET, GOAL_BUDGET_BUSY, AI_PAUSED]);
+/** Of these, what a person lifts: there is no time to tell, and the chat hears of it once. */
+const LIFTED: ReadonlySet<string> = new Set([GOAL_BUDGET, AI_PAUSED]);
 /** Why a turn ends that nobody pressed: the engine's own doing, said as the system. */
-const SYSTEM_WHY: ReadonlySet<string> = new Set(["lease", "closing", "limit", "update", "left", "moved", "paused"]);
+const SYSTEM_WHY: ReadonlySet<string> = new Set([
+  "lease",
+  "closing",
+  "limit",
+  "update",
+  "left",
+  "moved",
+  "paused",
+  "stuck",
+]);
 /** Agent-to-agent hand-offs that may follow one person's message, and how many times one pair may pass it between them. */
 const MENTION_HOPS = 3;
 const MAX_PAIR_PASSES = 2;
@@ -333,6 +365,9 @@ export function stopNote(why: string, ask: string): string {
           : why === "moved"
             ? "moved the task"
             : "pressed Stop";
+  // the stuck rule stopped it: no person did
+  if (why === "stuck")
+    return `Your previous turn${ask.trim() === "" ? "" : ` ("${ask.trim().length > 200 ? `${ask.trim().slice(0, 200)}...` : ask.trim()}")`} was stopped because you made the same step four times in a row. That turn is closed. Do not repeat that step; if you go on, try something different, or say what is in the way. Answer only the newest message.`;
   const what =
     ask.trim() === "" ? "" : ` ("${ask.trim().length > 200 ? `${ask.trim().slice(0, 200)}...` : ask.trim()}")`;
   return `Your previous turn${what} was stopped: the person ${how}. That turn is closed and anything it started did not finish. Do not redo or continue it unless they ask again. Answer only the newest message.`;
@@ -353,7 +388,12 @@ export interface TurnEngine {
   /** A background wait fired for an agent: queue a wake on the starter's account. */
   /** `routine`: the turn is a routine's (its reply is labelled "on a routine <person> set"); `from`: the person it runs for (default the thread's starter). */
   /** `answers` is the task of a held call this wake continues: the turn it starts carries the cause of the turn that held the call (the same as resume()). */
-  wake(threadId: string, agentId: string, o?: { routine?: boolean; from?: string; answers?: string }): number;
+  /** `about` names the one thing this wake is for (a task's step, a check-in, a run): the same thing again is a repeat, something new is not. */
+  wake(
+    threadId: string,
+    agentId: string,
+    o: { about: string; routine?: boolean; from?: string; answers?: string; ownClock?: boolean },
+  ): number;
   /**
    * Stop button: cancel the running turn. `agentId` limits it to one agent (its running turn, its queued rows, its parked turns).
    * `clearQueue` stops everything in the thread: running, queued and parked (stop all).
@@ -389,8 +429,10 @@ export interface TurnEngine {
     askedBy?: string,
     onlyAgent?: string,
   ): Promise<InterruptResult>;
-  /** A held tool call was answered (approved or denied): queue the wake that continues the parked turn. Null when the task is unknown or already answered. */
+  /** A held tool call was answered (approved or denied): queue the wake that continues the parked turn. Null when the task is unknown or already answered. A turn whose own AI key was held waits on its task the same way: approved runs it again. */
   resume(taskId: string, outcome: ResumeOutcome): number | null;
+  /** Is a turn parked on this Gate task because its own AI key use was held? */
+  parkedOn(taskId: string): boolean;
   /** A question the turn parked on was answered or withdrawn: the wait is over. The answer itself wakes the agent as a message (chat tellAgent), so nothing is queued here. False when no turn waits on it. */
   release(blockId: string): boolean;
   /** Turns parked on a held tool call in this thread. */
@@ -431,8 +473,10 @@ export interface TurnEngine {
    */
   pause(threadId: string, o: { agentId?: string; reason: string }): number;
   /** Go on with turns that were paused: each is started again as a turn of its own, told what it had done. A turn whose journal is gone (kept a day) cannot go on and is ended host_lost. */
-  resumePaused(threadId: string, o?: { agentId?: string }): { resumed: number; lost: number };
+  resumePaused(threadId: string, o?: { agentId?: string; qseq?: number }): { resumed: number; lost: number };
   /** The turns waiting paused in a thread. */
+  /** A person pressed Carry on after the brake stopped a wake: the agent is woken once more and the count starts over. Null when there is nothing to carry on. */
+  carryOn(threadId: string, qseq: number): number | null;
   paused(threadId: string): QueueItem[];
   /**
    * End the turn of an agent on an engine that runs its own tools, as a pause: the session is cancelled and the queue row waits as paused, so raising the limit (resumePaused) starts it again as a turn of its own.
@@ -441,6 +485,8 @@ export interface TurnEngine {
   pauseCli(threadId: string, o: { agentId: string; reason: string }): number;
   /** The agents whose turn runs now on an engine that runs its own tools: such a turn cannot be paused between calls, so a limit holds its next call at the hook (modules/engine/spend-hold.ts). */
   cliRunning(threadId: string, o?: { agentId?: string }): string[];
+  /** Work that waits for an account limit may be tried now (an account was added, a person asks): how many rows. */
+  releaseHeld(threadId: string, who?: { agentId?: string; from?: string }): number;
   /** Run what is queued in a thread that is open here (a retry queued by a capability). */
   kick(threadId: string): void;
   idle(threadId: string): Promise<void>;
@@ -454,12 +500,22 @@ export interface TurnEngine {
   spend(): SpendRow[];
   messages(threadId: string): StoredMessage[];
   queue(threadId: string): QueueItem[];
+  /** A chat message was deleted, purged or edited: the open chat's own copy forgets it (with `body`, reads as the edited words), so no later turn reads the old ones from memory. */
+  forgetMessage(threadId: string, messageId: string, body?: string): void;
+  /** The open chat reads its messages again from the store (a fold moved some into it, or out of it). A chat that is not open is nothing. */
+  reloadMessages(threadId: string): void;
 }
 
 export function createTurnEngine(opts: EngineOptions): TurnEngine {
   const queue = opts.queue ?? createMemoryQueue();
   // the tool calls of each turn as they happen, and the plan of a turn a dead host left that is to be resumed, by queue row (journal.ts)
   const toolLog = opts.journal ?? createMemoryJournal();
+  // the turns that were told of an earlier request a stop ended, and the list that goes when the turn is finished
+  const toldOf = new Map<string, string>();
+  /** A turn ends host_lost: what it did is kept for this agent's next answer in the chat, before the turn is let go. */
+  const keepUntold = (row: QueueItem, lostId: string): void => {
+    for (const e of untoldOf(toolLog.list(lostId), untoldKey(row.threadId, row.agentId))) toolLog.put(e);
+  };
   const resumes = new Map<string, ResumePlan & { turnId: string; paused?: string }>();
   const keySeq = new Map<string, number>();
   const noted = new Map<string, Array<{ from: string; body: string }>>();
@@ -494,6 +550,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       from: string;
       since: number;
       code: string;
+      /** the row of the turn that waits: what was to be read with it goes along when it is tried again */ qseq: number;
+      /** the Gate task a held key use waits on (code engine.key_held): its answer wakes this turn */ taskId?: string;
       /** what the failure said, so a routine folded into the wait ends with the same words */ message?: string;
       /** parked for repeating, not for a lock: a person's own message gets through again after a minute */ repeat: boolean;
     }
@@ -507,7 +565,37 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     "engine.vault_locked",
     "engine.signin_missing",
     "engine.signin_unopenable",
+    // the turn's own AI key is held for a person's approval: it waits for the answer (resume) instead of failing again for every message
+    "engine.key_held",
   ]);
+  /** A parked turn goes on: the message it was answering is queued again (or a wake when it had none). Null when its thread is not open here. */
+  const unpark = (x: {
+    threadId: string;
+    agentId: string;
+    messageId: string | null;
+    from: string;
+    qseq: number;
+  }): number | null => {
+    const st = threads.get(x.threadId);
+    if (!st) return null;
+    const item = together(() => {
+      const again = enqueue(st, {
+        kind: x.messageId ? "message" : "wake",
+        agentId: x.agentId,
+        from: x.from,
+        messageId: x.messageId,
+        priority: 0,
+        routine: false,
+      });
+      queue.relink(x.threadId, x.qseq, again.qseq);
+      return again;
+    });
+    kick(st);
+    return item.qseq;
+  };
+  /** What one wake reads at most; the rest gets the next one. */
+  const MAX_TOGETHER = 50;
+  const MAX_TOGETHER_CHARS = 20_000;
   const PARK_MAX_MS = 10 * 60_000; // a host that cannot see the unlock still tries again on the next message after this
   const enqueuedHr = new Map<string, number>(); // `${thread}:${qseq}` -> hr() at enqueue
   let counter = 0;
@@ -518,8 +606,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     // a turn that ended for good has no more use for its calls; one a dead host left (host_lost) keeps them until its resume has read them
     if (
       (e.type === "turn.completed" ||
-        (e.type === "turn.cancelled" && e.reason !== "paused") ||
-        (e.type === "turn.failed" && e.code !== "host_lost" && e.code !== "host_resumed")) &&
+        (e.type === "turn.cancelled" && e.reason !== "paused" && e.reason !== "closing") ||
+        (e.type === "turn.failed" && e.waits === undefined && e.code !== "host_lost" && e.code !== "host_resumed")) &&
       "turnId" in e
     )
       try {
@@ -528,6 +616,17 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       } catch {
         /* the journal never fails an event */
       }
+    if ((e.type === "turn.completed" || e.type === "turn.cancelled" || e.type === "turn.failed") && toldOf.has(e.turnId)) {
+      const list = toldOf.get(e.turnId)!;
+      toldOf.delete(e.turnId);
+      // an answer that was not finished leaves the list for the next one
+      if (e.type === "turn.completed")
+        try {
+          toolLog.drop(list);
+        } catch (err) {
+          opts.log?.("what an agent was told of a cut request could not be let go, so it is told once more", { turnId: e.turnId, error: err instanceof Error ? err.message : String(err) });
+        }
+    }
     journal.push(e);
     if (journal.length > KEEP_EVENTS) journal.splice(0, journal.length - KEEP_EVENTS);
     for (const l of listeners) l(e);
@@ -543,6 +642,10 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     if (id === null) return null;
     return st.messages.find((m) => m.id === id) ?? messages.get(id);
   };
+
+  /** Taken out of what the agent reads (a rewind). */
+  const isHidden = (st: ThreadState, m: StoredMessage): boolean =>
+    (st.hidden ?? []).some((h) => m.threadSeq > h.afterSeq && m.threadSeq <= h.upToSeq);
 
   function store(st: ThreadState, m: IncomingMessage): StoredMessage {
     const msg = messages.append({
@@ -573,6 +676,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       messageId: string | null;
       priority: number;
       routine: boolean;
+      ownClock?: boolean;
+      about?: string;
     },
   ): QueueItem {
     const mine = st.running.get(row.agentId);
@@ -587,6 +692,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       enqueuedAt: now(),
       routine: row.routine,
       steer,
+      ...(row.ownClock ? { ownClock: true } : {}),
+      ...(row.about ? { about: row.about } : {}),
     });
     enqueuedHr.set(`${item.threadId}:${item.qseq}`, hr());
     emit({
@@ -626,7 +733,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     }
   >();
 
-  function ingest(st: ThreadState, m: IncomingMessage, interrupt: boolean): ReceiveResult {
+  /** `also` is saved in the same step as the message: both are there after a crash, or neither is. */
+  function ingest(st: ThreadState, m: IncomingMessage, interrupt: boolean, also?: () => void): ReceiveResult {
     if (m.people) st.thread.people = [...m.people];
     if (m.hold === true) {
       const kept = store(st, m);
@@ -639,7 +747,51 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       });
       return { responders: [], reason: "no_lead", qseqs: [], messageId: kept.id };
     }
-    return dispatch(st, store(st, m), interrupt, m.replyToPerson, m.job, m.asker, m.poke, m.minutes);
+    return lineUp(st, () => {
+      also?.();
+      return dispatch(st, store(st, m), interrupt, m.replyToPerson, m.job, m.asker, m.poke, m.minutes);
+    });
+  }
+
+  /** Synchronous writes that are all there after a crash, or none of them. */
+  function together<T>(fn: () => T): T {
+    return opts.atomic ? opts.atomic(fn) : fn();
+  }
+
+  /**
+   * Save what `write` lines up in one go, and start the work only when it is saved. When it could not be saved the
+   * chat's own copy forgets the message too, so a later delivery starts afresh.
+   */
+  function lineUp(st: ThreadState, write: () => ReceiveResult): ReceiveResult {
+    const had = st.messages.length;
+    let r: ReceiveResult;
+    try {
+      r = together(write);
+    } catch (e) {
+      if (opts.atomic) st.messages.length = had;
+      throw e;
+    }
+    if (r.qseqs.length > 0) kick(st);
+    return r;
+  }
+
+  /** An account limit stopped this row before, and its time has not come. */
+  const notDue = (r: QueueItem): boolean => r.heldUntil !== undefined && r.heldUntil > now();
+  /** This row goes on from an earlier try that had begun to act, so it runs as a turn of its own and is told what is done. */
+  const goesOn = (r: QueueItem): boolean => r.heldUntil !== undefined && r.touched === true;
+
+  function releaseRows(threadId: string, who: { agentIds?: readonly string[]; from?: string }): number {
+    const rows = queue
+      .list(threadId)
+      .filter(
+        (r) =>
+          r.state === "queued" &&
+          notDue(r) &&
+          (who.agentIds === undefined || who.agentIds.includes(r.agentId)) &&
+          (who.from === undefined || r.from === who.from),
+      );
+    for (const r of rows) queue.hold(threadId, r.qseq, now());
+    return rows.length;
   }
 
   /** The queue rows that are a poke: their turn reads the last 12 messages and no more. */
@@ -762,6 +914,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       routine = responders.length > 0;
     }
     const kind = interrupt ? "interrupt" : "message";
+    // the person writes again: what waits for them at a full account is tried with it, not hours later
+    if (msg.author.kind === "person") releaseRows(st.thread.id, { agentIds: responders, from });
     // an agent that runs outside Vyre gets the message in its own queue, whoever else answers here
     const outside = new Set(st.thread.agents.filter((a) => a.outside === true).map((a) => a.id));
     for (const agentId of responders)
@@ -791,7 +945,6 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           (st.reachAgent === undefined || run.agentId === st.reachAgent)
         )
           void cancelRunning(st, run, "interrupt", presser);
-    if (qseqs.length > 0) kick(st);
     return { responders, reason: r.reason, qseqs, messageId: msg.id, ...(chain && qseqs.length > 0 ? { chain } : {}) };
   }
 
@@ -825,13 +978,35 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
   }
 
   /** Cancel the queued rows that would answer one message. Returns how many. */
+  /** Work that waited for a full account was told as a turn that goes on, so its end is told as that turn's end: everyone who follows it hears it, also after a restart. */
+  function tellHeldEnd(st: ThreadState, row: QueueItem, reason: string, by?: StoppedBy): void {
+    if (row.heldUntil === undefined || row.turnId === undefined) return;
+    emit({
+      type: "turn.cancelled",
+      threadId: st.thread.id,
+      turnId: row.turnId,
+      agentId: row.agentId,
+      reason,
+      ...(by ? { stoppedBy: by } : {}),
+      asker: row.from.startsWith("usr_") ? row.from : st.thread.starter,
+      qseq: row.qseq,
+    });
+  }
+
   function dropRows(threadId: string, messageId: string): number {
     let n = 0;
-    for (const row of queue.list(threadId)) {
-      if (row.state === "queued" && row.messageId === messageId) {
-        queue.setState(threadId, row.qseq, "cancelled");
-        n++;
-      }
+    const all = queue.list(threadId);
+    for (const row of all) {
+      if (row.messageId !== messageId) continue;
+      // a message that would be read in the turn of another row that still waits is dropped too
+      const read = row.state === "consumed" && all.some((r) => r.qseq === row.into && r.state === "queued");
+      if (row.state !== "queued" && !read) continue;
+      queue.setState(threadId, row.qseq, "cancelled");
+      if (row.state === "queued") tellHeldEnd(need(threadId), row, "stop");
+      n++;
+      // what was to be read with this one waits by itself again: only this message was taken back
+      for (const r of all)
+        if (r.into === row.qseq && r.state === "consumed") queue.setState(threadId, r.qseq, "queued");
     }
     return n;
   }
@@ -914,6 +1089,20 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     }
   }
 
+  /**
+   * The chat is still ours. When another server had it meanwhile, everything that runs here lost it for good, also when that server has given it back since: it did this work, and what is still
+   * written here would be a second answer.
+   */
+  function stillOurs(st: ThreadState): boolean {
+    if (leases.renew(st.thread.id, opts.holder, now())) return true;
+    for (const s of st.starting.values()) s.stop = "lease";
+    for (const run of st.running.values()) {
+      run.lostLease = true;
+      void cancelRunning(st, run, "lease");
+    }
+    return false;
+  }
+
   function kick(st: ThreadState): void {
     if (st.active) {
       st.nudge?.(); // the worker is waiting for turns to end: a message for an agent that is free starts now
@@ -944,10 +1133,11 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     const elsewhere = new Set<number>(); // rows another computer runs: they stay queued for it, and the rest of the chat goes on
     for (;;) {
       // another holder runs this thread: nothing new starts here, and the turns that still run end on their own (each finds the lease gone and ends as lost)
+      if (st.inflight.size > 0) stillOurs(st);
       const held = leases.acquire(id, opts.holder, now()) !== null;
       // start everything that can start now
       while (held && st.active) {
-        const next = queue.peek(id, (r) => !busy(st, r.agentId) && !elsewhere.has(r.qseq));
+        const next = queue.peek(id, (r) => !busy(st, r.agentId) && !elsewhere.has(r.qseq) && !notDue(r));
         if (!next) break;
         const where = opts.place ? opts.place(st.thread, next) : mine;
         if (where !== mine) {
@@ -981,7 +1171,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
             });
           continue;
         }
-        const item = queue.dequeue(id, (r) => !busy(st, r.agentId) && !elsewhere.has(r.qseq));
+        const item = takeWaiting(st, next);
         if (!item) break;
         launch(st, item);
       }
@@ -1002,6 +1192,70 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         return;
       }
     }
+  }
+
+  /**
+   * The waiting messages one wake of an agent reads: the oldest one and those right behind it that could have been the same turn. Same person, same access, same payer, so nobody's words run with
+   * someone else's rights; a poke, an interrupt, a wake or a turn that goes on from its journal stays alone. The first that does not fit ends the list, so the order holds.
+   */
+  function waitingWith(st: ThreadState, next: QueueItem): QueueItem[] {
+    const id = st.thread.id;
+    const messageOf = (r: QueueItem): StoredMessage | null =>
+      r.kind !== "message" || pokeRows.has(`${id}:${r.qseq}`) || resumes.has(rowKey(id, r.qseq)) || goesOn(r)
+        ? null
+        : findMessage(st, r.messageId);
+    const group = [next];
+    let last = messageOf(next);
+    if (!last) return group;
+    const payer = payerOf(st, next);
+    let chars = last.body.length;
+    const behind = queue
+      .list(id)
+      .filter((r) => r.state === "queued" && r.agentId === next.agentId && r.qseq > next.qseq && !notDue(r))
+      .sort((a, b) => a.qseq - b.qseq);
+    for (const r of behind) {
+      const m = messageOf(r);
+      if (!m || group.length >= MAX_TOGETHER || chars + m.body.length > MAX_TOGETHER_CHARS) break;
+      const p = payerOf(st, r);
+      const same =
+        r.from === next.from &&
+        r.routine === next.routine &&
+        r.priority === next.priority &&
+        m.author.kind === last.author.kind &&
+        p.asker === payer.asker &&
+        p.reason === payer.reason &&
+        p.personless === payer.personless &&
+        // the answer counts its hops from the newest message, so an older one may not have come further
+        m.depth >= last.depth &&
+        (!opts.place || opts.place(st.thread, r) === mine);
+      if (!same) break;
+      group.push(r);
+      chars += m.body.length;
+      last = m;
+    }
+    return group;
+  }
+
+  /** Take `next` and what is read with it off the queue as one running row: the newest message carries the turn. One step, so a server that stops here leaves them all waiting or all taken. */
+  function takeWaiting(st: ThreadState, next: QueueItem): QueueItem | null {
+    const id = st.thread.id;
+    const group = waitingWith(st, next);
+    const carrier = group[group.length - 1]!;
+    const older = group.slice(0, -1);
+    const item = together(() => {
+      if (older.length > 0)
+        queue.fold(
+          id,
+          carrier.qseq,
+          older.map((r) => r.qseq),
+        );
+      return queue.dequeue(id, (r) => r.qseq === carrier.qseq);
+    });
+    for (const r of older) {
+      enqueuedHr.delete(`${id}:${r.qseq}`);
+      emit({ type: "queue.consumed", threadId: id, qseq: r.qseq, messageId: r.messageId });
+    }
+    return item;
   }
 
   /** Start one turn and do not wait for it: when it ends the scheduler is woken (it may be the agent's next queued turn that can start now). */
@@ -1087,9 +1341,11 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         });
     }
     for (const row of queue.steerable(st.thread.id, run.agentId)) {
+      if (notDue(row) || goesOn(row)) continue;
       const msg = findMessage(st, row.messageId);
       if (!msg) continue;
-      queue.setState(st.thread.id, row.qseq, "consumed");
+      // tied to this turn: it is as far as the turn is, and a turn that has to run again reads it again
+      queue.fold(st.thread.id, run.qseq, [row.qseq]);
       emit({ type: "queue.consumed", threadId: st.thread.id, qseq: row.qseq, messageId: row.messageId });
       run.session.inject(msg);
       turn.injected += 1;
@@ -1182,14 +1438,16 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
             ...(e.callKey === undefined ? {} : { callKey: e.callKey }),
           },
         );
-        replayed.push({ entry: e, ok: r.ok, summary: summaryOf(r.content) });
+        replayed.push({ entry: e, ok: r.ok, summary: mayBeDone(r.content) ? MAY_BE_DONE : summaryOf(r.content) });
       }
       resumeText = resumeNote(resumePlan.done, replayed, resumePlan.paused);
-      try {
-        toolLog.drop(resumePlan.turnId);
-      } catch {
-        /* nothing to keep */
-      }
+    }
+    // whatever ended the try before (a server that stopped, a full account), this one takes over the list of what was done, with what the calls asked again just now answered: the try after it needs the whole list too
+    const before = resumePlan ? resumePlan.turnId : goesOn(item) ? opts.lostTurn?.(item) : undefined;
+    const did = before === undefined ? [] : toolLog.list(before);
+    if (!resumePlan && goesOn(item)) {
+      if (before !== undefined) invalidateReads(before);
+      resumeText = limitNote(did);
     }
     // the wake continues a parked turn: that turn is over now, with the usage it had at the hold (the wake is its own row with its own)
     if (wait) {
@@ -1272,10 +1530,22 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       if (s0?.stop !== undefined) {
         run.cancelled = true;
         run.why = s0.stop;
+        run.lostLease = s0.stop === "lease";
         if (s0.by) run.by = s0.by;
       }
     }
     leases.setTurn(st.thread.id, opts.holder, turn.id);
+    // this try takes over the list of what was done before it is on record itself, and only then lets the old list go: a server that stops in between finds it under one of the two
+    // numbered anew: an engine that counts its calls from one in every try would else write its first call over the first one done
+    did.forEach((e, i) => toolLog.put({ ...takenOver(e), turnId: turn.id, callId: `before:${String(i).padStart(5, "0")}` }));
+    // why the try before this one waited (unknown after a restart), read before the row takes this turn's id; a short wait for its turn at a budget is passed over, nobody was told of it
+    const heldFor =
+      item.heldUntil === undefined
+        ? undefined
+        : turnRows.findLast(
+            (t) => t !== turn && t.threadId === st.thread.id && t.qseq === item.qseq && t.error?.code !== GOAL_BUDGET_BUSY,
+          )?.error?.code;
+    queue.began(st.thread.id, item.qseq, turn.id);
     emit({
       type: "turn.started",
       threadId: st.thread.id,
@@ -1284,6 +1554,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       qseq: item.qseq,
       asker,
     });
+    if (before !== undefined && did.length > 0) toolLog.drop(before);
     // The same beat watches for a session that went quiet: no event for idleMs and no tool running ends the turn as turn_timeout.
     let lastSeen = hr();
     let inTool = false;
@@ -1296,21 +1567,34 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       // a store that is gone (the host shut down under a running turn) ends the beat quietly: a throw out of a timer would take the whole process with it
       let held: boolean;
       try {
-        held = leases.renew(st.thread.id, opts.holder, now());
+        held = stillOurs(st);
       } catch {
         stopBeat();
         return;
       }
-      if (!held) {
-        run.lostLease = true;
-        void cancelRunning(st, run, "lease");
-      } else if (!inTool && hr() - lastSeen > idleMs)
+      if (held && !inTool && hr() - lastSeen > idleMs)
         hush(Object.assign(new Error("the session went quiet"), { code: "turn_timeout" }));
     }, HEARTBEAT_MS);
 
-    const trigger = findMessage(st, item.messageId);
+    const started = findMessage(st, item.messageId);
+    let trigger = started;
+    let waiting = queue
+      .list(st.thread.id)
+      .filter((r) => r.into === item.qseq && r.state === "consumed")
+      .map((r) => findMessage(st, r.messageId))
+      .filter((m) => m !== null)
+      .filter((m) => m.body.trim() !== "" && !isHidden(st, m))
+      .sort((a, b) => a.threadSeq - b.threadSeq);
+    // what was said while the turn ran before a restart came after the message that started it: it is read in that order
+    if (trigger && waiting.some((m) => m.threadSeq > trigger!.threadSeq)) {
+      const all = [...waiting, trigger].sort((a, b) => a.threadSeq - b.threadSeq);
+      trigger = all[all.length - 1]!;
+      waiting = all.slice(0, -1);
+    }
     let paying: ResolvedAccount | null | undefined = account;
     let hooksAsked = false;
+    /** The turn came to an end of its own (the driver said done, or the engine ended it), not only its stream. */
+    let finished = false;
     let parked: { callId: string; name: string; held: HeldCall } | null = null;
     /** The task of a wait written before the session closed (putWait), or null. */
     let earlyWait: string | null = null;
@@ -1395,11 +1679,18 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           const ran = (session as { model?: unknown }).model;
           if (typeof ran === "string") turn.model = ran;
           else if (paying?.modelFallback) turn.model = paying.modelFallback.to ?? null;
+          else if (paying?.useModel) turn.model = paying.useModel;
         }
         // a Stop that came while the session was opening: the session is let go and nothing is sent (review F1)
         if (run.cancelled) {
           await session.cancel();
           stoppedEarly();
+        }
+        // the license, for every turn and for a parked turn that resumes (the hooks below are skipped on a resume): no turn runs on a Space with no
+        // active license, whoever woke it. The person reads the notice itself, under its own failure code.
+        if (opts.hooks?.licenseRefusal) {
+          const no = await opts.hooks.licenseRefusal();
+          if (no) throw Object.assign(new Error(no.reason), { code: no.code });
         }
         // the hooks layer, for every driver alike: once per turn, however many accounts it tries
         const hookNotes: string[] = [];
@@ -1424,7 +1715,9 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           stop(await ask({ ...base, event: "session.start" }));
           if (st.thread.kind === "helper")
             stop(await ask({ ...base, event: "helper.start", ...(agent.name ? { title: agent.name } : {}) }));
-          stop(await ask({ ...base, event: "prompt.submit", prompt: trigger?.body ?? "" }));
+          // every message this turn reads passes the hook, not only the newest
+          for (const m of [...waiting, trigger])
+            stop(await ask({ ...base, event: "prompt.submit", prompt: m?.body ?? "" }));
         }
         if (opts.onTurnStart && !wait && CLI_DRIVERS.has(paying?.driver ?? ""))
           await opts
@@ -1439,19 +1732,23 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
             .catch(() => undefined);
         let switchTo: ResolvedAccount | null = null;
         const stoppedTurn = stoppedBefore(st, item);
-        const upTo = st.messages.filter(
-          (m) =>
-            m.threadSeq <= seen && !(st.hidden ?? []).some((h) => m.threadSeq > h.afterSeq && m.threadSeq <= h.upToSeq),
-        );
+        const untold = toolLog.list(untoldKey(st.thread.id, item.agentId));
+        // a routine's own run hears of it too, and leaves it for the answer to a person
+        if (untold.length > 0 && item.routine !== true) toldOf.set(turn.id, untoldKey(st.thread.id, item.agentId));
+        const generation = opts.generationOf?.(st.thread.id, item.agentId);
+        const upTo = st.messages.filter((m) => m.threadSeq <= seen && !isHidden(st, m));
         const recent = upTo.slice(-(pokeRows.has(`${st.thread.id}:${item.qseq}`) ? POKE_WINDOW : historyWindow));
         const input = {
           threadId: st.thread.id,
           turnId: turn.id,
+          qseq: item.qseq,
           agent,
           trigger,
+          ...(waiting.length > 0 ? { waiting } : {}),
           asker,
           history: stoppedTurn ? closedHistory(recent, item.agentId, stoppedTurn.askId) : recent,
           ...(item.kind === "wake" ? { wake: true } : {}),
+          ...(generation !== undefined ? { generation } : {}),
           listeners: st.thread.agents
             .filter((a) => a.mode === "listen" && a.id !== agent.id)
             .map((a) => (a.role === undefined ? { id: a.id } : { id: a.id, role: a.role })),
@@ -1463,6 +1760,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
             const notes = [
               ...(stopped ? [stopNote(stopped.why, stopped.ask)] : []),
               ...(inRound ? [ROUND_NOTE] : []),
+              ...(untold.length > 0 ? [untoldNote(untold)] : []),
               ...(resumeText ? [resumeText] : []),
               ...hookNotes,
             ];
@@ -1628,6 +1926,13 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
               break;
             }
             case "block":
+              // a note for the turn's Details only (engine/loop.ts): kept on the turn, never posted in the chat
+              // a notice the person is shown on the turn (engine/loop.ts "notice": the pictures that could not go to the model): kept with the turn's notes, and shown as a block of its own
+              if (ev.kind === "turn_note" || ev.kind === "notice") {
+                const text = (ev.payload as { text?: unknown } | undefined)?.text;
+                if (typeof text === "string" && text !== "") info.notes = [...(info.notes ?? []), text];
+                if (ev.kind === "turn_note") break;
+              }
               // an engine that runs its own tools reports them as blocks: the same line is crossed
               noteBlock(info, ev.kind, ev.payload, now());
               queue.touch(st.thread.id, item.qseq);
@@ -1704,6 +2009,26 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
               break;
             case "error": {
               lastCode = ev.code;
+              // the stuck rule ended the turn (engine/loop.ts): it is stopped by the system, recorded as stuck, neither finished nor failed, and the person can write again
+              if (ev.code === "engine.stuck") {
+                flush("text");
+                await cancelRunning(st, run, "stuck");
+                ended = true;
+                break;
+              }
+              // the turn reached its ceiling (engine/loop.ts CHECKPOINT_CODE): parked as a paused turn, session and place kept, for a person to continue (engine.resume_paused)
+              if (ev.code === "engine.checkpoint") {
+                flush("text");
+                try {
+                  await opts.onCheckpoint?.(turn);
+                } catch {
+                  // standard-ok: best effort by design: what failed is already handled, the comment says how
+                  /* the ask is a convenience: the turn is parked either way, and its tile has Continue */
+                }
+                await cancelRunning(st, run, "paused");
+                ended = true;
+                break;
+              }
               // An overloaded vendor before the turn said anything: the same account once more, then the backup below.
               if (ev.code === OVERLOADED && paying && reply === "" && blockIdx === 0 && !busyTried.has(paying.ref)) {
                 busyTried.add(paying.ref);
@@ -1767,6 +2092,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
                   if (typeof code === "string") {
                     flush("text");
                     turn.error = { code, message: e instanceof Error ? e.message : code };
+                    if (ev.resetsAt !== undefined) failResetsAt = ev.resetsAt;
                     ended = true;
                     break;
                   }
@@ -1779,7 +2105,11 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
                 }
               }
               flush("text");
-              turn.error = { code: ev.code, message: ev.message };
+              turn.error = {
+                code: ev.code,
+                message: ev.message,
+                ...(ev.taskId !== undefined ? { taskId: ev.taskId } : {}),
+              };
               if (ev.resetsAt !== undefined) failResetsAt = ev.resetsAt;
               ended = true;
               break;
@@ -1787,6 +2117,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           }
           if (ended) break;
         }
+        finished = ended;
         if (switchTo) {
           try {
             await session.close();
@@ -1826,7 +2157,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       clearTurnCause(st.thread.id, item.agentId);
     }
 
-    const mineStill = leases.renew(st.thread.id, opts.holder, now());
+    const mineStill = !run.lostLease && leases.renew(st.thread.id, opts.holder, now());
     // the lease names a turn that still runs, none when the last one ends
     st.running.delete(item.agentId);
     {
@@ -1867,6 +2198,27 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       });
       return;
     }
+    // The server is stopping and closed the session under the turn. Its stream just ends, or ends in an error the closing caused; neither is an answer, and what was said so far is not the whole of it.
+    if (opts.stopping?.() === true && !run.cancelled && (!finished || turn.error)) {
+      turn.endedAt = now();
+      turn.state = "cancelled";
+      settleInfo(info, paying ?? null, usages, priced);
+      st.active = false; // nothing new starts here
+      // It had begun to act: its row stays running, exactly as after a power failure, and the next start looks in the journal whether it can go on (recover).
+      if (queue.list(st.thread.id).find((r) => r.qseq === item.qseq)?.touched === true) return;
+      together(() => {
+        queue.setState(st.thread.id, item.qseq, "queued");
+        if (wait) waits.put(wait); // the answer this wake carries was not used: the next try carries it
+      });
+      emit({
+        type: "turn.cancelled",
+        threadId: st.thread.id,
+        turnId: turn.id,
+        agentId: turn.agentId,
+        reason: "closing",
+      });
+      return;
+    }
     if (asked.length > 0) {
       try {
         await opts.onQuestionsLeft?.(turn, asked);
@@ -1893,12 +2245,49 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       st.active = false;
       return;
     }
-    queue.setState(
-      st.thread.id,
-      item.qseq,
-      turn.state === "cancelled" ? (run.why === "paused" ? "paused" : "cancelled") : "done",
-    );
+    let toldBefore = false;
+    // Completed work is marked done together with its answer, further down. Marked here, a server killed in between would call it done and have no answer to show.
+    const markDone = (): void => queue.setState(st.thread.id, item.qseq, "done");
+    // the account is full, also when the only other one costs money and nobody has said yes, or a goal's budget is used up: the work stays in the queue and goes on by itself. One that had begun to act goes on only when what it did was written down.
+    if (turn.state === "failed" && WAITED_FOR.has(turn.error?.code ?? "") && item.ownClock !== true) {
+      const acted = queue.list(st.thread.id).find((r) => r.qseq === item.qseq)?.touched === true;
+      if (!acted || opts.toolSafety) 
+        turn.waits =
+          turn.error?.code === GOAL_BUDGET_BUSY
+            ? busyHoldUntil(turn.endedAt, item.enqueuedAt)
+            : LIFTED.has(turn.error?.code ?? "")
+              ? budgetHoldUntil(turn.endedAt, item.enqueuedAt, heldFor !== turn.error?.code)
+              : holdUntil(turn.endedAt, item.enqueuedAt, failResetsAt);
+    }
+    // failed only for something that lifts by itself or by a person (a full plan, a budget, paused AI), having done nothing: neither a loop to the brake nor the agent failing
+    const onlyWaited = (): boolean =>
+      turn.state === "failed" && WAITED_FOR.has(turn.error?.code ?? "") && queue.list(st.thread.id).find((r) => r.qseq === item.qseq)?.touched !== true;
+    if (turn.state === "cancelled")
+      queue.setState(st.thread.id, item.qseq, run.why === "paused" ? "paused" : "cancelled");
+    else if (turn.waits !== undefined) {
+      const until = turn.waits;
+      const busy = turn.error?.code === GOAL_BUDGET_BUSY;
+      const sameReason = heldFor === undefined || heldFor === turn.error?.code;
+      // a budget has no time to tell, so a later look at it is never news; nor is a wait of seconds for a turn at it
+      toldBefore =
+        busy ||
+        (sameReason &&
+          (LIFTED.has(turn.error?.code ?? "")
+            ? item.toldUntil !== undefined
+            : !isNews(item.toldUntil, turn.endedAt, until)));
+      together(() => {
+        queue.hold(st.thread.id, item.qseq, until, !toldBefore);
+        if (wait) waits.put(wait); // the answer this wake carries was not used: the next try carries it
+      });
+    } else if (turn.state === "failed") queue.setState(st.thread.id, item.qseq, "done", onlyWaited() ? "waited" : undefined);
     recordSpend(turn);
+    // Work that waits can be stopped while this try is still being closed below. The Stop has told everyone then, so this try ends as stopped and does not say that it waits.
+    const stoppedNow = (): boolean => {
+      if (turn.waits === undefined) return false;
+      if (queue.list(st.thread.id).find((r) => r.qseq === item.qseq)?.state !== "cancelled") return false;
+      turn.state = "cancelled";
+      return true;
+    };
     if (opts.hooks && hooksAsked) {
       const base = {
         agentId: item.agentId,
@@ -1917,14 +2306,20 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         /* a hook never fails the turn */
       }
     }
+    stoppedNow();
     try {
       await opts.onTurnEnd?.(turn, paying ?? null);
     } catch {
       /* metering must never fail the turn */
     }
+    if (stoppedNow()) return;
     if (turn.state === "completed") {
       failStreak.delete(`${st.thread.id}|${item.agentId}`);
-      emit({ type: "turn.completed", threadId: st.thread.id, turnId: turn.id, agentId: turn.agentId });
+      const says = reply !== "" || mentions.length > 0;
+      together(() => {
+        if (!says) markDone(); // no words: what it has to show (cards) is saved by who hears this event
+        emit({ type: "turn.completed", threadId: st.thread.id, turnId: turn.id, agentId: turn.agentId });
+      });
     } else if (turn.state === "cancelled")
       emit({
         type: "turn.cancelled",
@@ -1944,9 +2339,11 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       const pk = `${st.thread.id}|${item.agentId}`;
       const streak = failStreak.get(pk);
       // no model set for the chat is not the agent failing: the person picks one, and nothing is held back meanwhile (the chat says how on every turn)
-      const n =
-        code === "engine.no_model" || code === "engine.policy_model" ? 0 : streak?.code === code ? streak.n + 1 : 1;
-      if (code !== "engine.no_model" && code !== "engine.policy_model") failStreak.set(pk, { code, n });
+      // nor is work that waits for a full account: it is not tried for every message, and nothing folds into it
+      // the same for a missing license: counted, the third refusal would hold the chat, and the retry that a new code starts would be folded away unanswered
+      const counts = code !== "engine.no_model" && code !== "engine.policy_model" && code !== "engine.license" && code !== "engine.no_license" && code !== "no_account" && code !== "engine.no_account" && code !== "engine.spend_limit" && turn.waits === undefined && !onlyWaited();
+      const n = !counts ? 0 : streak?.code === code ? streak.n + 1 : 1;
+      if (counts) failStreak.set(pk, { code, n });
       if (PARK_CODES.has(code) || n >= STREAK_PARK)
         lockedPark.set(pk, {
           threadId: st.thread.id,
@@ -1956,6 +2353,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           from: item.from,
           since: now(),
           code,
+          qseq: item.qseq,
+          ...(turn.error?.taskId !== undefined ? { taskId: turn.error.taskId } : {}),
           ...(turn.error?.message ? { message: turn.error.message.slice(0, 300) } : {}),
           repeat: !PARK_CODES.has(code),
         });
@@ -1967,9 +2366,11 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         code: turn.error?.code ?? "engine_error",
         ...(paying ? { account: { ref: paying.ref, driver: paying.driver } } : {}),
         ...(turn.error?.message ? { message: turn.error.message.slice(0, 300) } : {}),
-        ...(failResetsAt !== undefined && turn.error?.code === "provider.rate_limited"
+        ...(failResetsAt !== undefined && PLAN_FULL.has(turn.error?.code ?? "")
           ? { resetsAt: failResetsAt }
           : {}),
+        ...(turn.waits === undefined ? {} : { waits: turn.waits }),
+        ...(toldBefore ? { quiet: true } : {}),
       });
     }
     // The agent's answer is a message like any other: it can @mention the next agent, which counts a hop.
@@ -1999,11 +2400,12 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           threadId: st.thread.id,
           author: { kind: "agent", id: turn.agentId },
           mentions: said,
-          depth: trigger ? nextDepth(trigger) : 0,
+          depth: started ? nextDepth(started) : 0,
           body,
           ...(turn.asker !== "" ? { asker: turn.asker } : {}),
         },
         false,
+        markDone,
       );
     }
   }
@@ -2058,12 +2460,16 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           message: "That could not be started just now: nothing was done. Try it again.",
         },
       };
+    // An error that comes while the server stops says nothing about the step: what it needed was closed under it, and its work may be saved. It stays on record as started, so the next start asks it again under
+    // the same key, or leaves it to a person (planResume).
+    const cut = (): boolean => opts.stopping?.() === true;
     try {
       const r = await fn(call, ctx);
-      entry(r.held ? "held" : r.ok ? "done" : "failed", {
-        summary: summaryOf(scrubInput(r.content).value),
-        endedAt: now(),
-      });
+      if (r.held || r.ok || !cut())
+        entry(r.held ? "held" : r.ok ? "done" : "failed", {
+          summary: mayBeDone(r.content) ? MAY_BE_DONE : summaryOf(scrubInput(r.content).value),
+          endedAt: now(),
+        });
       if (opts.takeNotes && !r.held) {
         try {
           const got = await opts.takeNotes({ threadId: ctx.threadId, turnId: ctx.turnId, agentId: ctx.agentId });
@@ -2074,7 +2480,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       }
       return r;
     } catch (e) {
-      entry("failed", { summary: "the tool failed", endedAt: now() });
+      if (!cut()) entry("failed", { summary: "the tool failed", endedAt: now() });
       return {
         ok: false,
         content: { code: "tool_error", message: e instanceof Error ? e.message : "the tool failed" },
@@ -2106,20 +2512,31 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       heldArgs.delete(messageId);
       const st = need(threadId);
       const msg = findMessage(st, messageId);
-      return msg ? dispatch(st, msg, false, a.replyToPerson, a.job, a.asker, a.poke, a.minutes) : null;
+      return msg
+        ? lineUp(st, () => dispatch(st, msg, false, a.replyToPerson, a.job, a.asker, a.poke, a.minutes))
+        : null;
     },
     wake(threadId, agentId, o) {
       const st = need(threadId);
+      const held = brake(queue.list(threadId), agentId, o.about, now());
       const item = enqueue(st, {
         kind: "wake",
+        about: o.about,
         agentId,
-        from: o?.from ?? st.thread.starter,
+        from: o.from ?? st.thread.starter,
         messageId: null,
         priority: 0,
-        routine: o?.routine === true,
+        routine: o.routine === true,
+        ...(o.ownClock ? { ownClock: true } : {}),
       });
+      if (held.run !== "now") {
+        const on = opts.brake === "on";
+        if (on && held.run === "stop") queue.setState(threadId, item.qseq, "cancelled", "brake");
+        else if (on && held.run === "after") queue.hold(threadId, item.qseq, now() + held.ms);
+        emit({ type: "wake.braked", threadId, agentId, qseq: item.qseq, about: o.about, from: item.from, ...held, applied: on });
+      }
       sweepPendingCause(threadId);
-      if (o?.answers) pendingCause.set(`${threadId}|${item.qseq}`, waits.get(o.answers)?.cause ?? "resume");
+      if (o.answers) pendingCause.set(`${threadId}|${item.qseq}`, waits.get(o.answers)?.cause ?? "resume");
       kick(st);
       return item.qseq;
     },
@@ -2159,6 +2576,20 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           : only !== undefined
             ? queue.cancelQueued(threadId, only)
             : [];
+      // work that waits for a full account looks stopped or running to the person, never queued: every Stop ends it, and the next turn is told so
+      const seen = new Set<number>();
+      for (const r of [...dropped, ...queue.list(threadId)]) {
+        if (seen.has(r.qseq)) continue;
+        seen.add(r.qseq);
+        if (r.heldUntil === undefined || (only !== undefined && r.agentId !== only) || !mineOnly(r.from)) continue;
+        const already = dropped.some((d) => d.qseq === r.qseq);
+        if (r.state !== "queued" && !already) continue;
+        queue.setState(threadId, r.qseq, "cancelled", o?.reason ?? "stop");
+        const w = waits.forWake(threadId, r.qseq);
+        if (w) waits.remove(w.taskId);
+        tellHeldEnd(st, r, o?.reason ?? "stop", o?.by);
+        if (!already) dropped.push({ ...r, state: "cancelled" });
+      }
       const stopped = hit.map((r) => ({ turnId: r.turnId, agentId: r.agentId }));
       const released: StopResult["released"] = [];
       if (everything || only !== undefined) {
@@ -2199,6 +2630,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       const row = queue.list(threadId).find((r) => r.qseq === qseq);
       if (row?.state === "queued") {
         queue.setState(threadId, qseq, "cancelled");
+        tellHeldEnd(st, row, reason, by);
         return "queued";
       }
       return null;
@@ -2223,7 +2655,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       if (onlyAgent !== undefined) st.reachAgent = onlyAgent;
       let r: ReceiveResult;
       try {
-        r = dispatch(st, msg, true);
+        r = lineUp(st, () => dispatch(st, msg, true));
       } finally {
         delete st.reach;
         delete st.reachAgent;
@@ -2236,6 +2668,12 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       };
     },
     resume(taskId, outcome) {
+      // a turn whose own AI key was held for approval is parked as a failure, not on a tool call: an approval runs it again (the message it was answering), a refusal leaves it as it failed
+      const keyHeld = [...lockedPark].find(([, x]) => x.taskId === taskId && x.code === "engine.key_held");
+      if (keyHeld && !waits.get(taskId)) {
+        lockedPark.delete(keyHeld[0]);
+        return outcome.approved ? unpark(keyHeld[1]) : null;
+      }
       const w = waits.get(taskId);
       if (!w || w.resolution) return null;
       const st = threads.get(w.threadId);
@@ -2340,6 +2778,11 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       // This assumes one live process per boot id; two processes on one Space are told apart by their boot ids, never by the family.
       const held = leases.get(threadId, now());
       if (!held) unmoved.delete(threadId); // expired, released or never held: nothing to remember
+      // this server runs it itself and its hold ran out in a sleep: that work goes on. If another server had the chat, it did the work, and what runs here stops.
+      if (!held && st.inflight.size > 0) {
+        stillOurs(st);
+        return false;
+      }
       if (held) {
         const earlierBoot =
           opts.family !== undefined &&
@@ -2375,22 +2818,12 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         });
       }
       const dead = queue.running(threadId);
-      // A turn that posted its reply and died before the row was closed is finished: running it again would answer the same message twice.
-      const seen = messages.recent(threadId, historyWindow);
-      const answered = (row: QueueItem): boolean => {
-        const trigger = row.kind === "message" && row.messageId ? seen.find((m) => m.id === row.messageId) : undefined;
-        return (
-          trigger !== undefined &&
-          seen.some((m) => m.threadSeq > trigger.threadSeq && m.author.kind === "agent" && m.author.id === row.agentId)
-        );
-      };
+      // An answer and the end of its row are saved in one step, so a row that still runs has no answer. A later message of the agent is not one: it may be its answer to the message before, or a word
+      // on the way.
       for (const row of dead) {
-        if (answered(row)) {
-          queue.setState(threadId, row.qseq, "done");
-          continue;
-        }
-        // Nothing left the model yet: the turn is safe to run again and a person need not hear about it. A wake carries an answer that was used up when it started, so it cannot run again by itself.
-        if (row.touched !== true && row.kind !== "wake") {
+        // Nothing left the model yet: the turn is safe to run again and a person need not hear about it. A wake may carry an answer that was used up when it started, so it cannot run again by itself; a
+        // routine's wake never carries one, and its instruction is kept until its row is over (modules/engine/held-notes.ts).
+        if (row.touched !== true && (row.kind !== "wake" || row.routine === true)) {
           queue.setState(threadId, row.qseq, "queued");
           continue;
         }
@@ -2401,7 +2834,10 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         if (plan?.resumable) {
           resumes.set(rowKey(threadId, row.qseq), { ...plan, turnId: lostId });
           queue.setState(threadId, row.qseq, "queued");
-        } else queue.setState(threadId, row.qseq, "done");
+        } else {
+          keepUntold(row, lostId);
+          queue.setState(threadId, row.qseq, "done");
+        }
         emit({
           type: "turn.failed",
           threadId,
@@ -2432,6 +2868,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       let lost = 0;
       for (const row of queue.list(threadId).filter((r) => r.state === "paused")) {
         if (o?.agentId !== undefined && row.agentId !== o.agentId) continue;
+        if (o?.qseq !== undefined && row.qseq !== o.qseq) continue;
         const turnId = opts.lostTurn?.(row) ?? `lost:${threadId}:${row.qseq}`;
         const plan = opts.toolSafety ? planResume(toolLog.list(turnId)) : undefined;
         if (plan?.resumable || (opts.toolSafety && toolLog.list(turnId).length === 0 && row.touched !== true)) {
@@ -2443,6 +2880,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           queue.setState(threadId, row.qseq, "queued");
           resumed += 1;
         } else {
+          keepUntold(row, turnId);
           queue.setState(threadId, row.qseq, "done");
           lost += 1;
           emit({
@@ -2460,6 +2898,19 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       return { resumed, lost };
     },
     paused: (threadId) => queue.list(threadId).filter((r) => r.state === "paused"),
+    carryOn(threadId, qseq) {
+      const st = need(threadId);
+      const rows = queue.list(threadId);
+      const stopped = rows.find((r) => r.qseq === qseq);
+      if (stopped?.stopReason !== "brake" || !stopped.about) return null;
+      const alike = rows.filter((r) => r.agentId === stopped.agentId && r.about === stopped.about && r.qseq >= qseq);
+      if (alike.some((r) => r.stopReason === "carried")) return null;
+      const last = alike.at(-1)!;
+      queue.setState(threadId, last.qseq, last.state, "carried");
+      const item = enqueue(st, { kind: "wake", about: stopped.about, agentId: stopped.agentId, from: stopped.from, messageId: null, priority: 0, routine: stopped.routine, ...(stopped.ownClock ? { ownClock: true } : {}) });
+      kick(st);
+      return item.qseq;
+    },
     pauseCli(threadId, o) {
       const st = need(threadId);
       let n = 0;
@@ -2475,6 +2926,15 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       [...need(threadId).running.values()]
         .filter((r) => r.cli === true && !r.cancelled && (o?.agentId === undefined || r.agentId === o.agentId))
         .map((r) => r.agentId),
+    releaseHeld(threadId, who) {
+      const st = need(threadId);
+      const n = releaseRows(threadId, {
+        ...(who?.agentId === undefined ? {} : { agentIds: [who.agentId] }),
+        ...(who?.from === undefined ? {} : { from: who.from }),
+      });
+      if (n > 0) kick(st);
+      return n;
+    },
     kick(threadId) {
       kick(need(threadId));
     },
@@ -2499,25 +2959,26 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         if (asker !== undefined && x.asker !== asker) continue;
         if (code !== undefined && x.code !== code) continue;
         lockedPark.delete(key);
-        const st = threads.get(x.threadId);
-        if (!st) continue;
-        enqueue(st, {
-          kind: x.messageId ? "message" : "wake",
-          agentId: x.agentId,
-          from: x.from,
-          messageId: x.messageId,
-          priority: 0,
-          routine: false,
-        });
-        kick(st);
-        n++;
+        if (unpark(x) !== null) n++;
       }
       return n;
     },
+    parkedOn: (taskId) => [...lockedPark.values()].some((x) => x.taskId === taskId),
     turns: (threadId) => (threadId === undefined ? turnRows.slice() : turnRows.filter((t) => t.threadId === threadId)),
     spend: () => spendRows.slice(),
     messages: (threadId) => need(threadId).messages.slice(),
     queue: (threadId) => queue.list(threadId),
+    reloadMessages(threadId) {
+      const st = threads.get(threadId);
+      if (st) st.messages = messages.recent(threadId, historyWindow);
+    },
+    forgetMessage(threadId, messageId, body) {
+      const st = threads.get(threadId);
+      const i = st ? st.messages.findIndex((m) => m.id === messageId) : -1;
+      if (!st || i < 0) return;
+      if (body === undefined) st.messages.splice(i, 1);
+      else st.messages[i] = { ...st.messages[i]!, body };
+    },
   };
 }
 

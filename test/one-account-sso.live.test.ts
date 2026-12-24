@@ -39,7 +39,7 @@ test("a person who signs in to A with Google joins B with their recovery code, a
     CLIENT = "firm-app-client",
     SECRET = "client-secret-value-123",
     DOMAIN = "firm.test",
-    EMAIL = `rubab@${DOMAIN}`;
+    EMAIL = `rhoda@${DOMAIN}`;
   const idp = createIdp({ issuer: ISSUER, clientId: CLIENT, secret: SECRET });
   const reply = (x: { status?: number; json?: unknown; text?: string } | undefined) => {
     const body = x?.text ?? (x?.json === undefined ? "" : JSON.stringify(x.json));
@@ -80,8 +80,8 @@ test("a person who signs in to A with Google joins B with their recovery code, a
       },
     });
     const CODE = "R8BN-2KQX-7HMT-W4PD";
-    const rubab = await joinWithNew(a, "rubab", CODE, EMAIL);
-    await ok(a, rubab.token, "identity.sign_out", {});
+    const rhoda = await joinWithNew(a, "rhoda", CODE, EMAIL);
+    await ok(a, rhoda.token, "identity.sign_out", {});
     // later, on this device, she signs in to A with Google: the session stored here has no username
     const start = await fetch(`${a.url}/auth/sso/google/start?return=${encodeURIComponent(`${a.url}/app`)}`, {
       redirect: "manual",
@@ -89,7 +89,7 @@ test("a person who signs in to A with Google joins B with their recovery code, a
     const to = new URL(start.headers.get("location")!);
     const cookie = start.headers.get("set-cookie")!.split(";")[0]!;
     const back = await fetch(
-      `${a.url}/auth/sso/google/callback?state=${encodeURIComponent(to.searchParams.get("state")!)}&code=${encodeURIComponent(idp.approve(to.toString(), { sub: "rubab-google-id", email: EMAIL, email_verified: true, hd: DOMAIN }))}`,
+      `${a.url}/auth/sso/google/callback?state=${encodeURIComponent(to.searchParams.get("state")!)}&code=${encodeURIComponent(idp.approve(to.toString(), { sub: "rhoda-google-id", email: EMAIL, email_verified: true, hd: DOMAIN }))}`,
       { redirect: "manual", headers: { cookie } },
     );
     const fragment = new URLSearchParams(new URL(back.headers.get("location")!).hash.slice(1));
@@ -107,9 +107,9 @@ test("a person who signs in to A with Google joins B with their recovery code, a
       {
         baseUrl: a.url,
         token,
-        personId: rubab.personId,
+        personId: rhoda.personId,
         marker: "m",
-        displayName: "Rubab",
+        displayName: "Rhoda",
         def: { spaceId: aSpace, name: "Firm", kind: "team" },
       } as never,
     ]);
@@ -117,7 +117,7 @@ test("a person who signs in to A with Google joins B with their recovery code, a
     assert.equal(known?.username, undefined, "Google sign-in stored no username");
     // Continue as: the username comes from A, the recovery code opens her bundle here (a wrong one is said before a password is chosen)
     const source = caller(a.url, token);
-    assert.equal(await usernameAt(source), "rubab");
+    assert.equal(await usernameAt(source), "rhoda");
     const part = recoveryPart(await bundleAt(source));
     const openCode = async (c: string, bundle: NonNullable<typeof part>) => {
       wipe((await openWithRecovery(c, { personKeyByPassword: "", ...bundle }, { argon: FAST })).personKey);
@@ -129,23 +129,23 @@ test("a person who signs in to A with Google joins B with their recovery code, a
     await checkCode(openCode, part, CODE);
     const NEW = "a password chosen once";
     const carried = carriedOf(
-      { kind: "code", username: "rubab", name: "Rubab", code: CODE, newPassword: NEW, bundle: part! },
+      { kind: "code", username: "rhoda", name: "Rhoda", code: CODE, newPassword: NEW, bundle: part! },
       crypto,
     );
     const bSpace = await spaceOf(b);
     const made = await carried.carry(bSpace);
-    assert.ok(same(made.personKey, rubab.personKey));
+    assert.ok(same(made.personKey, rhoda.personKey));
     const joined = await accept(b, await invite(b), carried.username, carried.password, sendable(made));
     const inB = (await ok(b, joined.token, "identity.keys_get")).keys;
-    assert.equal(inB.publicKey, rubab.publicKey);
+    assert.equal(inB.publicKey, rhoda.publicKey);
     assert.ok(
-      same((await openBundle(NEW, inB, { argon: FAST })).personKey, rubab.personKey),
+      same((await openBundle(NEW, inB, { argon: FAST })).personKey, rhoda.personKey),
       "the password she chose opens it in B",
     );
     assert.equal(
       (
         await api(b, null, "identity.sign_in", {
-          username: "rubab",
+          username: "rhoda",
           password: NEW,
           deviceName: "PC",
           deviceClass: "desktop",
@@ -154,7 +154,7 @@ test("a person who signs in to A with Google joins B with their recovery code, a
       200,
       "and signs her in to B",
     );
-    assert.ok(same(await recoverIn(b, "rubab", CODE), rubab.personKey), "the same recovery code works in B");
+    assert.ok(same(await recoverIn(b, "rhoda", CODE), rhoda.personKey), "the same recovery code works in B");
     // no key ever left A: the only thing A answered was ciphertext
     assert.equal(
       (await api(a, token, "identity.keys_get", {})).data.keys.personKeyByRecovery,

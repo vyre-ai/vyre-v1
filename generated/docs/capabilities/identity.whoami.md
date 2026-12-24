@@ -36,6 +36,8 @@ type Out = {
     id: string;
   };
   name: string;
+  email?: string;
+  emailVerified: boolean;
   roles: Array<string>;
   groups: Array<string>;
   permissions?: Array<string>;
@@ -64,6 +66,8 @@ type Out = {
       "example"
     ],
     "deviceId": "dev_a1b2c3",
+    "email": "example",
+    "emailVerified": true,
     "epoch": 1,
     "groups": [
       "grp_a1b2c3"

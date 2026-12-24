@@ -1,7 +1,7 @@
 {
   "module": "templates",
   "capabilities": {
-    "templates.install@1": "8983ea28528e45a8bfc358c0927e3fa070193e396f283a7bdd9922a11f64cae0",
+    "templates.install@1": "d520ebb4273ecf8f44c91f3fb702ea0ec8c6fc50dccfb36cf23ffbe221aff0ff",
     "templates.list@1": "1ceca151f9f50d14435b44613959bae9dc75c566555f2b4315616dcd6e23f90a",
     "templates.preview@1": "548bb4ab6b66856e03c481285250bd2b2c0371078efa92b2b61fc3875715b6e3",
     "templates.project_starters@1": "56545bc618c78d541118cb97f8629d52d316a89d90ee8b6f3b2638dd3554ef1d",

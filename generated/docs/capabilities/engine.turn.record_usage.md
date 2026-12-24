@@ -31,6 +31,8 @@ type In = {
   costMicros: number;
   model?: string;
   itemId?: string;
+  stepId?: string;
+  projectId?: string | null;
 };
 ```
 
@@ -58,6 +60,8 @@ type Out = {
     "costMicros": 1,
     "itemId": "vit_a1b2c3",
     "model": "example",
+    "projectId": "prj_a1b2c3",
+    "stepId": "example",
     "tokensIn": 1,
     "tokensOut": 1,
     "turnId": "trn_a1b2c3"

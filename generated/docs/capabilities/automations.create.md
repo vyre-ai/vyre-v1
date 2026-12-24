@@ -88,6 +88,7 @@ type In = {
   };
   groupId?: string;
   folderId?: string;
+  copyOf?: string;
   idempotencyKey: string;
 };
 ```
@@ -188,6 +189,7 @@ type Out = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -209,6 +211,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "copyOf": "example",
     "definition": {
       "ai": {
         "backupKeyId": "example",
@@ -319,6 +322,7 @@ type Out = {
         ]
       },
       "createdAt": 1760000000000,
+      "createdBy": "example",
       "definition": {
         "ai": {
           "backupKeyId": "example",

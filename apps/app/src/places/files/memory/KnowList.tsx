@@ -1,4 +1,4 @@
-// Files > Knowledge > People, Clients, Projects, Topics (one screen, told apart by `kind`): the pages of that kind, newest activity first. Each row has the tile, the name (with the organisation in
+// Files > Knowledge > People, Clients, Projects, Topics (one screen, told apart by `kind`): the pages of that kind, newest activity first. Each row has the tile, the name (with the organization in
 // muted words), what the page is about, the layer it lives in, how many facts it holds and how many sit in Trash. A press (or Enter) opens the page. The "..." at the right, and a right-click, open
 // Open, Open in Graph and Move to Trash (the line that says so has an Undo that restores the page).
 import type { ReactElement } from "react";
@@ -18,7 +18,7 @@ import { Icon, pointOf } from "./parts.tsx";
 
 type Page = PageRow & { subtitle?: string; blurb?: string };
 
-/** "Client at Brooks Logistics" says the organisation; any other subtitle says none. */
+/** "Client at Brooks Logistics" says the organization; any other subtitle says none. */
 export const orgOf = (p: Page): string | null => {
   const m = /^[A-Za-z ]+ at (.+)$/.exec(p.subtitle ?? "");
   return m ? m[1]! : null;

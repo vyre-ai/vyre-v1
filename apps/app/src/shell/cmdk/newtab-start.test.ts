@@ -1,4 +1,4 @@
-// What the new tab's Enter sends: the same chat.start the first screen's composer sends (one function builds it), to the Assistant, on the model last picked, under the key made at the press.
+// What the new tab's Enter sends: the same chat.start the first screen's composer sends (one function builds it), to the Assistant, on its own model (never the one last picked), under the key made at the press.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGateSearch } from "./gate.ts";
@@ -41,9 +41,8 @@ function world(o: { failStart?: boolean } = {}) {
   return { data, opened, sent, titles, went, filled };
 }
 
-test("Enter's chat is the first screen's: the Assistant, the words as the first message and the title, the last model, the key from the press; the tab is named in the same call and opens on the chat", async () => {
+test("Enter's chat is the first screen's: the Assistant, the words as the first message and the title, no model added, the key from the press; the tab is named in the same call and opens on the chat", async () => {
   const w = world();
-  w.data.warm!();
   await new Promise((r) => setTimeout(r, 5));
   const { title, sent } = w.data.startChat!({ key: "k_press", text: "Heyy there, plan the week please" });
   assert.equal(title, "Heyy there, plan the week please");
@@ -55,7 +54,7 @@ test("Enter's chat is the first screen's: the Assistant, the words as the first 
     chatStartInput(
       {
         picked: [{ id: "agt_a", name: "Assistant", kind: "assistant" }],
-        choice: { model: "m-1", provider: "p-1" },
+        choice: {},
         text: "Heyy there, plan the week please",
         title,
         hasFiles: false,
@@ -86,8 +85,7 @@ test("a start that fails rejects `sent`, opens nothing and holds nothing; a retr
   );
 });
 
-test("a retry sends exactly the input of the first press, even when the model pick loaded in between: the same key never meets different input", async () => {
-  let pickReady = false;
+test("a retry sends exactly the input of the first press: the same key never meets different input", async () => {
   const sent: Record<string, unknown>[] = [];
   let failNext = true;
   const rt = {
@@ -96,7 +94,6 @@ test("a retry sends exactly the input of the first press, even when the model pi
     assistant: { id: "agt_a", name: "Assistant" },
     open: () => undefined,
     call: async (cap: string, input: Record<string, unknown>) => {
-      if (cap === "engine.last_pick.get") return pickReady ? { model: "m-1" } : null;
       if (cap === "chat.start") {
         sent.push(input);
         if (failNext) {
@@ -116,9 +113,6 @@ test("a retry sends exactly the input of the first press, even when the model pi
     fill: () => undefined,
   });
   await assert.rejects(data.startChat!({ key: "k_same", text: "Heyy" }).sent);
-  pickReady = true;
-  data.warm!();
-  await new Promise((r) => setTimeout(r, 10));
   await data.startChat!({ key: "k_same", text: "Heyy" }).sent;
   assert.equal(sent.length, 2);
   assert.deepEqual(sent[1], sent[0], "same key, same input");

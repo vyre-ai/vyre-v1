@@ -522,3 +522,41 @@ test("a turn a person started, a held call answered, an interrupt, a hand-off, a
     .catch((e) => e);
   assert.notEqual(reasonOf(p), "wrong_task");
 });
+
+test("an agent that hands a task in reports it to the Forum of the task's own project; a person, or a task on no project, posts nothing", async () => {
+  const run = async (who: { id: string; kind?: "agent" }, recordId: string | undefined, assigned: unknown) => {
+    const h = withThreads();
+    h.callee("projects.list", () => ({ projects: [{ projectId: "prj_calls", recordId: "rec_calls" }, { projectId: "prj_quiet", recordId: "rec_quiet" }] }));
+    h.callee("forum.post", () => ({ post: {} }));
+    const id = (await h.call("tasks.create", newTask({ assigned, ...(recordId ? { recordId } : {}) }), me)).task.id as string;
+    await h.call("tasks.submit", { taskId: id, summary: "Drafted the letter" }, { ...who, thread: "thr_work" });
+    return h.calls.filter((c) => c.cap === "forum.post").map((c) => c.input as Record<string, unknown>);
+  };
+  const [post, ...more] = await run(doer, "rec_quiet", bot);
+  assert.equal(more.length, 0);
+  assert.deepEqual([post!["place"], post!["projectId"], post!["body"]], ["project", "prj_quiet", "Finished: Draft the engagement letter\nDrafted the letter"]);
+  assert.deepEqual(await run(doer, "rec_contact", bot), []);
+  assert.deepEqual(await run(doer, undefined, bot), []);
+  assert.deepEqual(await run({ id: alice.id }, "rec_quiet", alice), []);
+});
+
+test("a task is handed in even when the report cannot be posted", async () => {
+  const h = withThreads();
+  h.callee("projects.list", () => ({ projects: [{ projectId: "prj_calls", recordId: "rec_calls" }] }));
+  h.callee("forum.post", () => {
+    throw new Error("the Forum is down");
+  });
+  const id = (await h.call("tasks.create", newTask({ assigned: bot, recordId: "rec_calls" }), me)).task.id as string;
+  await h.call("tasks.submit", { taskId: id, summary: "Drafted the letter" }, { ...doer, thread: "thr_work" });
+  assert.equal(state(h, id), "done");
+});
+
+test("a hand-in that still waits for a review is not announced as finished", async () => {
+  const h = withThreads();
+  h.callee("projects.list", () => ({ projects: [{ projectId: "prj_calls", recordId: "rec_calls" }] }));
+  h.callee("forum.post", () => ({ post: {} }));
+  const id = (await h.call("tasks.create", newTask({ assigned: bot, reviewer: bot2, recordId: "rec_calls" }), me)).task.id as string;
+  await h.call("tasks.submit", { taskId: id, summary: "Drafted the letter" }, { ...doer, thread: "thr_work" });
+  const body = (h.calls.find((c) => c.cap === "forum.post")!.input as { body: string }).body;
+  assert.match(body, /^Handed in for review: /);
+});

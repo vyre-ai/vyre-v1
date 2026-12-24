@@ -25,5 +25,11 @@ type Payload = {
   message: string;
   owner: string;
   consecutive?: number;
+  wake?: {
+    threadId: string;
+    agentId: string;
+    personId: string;
+    messageId?: string;
+  };
 };
 ```

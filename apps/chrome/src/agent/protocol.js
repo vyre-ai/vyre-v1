@@ -5,6 +5,7 @@
 //
 //   app -> ext   { type: "agent.call", id, tool, input, agent: { id, name }, space }    one tool call for one agent in one Space
 //   app -> ext   { type: "agent.held.drop", id }                                      the person chose Don't send on a held item's card: forget it
+//   app -> ext   { type: "agent.done", agent }                                        that agent's job ended: the tabs it opened close a little later (tidy.js)
 //   app -> ext   { type: "agent.optin", spaces: [spaceId], mode }                     the Spaces whose agents may drive this Chrome (never stored here); mode "computer" in an agent computer, else "personal"
 //   ext -> app   { id, type: "bridge", op: "agent.result", input: { callId, ok, output | error } }
 //   ext -> app   { id, type: "bridge", op: "agent.event", input: { event, ... } }     driving, acted, plan, stopped, paused, resumed (logged under the agent)
@@ -25,14 +26,18 @@ export const TOOLS = Object.freeze({
   chrome_wait: "computers.chrome.wait",
   chrome_screenshot: "computers.chrome.screenshot",
   chrome_eval: "computers.chrome.eval",
+  chrome_eval_net: "computers.chrome.eval_net",
   chrome_console: "computers.chrome.console",
   chrome_net: "computers.chrome.net",
   chrome_inspect: "computers.chrome.inspect",
   chrome_state: "computers.chrome.state",
   chrome_status: "computers.chrome.status",
+  chrome_held: "computers.chrome.held",
   chrome_stop: "computers.chrome.stop",
   chrome_resume: "computers.chrome.resume",
   chrome_send: "computers.chrome.send",
+  chrome_send_pay: "computers.chrome.send_pay",
+  chrome_send_delete: "computers.chrome.send_delete",
   chrome_batch: "computers.chrome.batch",
   chrome_plan: "computers.chrome.plan",
   chrome_api: "computers.chrome.api",
@@ -91,15 +96,19 @@ const SHAPES = {
   chrome_wait: { tabId: "s?", until: WAITS, value: "s?", timeoutMs: "n?" },
   chrome_screenshot: { tabId: "s?", ref: "s?", fullPage: "b?" },
   chrome_eval: { tabId: "s?", expression: "s" },
+  chrome_eval_net: { tabId: "s?", expression: "s" },
   chrome_console: { tabId: "s?", level: ["log", "warn", "error", "?"], limit: "n?" },
   chrome_net: { tabId: "s?", filter: "s?", bodies: "b?", limit: "n?" },
   chrome_inspect: { tabId: "s?", ref: "s" },
   chrome_state: { tabId: "s?" },
   chrome_status: {},
+  chrome_held: { all: "b?", seal: "s?" },
   chrome_stop: { reason: "s?" },
   // turnMessageAgeMs: how long ago the person's message that started this turn was sent (none for a routine, wake or resumed turn); only the Space sets it (the agent's own input never reaches this field)
   chrome_resume: { turnMessageAgeMs: "n?" },
-  chrome_send: { heldId: "s", edits: "o?" },
+  chrome_send: { heldId: "s", edits: "o?", act: ["send", "pay", "delete", "?"] },
+  chrome_send_pay: { heldId: "s", edits: "o?" },
+  chrome_send_delete: { heldId: "s", edits: "o?" },
   chrome_batch: { tabId: "s?", steps: "a" },
   chrome_plan: { goal: "s", steps: "a?" },
   chrome_api: { method: METHODS, url: "s", headers: "o?", body: "?" },
@@ -169,7 +178,7 @@ export function checkInput(tool, input) {
 /**
  * A message from the app, checked before anyone acts on it. Returns null for anything the agent channel does not understand.
  * @param {unknown} m
- * @returns {{ type: "agent.call", id: string, tool: string, input: Record<string, any>, agent: { id: string, name: string }, space: string, thread?: string } | { type: "agent.optin", spaces: string[], mode: "personal" | "computer" } | { type: "agent.held.drop", id: string } | { type: "agent.takeover", agent: string } | { type: "agent.watch", agent: string } | null}
+ * @returns {{ type: "agent.call", id: string, tool: string, input: Record<string, any>, agent: { id: string, name: string }, space: string, thread?: string } | { type: "agent.optin", spaces: string[], mode: "personal" | "computer" } | { type: "agent.held.drop", id: string } | { type: "agent.hold", heldId: string, taskId: string, holdId: string } | { type: "agent.takeover", agent: string } | { type: "agent.watch", agent: string } | { type: "agent.done", agent: string } | null}
  */
 export function parseCommand(m) {
   if (!isObject(m)) return null;
@@ -181,7 +190,15 @@ export function parseCommand(m) {
     };
   if (m["type"] === "agent.held.drop" && typeof m["id"] === "string" && /^hld_[0-9a-f]+$/.test(m["id"]))
     return { type: "agent.held.drop", id: m["id"] };
-  if ((m["type"] === "agent.takeover" || m["type"] === "agent.watch") && typeof m["agent"] === "string" && m["agent"])
+  // the Space tells this extension, and only this person's, which Gate hold its agent's ask for a card became: the ids the panel decides it with
+  if (
+    m["type"] === "agent.hold" &&
+    typeof m["heldId"] === "string" && /^hld_[0-9a-f]+$/.test(m["heldId"]) &&
+    typeof m["taskId"] === "string" && /^tsk_[0-9a-z]+$/.test(m["taskId"]) &&
+    typeof m["holdId"] === "string" && /^hld_[0-9a-z]+$/.test(m["holdId"])
+  )
+    return { type: "agent.hold", heldId: m["heldId"], taskId: m["taskId"], holdId: m["holdId"] };
+  if ((m["type"] === "agent.takeover" || m["type"] === "agent.watch" || m["type"] === "agent.done") && typeof m["agent"] === "string" && m["agent"])
     return { type: m["type"], agent: m["agent"].slice(0, 80) };
   if (m["type"] !== "agent.call") return null;
   const agent = m["agent"];

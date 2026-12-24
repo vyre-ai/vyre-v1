@@ -34,6 +34,9 @@ export const ANSWERS: Record<string, Answer> = {
   chrome_wait: () => ({ ok: true, waitedMs: 12 }),
   chrome_screenshot: () => ({ png: PNG, width: 800, height: 600 }),
   chrome_eval: () => ({ result: 42 }),
+  chrome_eval_net: () => ({ result: 42 }),
+  // what agentd says an act is before it is done (guard.ts probe): by default nothing here sends
+  chrome_judge: () => ({ judged: true, act: "none", kind: "none", why: "navigating", cantTell: false, origin: "https://example.com", path: "/", stable: "body>button" }),
   chrome_console: () => ({ messages: [{ level: "log", text: "hello", at: 1_760_000_000_000 }] }),
   chrome_net: () => ({
     requests: [
@@ -57,6 +60,8 @@ export const ANSWERS: Record<string, Answer> = {
     endpoints: [{ method: "GET", url: "https://example.com/api/items" }],
   }),
   screen_screenshot: () => ({ png: PNG, width: 1280, height: 800 }),
+  // which program is under a screen act, asked before it is done (guard.ts screenAbout)
+  screen_app: () => ({ app: "Thunderbird", title: "Inbox", browser: false }),
   screen_click: () => ({ ok: true }),
   screen_move: () => ({ ok: true }),
   screen_drag: () => ({ ok: true }),

@@ -269,6 +269,7 @@ export default defineManifest({
       "git.protect",
       "Set which branches of this folder are protected (pushes to them need an approved Gate line)",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: { folderId: id.folder, branches: t.arr(t.str()) },
         out: { branches: t.arr(t.str()) },
         on: folderOn,

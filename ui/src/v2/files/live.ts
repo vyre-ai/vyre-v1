@@ -1,0 +1,51 @@
+// The live map of Files\x27 tree: each read of place.ts is one capability of the product.
+import { maps as share } from "../share/live.ts";
+import type { LiveMaps } from "../provider/types.ts";
+
+export const maps: LiveMaps = {
+  get: {
+    ...share.get,
+    "files.place.roots": { cap: "files.tree", input: () => ({}) },
+    "files.place.pages": { cap: "sites.list", input: () => ({ kind: "artifact", limit: 500 }) },
+    "files.place.changed": { cap: "files.list", input: () => ({ changed: true, sort: "updated", dir: "desc", limit: 6 }) },
+    "files.place.findFolders": { cap: "files.folder.search", input: (i) => ({ q: (i as { q: string }).q, limit: 12 }) },
+    "files.place.folderName": { cap: "files.folder.get", input: (i) => ({ folderId: (i as { folderId: string }).folderId }) },
+    "files.place.findFiles": { cap: "search.query", input: (i) => ({ q: (i as { q: string }).q, types: ["file"], mode: "keyword", limit: 50 }) },
+    "files.place.file": { cap: "files.get", input: (i) => ({ fileId: (i as { fileId: string }).fileId }) },
+    "files.place.thumbs": { cap: "previews.thumbnails", input: (i) => ({ fileIds: (i as { fileIds: string[] }).fileIds, size: "m" }) },
+    "files.place.text": { cap: "previews.text", input: (i) => ({ fileId: (i as { fileId: string }).fileId }) },
+    "files.place.agents": { cap: "agents.list", input: () => ({}) },
+    "files.place.folder": {
+      cap: "files.list",
+      input: (i) => {
+        const { folderId, cursor } = i as { folderId: string; cursor?: string };
+        return { folder: folderId, ...(cursor ? { cursor } : {}) };
+      },
+    },
+    "files.place.lists": { cap: "schema.types.list", input: () => ({ section: "space", limit: 200 }) },
+    "files.place.drives": { cap: "mounts.list", input: () => ({}) },
+    "files.place.databases": { cap: "mounts.database_list", input: () => ({}) },
+    "files.place.dbTables": { cap: "mounts.database_tables", input: (i) => ({ databaseId: (i as { databaseId: string }).databaseId }) },
+    "files.place.dbRows": {
+      cap: "mounts.database_rows",
+      input: (i) => {
+        const { databaseId, table, offset } = i as { databaseId: string; table: string; offset: number };
+        return { databaseId, table, offset };
+      },
+    },
+  },
+  act: {
+    ...share.act,
+    "files.place.uploadUrl": { cap: "files.upload_url" },
+    "files.place.create": { cap: "files.create" },
+    "files.place.remove": { cap: "files.delete" },
+    "files.place.restore": { cap: "files.restore" },
+    "files.place.rename": { cap: "files.rename" },
+    "files.place.move": { cap: "files.move" },
+    "files.place.newFolder": { cap: "files.folder.create" },
+    "files.place.renameFolder": { cap: "files.folder.rename" },
+    "files.place.moveFolder": { cap: "files.folder.move" },
+    "files.place.removeFolder": { cap: "files.folder.delete" },
+    "files.place.restoreFolder": { cap: "files.folder.restore" },
+  },
+};

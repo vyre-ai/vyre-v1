@@ -1,0 +1,8 @@
+- An agent that only looks around a list (goals, tasks, projects, chats, channels, agents, files, calendars) no longer has to ask before it writes something: titles, dates, states and counts do not count as private reading. The words of something not everybody may open are left out of such a list; the agent opens the thing to read them, and that counts.
+- Search by an agent that no person started (an automation, a wake) shows the words only of what everybody in the company may open, and only the title of the rest, so the agent can hand in its work.
+- With a guest in the company, an agent asks before it writes only when that guest could read it there.
+- An agent that copies a file into a folder more people can open asks first, as it does when it moves one.
+- An agent that saves a PDF, a filled-in document, a mail attachment or a Zoom recording into a folder asks first when somebody who can open the folder can not open what it was made from.
+- An agent that makes a document from a template, or saves an export of the memory graph, asks first in the same way.
+- Before an agent saves a filled-in document, it is previewed as each person who can open the folder. If it would tell one of them more than they may see themselves (a hidden field, words of a second record), a person is asked first.
+- Whoever can open a page made from a folder, or from a folder above it, counts as a reader of that folder: an agent asks before it saves, copies, moves or writes something there that one of them can not open. A page open to the internet always asks.

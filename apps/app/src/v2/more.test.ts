@@ -1,0 +1,34 @@
+// Every line behind a window's "More" opens an old page that stays on screen; none is a dead end.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { jobsFor } from "../../../../ui/src/v2/more.ts";
+import { pageById } from "../console/shell/nav.ts";
+import { frontAddress } from "./front.ts";
+import { olderAddress } from "./older.ts";
+
+const KINDS = ["mail", "files", "file", "data", "autos", "run", "running", "loop", "vault", "team", "settings", "ai", "customize", "sys", "apps"];
+const windows = [
+  ...KINDS.map((kind) => ({ kind, surface: kind, id: "x1" })),
+  ...KINDS.map((kind) => ({ kind, surface: kind })),
+  { kind: "room7", surface: "room", id: "c:t1" },
+  { kind: "room7", surface: "room", id: "g1", projectId: "p1" },
+];
+/* an owner of a Team Space, who has every permission a page asks for */
+const need = ["console.access", "records.delete", "records.export", "schema.manage"];
+for (const w of windows) for (const j of jobsFor(w)) { const n = pageById(j.id)?.needs; if (n) need.push(n); }
+const owner = { kind: "team", permissions: new Set(need) } as const;
+
+test("each job has an address, a Console page that exists, and the front leaves it alone", () => {
+  let seen = 0;
+  for (const w of windows) {
+    for (const j of jobsFor(w)) {
+      const address = olderAddress(j.id, owner);
+      assert.ok(address, `${w.kind}: ${j.id} leads nowhere`);
+      const u = new URL(address, "http://vyre");
+      const moved = frontAddress({ pathname: u.pathname, search: u.search, hash: u.hash });
+      assert.equal(moved, null, `${j.id}: ${address} is sent on to ${moved}`);
+      seen++;
+    }
+  }
+  assert.ok(seen > 30);
+});

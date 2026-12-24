@@ -1,0 +1,1 @@
+- Once an AI teammate has read something not everyone in the company may open, anything it then writes asks you first. A yes counts for that action, in that place, in that chat.

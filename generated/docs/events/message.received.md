@@ -32,7 +32,9 @@ type Payload = {
       id: string;
     }>;
   hasBlocks: boolean;
+  nobodyHere?: boolean;
   via?: string;
+  filledBy?: string;
   actingFor?: string;
   job?: boolean;
   copy?: boolean;

@@ -13,7 +13,7 @@ export interface LeaseRow {
 export interface LeaseStore {
   /** Take the lease if it is free, expired, or already ours. Returns the row, or null when someone else holds it. */
   acquire(threadId: string, holder: string, now: number, turnId?: string | null): LeaseRow | null;
-  /** Extend our lease. False when it expired and someone took it, or was released: the holder must stop. */
+  /** Extend our lease, also one that ran out while the computer slept: as long as the row names us, nobody took it. False when someone took it, or it was released: the holder must stop. */
   renew(threadId: string, holder: string, now: number): boolean;
   setTurn(threadId: string, holder: string, turnId: string | null): void;
   release(threadId: string, holder: string): boolean;
@@ -40,7 +40,7 @@ export function createMemoryLeases(ttlMs: number = LEASE_TTL_MS): LeaseStore {
     },
     renew(threadId, holder, now) {
       const cur = rows.get(threadId);
-      if (!live(cur, now) || cur.holder !== holder) return false;
+      if (!cur || cur.holder !== holder) return false;
       cur.expiresAt = now + ttlMs;
       return true;
     },

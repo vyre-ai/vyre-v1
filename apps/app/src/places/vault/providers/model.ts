@@ -144,5 +144,5 @@ export function spaceUseWords(p: Pick<Provider, "connection">, personal = false)
         title: "The Space can use this sign-in",
         note: "Your own goals and Automations can run on it. It does not pay for other people's chats: add an API key to share with the Space.",
       }
-    : { title: "The Space can use this key", note: "Automations and agents without a key of their own run on it." };
+    : { title: "The Space can use this key", note: "Everyone in the company can use it, in their chats too. It is billed to this key." };
 }

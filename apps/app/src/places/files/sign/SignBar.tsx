@@ -32,13 +32,11 @@ export function SignBar({
   const clock = d.clock();
   const line = statusLine(env, clock.now, clock.offsetMin ?? 0);
   const open = isOpen(env);
-  const toSign = env.signers
-    .map((s, i) => ({ s, i }))
-    .filter((x) => x.s.state !== "signed" && x.s.state !== "declined");
+  const toSign = env.signers.filter((s) => s.state === "sent" || s.state === "viewed");
   const say = (t: string): void => d.say?.(t);
   const getLinks = (): void => {
     setError(null);
-    void Promise.all(toSign.map((x) => remind(d.call, env.id, x.i, d.origin ?? originOf()))).then(
+    void Promise.all(toSign.map((x) => remind(d.call, env.id, x.index, d.origin ?? originOf()))).then(
       (all) => {
         const got = all.flatMap((a) => (a ? a.links : []));
         setLinks({
@@ -54,10 +52,10 @@ export function SignBar({
   };
   const nudge = (): void => {
     setError(null);
-    void Promise.all(toSign.map((x) => remind(d.call, env.id, x.i, d.origin ?? originOf()))).then(
+    void Promise.all(toSign.map((x) => remind(d.call, env.id, x.index, d.origin ?? originOf()))).then(
       (all) => {
         const mailed = all.flatMap((a) => a?.emailed ?? []);
-        if (mailed.length > 0) say(`Reminded ${toSign.map((x) => first(x.s.name)).join(" and ")}`);
+        if (mailed.length > 0) say(`Reminded ${toSign.map((x) => first(x.name)).join(" and ")}`);
         else {
           // no mail went out: the new links are the reminder, so show them
           setLinks({

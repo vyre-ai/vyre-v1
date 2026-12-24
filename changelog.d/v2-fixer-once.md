@@ -1,0 +1,1 @@
+- A failing connection now keeps one item in Needs you, however many other items are open, and renewing a license always closes the license notice. `tasks.list` takes `sourceId` to ask for that one item.

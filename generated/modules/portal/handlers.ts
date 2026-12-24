@@ -9,6 +9,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "portal.account_disable": Handler<"portal.account_disable", X>;
   "portal.accounts": Handler<"portal.accounts", X>;
   "portal.file_link": Handler<"portal.file_link", X>;
+  "portal.file_open": Handler<"portal.file_open", X>;
   "portal.link_record": Handler<"portal.link_record", X>;
   "portal.post": Handler<"portal.post", X>;
   "portal.rules": Handler<"portal.rules", X>;

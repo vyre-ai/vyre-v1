@@ -12,7 +12,7 @@ Click, hover, press, select, scroll or check an element; a send, post or payment
 | Risk | medium |
 | Resource | computer (/computerId) |
 | Gate | none |
-| Idempotency | none |
+| Idempotency | natural |
 | Offline | online |
 | Audit | none |
 | Team Space only | no |
@@ -31,6 +31,7 @@ type In = {
   ref?: string;
   action: "click" | "double_click" | "hover" | "press" | "select" | "scroll" | "check" | "uncheck" | "focus";
   value?: string;
+  step?: string;
 };
 ```
 
@@ -42,6 +43,7 @@ type Out = {
   note?: string;
   ok: boolean;
   heldId?: string;
+  act?: string;
   snapshot?: string;
   downloads?: Array<{
       name: string;
@@ -73,10 +75,12 @@ type Out = {
     "computerId": "cmt_a1b2c3",
     "inMyChrome": true,
     "ref": "example",
+    "step": "example",
     "tabId": "example",
     "value": "example"
   },
   "output": {
+    "act": "example",
     "downloads": [
       {
         "fileId": "fil_a1b2c3",

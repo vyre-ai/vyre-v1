@@ -81,6 +81,7 @@ export function createMenuApiB(data: Call): MenuApiB {
       await data.call("automations.create", {
         name: `${got.automation.name} (copy)`,
         definition: got.automation.definition,
+        copyOf: automationId,
         idempotencyKey: key("dup", automationId),
       });
     },

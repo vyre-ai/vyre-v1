@@ -1,5 +1,5 @@
 // An id from a tool result ([[Name|id]] in a reply) is opened by asking the capability that reads it: a mail thread or a calendar event. Nothing else is guessed.
-import type { ConversationData } from "./model.ts";
+import type { ConversationData } from "./data.tsx";
 
 const externalCache = new WeakMap<object, Map<string, Promise<{ kind: string; title: string } | null>>>();
 /** What an id from a tool result opens: a mail thread (Inbox) or a calendar event, found by asking the capability that reads it. Null when neither knows it, or the reader may not see it. */

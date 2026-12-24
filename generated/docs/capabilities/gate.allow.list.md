@@ -34,7 +34,7 @@ type Out = {
   rules: Array<{
       id: string;
       kind: "standing" | "always" | "goal";
-      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
       target: string;
       agentId?: string;
       threadId?: string;
@@ -42,6 +42,7 @@ type Out = {
       stepId?: string;
       goalId?: string;
       expiresAt?: number;
+      broad?: boolean;
     }>;
 };
 ```
@@ -65,6 +66,7 @@ type Out = {
         "act": "send",
         "agentId": "agt_a1b2c3",
         "automationId": "aut_a1b2c3",
+        "broad": true,
         "expiresAt": 1760000000000,
         "goalId": "gol_a1b2c3",
         "id": "example",

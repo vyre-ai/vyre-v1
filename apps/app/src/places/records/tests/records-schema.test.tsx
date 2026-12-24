@@ -291,3 +291,8 @@ test("counts read in words", () => {
   assert.equal(summary(2, 1), "2 tables · 1 field");
   assert.equal(summary(4, null), "4 tables");
 });
+
+test("Fit to screen reads as on while the map is fitted, so pressing it then is not a dead button", () => {
+  const tag = map(createSampleSchema()).match(/<[^>]*data-testid="schema-fit"[^>]*>/)?.[0] ?? "";
+  assert.ok(tag.includes(`aria-pressed="true"`), tag);
+});

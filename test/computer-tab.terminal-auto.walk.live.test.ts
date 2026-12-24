@@ -43,7 +43,8 @@ test(
         undefined,
         { timeout: 5_000 },
       );
-      await k.me.page.keyboard.type("whoami");
+      // slower than the screen reads the terminal (every 400 ms), as a person types: every letter stays on the line
+      await k.me.page.keyboard.type("whoami", { delay: 500 });
       await k.me.page.keyboard.press("Enter");
       await k.me.page.getByTestId("terminal-screen").getByText("whoami").first().waitFor({ timeout: 10_000 });
       await shoot(k.me.page, `${DIR}/auto`, "02-terminal");

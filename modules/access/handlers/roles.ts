@@ -1,4 +1,6 @@
 import { updateGrant } from "./share.ts";
+import { checkPlaces, checkSpaceGiven, groupGivesStanding, peopleBehind } from "./places.ts";
+import { chatmates, leavesTheList, mayGiveEveryone } from "./seen.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 // Roles, groups, grants and principals. Role permission changes stage as a diff, then Apply swaps the whole set.
 import { isOwnerRole } from "../../../kernel/src/authorize/snapshot.ts";
@@ -257,6 +259,7 @@ export async function rolesAssign(ctx: AccessCtx, input: { subject: RoleHolder; 
     store.groups.get(holder.id)!.members.some((member) => store.principals.get(member.id)?.kind === "agent")
   )
     checkAgentRole(role, ctx.trace.traceId);
+  if (role.id !== "rol_guest") checkPlaces(ctx, holder.kind === "agent" ? [] : peopleBehind(store, holder));
   const current = store.rolesOf(holder.id);
   if (!current.includes(role.id)) store.setRoles(holder.id, [...current, role.id]);
   changed(ctx, store, "assignment");
@@ -385,6 +388,7 @@ export async function groupsAddMember(ctx: AccessCtx, input: { groupId: string; 
       const role = store.roles.get(roleId);
       if (role) checkAgentRole(role, ctx.trace.traceId);
     }
+  if (member.kind === "person" && groupGivesStanding(store, g.id)) checkPlaces(ctx, [member.id]);
   if (!g.members.some((m) => m.id === member.id)) g.members.push(member);
   changed(ctx, store, "membership");
   return { group: groupView(g) };
@@ -408,9 +412,10 @@ export async function defaultsGet(ctx: AccessCtx, _input: Record<string, unknown
 
 export async function defaultsSet(ctx: AccessCtx, input: { grants: { resource: ResourceRef; level: Level }[] }) {
   const store = storeOf(ctx);
-  for (const g of [...store.grants.values()])
-    if (g.subject.kind === "group" && g.subject.id === EVERYONE && g.conditions.exception === undefined)
-      store.grants.delete(g.id);
+  const held = [...store.grants.values()].filter((g) => g.subject.kind === "group" && g.subject.id === EVERYONE && g.conditions.exception === undefined);
+  for (const g of input.grants) mayGiveEveryone(ctx, store, held, g);
+  for (const g of input.grants) checkSpaceGiven(ctx, store, g.resource.type, { kind: "group", id: EVERYONE });
+  for (const g of held) store.grants.delete(g.id);
   const grants: { resource: ResourceRef; level: Level }[] = [];
   for (const g of input.grants) {
     const rec: GrantRec = {
@@ -438,11 +443,29 @@ export async function defaultsSet(ctx: AccessCtx, input: { grants: { resource: R
   return { groupId: EVERYONE, grants };
 }
 
+/**
+ * A private agent, the work it was given and a closed chat or run are not there for whoever may not open them, so no list says who else may: not by the thing, nor by the agent a grant is for. Files, folders and channels
+ * stay listed: Console shows an owner or admin who may use what. The server itself, whose reads decide what to share, sees every row.
+ */
+const CLOSED_KINDS: ReadonlySet<string> = new Set(["agent", "task", "thread", "run"]);
+function mayKnowOf(ctx: AccessCtx): (ref: { type: string; id: string }) => boolean {
+  const { authorize } = ctx as unknown as { authorize?: (action: { perm: string | null; level: string }, resource: { type: string; id: string }) => { effect?: string } };
+  if (typeof authorize !== "function" || isTrustedService(ctx.principal)) return () => true;
+  const said = new Map<string, boolean>();
+  return ({ type, id }) => {
+    if (!CLOSED_KINDS.has(type)) return true;
+    let ok = said.get(id);
+    if (ok === undefined) said.set(id, (ok = authorize({ perm: null, level: "view" }, { type, id }).effect === "allow"));
+    return ok;
+  };
+}
+
 export async function grantsList(
   ctx: AccessCtx,
   input: { resource?: ResourceRef; subject?: SubjectRef; source?: string; cursor?: string; limit?: number },
 ) {
   const store = storeOf(ctx);
+  const known = mayKnowOf(ctx);
   const all = [...store.grants.values()]
     .filter((g) => {
       if (g.conditions.exception !== undefined) return false; // permission exceptions are on the Permissions page
@@ -450,7 +473,9 @@ export async function grantsList(
         return false;
       if (input.subject && (g.subject.kind !== input.subject.kind || g.subject.id !== input.subject.id)) return false;
       if (input.source && g.source !== input.source) return false;
-      return true;
+      // a folder owner's own row (share.ts) is not somebody it was shared with
+      if (!input.source && g.source?.startsWith("folder-owner:")) return false;
+      return known(g.resource) && known({ type: g.subject.kind, id: g.subject.id });
     })
     .sort((a, b) => (a.id < b.id ? -1 : 1))
     .map(grantView);
@@ -483,25 +508,6 @@ function seesSpace(ctx: AccessCtx): boolean {
       .effect === "allow"
   );
 }
-/** Who a caller without View on the Space may see: themselves, and every member and agent of the channels they list (channels.list answers only the ones they were added to). */
-async function guestReach(ctx: AccessCtx, me: string): Promise<Set<string>> {
-  const out = new Set<string>([me]);
-  const call = (ctx as unknown as { call?: (cap: string, input: unknown) => Promise<unknown> }).call;
-  if (typeof call !== "function") return out;
-  try {
-    const listed = (await call("channels.list", {})) as {
-      channels?: Array<{ members?: Array<{ id: string }>; agents?: Array<{ agentId: string }> }>;
-    };
-    for (const c of listed.channels ?? []) {
-      for (const m of c.members ?? []) out.add(m.id);
-      for (const a of c.agents ?? []) out.add(a.agentId);
-    }
-  } catch {
-    /* the guest keeps to themselves */
-  }
-  return out;
-}
-
 export async function principalsList(
   ctx: AccessCtx,
   input: {
@@ -516,9 +522,12 @@ export async function principalsList(
   const q = input.q?.toLowerCase();
   const viewer = viewerOf(ctx, store);
   // a guest has no View on the Space (the door lets any member in, level member): they get themselves and who is in the channels they were added to, so names show in those channels and nobody else is listed
-  const reach = viewer && !seesSpace(ctx) ? await guestReach(ctx, viewer.id) : null;
+  const reach = viewer && !seesSpace(ctx) ? await chatmates(ctx, viewer.id) : null;
+  // an agent the viewer may not open leaves the list, unless it is in a chat with them: there they read its name, and get no right to open it
+  const closed = new Set([...store.principals.keys()].filter((id) => leavesTheList(store, id, viewer, ctx.now())));
+  const talking = reach ?? (viewer && closed.size > 0 ? await chatmates(ctx, viewer.id) : new Set<string>());
   const all = [...store.principals.values()]
-    .filter((p) => reach === null || reach.has(p.id))
+    .filter((p) => (reach === null || reach.has(p.id)) && (!closed.has(p.id) || talking.has(p.id)))
     .map((p) => principalView(store, p, viewer))
     .filter((p) => {
       if (input.kind && p.kind !== input.kind) return false;
@@ -545,16 +554,17 @@ export async function principalsEffective(ctx: AccessCtx, input: { principal: Re
   const roleIds = new Set(store.rolesOf(p.id));
   for (const g of store.groups.values())
     if (g.members.some((m) => m.id === p.id)) for (const r of store.rolesOf(g.id)) roleIds.add(r);
+  const known = mayKnowOf(ctx);
   const grants = [...store.grants.values()]
     .filter((g) => {
-      if (g.conditions.exception !== undefined) return false;
+      if (g.conditions.exception !== undefined || !known(g.resource)) return false;
       if (g.subject.kind === p.kind && g.subject.id === p.id) return true;
       if (g.subject.kind === "role" && roleIds.has(g.subject.id)) return true;
       if (g.subject.kind === "group" && store.groups.get(g.subject.id)?.members.some((m) => m.id === p.id)) return true;
       return false;
     })
     .map(grantView);
-  const owns = [...store.resources.values()].filter((r) => r.ownerId === p.id).map((r) => ({ type: r.type, id: r.id }));
+  const owns = [...store.resources.values()].filter((r) => r.ownerId === p.id && known(r)).map((r) => ({ type: r.type, id: r.id }));
   return {
     permissions: info ? [...info.perms].sort() : [],
     roles: [...roleIds].filter((id) => info?.keys.has(`role:${id}`)).sort(),

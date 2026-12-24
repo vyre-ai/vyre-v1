@@ -18,10 +18,13 @@ import {
 } from "./registry.ts";
 
 import { contactStatus, contactVerifyConfirm, contactVerifyStart } from "./contact.ts";
+import { handlers as licenseHandlers } from "./license.ts";
 
 export type { SettingsCtx } from "../projections.ts";
+export { configureLicense } from "./license.ts";
 
 export const handlers = {
+  ...licenseHandlers,
   "settings.contact.status": contactStatus,
   "settings.contact.verify_confirm": contactVerifyConfirm,
   "settings.contact.verify_start": contactVerifyStart,

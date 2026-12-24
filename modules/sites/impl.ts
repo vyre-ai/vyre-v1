@@ -19,6 +19,7 @@ export {
   autoDeployTargets,
   checkPassword,
   newTicket,
+  spendSigninLink,
   servingContainers,
   siteSubnets,
   SESSION_MS,

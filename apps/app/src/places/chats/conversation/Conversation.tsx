@@ -3,6 +3,8 @@
 // work folded into one line, and the shared composer with its who-will-reply line. A send shows on the page in the same frame, before chat.post answers; while an agent works, a plain
 // send queues for its next step and Interrupt sends it now.
 import { draftOf, scopeOf, setDraft } from "./drafts.ts";
+import { EarlyComposer } from "./EarlyComposer.tsx";
+import type { EarlyDraft } from "./EarlyComposer.tsx";
 import { useFrameStore } from "./frame.ts";
 import type { FrameControls, FrameStore } from "./frame.ts";
 import { foldHelperRows, groupHelperStrips, hideCrewPosts, mergeCrewAnswer, stripFromCoders } from "./helper-rows.ts";
@@ -110,10 +112,8 @@ import {
   setChatMode,
   stripAgents,
   useAccounts,
-  useLastPick,
   usePickUnavailable,
   useUsage,
-  withLastPick,
 } from "./brain.tsx";
 import type { ChatMode } from "../../../../../../ui/src/Composer/index.tsx";
 import { useConnectVersion } from "../../../shell/connect/context.ts";
@@ -121,7 +121,7 @@ import { windowAround } from "./focus.ts";
 import type { MessageActions } from "./MessageView.tsx";
 import { Glyph, IconButton, PeopleCount, RenameField, TextButton } from "./parts.tsx";
 import { CONTINUE_TEXT, DEFAULT_AGENT_HOPS, limitOf, parkedAtLimit, parkedLine } from "./hops.ts";
-import { addedAgentMentions, askPost, pickerAgents, unansweredOwn } from "./askagent.ts";
+import { addedAgentMentions, askPost, pickerAgents, unansweredOwn, nobodyLeads } from "./askagent.ts";
 import { notInChatLine } from "./notinchat.ts";
 import { NotInChatBar } from "./NotInChatBar.tsx";
 import { DeleteAsk } from "./DeleteAsk.tsx";
@@ -131,9 +131,20 @@ import { useReplySwitch } from "../thread-replies/ThreadSwitch.tsx";
 import type { AgentMeta } from "./askagent.ts";
 import { useMobileBack } from "../../../mobile/shell/back.ts";
 import { offlineLine } from "../agentpage/model.ts";
-import { CONNECT_YOURS, NO_AI_LINE, SET_SPACE_KEY, aiReady } from "./ai-ready.ts";
+import {
+  ASK_FAILED,
+  CONNECT_YOURS,
+  NO_AI_LINE,
+  SET_SPACE_KEY,
+  aiHelp,
+  aiReady,
+  askForAi,
+  askLabel,
+  askedLine,
+  whoCanAddLine,
+} from "./ai-ready.ts";
 import { useFollow } from "./use-follow.ts";
-import type { AiReady } from "./ai-ready.ts";
+import type { AiHelp, AiReady } from "./ai-ready.ts";
 import { useOpenConnect } from "../../../shell/connect/context.ts";
 import { CHAPTER_MIN, ChapterHead, ChapterLayer, ChapterRail, ownSeq, usedTerminal } from "./chapters/index.ts";
 import {
@@ -276,7 +287,7 @@ export function headerTier(width: number): "full" | "lead" | "bare" {
 }
 
 /** The frame before data: a header bar, messages the size of real ones and a composer box, so nothing moves when the thread arrives. A chat this window has just started opens on the person's own first message. */
-export function ConversationLoading({ threadId }: { threadId?: string } = {}): ReactElement {
+export function ConversationLoading({ threadId, early }: { threadId?: string; early?: EarlyDraft } = {}): ReactElement {
   if (threadId !== undefined && pendingFor(threadId) !== undefined) return <PendingOpening threadId={threadId} />;
   return (
     <View testID="conversation-loading" accessibilityLabel="Loading" style={st.root}>
@@ -284,6 +295,7 @@ export function ConversationLoading({ threadId }: { threadId?: string } = {}): R
       <View style={st.feedBox}>
         <Quiet />
       </View>
+      {early?.me ? <EarlyComposer draft={early} style={st.composerBox} /> : null}
     </View>
   );
 }
@@ -365,13 +377,13 @@ export function useOutsideOffline(
 }
 const OUTSIDE_POLL_MS = 30_000;
 
-/** Before sending, not after a failed reply: no AI account that could pay for my next message to this agent here is said above the composer, with the fix beside it (ai-ready.ts). */
-function NoAiLine({
+/** Before sending, not after a failed reply: no AI account that could pay for my next message to this agent here is said above the composer, with the fix beside it (ai-ready.ts). A colleague also reads who can add one for everyone, and asks them with one press. */
+export function NoAiLine({
   data,
   threadId,
   agentId,
 }: {
-  data: Pick<ConversationData, "call" | "nav" | "changes">;
+  data: Pick<ConversationData, "call" | "nav" | "changes" | "me">;
   threadId: string;
   agentId: string;
 }): ReactElement | null {
@@ -395,6 +407,33 @@ function NoAiLine({
       }),
     !ai.ready,
   );
+  const colleague = !ai.ready && !ai.admin;
+  const [help, setHelp] = useState<AiHelp | null>(null);
+  const [failed, setFailed] = useState(false);
+  const sending = useRef(false);
+  useEffect(() => {
+    if (!colleague) return undefined;
+    let live = true;
+    void aiHelp(data.call, data.me.id).then((h) => {
+      if (live) setHelp(h);
+    });
+    return () => {
+      live = false;
+    };
+  }, [colleague, data.call, data.me.id]);
+  const ask = (): void => {
+    if (sending.current) return;
+    sending.current = true;
+    setFailed(false);
+    void askForAi(data.call)
+      .then(
+        () => setHelp((h) => (h ? { ...h, asked: true } : h)),
+        () => setFailed(true),
+      )
+      .finally(() => {
+        sending.current = false;
+      });
+  };
   if (ai.ready) return null;
   const connect = (): void => {
     if (openConnect) void openConnect({ kind: "ai" });
@@ -409,6 +448,19 @@ function NoAiLine({
           <Text style={st.lineText}>or</Text>
           <TextButton link label={SET_SPACE_KEY} testID="no-ai-space-key" onPress={() => data.nav.openSpaceAiKey?.()} />
         </>
+      ) : null}
+      {colleague && help ? (
+        help.asked ? (
+          <Text testID="no-ai-asked" style={st.lineText}>
+            {askedLine(help)}
+          </Text>
+        ) : (
+          <>
+            <Text style={st.lineText}>{whoCanAddLine(help)}</Text>
+            <TextButton link label={askLabel(help)} testID="no-ai-ask" onPress={ask} />
+            {failed ? <Text style={st.lineText}>{ASK_FAILED}</Text> : null}
+          </>
+        )
       ) : null}
     </View>
   );
@@ -812,7 +864,6 @@ function ConversationView(): ReactElement {
     messagesQ.status === "loading" ? 0 : messagesQ.data.messages.length,
   );
   const leadPickOff = usePickUnavailable(data, leadNow?.model, leadNow?.accountRef ?? null);
-  const lastPick = useLastPick(data);
   const outsideOffline = useOutsideOffline(
     data,
     leadNow?.agentId ?? null,
@@ -930,7 +981,7 @@ function ConversationView(): ReactElement {
       </OpeningGuard>
     );
   if (threadQ.status === "loading" || messagesQ.status === "loading")
-    return <ConversationLoading threadId={data.threadId} />;
+    return <ConversationLoading threadId={data.threadId} early={{ key: data.threadId, me: data.me?.id }} />;
   const thread: Thread = threadQ.data.thread;
   const live = messagesQ.data.messages;
   const all = mergePages(around ?? live, older).filter((m) => !isSigninAnswerLine(m));
@@ -975,15 +1026,29 @@ function ConversationView(): ReactElement {
       )
       .then(() => say(`Asked ${label}`), fail(`Could not ask ${label}.`));
   };
-  const openAskPicker = (messageId: string, x: number, y: number): void => {
+  // a project nobody leads: the person picks who leads it, and that agent answers the message they were on
+  const pickLead = (messageId: string, agentId: string): void => {
+    const projectId = thread.projectId as string;
+    void data
+      .call("projects.members.set", { projectId, principal: agentId, role: "lead", idempotencyKey: data.newKey() })
+      .then(
+        () => askAbout(messageId, agentId),
+        fail(`Could not make ${nameOf(agentId)} the lead. Ask whoever manages this project.`),
+      );
+  };
+  const openAskPicker = (messageId: string, x: number, y: number, forLead = false): void => {
     const show = (): void => {
-      const agents = pickerAgents(thread, agentMeta.current ?? [], data.me.id, nameOf);
+      // for a lead, any agent the person may see is offered, not only those already in the chat
+      const from = forLead
+        ? { agents: (agentMeta.current ?? []).map((a) => ({ agentId: a.agentId, mode: "listen" as const })) }
+        : thread;
+      const agents = pickerAgents(from, agentMeta.current ?? [], data.me.id, nameOf);
       // a mention-style picker, not a context menu: Report a problem belongs on message menus
       menu.show(
         agents.map((a) => ({
           label: a.label,
           leading: <Avatar name={a.label} seedId={a.id} kind="agent" size={16} />,
-          onSelect: () => askAbout(messageId, a.id),
+          onSelect: () => (forLead ? pickLead(messageId, a.id) : askAbout(messageId, a.id)),
         })),
         x,
         y,
@@ -1649,22 +1714,24 @@ function ConversationView(): ReactElement {
     isClosed(thread) || isWorking
       ? null
       : unansweredOwn(thread, win.rows, data.me.id, data.directory, (id) => replies.has(id));
+  const unled = nobodyLeads(thread);
+  const quietWords = unled ? "Nobody leads this project. Pick a lead" : "No agent will reply. @mention one";
   const noAgentUnder = (m: Message): ReactElement | null =>
     unansweredNow && unansweredNow.messageId === m.messageId && !notHereFor(m) ? (
       <View testID="no-agent-line" style={st.lineBox}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="No agent will reply. Ask an agent about your message"
-          accessibilityHint="Opens the list of this channel's agents"
+          accessibilityLabel={unled ? quietWords : "No agent will reply. Ask an agent about your message"}
+          accessibilityHint={unled ? "Opens the list of agents" : "Opens the list of this channel's agents"}
           testID="no-agent-ask"
           onPress={(e) => {
             const box = (
               e as unknown as { currentTarget?: { getBoundingClientRect?: () => { left: number; top: number } } }
             ).currentTarget?.getBoundingClientRect?.();
-            openAskPicker(m.messageId, box?.left ?? 16, box?.top ?? 0);
+            openAskPicker(m.messageId, box?.left ?? 16, box?.top ?? 0, unled);
           }}
         >
-          <Text style={[st.lineText, st.quietLine]}>No agent will reply. @mention one</Text>
+          <Text style={[st.lineText, st.quietLine]}>{quietWords}</Text>
         </Pressable>
       </View>
     ) : null;
@@ -1717,7 +1784,14 @@ function ConversationView(): ReactElement {
     openAgent: openFace,
     openBeside: data.nav.openBeside,
     ...(data.nav.openGoal ? { openGoal: data.nav.openGoal } : {}),
-    answer: (blockId, answer) => void act.answerBlock(data, blockId, answer).catch(fail("Could not send the answer.")),
+    answer: (blockId, answer) =>
+      act.answerBlock(data, blockId, answer).then(
+        () => true,
+        (e: unknown) => {
+          fail("Could not send the answer.")(e);
+          return false;
+        },
+      ),
     reply: (text) =>
       submit({ text, chips: [], files: [], folder: null, links: [], refs: [], mode: "queue", answers: "" }, "queue"),
     approvePlan: (planId) =>
@@ -1801,6 +1875,7 @@ function ConversationView(): ReactElement {
       me: data.me.id,
       nameOf: (id: string) => data.nameOf(id),
       openComputer: (agentId: string) => data.nav.openBeside("computer", agentId),
+      workspace: data.workspace,
       // Open terminal opens that terminal, full screen: the sheet needs only the chat's own calls, connection and clock
       terminal: {
         screens: data.screens,
@@ -1999,7 +2074,9 @@ function ConversationView(): ReactElement {
             ? "Plan mode is on: the agent plans and changes nothing until you approve"
             : m === "auto"
               ? "Auto: the agent acts on its own. What others would see goes only if you asked for it"
-              : "Ask first: the agent asks before it changes or sends anything",
+              : m === "never"
+                ? "Never ask: the agent works on and never stops for a permission. What it may not do is refused"
+                : "Ask first: the agent asks before it changes or sends anything",
         ),
       () => {
         setModeOver(null);
@@ -2009,9 +2086,8 @@ function ConversationView(): ReactElement {
   };
   const contexts = new Map<string, { used: number; window: number } | null>();
   if (lead && leadUsage !== "loading") contexts.set(lead.agentId, leadUsage?.context ?? null);
-  const shownThread = withLastPick(thread, lastPick);
   const composerAgents = stripAgents(
-    shownThread,
+    thread,
     nameOf,
     accounts ?? [],
     contexts,
@@ -2626,7 +2702,7 @@ function ConversationView(): ReactElement {
                                     void act
                                       .startChannel(data, personMention.id, data.newKey())
                                       .then(
-                                        () => say("Channel started, linked back to this chat."),
+                                        () => say("Channel started. This chat stays private."),
                                         fail("Could not start the channel."),
                                       ),
                                 },
@@ -2669,7 +2745,7 @@ function ConversationView(): ReactElement {
               renderPanel={(agent, close, narrowPanel) => (
                 <ChatBrain
                   data={data}
-                  thread={shownThread}
+                  thread={thread}
                   agent={agent}
                   accounts={accounts}
                   mode={mode}

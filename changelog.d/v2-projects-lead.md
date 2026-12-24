@@ -1,0 +1,3 @@
+- When nobody leads a project and your message gets no answer, the project says "Nobody leads this project. Pick a lead". The agent you pick there leads it and answers that message. The message box no longer names another agent as the lead.
+- A project's thread that is older than its lead is answered by that lead as soon as somebody picks one. A thread for chosen people lets no agent in by itself.
+- If somebody else picked a lead just before you, that lead stays, and "Ask ... to answer" hands them your message. The same offer stays when asking them failed. Agents that belong to somebody else are not in the list.

@@ -4,6 +4,7 @@
 // checked through the calls the page makes. Path mapping: the packet names apps/app/tests/records-project*.test.tsx, which lanes-check rejects as outside lane L9d; the lane's tests live beside the screens.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { View } from "react-native";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
 import { applyMoves, dragChanges, itemOf, slipText, toDay } from "../../../../../../ui/src/Plan/index.tsx";
@@ -49,6 +50,11 @@ test("the page has five tabs in order (Teammates is the agents made for the proj
   );
   const out = within(createSampleProject(), <ProjectPage projectId="pj_0" />);
   assert.ok(has(out, 'data-testid="project-loading"') && !has(out, "Rivera engagement"));
+});
+
+test("the project's chat is on screen while the project is still being read, so its message box does not wait", () => {
+  const out = within(createSampleProject(), <ProjectPage projectId="pj_0" chatSlot={<View testID="the-chat" />} />);
+  assert.ok(has(out, 'data-testid="project-loading"') && has(out, 'data-testid="the-chat"'));
 });
 
 test("overview: status, lead and due under the name, the strip, the goal and update, the next milestones, what is late or waiting, people and links", async () => {

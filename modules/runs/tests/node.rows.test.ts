@@ -253,7 +253,7 @@ test("a person who only watches the chat is told none of it: no step, need, stuc
   );
   await h.call(
     "runs.node.move",
-    { ...hold(h, n.id), runId: n.id, to: "waiting", why: "slept", wake: { kind: "person", label: "Rubab's yes" } },
+    { ...hold(h, n.id), runId: n.id, to: "waiting", why: "slept", wake: { kind: "person", label: "Rhoda's yes" } },
     engine,
   );
   await h.call(
@@ -265,7 +265,7 @@ test("a person who only watches the chat is told none of it: no step, need, stuc
   for (const secret of [
     "Calder",
     "Pine",
-    "Rubab",
+    "Rhoda",
     "Reading",
     "tsk_secret_9",
     "step",

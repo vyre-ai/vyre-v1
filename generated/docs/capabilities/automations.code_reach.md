@@ -26,6 +26,7 @@ System: a code step that names hosts asks the Gate before the sandbox opens to t
 ```ts
 type In = {
   hosts: Array<string>;
+  handed?: unknown;
   idempotencyKey: string;
 };
 ```
@@ -53,6 +54,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "handed": {},
     "hosts": [
       "example"
     ],

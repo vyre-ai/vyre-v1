@@ -90,8 +90,22 @@ test("the OAuth callback page finishes a connection as its owner and tells every
   }; // eslint-disable-line @typescript-eslint/no-explicit-any
   let n = 0;
   const key = (): string => `cb-${++n}`;
+  /** A load the old page had already started can still cut in; only that is tried again. */
+  const go = async (url: string): Promise<void> => {
+    for (let tries = 1; ; tries++) {
+      try {
+        await page.goto(url);
+        return;
+      } catch (e) {
+        if (tries >= 5 || !/interrupted by another navigation/.test(String(e))) throw e;
+        await page.waitForLoadState();
+      }
+    }
+  };
   const signIn = async (who: "owner" | "member" | null): Promise<void> => {
-    await page.goto(`${web.origin}/healthz`).catch(() => undefined);
+    // Leave the running app first: a load it starts itself would replace the page while the session is written. Never swallow a failed goto here.
+    await go("about:blank");
+    await go(`${web.origin}/healthz`);
     await page.evaluate(
       ([origin, token, person]) => {
         if (!token) {

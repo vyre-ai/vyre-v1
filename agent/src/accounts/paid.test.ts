@@ -61,3 +61,25 @@ test("Chat key off: the resolver's own pick is the asker's; on: it says chat_key
   const on = resolveAccount(base({ agent: { accountPolicy: "key", accountKey: "#Team", agentId: "agt_1" } }));
   assert.deepEqual([on.accountRef, on.via], ["#Team", "chat_key"]);
 });
+
+test("a member's own paid key that somebody else set is asked for first, whichever way it was set", () => {
+  const two = row({ ref: "#Dana_two", mine: true, ownerId: "usr_dana", spaceMayUse: false });
+  const agent = { accountPolicy: "key" as const, agentId: "agt_1", accountKey: "#Dana" };
+  const at = (o: Partial<ResolveRequest>) => resolveAccount(base({ accounts: [OWN, two, TEAM], ...o }));
+  assert.equal(at({ threadAccountRef: "#Dana" }).needsYes, true);
+  assert.equal(at({ threadAccountRef: "#Dana", threadAccountBy: "usr_mallory" }).needsYes, true);
+  assert.equal(at({ threadAccountRef: "#Dana", threadAccountBy: "usr_dana" }).needsYes, undefined);
+  assert.equal(at({ agent }).needsYes, true);
+  assert.equal(at({ agent: { ...agent, accountKeyBy: "usr_dana" } }).needsYes, undefined);
+  assert.equal(at({ agent, backupRefs: ["#Dana"] }).needsYes, undefined);
+  // the agent's own scheduled work, with nobody there to have picked it
+  const own = at({ trigger: "routine", routineOwner: "usr_dana", agent: { accountPolicy: "asker", agentId: "agt_1", workKey: "#Dana" } });
+  assert.equal(own.accountRef, "#Dana");
+  assert.equal(own.needsYes, true);
+  // a step has nobody to ask, so it does not use it at all
+  assert.notEqual(at({ trigger: "task", agent }).accountRef, "#Dana");
+});
+
+test("the only account a person has is what their chat uses anyway: no question", () => {
+  assert.equal(resolveAccount(base({ threadAccountRef: "#Dana" })).needsYes, undefined);
+});

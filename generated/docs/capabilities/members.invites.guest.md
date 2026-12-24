@@ -11,7 +11,7 @@ System: an email invite as a guest of one chat only, called by threads.invite_gu
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

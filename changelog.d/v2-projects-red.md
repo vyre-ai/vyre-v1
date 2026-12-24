@@ -1,0 +1,2 @@
+- "Tell Adam the file moved to Friday" goes to Adam at once. Vyre read Friday as the person to write to, and the agent stopped to ask.
+- Whoever manages an invite-only channel can add and remove its people again without being in it.

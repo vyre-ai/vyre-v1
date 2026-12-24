@@ -6,7 +6,8 @@ import { Glyph } from "../sidebar/parts.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { makeRecord } from "../table/make.ts";
+import { StillOpen, closeProject, madeKind, makeRecord, pressKey } from "../table/make.ts";
+import { WhoOpens } from "../../../../../../ui/src/WhoOpens/index.tsx";
 import { menuTrigger, useMenu } from "../../../../../../ui/src/Menu/index.tsx";
 import { Row as UiRow } from "../../../../../../ui/src/Row/index.tsx";
 import { States } from "../../../../../../ui/src/States/index.tsx";
@@ -91,17 +92,24 @@ function AddingRow({ ctx, onDone }: { ctx: ViewCtx; onDone: () => void }): React
   const [name, setName] = useState(`New ${ctx.def.title.toLowerCase()}`);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [opens, setOpens] = useState<"space" | "added">("space"); // who can open a new project
+  const [made, setMade] = useState<string | null>(null);
   const make = (): void => {
     const n = name.trim();
     if (n === "" || busy) return;
     setBusy(true);
-    makeRecord(data.call, ctx.def, n, `new-${ctx.type}-${Date.now()}`).then(
+    // a project that was made but not closed is only closed now: it is never made twice
+    (made
+      ? closeProject(data.call, made).then(() => made)
+      : makeRecord(data.call, ctx.def, n, pressKey(ctx.type), opens)
+    ).then(
       (id) => {
         onDone();
         if (id) data.nav.openRecord(id);
       },
       (e: unknown) => {
         setBusy(false);
+        if (e instanceof StillOpen) setMade(e.id);
         setError(e instanceof Error ? e.message : `Could not make the ${ctx.def.title.toLowerCase()}.`);
       },
     );
@@ -126,6 +134,11 @@ function AddingRow({ ctx, onDone }: { ctx: ViewCtx; onDone: () => void }): React
         <Text style={l.addingCancel}>Cancel</Text>
       </Pressable>
       {error ? <Text style={l.addingError}>{error}</Text> : null}
+      {data.share && madeKind(ctx.def) === "project" ? (
+        <View style={l.addingOpens}>
+          <WhoOpens value={made ? "space" : opens} onChange={made ? undefined : setOpens} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -259,6 +272,7 @@ const l = StyleSheet.create({
   },
   addingLink: { fontSize: 14, fontWeight: "600", color: "var(--accent)" as string },
   addingCancel: { fontSize: 14, color: "var(--ink-2)" as string },
+  addingOpens: { width: "100%", paddingTop: 4 },
   addingError: { width: "100%", fontSize: 12.5, color: "var(--danger)" as string },
   main: { flex: 1, minWidth: 0, backgroundColor: "var(--win)" as string },
   sheet: { flex: 1, minHeight: 0, paddingHorizontal: 10, paddingTop: 6 },

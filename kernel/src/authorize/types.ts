@@ -26,6 +26,14 @@ export type ReasonCode =
   | "agent_needs_actor";
 
 export type PrincipalKind = "person" | "agent" | "svc";
+/** Who asks a chat whether they may read it (AccessSnapshot.chatOpenTo). */
+export interface ChatAsker {
+  readonly id: string;
+  readonly kind: PrincipalKind;
+  /** the person an agent asks for */
+  readonly actingFor?: string | undefined;
+  readonly now: number;
+}
 export interface PrincipalRow {
   id: string;
   kind: PrincipalKind;
@@ -70,6 +78,11 @@ export interface Conditions {
   export?: boolean | undefined;
   /** The holder may share what the grant reaches with others, up to their own level, without holding Manage. */
   reshare?: boolean | undefined;
+  /**
+   * Narrowing (DESIGN-threads-data H1, KERNEL law 2: a child can only narrow). Set on a grant whose resource is a child thing: the grant gives nobody access. Whoever reaches the thing, or anything in it,
+   * through a grant above must also be in `only` (a person; an agent's asker counts), or own the thing. It can never widen past what the parent gives. Removing it restores the parent's reach.
+   */
+  narrower?: { only: readonly string[] } | undefined;
 }
 export type SubjectKind = "actor" | "role" | "group";
 /** No `effect` column: there are no explicit deny grants (ARCH 4.5). `resource_id` null means type-wide. */
@@ -121,6 +134,10 @@ export interface ResourceRow {
   made_for?: string | undefined;
   /** A calendar connected to an outside provider (Google, Outlook): the made-for-me private-root rule does not reach it. */
   outside?: boolean | undefined;
+  /** An agent's own folder that is off the tree: the agent whose folder it is. Who was given that agent may use the folder, asked each time, so nothing here can get old (host/src/gateway/agent-homes.ts). */
+  agent_home?: string | undefined;
+  /** Its folder is its person's and the agent's only, whoever holds a grant on the agent (an Assistant, a connected app, a chat nothing took in). */
+  agent_shut?: boolean | undefined;
 }
 
 export type Policy =
@@ -164,6 +181,8 @@ export interface Req {
   spendMicros?: Readonly<Record<string, number>> | undefined;
   /** the gateway verified an approval token for this exact payload hash; a Gate then lets the call through */
   approved?: boolean | undefined;
+  /** the caller's membership is all the access the action needs (level 'member'): no grant is looked for, but everyone must be active and the policies still apply */
+  memberOnly?: boolean | undefined;
   /** build the plain-words trace for the Access checker (a deny always carries its failing step) */
   explain?: boolean | undefined;
   now: number;

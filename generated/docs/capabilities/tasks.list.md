@@ -34,6 +34,7 @@ type In = {
     kind: "person" | "agent" | "group" | "role" | "automation";
     id: string;
   };
+  sourceId?: string;
   includeSnoozed?: boolean;
   cursor?: string;
   limit?: number;
@@ -49,6 +50,8 @@ type Out = {
       key?: string;
       kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
       title: string;
+      digest?: string;
+      askThreadId?: string;
       summary?: string;
       why?: string;
       state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -149,6 +152,7 @@ type Out = {
     "recordId": "rec_a1b2c3",
     "runId": "run_a1b2c3",
     "scope": "mine",
+    "sourceId": "example",
     "states": [
       "todo"
     ]
@@ -174,6 +178,7 @@ type Out = {
           "code": "hand",
           "why": "example"
         },
+        "askThreadId": "example",
         "assigned": {
           "id": "usr_a1b2c3",
           "kind": "person"
@@ -191,6 +196,7 @@ type Out = {
         "dependsOn": [
           "tsk_a1b2c3"
         ],
+        "digest": "example",
         "doneWhen": {
           "key": "example",
           "kind": "vault_item"

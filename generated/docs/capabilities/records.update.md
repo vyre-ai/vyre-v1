@@ -11,7 +11,7 @@ Update fields of a record (per-field merge for sync, base version for API caller
 | Grant level | edit |
 | Risk | medium |
 | Resource | record (/recordId) |
-| Gate | none |
+| Gate | authority (data) when records.changes_address(input) |
 | Idempotency | natural |
 | Offline | patch |
 | Audit | none |

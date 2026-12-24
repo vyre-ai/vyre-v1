@@ -126,7 +126,7 @@ test("the ask-first card says whom it goes to; a teammate's plain approval runs 
   assert.equal(sentLine("allowed", "Noah Berg"), "Sent to Noah Berg");
   assert.equal(sentLine("denied", "Noah Berg"), "Not sent to Noah Berg");
   assert.deepEqual(
-    excerptLines({ to: "usr_noah", body: "Are you free Friday?" }, 5, "chat.message_person").map((l) => l.text),
+    excerptLines({ to: "usr_noah", body: "Are you free Friday?" }, "chat.message_person").map((l) => l.text),
     ["Are you free Friday?"],
     "the words, never the id",
   );

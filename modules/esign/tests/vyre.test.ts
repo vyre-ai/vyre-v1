@@ -1,5 +1,5 @@
 // esign built-in signing (provider vyre): send, the public signer calls, completing, declining, cancelling, reminding, mail, and every way a link stops working.
-// Real SQLite behind the host's table guard, generated validators on every input, output and event, a real PDF, invented people (Imran Ibarra sends to Andrea Lindahl and Sam Okafor at northwind.example).
+// Real SQLite behind the host's table guard, generated validators on every input, output and event, a real PDF, invented people (Ilian Ibarra sends to Andrea Lindahl and Sam Okafor at northwind.example).
 // @reads /modules/esign/migrations/0001_esign.sql
 // @reads /modules/esign/migrations/0002_esign_vyre.sql
 
@@ -107,7 +107,7 @@ test("opening the link: the session shows only this signer's places, the first o
   const t = tokenOf(links[0]);
   const { session } = await view(h, t);
   assert.equal(session.state, "ready");
-  assert.deepEqual(session.sender, { name: "Imran Ibarra" });
+  assert.deepEqual(session.sender, { name: "Ilian Ibarra" });
   assert.equal(session.spaceName, "Northwind");
   assert.equal(session.title, "Retainer");
   assert.equal(session.signer.name, "Andrea Lindahl");
@@ -195,7 +195,7 @@ test("a typed signature completes the envelope: the final file lands beside the 
   const text = textOf(final);
   assert.match(text, /Signed by Andrea Lindahl/);
   assert.match(text, /Audit page/);
-  assert.match(text, /Imran Ibarra/);
+  assert.match(text, /Ilian Ibarra/);
   assert.match(text, /andrea@northwind\.example/);
   assert.match(text, /203\.0\.113\.9/);
   const st = await h.call("esign.status", { envelopeId }, dana);
@@ -424,7 +424,7 @@ test("with a sending mailbox the invitation goes through the one send pipeline, 
   assert.equal(sent[0]!.mailboxId, "mbx_space");
   assert.equal(sent[0]!.route, "space_domain");
   assert.deepEqual(sent[0]!.to, [{ address: "andrea@northwind.example" }]);
-  assert.equal(sent[0]!.subject, "Imran Ibarra asked you to sign Retainer");
+  assert.equal(sent[0]!.subject, "Ilian Ibarra asked you to sign Retainer");
   assert.ok(sent[0]!.text.includes(out.links[0].url));
   assert.match(sent[0]!.text, /Please sign by Friday\./);
   assert.ok(!sent[0]!.text.includes(out.links[1].url), "nobody else's link is in the mail");
@@ -898,7 +898,7 @@ test("when a request runs out the sender is mailed through the signature.expired
   const h = await setup();
   const asks: Record<string, any>[] = []; // eslint-disable-line @typescript-eslint/no-explicit-any
   h.callee("comms.senders.list", () => ({ senders: [{ id: "mbx_space", scope: "space", usable: true }] }));
-  h.callee("access.principals.get", () => ({ principal: { name: "Imran Ibarra", email: "imran@northwind.example" } }));
+  h.callee("access.principals.get", () => ({ principal: { name: "Ilian Ibarra", email: "ilian@northwind.example" } }));
   h.callee("mail.send", (i: Record<string, any>) => {
     // eslint-disable-line @typescript-eslint/no-explicit-any
     asks.push(i);
@@ -911,7 +911,7 @@ test("when a request runs out the sender is mailed through the signature.expired
   await expireDue(h.ctxFor(null, SYSTEM));
   assert.equal(asks.length, 1);
   assert.equal(asks[0]!.templateKey, "signature.expired");
-  assert.deepEqual(asks[0]!.to, [{ address: "imran@northwind.example" }]);
+  assert.deepEqual(asks[0]!.to, [{ address: "ilian@northwind.example" }]);
   const n = await setup();
   const none: unknown[] = [];
   n.callee("comms.senders.list", () => ({ senders: [{ id: "mbx_space", scope: "space", usable: true }] }));
@@ -1058,4 +1058,16 @@ test("a person nested inside any other capability (documents.make, a step, a hoo
     assert.equal((e as { error: { code: string } }).error.code, "permission.needs_approval", cap);
   }
   assert.equal(h.rows("esign_envelope").length, 0);
+});
+
+test("the status says which signer each row is, so a reminder goes to the person it was pressed on, also when the order is not the listed one", async () => {
+  const h = await setup();
+  const { envelopeId } = await send(h, [
+    { ...ANDREA, order: 2 },
+    { ...SAM, order: 1 },
+  ]);
+  const { signers } = await h.call("esign.status", { envelopeId }, dana);
+  assert.equal(signers[0].name, "Sam Okafor", "listed in the order they sign");
+  const r = await h.call("esign.remind", { envelopeId, signer: signers[0].index, idempotencyKey: "who1" }, dana);
+  assert.equal(r.link.name, "Sam Okafor");
 });

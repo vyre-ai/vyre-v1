@@ -1,0 +1,1 @@
+- A deleted project no longer empties the project list: it leaves the list, and comes back when it is restored.

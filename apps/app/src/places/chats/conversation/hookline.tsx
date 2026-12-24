@@ -50,6 +50,8 @@ export function HookLineActs({
   // an answered stop reads the same for everyone and after a reload: the line's own block says how it was answered
   const answered = resolvedWords(line);
   const [busy, setBusy] = useState(false);
+  // why the last press was refused: the line is still open, so its buttons stay
+  const [refused, setRefused] = useState<string | null>(null);
   // whether this person may change the hook: it decides between Allow, Always allow and Deny, and Ask an admin
   const [canDecide, setCanDecide] = useState<boolean | undefined>(undefined);
   useEffect(() => {
@@ -104,6 +106,7 @@ export function HookLineActs({
       return;
     }
     setBusy(true);
+    setRefused(null);
     const run =
       a === "deny"
         ? call("hooks.deny", { id: hookId, threadId, messageId: id }).then(() => "Denied. The stop stands.")
@@ -124,7 +127,7 @@ export function HookLineActs({
         setBusy(false);
       },
       (e) => {
-        setSaid(
+        setRefused(
           e instanceof Error && e.message.trim() !== ""
             ? e.message.replace(/\.+$/, "") + "."
             : "That did not work. Try again.",
@@ -154,6 +157,11 @@ export function HookLineActs({
   }
   return (
     <View style={{ gap: 6, alignSelf: "flex-start" }}>
+      {refused !== null ? (
+        <Text testID={`hook-said-${id}`} accessibilityRole="alert" style={quietStyle}>
+          {refused}
+        </Text>
+      ) : null}
       {acts.length > 0 ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
           {/* ui-rows-lint: not a list (the few quiet verbs of one hook line) */}
@@ -263,6 +271,12 @@ export function HookLineRow({
           <Text style={st.lead}>{lead}</Text>
           {rest}
         </Text>
+        {/* the act itself, on its own line: the reason above is the hook's own text and can not stand in for it */}
+        {line.kind === "blocked" && line.subject !== undefined ? (
+          <Text testID={`hook-act-of-${id}`} style={st.text}>
+            <Text style={st.lead}>What was stopped:</Text> {line.subject}
+          </Text>
+        ) : null}
         <HookLineActs
           id={id}
           line={line}

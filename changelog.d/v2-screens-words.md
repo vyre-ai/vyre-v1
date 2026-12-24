@@ -1,0 +1,4 @@
+- The Space AI key card shows its whole sentence instead of cutting it off.
+- An unfinished AI sign-in no longer tells you to press a Done button that is not there.
+- Setup and the Console list Anthropic, OpenAI, xAI and OpenRouter before OpenCode Go.
+- Phone Mail and Texts name your own agent (or say Your agent) and show no answered or filed counts when nothing counts them. A file page that is only a sentence has room at its sides.

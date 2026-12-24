@@ -38,10 +38,14 @@ async function world() {
   const up = (upstream.address() as AddressInfo).port;
   const tickets = new Map<string, BrowserOpened>();
   let holds = true;
+  let sees: boolean | "silence" | "slow" = true;
   const relay = createBrowserStream({
     open: async (t, agent) => (agent === "agt_dex" ? (tickets.get(t) ?? null) : null),
+    maySee: async () => (sees === "slow" ? new Promise<boolean>((r) => setTimeout(() => r(true), 100)) : sees === "silence" ? new Promise<boolean>(() => {}) : sees),
     mayInput: async () => holds,
     now: Date.now,
+    recheckMs: 20,
+    answerMs: 200,
   });
   const front = http.createServer((req, res) => {
     if (!relay.handle(req, res)) {
@@ -54,11 +58,11 @@ async function world() {
   });
   await new Promise<void>((r) => front.listen(0, "127.0.0.1", r));
   const port = (front.address() as AddressInfo).port;
-  const issue = (t: string, input: boolean): string => {
+  const issue = (t: string, input: boolean, personId = "usr_dana"): string => {
     tickets.set(t, {
       url: `http://127.0.0.1:${up}/stream`,
       ws: `ws://127.0.0.1:${up}/ws`,
-      personId: "usr_dana",
+      personId,
       input,
     });
     return t;
@@ -68,6 +72,9 @@ async function world() {
     relay,
     issue,
     upstreamInput,
+    setSees(v: boolean | "silence" | "slow") {
+      sees = v;
+    },
     setHolds(v: boolean) {
       holds = v;
     },
@@ -189,6 +196,7 @@ test("a WebSocket view that answers no ping is closed, and so is its view in the
       personId: "usr_dana",
       input: true,
     }),
+    maySee: async () => true,
     mayInput: async () => true,
     pingMs: 50,
     deadMs: 300,
@@ -254,6 +262,7 @@ test("an MJPEG view of a still page whose viewer stopped taking anything is clos
       personId: "usr_dana",
       input: true,
     }),
+    maySee: async () => true,
     mayInput: async () => true,
     pingMs: 30,
     deadMs: 500,
@@ -306,4 +315,59 @@ test("a person who can no longer watch (signed out, suspended, removed): their o
   let ended = false;
   for (let i = 0; i < 40 && !ended; i++) ended = (await reader.read()).done;
   assert.equal(ended, true, "the MJPEG stream ends");
+});
+
+for (const answer of [false, "silence"] as const)
+  test(`a person who loses the agent (the answer is ${answer === false ? "no" : "silence"}): their open picture and socket end by themselves, and a ticket they had not used opens nothing`, async (t) => {
+    const w = await world();
+    t.after(w.close);
+    const at = `http://127.0.0.1:${w.port}/browsers/agt_dex/stream?ticket=`;
+    const picture = await fetch(at + w.issue("a", false));
+    assert.equal(picture.status, 200);
+    const v = await open(w.port, `/browsers/agt_dex/ws?ticket=${w.issue("b", true)}`);
+    assert.equal((await ask(v, { t: "move", x: 1, y: 1 })).t, "ack");
+    assert.equal(w.relay.views(), 2);
+    const closed = new Promise<void>((r) => v.ws.addEventListener("close", () => r()));
+    w.setSees(answer);
+    await closed;
+    const ended = await picture.arrayBuffer().then(
+      () => "ended",
+      () => "cut off",
+    );
+    assert.match(ended, /ended|cut off/, "the plain picture stops too");
+    assert.equal(w.relay.views(), 0, "nothing of theirs stays open");
+    assert.equal((await fetch(at + w.issue("c", false))).status, 403);
+    assert.equal((await open(w.port, `/browsers/agt_dex/ws?ticket=${w.issue("d", true)}`)).failed, true);
+  });
+
+test("when somebody takes the controls, nobody else's view gets another picture: not an open one, not one that is just opening, and the holder's stays", async (t) => {
+  const w = await world();
+  t.after(w.close);
+  const holder = await open(w.port, `/browsers/agt_dex/ws?ticket=${w.issue("holder", true, "usr_olivia")}`);
+  const ada = await open(w.port, `/browsers/agt_dex/ws?ticket=${w.issue("ada", false)}`);
+  const picture = (await fetch(`http://127.0.0.1:${w.port}/browsers/agt_dex/stream?ticket=${w.issue("still", false)}`)).body!.getReader();
+  for (let i = 0; i < 80 && (ada.frames === 0 || holder.frames === 0); i++) await sleep(25);
+  assert.ok(ada.frames > 0 && holder.frames > 0, "both watch");
+  await picture.read();
+  t.after(() => holder.ws.close());
+  // one that asked while nobody had the controls, and is answered yes after somebody took them
+  w.setSees("slow");
+  const late = open(w.port, `/browsers/agt_dex/ws?ticket=${w.issue("late", false)}`);
+  const latePicture = fetch(`http://127.0.0.1:${w.port}/browsers/agt_dex/stream?ticket=${w.issue("late-picture", false)}`);
+  await sleep(30);
+  assert.equal(w.relay.endOthers("agt_other", "usr_olivia"), 0, "another browser's views stay");
+  const closed = new Promise<void>((r) => ada.ws.addEventListener("close", () => r()));
+  assert.equal(w.relay.endOthers("agt_dex", "usr_olivia"), 4);
+  await closed;
+  const had = ada.frames;
+  assert.equal((await late).failed, true, "the one that was opening never opens");
+  assert.equal((await latePicture).status, 403, "and it is refused before the browser is asked for a picture");
+  let ended = false;
+  for (let i = 0; i < 40 && !ended; i++) ended = await picture.read().then((r) => r.done, () => true);
+  assert.equal(ended, true, "the plain picture ends");
+  const before = holder.frames;
+  for (let i = 0; i < 80 && holder.frames < before + 3; i++) await sleep(25);
+  assert.ok(holder.frames >= before + 3, "whoever has the controls goes on seeing");
+  assert.equal(ada.frames, had, "not one picture more");
+  assert.equal(w.relay.views(), 1);
 });

@@ -4,6 +4,8 @@
 // DECISION: the Overview's recent decisions and linked records come from modules this one does not call yet; both lists are empty until those modules offer a read, never made up.
 // DECISION: a read-only link is a token the host serves at /share/project/<token>; it lives in projects_share until it expires or is revoked.
 import {
+  isoOf,
+  msOf,
   LEVEL_OF,
   addFiled,
   addLink,
@@ -39,6 +41,7 @@ import {
   projectRow,
   raise,
   readRecord,
+  shownFields,
   remember,
   replaceStages,
   saveMember,
@@ -49,6 +52,7 @@ import {
   stagesOf,
   tolerant,
   followRecord,
+  followProject,
   updateOf,
   visible,
   writeRecord,
@@ -99,6 +103,8 @@ export async function grantOnProject(ctx: ProjectsCtx, projectId: string): Promi
   await oneAtATime(ctx, projectId, async () => {
     const p = projectBy(ctx.db, projectId);
     if (!p) return;
+    // first, so the project is closed with its record from the start (an adopted record may be closed already); a failure is thrown after the roles are written, and the event is tried again
+    const follows = await followProject(ctx, projectId, p.recordId);
     const matrix = await tolerant<{ kind?: string }>(ctx, "spaces.matrix", {}, {});
     for (const m of membersOf(ctx.db, projectId)) {
       if (matrix.kind === "personal" && m.principal === me(ctx)) continue;
@@ -114,6 +120,7 @@ export async function grantOnProject(ctx: ProjectsCtx, projectId: string): Promi
         { idempotencyKey: `prj-share:${projectId}:${m.principal}:${m.role}:project:${globalThis.crypto.randomUUID()}` },
       );
     }
+    if (!follows) throw new Error("The project does not follow its record yet.");
   });
 }
 
@@ -170,28 +177,85 @@ async function applyRoleNow(
   const member: Member = { principal, role, kind, since: before?.since ?? ctx.now() };
   const matrix = await tolerant<{ kind?: string }>(ctx, "spaces.matrix", {}, {});
   const ownPersonal = matrix.kind === "personal" && principal === me(ctx);
-  for (const r of ownPersonal ? [] : resourcesOf(p)) {
-    // a project that is being made is not a resource yet: it becomes one when this call commits, so the grants on it follow (grantOnProject)
-    if (deferProject && r.type === "project") continue;
-    if (before)
-      await call(ctx, "access.unshare", { resource: r, subject: subjectOf(member), source: sourceTag(p.projectId) });
-    await shareRole(ctx, p, r, member, role);
+  const touched: Array<{ type: string; id: string }> = [];
+  let wasLed: { lead: unknown } | undefined;
+  try {
+    for (const r of ownPersonal ? [] : resourcesOf(p)) {
+      // a project that is being made is not a resource yet: it becomes one when this call commits, so the grants on it follow (grantOnProject)
+      if (deferProject && r.type === "project") continue;
+      touched.push(r);
+      await replaceRole(ctx, p, r, member, before);
+    }
+    // the page before the chat: a page in the Trash refuses, and then nobody sits in the chat yet
+    if (role === "lead") {
+      const led = (await readRecord(ctx, p))["lead"] ?? null;
+      await writeRecord(ctx, p, { lead: principal });
+      wasLed = { lead: led };
+    }
+    await seat(ctx, p, member, ownPersonal);
+  } catch (e) {
+    // all of it or nothing: whoever was refused part way holds what they held before. A project that is being made is taken away whole (makeProject)
+    if (!deferProject) await putBack(ctx, p, touched, member, before, wasLed);
+    throw e;
   }
-  // the project's channel is invite-only: a grant lets a person read it, but they are only IN it (and the Chat tab opens it, channels.get answers) once they are added
-  // into the project's own channel: a refusal is said, never swallowed (a member or teammate silently missing from the channel). Only a channel that is gone is let pass
-  if (kind === "person" && p.channelId && !ownPersonal)
-    await intoChannel(ctx, "channels.members.add", { channelId: p.channelId, personIds: [principal] });
-  if (kind === "agent" && p.channelId)
-    await intoChannel(ctx, "channels.agents.add", {
-      channelId: p.channelId,
-      agentId: principal,
-      mode: role === "lead" ? "lead" : "listen",
-    });
   saveMember(ctx.db, p.projectId, member);
-  if (role === "lead") await writeRecord(ctx, p, { lead: principal });
   // projects.create and projects.from_channel declare project.created, not project.member_set: the first people on a project are part of its creation
   if (announce) emitP(ctx, "project.member_set", p.projectId, { principal, role, previous: before?.role });
   return { member, ...(before ? { previous: before.role } : {}) };
+}
+
+/**
+ * The project's channel is invite-only: a grant lets a person read it, but they are only IN it (and the Chat tab opens it, channels.get answers) once they are added. A refusal is said, never swallowed
+ * (a member or teammate silently missing from the channel). Only a channel that is gone is let pass.
+ */
+async function seat(ctx: ProjectsCtx, p: Project, m: Member, ownPersonal: boolean): Promise<void> {
+  if (!p.channelId) return;
+  if (m.kind === "person" && !ownPersonal)
+    await intoChannel(ctx, "channels.members.add", { channelId: p.channelId, personIds: [m.principal] });
+  if (m.kind === "agent")
+    await intoChannel(ctx, "channels.agents.add", {
+      channelId: p.channelId,
+      agentId: m.principal,
+      mode: m.role === "lead" ? "lead" : "listen",
+    });
+}
+
+/** A role that was refused part way: what it gave is taken back, and the role held before is given again. A step that fails is logged and the rest still runs; the refusal itself is what the caller hears. */
+async function putBack(
+  ctx: ProjectsCtx,
+  p: Project,
+  touched: ReadonlyArray<{ type: string; id: string }>,
+  member: Member,
+  before: Member | undefined,
+  wasLed: { lead: unknown } | undefined,
+): Promise<void> {
+  const failed = (on: string, e: unknown): void =>
+    ctx.log.warn("projects: a refused role could not be put back", { project: p.projectId, on, error: codeOf(e) });
+  if (wasLed) await writeRecord(ctx, p, wasLed).catch((e: unknown) => failed("lead", e));
+  for (const r of touched) {
+    try {
+      if (before) await replaceRole(ctx, p, r, before, member);
+      else await call(ctx, "access.unshare", { resource: r, subject: subjectOf(member), source: sourceTag(p.projectId) });
+    } catch (e) {
+      failed(r.type, e);
+    }
+  }
+}
+
+/**
+ * The role's grant on one thing, in place of the one held now. Access changes the grant of the same source where it stands, so a refusal leaves the old one: taken away first, it could be the last grant
+ * the project has there, and then the host may not write it again. An agent's old grant does go first, because its reach as the maker of the thing goes with it.
+ */
+async function replaceRole(
+  ctx: ProjectsCtx,
+  p: Project,
+  r: { type: string; id: string },
+  member: Member,
+  now: Member | undefined,
+): Promise<void> {
+  if (now && member.kind === "agent")
+    await call(ctx, "access.unshare", { resource: r, subject: subjectOf(member), source: sourceTag(p.projectId) });
+  await shareRole(ctx, p, r, member, member.role);
 }
 
 /**
@@ -261,12 +325,34 @@ function manageToChangeRoles(ctx: ProjectsCtx, projectId: string): Project {
   }
 }
 
+/**
+ * Whoever brings an agent into a project opens it to everybody there, so they must be able to use it themselves. Knowing it (it sits in a chat they read) is not enough. The answer is the one for an
+ * agent that never was, word for word as the door says it (host/src/invoke.ts). An agent just made for this project does not pass here: it is no resource yet (teammatesCreate).
+ */
+function refuseUnusable(ctx: ProjectsCtx, principal: string, cap: string): void {
+  if (kindOfPrincipal(principal) !== "agent") return;
+  if (ctx.authorize?.({ perm: null, level: "use" }, { type: "agent", id: principal }).effect === "allow") return;
+  raise(ctx, "permission.not_found", "That agent does not exist.", { cap, reason: "not_found" });
+}
+
 export async function membersSet(ctx: ProjectsCtx, input: In): Promise<unknown> {
   ensure(ctx.db);
   const p = manageToChangeRoles(ctx, input.projectId);
   const again = keyed<{ member: Member }>(ctx.db, input.idempotencyKey, "projects.members.set");
   if (again) return again;
-  const { member } = await applyRole(ctx, p, input.principal, input.role);
+  refuseUnusable(ctx, input.principal, "projects.members.set");
+  let member: Member;
+  try {
+    ({ member } = await applyRole(ctx, p, input.principal, input.role));
+  } catch (e) {
+    const x = e as { error?: { details?: { reason?: string } }; details?: { reason?: string } };
+    // a closed chat has its own sentence (host/src/seams/project-chat-people.ts); the words of the access rules are not for a person
+    if (codeOf(e) !== "permission.no_grant" || (x.error?.details?.reason ?? x.details?.reason) === "not_in_chat") throw e;
+    raise(ctx, "permission.no_grant", "You can not add people to this project. Ask the person who made it.", {
+      reason: "needs_level",
+      level: "manage",
+    });
+  }
   const res = { member };
   remember(ctx.db, input.idempotencyKey, "projects.members.set", res);
   return res;
@@ -343,7 +429,16 @@ export function removeIfMember(
 export async function membersRemove(ctx: ProjectsCtx, input: In): Promise<unknown> {
   ensure(ctx.db);
   const p = manageToChangeRoles(ctx, input.projectId);
-  return { removed: await removeIfMember(ctx, p, input.principal) };
+  const removed = await removeIfMember(ctx, p, input.principal);
+  if (!String(input.principal).startsWith("usr_")) return { removed };
+  // a chat given by name is not held by the role, so it stays: whoever ends the role is told, also when they ask a second time because the first answer got lost. The role is gone by now; when the chats cannot be read this says nothing about them and never undoes the removal
+  const { chats } = await tolerant<{ chats: unknown[] }>(
+    ctx,
+    "threads.given_to",
+    { projectId: p.projectId, personId: input.principal },
+    { chats: [] },
+  );
+  return { removed, ...(chats.length > 0 ? { stillIn: chats } : {}) };
 }
 
 // ---- making a project ----
@@ -442,6 +537,8 @@ export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
     if (!kindOfPrincipal(id))
       raise(ctx, "validation.bad_input", "A person, an agent or a group holds a project role.", { principal: id });
 
+  // a record that becomes a project keeps the agents it already had; nobody brings them in
+  if (!o.existing) for (const id of members.keys()) refuseUnusable(ctx, id, "projects.create");
   await vetStarters(ctx, members);
 
   let recordId = o.existing?.recordId;
@@ -456,8 +553,8 @@ export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
           summary: o.summary,
           status: "planning",
           lead,
-          start: o.start,
-          due: o.due,
+          start: o.start === undefined ? undefined : isoOf(o.start),
+          due: o.due === undefined ? undefined : isoOf(o.due),
           goal: o.goal,
           stages: o.stages.map((s) => s.key),
         }),
@@ -497,11 +594,6 @@ export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
   let threadId = o.channel?.threadId;
   if (!channelId) {
     const ids = [...members.keys()];
-    // a project's chat starts with someone to answer: the project's lead teammate, else its maker's own Assistant (a chat with only people in it answers nobody)
-    if (!ids.some((i) => i.startsWith("agt_")) && maker.startsWith("usr_")) {
-      const mine = await tolerant<{ agentId?: string }>(ctx, "agents.assistant_of", { personId: maker }, {});
-      if (mine.agentId) ids.push(mine.agentId);
-    }
     const ch = await call<{ channel?: { channelId?: string; mainThreadId?: string } }>(
       ctx,
       "channels.create",
@@ -512,7 +604,7 @@ export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
         folderId,
         memberIds: ids.filter((i) => i.startsWith("usr_")),
         agentIds: ids.filter((i) => i.startsWith("agt_")),
-        // the first agent leads, so a plain message in the project's chat is answered (a channel's listeners wait to be named)
+        // the first AI teammate leads, so a plain message is answered (a channel's listeners wait to be named). Without one nobody leads, and each writer's own Assistant answers (modules/chat/handlers/no-lead.ts)
         ...(ids.some((i) => i.startsWith("agt_")) ? { leadAgentId: ids.find((i) => i.startsWith("agt_")) } : {}),
       },
       { idempotencyKey: `prj-channel:${o.key}` },
@@ -572,7 +664,7 @@ async function copyTemplate(
   const from = projectBy(ctx.db, templateId);
   if (!from) return;
   const fields = await readRecord(ctx, from);
-  const base = typeof fields["start"] === "number" ? fields["start"] : undefined;
+  const base = msOf(fields["start"]);
   const shift = start !== undefined && base !== undefined ? start - base : 0;
   const plans = plansOf(ctx.db, from.projectId);
   const ids = new Map<string, string>();
@@ -612,6 +704,42 @@ async function copyTemplate(
   }
 }
 
+type Starters = Array<{ principal: string; role: Role }>;
+
+/**
+ * An agent never lets other people in: who gets access stays with the person it works for. A project it is asked to make with others in it is made without them, and the answer says who is missing.
+ * Without this the project's channel waited for a yes that made a channel and no project (lead, 24 Dec 2026).
+ */
+async function withoutOthers(
+  ctx: ProjectsCtx,
+  lead: string | undefined,
+  members: Starters,
+): Promise<{ lead?: string | undefined; members: Starters; note?: string }> {
+  const maker = me(ctx);
+  const other = (id: string): boolean => (id.startsWith("usr_") && id !== maker) || kindOfPrincipal(id) === "group";
+  const out = new Map<string, Role>();
+  if (lead !== undefined && other(lead)) out.set(lead, "lead");
+  for (const m of members) if (other(m.principal) && !out.has(m.principal)) out.set(m.principal, m.role);
+  if (ctx.principal.kind !== "agent" || !maker.startsWith("usr_") || out.size === 0) return { lead, members };
+  // somebody who does not exist is refused as before, not named as missing
+  await vetStarters(ctx, out);
+  const nameOf = async (id: string): Promise<string> => {
+    if (kindOfPrincipal(id) === "group")
+      return (await call<{ group: { name: string } }>(ctx, "access.groups.get", { groupId: id })).group.name;
+    const got = await call<{ principal: { name: string } }>(ctx, "access.principals.get", {
+      principal: { kind: "person", id },
+    });
+    return got.principal.name;
+  };
+  const names = await Promise.all([...out.keys()].map(nameOf));
+  const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return {
+    lead: lead !== undefined && other(lead) ? undefined : lead,
+    members: members.filter((m) => !other(m.principal)),
+    note: `The project is ready. ${who} ${names.length === 1 ? "is" : "are"} not in it yet. ${await nameOf(maker)} can add them under Add people.`,
+  };
+}
+
 export async function create(ctx: ProjectsCtx, input: In): Promise<unknown> {
   ensure(ctx.db);
   const again = keyed<Made>(ctx.db, input.idempotencyKey, "projects.create");
@@ -635,24 +763,26 @@ export async function create(ctx: ProjectsCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.bad_input", `There is no project template called ${template}.`, { template });
   const stages =
     input.stages !== undefined ? buildStages(ctx, input.stages) : from ? stagesOf(ctx.db, from.projectId) : [];
+  const start = await withoutOthers(ctx, input.lead, (input.members ?? []) as Starters);
   const made = await makeProject(ctx, {
     type: input.type,
     title,
     summary: input.summary,
     goal: input.goal,
-    lead: input.lead,
+    lead: start.lead,
     start: input.start,
     due: input.due,
     stages: stages.map((s) => ({ key: s.key, title: s.title })),
-    members: (input.members ?? []) as Array<{ principal: string; role: Role }>,
+    members: start.members,
     source: from ? "template" : "new",
     key: String(input.idempotencyKey),
   });
   if (from) await copyTemplate(ctx, from.projectId, made, input.start);
   // the project starts on the page template: its blocks, made now, authored by whoever made the project
   if (pageTemplate !== undefined) startPage(ctx, made.projectId, pageTemplate);
-  remember(ctx.db, input.idempotencyKey, "projects.create", made);
-  return made;
+  const res = clean({ ...made, note: start.note });
+  remember(ctx.db, input.idempotencyKey, "projects.create", res);
+  return res;
 }
 
 export async function fromChannel(ctx: ProjectsCtx, input: In): Promise<unknown> {
@@ -693,9 +823,20 @@ export async function fromChannel(ctx: ProjectsCtx, input: In): Promise<unknown>
 
 export async function get(ctx: ProjectsCtx, input: In): Promise<unknown> {
   ensure(ctx.db);
-  const p = visible(ctx, input.projectId, "view");
-  const [fields, tasks] = await Promise.all([readRecord(ctx, p), tasksOrNone(ctx, p)]);
+  // the server itself holds no grant: it reads the name for the card of somebody who decides on access
+  const p = (isHostService(ctx.principal) && projectBy(ctx.db, String(input.projectId))) || visible(ctx, input.projectId, "view");
+  const [fields, tasks] = await Promise.all([shownFields(ctx, p), tasksOrNone(ctx, p)]);
   return { project: projectRow(ctx, p, fields, tasks) };
+}
+
+/** The fields to show, or undefined when the project's record is in the Trash: such a project leaves the lists instead of failing them, and is back when the record is. Any other failure is still a failure. */
+async function fieldsUnlessGone(ctx: ProjectsCtx, p: Project): Promise<Record<string, unknown> | undefined> {
+  try {
+    return await shownFields(ctx, p);
+  } catch (e) {
+    if (codeOf(e) === "validation.not_found") return undefined;
+    throw e;
+  }
 }
 
 export async function list(ctx: ProjectsCtx, input: In): Promise<unknown> {
@@ -714,14 +855,30 @@ export async function list(ctx: ProjectsCtx, input: In): Promise<unknown> {
   );
   // a status lives on the record, so a status filter reads the records first; without one only the page is read
   const out = async (ps: Project[]) =>
-    Promise.all(ps.map(async (p) => projectRow(ctx, p, await readRecord(ctx, p), await tasksOrNone(ctx, p))));
+    (
+      await Promise.all(
+        ps.map(async (p) => {
+          const fields = await fieldsUnlessGone(ctx, p);
+          return fields && projectRow(ctx, p, fields, await tasksOrNone(ctx, p));
+        }),
+      )
+    ).filter((r) => r !== undefined);
   if (input.status !== undefined) {
     const all = (await out(rows)).filter((r) => r.status === input.status);
     const pg = page(all, input.cursor, input.limit);
     return clean({ projects: pg.rows, next: pg.next, total: pg.total });
   }
-  const pg = page(rows, input.cursor, input.limit);
-  return clean({ projects: await out(pg.rows), next: pg.next, total: pg.total });
+  // a page is filled up past the projects that are gone; the total leaves out the ones met on the way (the rest are not read, so it never costs a read of every record)
+  let pg = page(rows, input.cursor, input.limit);
+  const size = pg.rows.length;
+  let looked = size;
+  const shown = await out(pg.rows);
+  while (shown.length < size && pg.next !== undefined) {
+    pg = page(rows, pg.next, size - shown.length);
+    looked += pg.rows.length;
+    shown.push(...(await out(pg.rows)));
+  }
+  return clean({ projects: shown, next: pg.next, total: rows.length - (looked - shown.length) });
 }
 
 /** The projects where one person holds a role, and which role, limited to the projects the asker can see: a profile says "Lead on Client portal launch" and never names a project the viewer has no way into. */
@@ -738,17 +895,19 @@ export async function rolesOf(ctx: ProjectsCtx, input: In): Promise<unknown> {
   );
   const roles = await Promise.all(
     shown.map(async (p) => {
-      const row = projectRow(ctx, p, await readRecord(ctx, p), []);
+      const fields = await fieldsUnlessGone(ctx, p);
+      if (!fields) return undefined;
+      const row = projectRow(ctx, p, fields, []);
       return { projectId: p.projectId, title: row.title, role: memberOf(ctx.db, p.projectId, person)!.role };
     }),
   );
-  return { roles };
+  return { roles: roles.filter((r) => r !== undefined) };
 }
 
 export async function overview(ctx: ProjectsCtx, input: In): Promise<unknown> {
   ensure(ctx.db);
   const p = visible(ctx, input.projectId, "view");
-  const [fields, tasks] = await Promise.all([readRecord(ctx, p), tasksOrNone(ctx, p)]);
+  const [fields, tasks] = await Promise.all([shownFields(ctx, p), tasksOrNone(ctx, p)]);
   const plans = plansOf(ctx.db, p.projectId);
   const now = ctx.now();
   const all = tasks.map((t) => planTask(t, plans.get(t.taskId)));

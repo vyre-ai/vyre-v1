@@ -2,6 +2,7 @@
 // Twilio is reached through twilio.* capabilities, contacts and the conversation through contacts.* and inbox.*, recordings through files.* (ctx.call), never by importing another module.
 import type { Handler } from "../../host/src/invoke.ts";
 import * as h from "./handlers/index.ts";
+import { callHeld, smsHeld } from "./handlers/purge.ts";
 
 export const handlers: Record<string, Handler> = {
   "telephony.number.list": (ctx, i) => h.numberList(ctx, i),
@@ -41,3 +42,9 @@ export const handlers: Record<string, Handler> = {
 };
 
 export const projections = { inline: {}, consumers: {} };
+
+export const hostCalls = {
+  /** Is this call on legal hold? See handlers/purge.ts. */
+  "telephony.held": (ctx: Parameters<typeof callHeld>[0], i: { callId: string }) => callHeld(ctx, i),
+  "telephony.sms_held": (ctx: Parameters<typeof smsHeld>[0], i: { smsId: string }) => smsHeld(ctx, i),
+};

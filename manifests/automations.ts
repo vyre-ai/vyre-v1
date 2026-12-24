@@ -20,7 +20,7 @@ import {
   trigger,
   write,
 } from "../packages/contracts/src/index.ts";
-import { id, pageIn, pageOut, runStarted, subjectRef, versionRow } from "./_common.ts";
+import { id, pageIn, pageOut, runStarted, subjectRef, versionFields } from "./_common.ts";
 
 const groupId = t.id("agr");
 const status = t.enm("on", "off", "draft", "paused");
@@ -97,10 +97,10 @@ const definition = t.obj({
     t.obj({
       keyId: t.opt(
         t.str({
-          description: "Vault handle of the AI account steps use unless they pick one; absent is Automatic",
+          description: "Vault handle of the steps' AI account; absent is Automatic",
         }),
       ),
-      backupKeyId: t.opt(t.str({ description: "Used when the main account is capped or down" })),
+      backupKeyId: t.opt(t.str({ description: "Used when the main one is capped or down" })),
     }),
   ),
 });
@@ -113,6 +113,22 @@ const alerts = t.obj({
     description: "For example Maya, then Admins after 4 hours",
   }),
 });
+const missedReason = t.enm("late", "busy", "not_started", "unreadable", "license");
+// What keeps one that is on from doing its work.
+const notRunning = {
+  missed: t.opt(
+    t.obj(
+      {
+        count: t.int({ minimum: 0 }),
+        lastAt: t.opt(t.ts()),
+        reason: missedReason,
+        why: t.str({ description: "The reason in words, to put behind a colon" }),
+      },
+      { description: "Planned times that passed without a run since the last planned run; count 0 when its schedule cannot be read" },
+    ),
+  ),
+  failedInRow: t.opt(t.int({ minimum: 1, description: "How many times in a row it failed; absent when the last run worked" })),
+};
 const summary = t.obj({
   id: id.automation,
   name: t.str(),
@@ -123,9 +139,15 @@ const summary = t.obj({
   version: t.int({ minimum: 1 }),
   triggers: t.arr(t.str()),
   updatedAt: t.ts(),
-  lastRun: t.opt(t.obj({ runId: id.run, status: t.str(), at: t.ts() })),
+  lastRun: t.opt(t.obj({ runId: id.run, status: t.str(), at: t.ts(), why: t.opt(t.str({ description: "Why it failed, in words; only when the last run failed" })) })),
   failedRuns: t.int({ minimum: 0 }),
+  ...notRunning,
   sentence: t.opt(t.str({ description: "What it does, in one plain sentence written from its steps" })),
+  when: t.opt(t.str({ description: "What starts it, in words" })),
+  does: t.opt(t.str({ description: "What it does, in words, without what starts it" })),
+  usesAi: t.opt(t.bool()),
+  keeper: t.opt(id.agent),
+  next: t.opt(t.arr(t.ts(), { description: "When a schedule starts it in the next 24 hours, soonest first; empty when something else starts it or it is off" })),
 });
 // What an Automation is missing before it can be turned on: a few words for a list row, one sentence for the page, and the one fix.
 const blockedRow = t.obj({
@@ -166,6 +188,7 @@ const row = t.obj({
   definition,
   followers: t.arr(t.str()),
   alerts,
+  createdBy: t.opt(t.str({ description: "Who made it: a person, an agent or a service" })),
   createdAt: t.ts(),
   updatedAt: t.ts(),
   runsAs: t.opt(
@@ -187,15 +210,31 @@ const accessDiff = t.obj({
   ),
   vaultNames: t.arr(t.str()),
   connections: t.arr(t.str()),
+  reads: t.arr(t.str()),
   keysToReplace: t.arr(t.obj({ stepId: t.str(), keyId: t.str(), reason: t.str() })),
 });
 const target = { automationId: id.automation };
+const authors = t.opt(
+  t.arr(
+    t.obj({
+      stepId: t.str(),
+      by: t.str(),
+      person: t.bool(),
+      outside: t.opt(
+        t.bool({ description: "The chat it was written in had read text from outside; absent when that is not known, which is not a no" }),
+      ),
+    }),
+    { description: "Who wrote each step; absent on anything saved before that was kept, and a step nobody knows the writer of has no row" },
+  ),
+);
+const autoVersion = t.obj({ ...versionFields, authors });
 const draftRow = t.obj({
   definition,
   rev: t.int(),
   baseVersion: t.int(),
   by: t.str(),
   at: t.int(),
+  authors,
 });
 const proposalRow = t.obj({
   definition,
@@ -205,6 +244,7 @@ const proposalRow = t.obj({
   baseVersion: t.int(),
   at: t.int(),
   steps: t.int(),
+  authors,
 });
 const withDraft = { automation: row, draft: t.opt(draftRow) };
 const withProposal = { automation: row, draft: t.opt(draftRow), proposal: t.opt(proposalRow) };
@@ -346,7 +386,7 @@ export default defineManifest({
   owner: "L6",
   events: [
     ev("automation.created", "An Automation was created (Personal)", {
-      p: { automationId: id.automation, name: t.str(), kind: kindEnum },
+      p: { automationId: id.automation, kind: kindEnum },
       subject: ["automation", "/automationId"],
     }),
     ev("automation.updated", "An Automation definition or settings changed; a definition change saves a version", {
@@ -435,6 +475,36 @@ export default defineManifest({
       subject: ["automation", "/automationId"],
       retention: "run_logs",
       trigger: { title: "An automation run starts", fields: ["/automationId"] },
+    }),
+    ev("automation.trouble", "An automation that is on failed for the first time, or for the third time in a row: its keeper says it in a chat", {
+      p: {
+        automationId: id.automation,
+        name: t.str(),
+        ownerId: id.user,
+        shared: t.bool(),
+        code: t.str(),
+        runId: t.opt(id.run),
+        message: t.opt(t.str()),
+        failures: t.opt(t.int({ minimum: 1 })),
+        agentId: t.opt(id.agent),
+        madeIn: t.opt(id.thread),
+      },
+      subject: ["automation", "/automationId"],
+      retention: "run_logs",
+    }),
+    ev("automation.time_missed", "A planned time of an automation that is on passed without a run, and its owner was not told yet", {
+      p: {
+        automationId: id.automation,
+        name: t.str(),
+        ownerId: id.user,
+        shared: t.bool(),
+        reason: missedReason,
+        why: t.str(),
+        agentId: t.opt(id.agent),
+        madeIn: t.opt(id.thread),
+      },
+      subject: ["automation", "/automationId"],
+      retention: "run_logs",
     }),
     ev(
       "automation.trigger_dropped",
@@ -651,7 +721,19 @@ export default defineManifest({
       "Read an Automation with its definition, alerts and followers, and whether the caller may change it (a Space one: owners, admins and people given Edit on it)",
       {
         in: { ...target, version: t.opt(t.int({ minimum: 1 })) },
-        out: { automation: row, canEdit: t.opt(t.bool()), draft: t.opt(draftRow), proposal: t.opt(proposalRow) },
+        out: {
+          automation: row,
+          authors,
+          unkept: t.opt(
+            t.bool({ description: "Nobody kept who wrote some of it, and nothing in it is known to be an agent's: a person can say it is theirs with automations.confirm_mine" }),
+          ),
+          canEdit: t.opt(t.bool()),
+          ...notRunning,
+          reads: t.opt(t.arr(t.str())),
+          draftReads: t.opt(t.arr(t.str())),
+          draft: t.opt(draftRow),
+          proposal: t.opt(proposalRow),
+        },
         on: ["automation", "/automationId"],
         tool: "automations",
         label: "check",
@@ -688,6 +770,7 @@ export default defineManifest({
         definition: t.opt(definition),
         groupId: t.opt(groupId),
         folderId: t.opt(id.folder),
+        copyOf: t.opt(t.str()), // the Automation a person made this copy from: its steps keep the writers they have there
       },
       out: { automation: row },
       make: ["automation", "/folderId"],
@@ -730,6 +813,7 @@ export default defineManifest({
       tool: "automations",
     }),
     write("automations.make_live", "Make the draft the next live version; runs already started finish as they were", {
+      gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
       in: { ...target, expectedRev: t.opt(t.int()) },
       out: withDraft,
       on: ["automation", "/automationId"],
@@ -737,6 +821,20 @@ export default defineManifest({
       tool: "automations",
       errors: ["validation.version_conflict", "validation.precondition_failed"],
     }),
+    write(
+      "automations.confirm_mine",
+      "A person says the steps of an older Automation, saved before Vyre kept who wrote them, are theirs, so its runs count as theirs. An agent is refused, and what an agent is known to have written stays the agent's",
+      {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
+        in: { ...target, expectedVersion: t.int({ minimum: 1 }) },
+        out: { automation: row },
+        on: ["automation", "/automationId"],
+        idem: "natural",
+        emits: ["automation.updated"],
+        tool: "automations",
+        errors: ["validation.version_conflict", "validation.precondition_failed"],
+      },
+    ),
     write(
       "automations.draft.propose",
       "An Assistant puts steps on the page as a proposal for a person to accept: nothing is saved as the definition, made live or turned on. With no automationId an empty Automation that is off is made first",
@@ -758,6 +856,7 @@ export default defineManifest({
       "automations.proposal.accept",
       "A person takes the Assistant's proposal: an off Automation saves it, an on one keeps it as their draft until Make live. An agent is refused",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: target,
         out: withProposal,
         on: ["automation", "/automationId"],
@@ -790,6 +889,7 @@ export default defineManifest({
       "automations.migrate_runs",
       "Move selected active runs onto a definition version without replaying finished steps",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: { ...target, toVersion: t.int({ minimum: 1 }), runIds: t.arr(id.run, { minItems: 1 }) },
         out: {
           moved: t.arr(t.obj({ runId: id.run, fromVersion: t.int(), toVersion: t.int(), atStepId: t.str() })),
@@ -802,6 +902,7 @@ export default defineManifest({
       },
     ),
     write("automations.set_enabled", "Turn an Automation on or off", {
+      gate: { act: "authority", scope: "rules", when: "automations.enables_others(input)" },
       in: { ...target, enabled: t.bool() },
       out: { automation: row },
       on: ["automation", "/automationId"],
@@ -813,7 +914,8 @@ export default defineManifest({
       "automations.code_reach",
       "System: a code step that names hosts asks the Gate before the sandbox opens to them. It does nothing itself",
       {
-        in: { hosts: t.arr(t.str(), { minItems: 1 }) },
+        // handed: what the Run gives the code, when a Run filled it in, so the person asked can read it
+        in: { hosts: t.arr(t.str(), { minItems: 1 }), handed: t.opt(t.json()) },
         out: { ok: t.bool() },
         perm: null,
         level: "view",
@@ -827,7 +929,7 @@ export default defineManifest({
       "System: a chat post set to ask passes the Gate here first. It does nothing itself",
       {
         in: { act: t.enm("post"), threadId: t.opt(id.thread), text: t.opt(t.str()) },
-        out: { ok: t.bool() },
+        out: { ok: t.bool(), yesOf: t.opt(t.str({ description: "Who said yes, when it waited for one" })) },
         perm: null,
         level: "view",
         risk: "medium",
@@ -897,6 +999,7 @@ export default defineManifest({
       },
     ),
     write("automations.undelete", "Restore an Automation from Trash", {
+      gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
       in: target,
       out: { automation: row },
       on: ["automation", "/automationId"],
@@ -906,7 +1009,7 @@ export default defineManifest({
     }),
     read("automations.versions", "List versions of an Automation (One History)", {
       in: target,
-      out: { versions: t.arr(versionRow) },
+      out: { versions: t.arr(autoVersion) },
       on: ["automation", "/automationId"],
       tool: "automations",
     }),
@@ -1135,7 +1238,7 @@ export default defineManifest({
         out: { runId: t.opt(id.run), dropped: t.opt(t.str()) },
         on: ["automation", "/automationId"],
         level: "use",
-        emits: ["automation.run_started", "automation.trigger_dropped"],
+        emits: ["automation.run_started", "automation.trigger_dropped", "automation.trouble", "automation.time_missed"],
         run: { kind: "automation", stoppable: true },
         idem: "key",
       },
@@ -1186,6 +1289,7 @@ export default defineManifest({
       "automations.promote",
       "Promote a Personal Automation to the Space: keeps history and versions, runs on access granted to the automation itself",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: {
           ...target,
           confirm: t.lit(true),
@@ -1282,6 +1386,7 @@ export default defineManifest({
       team: true,
     }),
     write("automations.webhook_url.rotate", "Rotate the secret in the webhook URL; the old URL stops working", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { ...target, confirm: t.lit(true) },
       out: { url: t.str() },
       on: ["automation", "/automationId"],
@@ -1523,6 +1628,7 @@ export default defineManifest({
       "automations.connector_offer.accept",
       "Accept a connector setup offer. Accepting is final for that Vault item.",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { itemId: id.vaultItem },
         out: { decision: t.enm("accepted", "absent") },
         tool: "automations",
@@ -1668,6 +1774,7 @@ export default defineManifest({
       "automations.connector_share",
       "Offer tested connector actions to another Space as a draft. The reply is the app name and the action names. A key is not stored.",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { appName: t.str(), actions: t.arr(t.obj({ key: t.str(), title: t.str() })) },
         out: {
           appName: t.str(),

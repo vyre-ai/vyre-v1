@@ -28,6 +28,9 @@ export interface CallLog {
   input: Record<string, unknown>;
 }
 
+/** What the module calls of its own: these run for real, as the same caller, unless a test answers them. */
+const OWN: ReadonlySet<string> = new Set(["threads.start", "threads.members.add", "threads.continue_from"]);
+
 export interface HarnessOptions {
   raw?: RawDb;
   principal?: Principal;
@@ -57,6 +60,17 @@ export function harness(o: HarnessOptions = {}) {
     "access.grants.list": () => ({ grants: [] }),
     // who may see an agent: a test that does not care lets every person see every agent (a context with no access function asks this instead, and refuses when it does not answer yes)
     "access.check": () => ({ decision: { effect: "allow" } }),
+    // the door takes a narrowing and takes it back: a test that does not care is told yes (the ones that do read the calls)
+    "access.share": () => ({ grant: { id: "gnt_test" } }),
+    "access.unshare": () => ({ revoked: 1 }),
+    "access.taken_out": (i) => (i["heir"] === undefined ? {} : { owner: i["heir"] }),
+    "access.reach_grant": () => ({ given: 0, taken: 0 }),
+    // everybody is active unless a test says otherwise: a reply in a private thread asks who still is
+    "access.principals.get": (i) => ({ principal: { kind: "person", status: "active", id: (i["principal"] as { id: string }).id } }),
+    // what a message ordered ends when it is deleted
+    "gate.grants.ask": () => ({ ok: true }),
+    // nothing is on legal hold unless a test says so
+    "host.hook.call.governance.on_hold": () => ({ held: [], overridden: false }),
     ...(o.calls ?? {}),
   };
   const db = scopedDb("chat", raw, TRACE);
@@ -71,9 +85,14 @@ export function harness(o: HarnessOptions = {}) {
       emitted.push({ name, subject, payload: payload as Record<string, unknown> });
       return null;
     },
-    async call(cap, input) {
+    async call(this: ChatCtx | undefined, cap, input) {
       callLog.push({ cap, input: input as Record<string, unknown> });
       const f = answers[cap];
+      if (!f && OWN.has(cap)) {
+        const own = (await import("../impl.ts")).handlers as unknown as Record<string, (c: ChatCtx, i: unknown) => unknown>;
+        // the host names who made the call; of these only threads.continue_from looks, and there it is chat itself
+        return own[cap]!({ ...(this ?? ctx), callerModule: "chat", callerCap: cap }, input);
+      }
       if (!f) throw new Error(`${cap} is not available`);
       return f(input as Record<string, unknown>);
     },
@@ -168,6 +187,8 @@ export function harness(o: HarnessOptions = {}) {
 }
 
 export type Harness = ReturnType<typeof harness>;
+/** What a handler hands back, read by property name in a test. */
+export type Loose = any; // standard-ok: a test reads the handler's answer by field name, and its shape is checked against the contract in the same test
 
 export function eventErrors(name: string, payload: unknown): string[] {
   const def = registry.events.find((e) => e.name === name);

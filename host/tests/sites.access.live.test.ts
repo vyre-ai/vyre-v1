@@ -110,7 +110,7 @@ const sitePick = async (d: Daemon, id: string): Promise<{ access: string; name: 
   ).data.site;
 const settle = (ms = 1300): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-test("changing who may reach a site, for every value: a plain member and the agent that made it are refused with nothing changed and nothing emitted; the owner and a manager may (F64, R1)", async () => {
+test("changing who may reach a site, for every value: a plain member is refused and the agent that made it is refused or its person is asked, with nothing changed and nothing emitted; the owner and a manager may (F64, R1)", async () => {
   const d = await boot(seededDir());
   try {
     const made = await raw(
@@ -137,8 +137,10 @@ test("changing who may reach a site, for every value: a plain member and the age
         [AGENT_OLIVIA, "the agent that made it"],
       ] as const) {
         const r = await raw(d, "/v1/sites/update", { siteId: id, access }, who);
-        assert.equal(r.status, 403, `${label} set ${access}: ${r.text.slice(0, 160)}`);
-        assert.match(r.text, words, `${label}, ${access}`);
+        // 2.0: opening it wider, the agent is not told no at once, its person is asked first; until then nothing below may have changed
+        const asks = who === AGENT_OLIVIA && access !== "private";
+        assert.equal(r.status, asks ? 202 : 403, `${label} set ${access}: ${r.text.slice(0, 160)}`);
+        if (!asks) assert.match(r.text, words, `${label}, ${access}`);
       }
       assert.equal(await events(d, changed), n, `a refused ${access} emitted site.access_changed`);
       assert.deepEqual(await sitePick(d, id), before, `a refused ${access} changed the site`);

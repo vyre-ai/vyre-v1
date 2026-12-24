@@ -20,7 +20,8 @@ import {
   openMineSealed,
   wrapKeyFromPersonKey,
 } from "./crypto.ts";
-import { filler, live, openFields, reachable, turnFor, visible } from "./items.ts";
+import { addressMoved, MOVED } from "./key-address.ts";
+import { filler, live, mayHaveValue, openFields, reachable, turnFor, visible } from "./items.ts";
 import { aliasTarget } from "./signins.ts";
 import {
   atLeast,
@@ -41,6 +42,9 @@ import {
   statements,
   str,
   ownRow,
+  hostsOf,
+  liveItem,
+  shapeOf,
 } from "../projections.ts";
 import type { Row, VaultCtx, VaultDb } from "../projections.ts";
 import type { ProviderProbe } from "./providers.ts";
@@ -332,7 +336,29 @@ export async function use(ctx: VaultCtx, input: { item: string; fields?: string[
   const unknown = wanted.filter((k) => !have.includes(k));
   if (unknown.length) bad(ctx, `This item has no field ${unknown[0]}.`);
   touch(ctx, r, input.purpose ? { purpose: input.purpose } : {});
-  return { handle: str(r, "handle"), itemId: str(r, "id"), fields: wanted };
+  const allowedHosts = hostsOf(ctx, str(r, "id"));
+  const shape = shapeOf(ctx, str(r, "id"));
+  return {
+    handle: str(r, "handle"),
+    itemId: str(r, "id"),
+    fields: wanted,
+    ...(allowedHosts.length > 0 ? { allowedHosts } : {}),
+    ...(shape.paths.length > 0 ? { allowedPaths: shape.paths } : {}),
+    ...(shape.methods.length > 0 ? { allowedMethods: shape.methods } : {}),
+    ...(shape.places.length > 0 ? { allowedPlaces: shape.places } : {}),
+  };
+}
+
+/** Is this an item the caller may use, and has it hosts a sandbox may send its key to? No use is recorded: the caller is deciding whether a command that names it may run at all. */
+export async function handleCheck(ctx: VaultCtx, input: { item: string }) {
+  ensure(ctx);
+  if (typeof input.item !== "string" || input.item.trim() === "") return { exists: false, allowsHosts: false };
+  try {
+    const r = itemBy(ctx, input.item, true);
+    return { exists: true, allowsHosts: hostsOf(ctx, str(r, "id")).length > 0 };
+  } catch {
+    return { exists: false, allowsHosts: false };
+  }
 }
 
 // ---- vault.fill
@@ -418,10 +444,12 @@ export async function fill(
   const r = itemBy(ctx, h.name);
   if (isCompanyKey(str(r, "handle")) && ctx.principal.kind !== "person")
     return denied(ctx, "This key is for the server alone. Agents and automations never get it, not even by handle.");
-  const f = pick(ctx, r, await openFields(ctx, r), h.field);
+  const fields = await openFields(ctx, r);
+  const f = pick(ctx, r, fields, h.field);
+  if (f.secret && addressMoved(ctx, str(r, "id"), fields)) return denied(ctx, MOVED);
   const level = levelOn(ctx, "vault_item", str(r, "id"));
   const owner = ownRow(ctx, r);
-  if (input.returnValue === true && (ctx.principal.kind === "agent" || !(owner || atLeast(level, "view"))))
+  if (input.returnValue === true && !((owner || atLeast(level, "view")) && mayHaveValue(ctx, r)))
     return denied(ctx, "Only a person at View level can have the value back. Agents use values by handle.");
   const sink = host?.sinks[kind];
   if (!sink && input.returnValue !== true)
@@ -694,6 +722,24 @@ export async function exportsRevoke(ctx: VaultCtx, input: { exportId: string }) 
       { vis: "participants" },
     );
   }
+  return { ok: true };
+}
+
+// ---- vault.key_used
+
+/** The sandbox's proxy used, or refused to use, an item's key for one request: a use like any other (history, last use, vault.used), with what it was for in words. System calls only; a gone item is an error, so the proxy fills nothing. */
+export async function keyUsed(ctx: VaultCtx, input: { itemId: string; host: string; method: string; action: string }) {
+  ensure(ctx);
+  if (!isSystemCall(ctx)) denied(ctx, "Only the sandbox's proxy reports the use of a key.");
+  if (!isId("vit", input.itemId)) bad(ctx, "Item id is not valid.");
+  if (!/^[a-z0-9.-]{1,253}$/.test(input.host)) bad(ctx, "That is not a host name.");
+  if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"].includes(input.method))
+    bad(ctx, "That is not a method.");
+  if (!["filled", "withheld", "answer_withheld"].includes(input.action))
+    bad(ctx, "That is not something the proxy does.");
+  const r = liveItem(ctx, input.itemId);
+  const what = input.action === "filled" ? "sent" : input.action === "withheld" ? "held back" : "answer held back";
+  touch(ctx, r, { purpose: `at a sandbox's edge: ${what}, ${input.method} ${input.host}` });
   return { ok: true };
 }
 

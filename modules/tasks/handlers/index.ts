@@ -36,6 +36,7 @@ import { clock } from "./clock.ts";
 import { plan } from "./plan.ts";
 import { remove, restore } from "./remove.ts";
 import { archive, unarchive } from "./archive.ts";
+import { wordsAsked } from "./read-words.ts";
 import { isAgentId, withReversals } from "../../../lib/reversal.ts";
 import { historyOf } from "../projections.ts";
 import type { TasksCtx } from "../projections.ts";
@@ -90,7 +91,7 @@ const base = {
 };
 
 /** A person bringing back a task an agent deleted teaches that agent (lib/reversal.ts, memory.corrections.record). The task keeps who did what, so no event lookup is needed. */
-export const handlers = withReversals(base, {
+export const handlers = withReversals(wordsAsked(base), {
   "tasks.restore": {
     actOf: (ctx: TasksCtx, i: { taskId: string }) => {
       const gone = historyOf(ctx.db, i.taskId).find((h) => h.type === "deleted");

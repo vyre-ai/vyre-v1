@@ -11,7 +11,7 @@ Give a chat a reviewer, an agent or a person, who checks the lead agent's work b
 | Grant level | use |
 | Risk | medium |
 | Resource | thread (/threadId) |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

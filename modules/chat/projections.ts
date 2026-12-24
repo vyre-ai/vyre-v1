@@ -2,6 +2,9 @@
 // Durable rows of the chat module (threads, members, agents, messages, channels, waiting blocks, plans), the one place that hands out per-thread sequence numbers,
 // and the row-to-contract mappers the handlers share. Every statement names a chat_* table, which is all ctx.db lets a module touch. The migration file is the one source of the schema.
 // Private chats and Ask panes are enc=2 rows (spec 2.5, ARCH 5): the device encrypts, the server stores what it is given, so `enc` is derived from the thread kind and never stored.
+import { pickedBy } from "../../lib/account-pick.ts";
+import { chainMode, codeOfMode, levelChain, modeOfCode } from "../../lib/chat-mode.ts";
+import type { ChatMode } from "../../lib/chat-mode.ts";
 import { readFileSync } from "node:fs";
 import { fail } from "../../host/src/routes/errors.ts";
 import { mintId as mint } from "../../lib/ids.ts";
@@ -11,22 +14,37 @@ import type { ErrorCode, EventName } from "../../packages/contracts/src/types.ts
 export interface Db {
   all(sql: string, ...args: unknown[]): unknown[];
   run(sql: string, ...args: unknown[]): { changes: number };
+  /** all the writes of fn, or none (absent on a database without transactions) */
+  batch?<T>(fn: () => T): T;
 }
 export interface Principal {
   kind: "person" | "agent" | "actor" | "service";
   id: string;
 }
 
+export { together } from "../../lib/together.ts";
+
 /** The part of the host Ctx these handlers read. A test passes a small object; the host passes the full Ctx. */
 export interface ChatCtx {
   space: string;
   principal: Principal;
   actingFor?: string | undefined;
+  /** the agent that filled in the automation step this call comes from: set by the pipeline, never by a caller */
+  byAgent?: string | undefined;
+  /** what the agents behind that step had read when they chose its words: set by the pipeline, never by a caller */
+  stepRead?: readonly { person: string; reads: readonly { type: string; id: string | null }[] }[] | undefined;
   /** the engine's post of a turn a key of the Space paid for */
   sharedKey?: boolean | undefined;
+  /** the engine's own post of an agent's turn: set by the host's engine seam, never by a caller */
+  enginePost?: boolean | undefined;
   thread?: string | undefined;
+  /** where what an agent from outside has read is kept (seams/answer-reads.ts readPlace) */
+  readIn?: string | undefined;
   /** 0 for a call from outside, above 0 for a call a capability made */
   depth?: number | undefined;
+  /** the capability that made this call, and the module that owns it: set by the pipeline for a call a capability made */
+  callerCap?: string | undefined;
+  callerModule?: string | undefined;
   /** forwarded for its caller by another module (a stored schedule, a template or Kit step): the caller's own call, never module code (lib/trust.ts isForwarded) */
   forwarded?: boolean | undefined;
   /** where the call began: the gateway's callers are "user", a device's offline queue is "sync" */
@@ -34,13 +52,30 @@ export interface ChatCtx {
   trace: { traceId: string };
   now(): number;
   db: Db;
-  emit(name: EventName, subject: string, payload: unknown): unknown;
-  call?(cap: string, input: unknown, opts?: { idempotencyKey?: string }): Promise<unknown>;
+  /** `afterFailure`: told also when the call that says it ends in an error */
+  emit(name: EventName, subject: string, payload: unknown, opts?: { afterFailure?: boolean }): unknown;
+  call?(cap: string, input: unknown, opts?: { idempotencyKey?: string; madeFrom?: readonly string[] }): Promise<unknown>;
   /** the Space's access answer for the caller (the gateway always supplies it; a context without one refuses what it would have to ask about) */
   authorize?(
     action: { perm: string | null; level: "view" | "use" | "edit" | "manage" },
     resource: { type: string; id: string | null },
   ): { effect: string; reason?: string };
+  /** the same answer about other people, each on their own access (the gateway supplies it) */
+  mayAll?(
+    people: readonly string[],
+    action: { perm: string | null; level: "view" | "use" | "edit" | "manage" },
+    resource: { type: string; id: string | null },
+  ): boolean;
+  /** May every one of these people read this chat or channel, by the chat's own rule? Absent: nobody is known to. */
+  readsChat?(people: readonly string[], chat: { type: string; id: string | null }): boolean;
+  /** was this chat always this person's alone, with agents (the gateway supplies it) */
+  aloneIn?(person: string, threadId: string): boolean;
+  /** does this person have that role or sit in that group now (the gateway supplies it) */
+  inSeat?(seat: { kind: "group" | "role"; id: string }, id: string): boolean;
+  /** every active person of the company, whoever asks (the gateway supplies it); throws while that is not known */
+  everyone?(): readonly string[];
+  /** those of them who may open the company itself: everybody but its guests */
+  members?(): readonly string[];
   log: { warn(msg: string, attrs?: Record<string, unknown>): void };
 }
 
@@ -71,6 +106,25 @@ export function refOf(id: string): { kind: Principal["kind"]; id: string } {
   const p = id.slice(0, 4);
   return { kind: p === "agt_" ? "agent" : p === "act_" ? "actor" : p === "svc_" ? "service" : "person", id };
 }
+/** The agents module's answer: "private" for another person's Assistant or outside agent, "gone" for an agent it does not know, else the agent is there. A refusal that is not "not found" is no reason to refuse. */
+export async function agentsModuleSays(ctx: ChatCtx, agentId: string): Promise<"ok" | "gone" | "private"> {
+  try {
+    await ctx.call!("agents.get", { agentId });
+    return "ok";
+  } catch (e) {
+    const x = e as {
+      code?: string;
+      details?: { reason?: string };
+      error?: { code?: string; details?: { reason?: string } };
+    };
+    const code = x.code ?? x.error?.code;
+    // told to this module only: nobody else hears that such an agent is there
+    if ((x.details ?? x.error?.details)?.reason === "private") return "private";
+    // Only "not found" refuses here. A permission refusal from agents.get is NOT a reason to refuse the chat: a member who may talk to a Space agent often may not read its settings,
+    // and treating that as "does not exist" stopped ordinary chats with agents (12 Nov, CI on 664e3b157: ten live files). Who may reach a chat's own agent is decided by access.
+    return code === "validation.not_found" ? "gone" : "ok";
+  }
+}
 /**
  * A person can only bring in, ask or @mention an agent they may see: the agents module answers "not found" for one they may not (a person's private assistant is one), and so does this.
  * Agents act for themselves (an agent posting is not a person choosing who to talk to), and a host with no agents module to ask keeps the old behaviour.
@@ -82,35 +136,9 @@ export async function refuseUnseenAgents(
   inChat?: (agentId: string) => boolean,
 ): Promise<void> {
   if (!ctx.call || ctx.principal.kind !== "person") return;
-  /** The agents module's answer: "private" for another person's Assistant or outside agent, "gone" for an agent it does not know, else the agent is there. A refusal that is not "not found" is no reason to refuse. */
-  const moduleSays = async (agentId: string): Promise<{ kind: "ok" | "gone" | "private"; message?: string }> => {
-    try {
-      await ctx.call!("agents.get", { agentId });
-      return { kind: "ok" };
-    } catch (e) {
-      const x = e as {
-        code?: string;
-        message?: string;
-        details?: { reason?: string };
-        error?: { code?: string; message?: string; details?: { reason?: string } };
-      };
-      const code = x.code ?? x.error?.code;
-      // someone else's private agent (their assistant, an outside agent they connected) is refused in the agents module's own plain words
-      if ((x.details ?? x.error?.details)?.reason === "private")
-        return {
-          kind: "private",
-          message: x.error?.message ?? x.message ?? "That agent is private to the person it belongs to.",
-        };
-      // Only "not found" refuses here. A permission refusal from agents.get is NOT a reason to refuse the chat: a member who may talk to a Space agent often may not read its settings,
-      // and treating that as "does not exist" stopped ordinary chats with agents (12 Nov, CI on 664e3b157: ten live files). Who may reach a chat's own agent is decided by access.
-      return code === "validation.not_found" ? { kind: "gone" } : { kind: "ok" };
-    }
-  };
-  const refuse = (agentId: string, said: { kind: string; message?: string }): never =>
-    raise(ctx, "validation.not_found", said.kind === "private" ? (said.message ?? "") : "That agent does not exist.", {
-      agentId,
-      ...(said.kind === "private" ? { reason: "private" } : {}),
-    });
+  // one answer for an agent that is not there and for one that is somebody else's
+  const refuse = (agentId: string): never =>
+    raise(ctx, "validation.not_found", "That agent does not exist.", { agentId });
   for (const agentId of new Set(ids)) {
     const here = inChat?.(agentId) === true;
     if (!here) {
@@ -133,15 +161,11 @@ export async function refuseUnseenAgents(
       } catch {
         effect = undefined;
       }
-      if (effect !== "allow" && reason !== "not_found") {
-        // not theirs: the same sentence as an agent that is not there, except another person's own Assistant or outside agent, which says whose it is
-        const priv = await moduleSays(agentId);
-        refuse(agentId, priv.kind === "private" ? priv : { kind: "gone" });
-      }
+      if (effect !== "allow" && reason !== "not_found") refuse(agentId);
     }
-    const said = await moduleSays(agentId);
+    const said = await agentsModuleSays(ctx, agentId);
     // an agent of this chat is asked here whatever the asker could use elsewhere, except one that is its person's alone
-    if (said.kind === "private" || (said.kind === "gone" && !here)) refuse(agentId, said);
+    if (said === "private" || (said === "gone" && !here)) refuse(agentId);
   }
 }
 
@@ -164,7 +188,28 @@ const SETTINGS_SCHEMA = readFileSync(new URL("./migrations/0005_agent_settings.s
   .split(";")
   .map((s) => s.trim())
   .filter((s) => s.length > 0);
+const PICK_SCHEMA = readFileSync(new URL("./migrations/0015_account_pick.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
 const HISTORY_SCHEMA = readFileSync(new URL("./migrations/0006_history_from.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
+const LEFT_BY_SCHEMA = readFileSync(new URL("./migrations/0016_left_by.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
+const AGENT_FROM_SCHEMA = readFileSync(new URL("./migrations/0015_agent_from.sql", import.meta.url), "utf8")
   .split("\n")
   .filter((l) => !l.trimStart().startsWith("--"))
   .join("\n")
@@ -179,6 +224,41 @@ const REPLIES_SCHEMA = readFileSync(new URL("./migrations/0007_replies_in.sql", 
   .map((s) => s.trim())
   .filter((s) => s.length > 0);
 const ASKED_SCHEMA = readFileSync(new URL("./migrations/0011_asked_by.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
+const PROJECT_SCHEMA = readFileSync(new URL("./migrations/0012_project_thread.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
+const NEVER_SCHEMA = readFileSync(new URL("./migrations/0014_never_by.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
+const MAIN_SCHEMA = readFileSync(new URL("./migrations/0013_agent_main.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
+const CALL_KEY_SCHEMA = readFileSync(new URL("./migrations/0014_call_key.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
+const LEVEL_SCHEMA = readFileSync(new URL("./migrations/0015_level_from.sql", import.meta.url), "utf8")
   .split("\n")
   .filter((l) => !l.trimStart().startsWith("--"))
   .join("\n")
@@ -207,6 +287,16 @@ export function ensure(db: Db): void {
     }
   }
   try {
+    db.all("SELECT accountPick FROM chat_thread_agent WHERE id = ?", "probe");
+  } catch {
+    for (const stmt of PICK_SCHEMA) db.run(stmt);
+  }
+  try {
+    db.all("SELECT fromSeq FROM chat_thread_agent WHERE id = ?", "probe");
+  } catch {
+    for (const stmt of AGENT_FROM_SCHEMA) db.run(stmt);
+  }
+  try {
     db.all("SELECT fromAt FROM chat_thread_member WHERE id = ?", "probe");
   } catch {
     for (const stmt of HISTORY_SCHEMA) {
@@ -216,6 +306,11 @@ export function ensure(db: Db): void {
         /* the column is already there */
       }
     }
+  }
+  try {
+    db.all("SELECT leftBy FROM chat_thread_member WHERE id = ?", "probe");
+  } catch {
+    for (const stmt of LEFT_BY_SCHEMA) db.run(stmt);
   }
   try {
     db.all("SELECT askedBy FROM chat_message WHERE id = ?", "probe");
@@ -238,6 +333,38 @@ export function ensure(db: Db): void {
         /* the column is already there */
       }
     }
+  }
+  try {
+    db.all("SELECT projectId, closedHow, foldedInto FROM chat_thread WHERE id = ?", "probe");
+    db.all("SELECT movedFrom FROM chat_message WHERE id = ?", "probe");
+  } catch {
+    for (const stmt of PROJECT_SCHEMA) {
+      try {
+        db.run(stmt);
+      } catch {
+        continue; // the column is already there
+      }
+    }
+  }
+  try {
+    db.all("SELECT neverBy FROM chat_thread WHERE id = ?", "probe");
+  } catch {
+    for (const stmt of NEVER_SCHEMA) db.run(stmt);
+  }
+  try {
+    db.all("SELECT origin FROM chat_level_from WHERE thread = ?", "probe");
+  } catch {
+    for (const stmt of LEVEL_SCHEMA) db.run(stmt);
+  }
+  try {
+    db.all("SELECT thread FROM chat_agent_main WHERE thread = ?", "probe");
+  } catch {
+    for (const stmt of MAIN_SCHEMA) db.run(stmt);
+  }
+  try {
+    db.all("SELECT key FROM chat_call_key WHERE caller = ?", "probe");
+  } catch {
+    for (const stmt of CALL_KEY_SCHEMA) db.run(stmt);
   }
   ready.add(db);
 }
@@ -267,12 +394,10 @@ export async function hopLimit(ctx: ChatCtx): Promise<number> {
 
 // ---- threads ----------------------------------------------------------------------------------------------------------------------------------------
 
-/** How much a chat's agents may do without asking: "auto" (the default for a new chat, owner 1 Nov 2026), "ask" or "plan". Anything that leaves Vyre is held for a yes in every mode. */
-export type ChatMode = "ask" | "auto" | "plan";
-export const CHAT_MODES: readonly ChatMode[] = ["ask", "auto", "plan"];
-/** modePlan keeps its column: 0 or null is ask, 1 is plan (so an older client that reads it as a checkbox still sees plan mode), 2 is auto. */
-export const modeOfCode = (v: unknown): ChatMode => (Number(v) === 1 ? "plan" : Number(v) === 2 ? "auto" : "ask");
-export const codeOfMode = (m: ChatMode): number => (m === "plan" ? 1 : m === "auto" ? 2 : 0);
+/** How much a chat's agents may do without asking: "auto" (the default for a new chat, owner 1 Nov 2026), "ask", "plan" or "never" (Never ask, only by a person's own press). The codes and the rule for a chain of chats are in lib/chat-mode.ts. */
+export { codeOfMode, modeOfCode };
+export type { ChatMode };
+export const CHAT_MODES: readonly ChatMode[] = ["ask", "auto", "plan", "never"];
 
 export interface ThreadRec {
   id: string;
@@ -289,8 +414,18 @@ export interface ThreadRec {
   listed: boolean;
   planMode: boolean;
   mode: ChatMode;
+  /** Whose press turned Never ask on; only set in that mode, and only that person's agents run by it. */
+  neverBy?: string;
   createdAt: number;
   closedAt?: number;
+  /** The project the thread belongs to. Absent: a thread on its own. */
+  projectId?: string;
+  /** Who can read it: the whole project (also when absent) or only the people named for it. */
+  reach: "project" | "people";
+  closedBy?: string;
+  closedHow?: "person" | "work_done";
+  /** Set on the tombstone of a reply chain that was folded into this other thread. */
+  foldedInto?: string;
   /** The person's own choice of where agents reply (null column: the default of the kind of chat). */
   repliesIn?: boolean;
 }
@@ -303,10 +438,12 @@ export function threadOf(r: Row): ThreadRec {
     planMode: mode === "plan",
     mode,
     createdAt: num(r["createdAt"]),
+    reach: "project",
   };
   const set = <K extends keyof ThreadRec>(k: K, v: ThreadRec[K] | undefined): void => {
     if (v !== undefined) o[k] = v;
   };
+  if (mode === "never") set("neverBy", optStr(r["neverBy"]));
   set("title", optStr(r["title"]));
   set("starter", optStr(r["starter"]));
   set("recordId", optStr(r["recordId"]));
@@ -317,6 +454,12 @@ export function threadOf(r: Row): ThreadRec {
   set("parentThreadId", optStr(r["parentThreadId"]));
   set("parentMessageId", optStr(r["parentMessageId"]));
   set("closedAt", optNum(r["closedAt"]));
+  set("projectId", optStr(r["projectId"]));
+  o.reach = r["reach"] === "people" ? "people" : "project";
+  set("closedBy", optStr(r["closedBy"]));
+  const how = optStr(r["closedHow"]);
+  if (how === "person" || how === "work_done") o.closedHow = how;
+  set("foldedInto", optStr(r["foldedInto"]));
   if (r["repliesIn"] !== null && r["repliesIn"] !== undefined) o.repliesIn = Number(r["repliesIn"]) === 1;
   return o;
 }
@@ -340,13 +483,24 @@ export interface NewThread {
   listed: boolean;
   planMode?: boolean;
   mode?: ChatMode;
+  projectId?: string | undefined;
+  reach?: "project" | "people" | undefined;
+  /** The chat an agent started it from: the level follows that chat (inheritedMode). From the session only, never from an input. */
+  levelFrom?: string | undefined;
 }
-export function insertThread(ctx: Pick<ChatCtx, "db" | "now">, t: NewThread): ThreadRec {
+export function insertThread(ctx: Pick<ChatCtx, "db" | "now" | "actingFor">, t: NewThread): ThreadRec {
   const now = ctx.now();
   const id = mintId("thr", now);
+  // a thread or helper made under a chat on Never ask starts with it, for the same person; no other new chat ever does
+  const above = t.mode === undefined && !t.planMode && t.parentThreadId ? threadBy(ctx.db, t.parentThreadId) : null;
+  // the chat of work an agent gives out starts with it too, when the agent works for the person who pressed it (undefined acting person: nobody)
+  const from = t.levelFrom !== undefined && t.scopeType !== undefined ? threadBy(ctx.db, t.levelFrom) : null;
+  const neverBy =
+    above?.mode === "never" ? above.neverBy : !above && from ? inheritedMode(ctx.db, from, ctx.actingFor ?? "").neverBy : undefined;
+  const mode = neverBy !== undefined ? "never" : t.mode === undefined ? (t.planMode ? "plan" : "auto") : t.mode === "never" ? "auto" : t.mode;
   ctx.db.run(
-    `INSERT INTO chat_thread (id, kind, title, starter, recordId, folderId, scopeType, scopeId, channelId, parentThreadId, parentMessageId, listed, modePlan, createdAt, closedAt, version, updated_at, deleted_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, NULL)`,
+    `INSERT INTO chat_thread (id, kind, title, starter, recordId, folderId, scopeType, scopeId, channelId, parentThreadId, parentMessageId, listed, modePlan, createdAt, closedAt, version, updated_at, deleted_at, projectId, reach, neverBy)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, NULL, ?, ?, ?)`,
     id,
     t.kind,
     t.title ?? null,
@@ -359,10 +513,14 @@ export function insertThread(ctx: Pick<ChatCtx, "db" | "now">, t: NewThread): Th
     t.parentThreadId ?? null,
     t.parentMessageId ?? null,
     t.listed ? 1 : 0,
-    codeOfMode(t.mode ?? (t.planMode ? "plan" : "auto")),
+    codeOfMode(mode),
     now,
     now,
+    t.projectId ?? null,
+    t.projectId === undefined || t.reach === undefined ? null : t.reach,
+    neverBy ?? null,
   );
+  if (t.levelFrom !== undefined) ctx.db.run("INSERT INTO chat_level_from (thread, origin) VALUES (?, ?)", id, t.levelFrom);
   return threadBy(ctx.db, id)!;
 }
 
@@ -422,6 +580,7 @@ export interface AgentRec {
   provider?: string;
   effort?: string;
   accountRef?: string;
+  accountPickedBy?: string;
   watches?: boolean;
   /** when it answers a message nobody @mentioned: always (the default), only on topics, or only inside hours */
   when?: Respond;
@@ -433,6 +592,8 @@ export interface AgentRec {
   quiet?: boolean;
   /** the chat made this agent for itself and removes it with the chat */
   owned?: boolean;
+  /** named again after it was taken out of the channel: it reads this thread from this message on, and nothing of the channel */
+  fromSeq?: number;
 }
 export function agentsOf(db: Db, thread: string): AgentRec[] {
   return (
@@ -447,6 +608,8 @@ export function agentsOf(db: Db, thread: string): AgentRec[] {
     if (effort !== undefined) o.effort = effort;
     const accountRef = optStr(r["accountRef"]);
     if (accountRef !== undefined) o.accountRef = accountRef;
+    const picked = pickedBy(r["accountPick"], accountRef);
+    if (picked !== undefined) o.accountPickedBy = picked;
     if (flag(r["watches"])) o.watches = true;
     const when = optStr(r["respond"]);
     if (when === "topics" || when === "hours") o.when = when;
@@ -460,6 +623,7 @@ export function agentsOf(db: Db, thread: string): AgentRec[] {
     if (style === "short" || style === "full") o.style = style;
     if (flag(r["quiet"])) o.quiet = true;
     if (flag(r["owned"])) o.owned = true;
+    if (typeof r["fromSeq"] === "number") o.fromSeq = r["fromSeq"];
     return o;
   });
 }
@@ -477,7 +641,7 @@ export function addAgent(
     owned?: boolean | undefined;
     quiet?: boolean | undefined;
   },
-): void {
+): boolean {
   if (
     ctx.db.all(
       "SELECT 1 AS x FROM chat_thread_agent WHERE thread = ? AND agentId = ? AND deleted_at IS NULL",
@@ -485,11 +649,14 @@ export function addAgent(
       a.agentId,
     ).length > 0
   )
-    return;
+    return false;
   const now = ctx.now();
+  const fromSeq = takenOutAbove(ctx.db, thread, a.agentId)
+    ? Number((ctx.db.all(`SELECT MAX(threadSeq) AS n FROM chat_message WHERE "thread" = ?`, thread)[0] as Row | undefined)?.["n"] ?? 0) + 1
+    : null;
   ctx.db.run(
-    `INSERT INTO chat_thread_agent (id, thread, agentId, mode, model, provider, effort, accountRef, addedBy, watches, version, updated_at, deleted_at, owned, quiet)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, NULL, ?, ?)`,
+    `INSERT INTO chat_thread_agent (id, thread, agentId, mode, model, provider, effort, accountRef, addedBy, watches, version, updated_at, deleted_at, owned, quiet, fromSeq)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, NULL, ?, ?, ?)`,
     mintId("tha", now),
     thread,
     a.agentId,
@@ -502,7 +669,18 @@ export function addAgent(
     now,
     a.owned === true ? 1 : null,
     a.quiet === true ? 1 : null,
+    fromSeq,
   );
+  return fromSeq !== null;
+}
+
+/** Was the agent taken out of the channel this thread hangs under, and not put back? */
+function takenOutAbove(db: Db, thread: string, agentId: string): boolean {
+  let top = threadBy(db, thread);
+  for (let i = 0; top?.parentThreadId && i < 8; i++) top = threadBy(db, top.parentThreadId) ?? top;
+  if (!top?.channelId || top.id === thread) return false;
+  const seats = db.all(`SELECT deleted_at FROM chat_thread_agent WHERE "thread" = ? AND "agentId" = ?`, top.id, agentId) as Row[];
+  return seats.length > 0 && seats.every((s) => s["deleted_at"] !== null);
 }
 
 /** One agent of a thread as the contract shows it: the mode (lead or listen, as before), and how and when it answers when that was set. */
@@ -514,6 +692,7 @@ export function agentOut(a: AgentRec): Record<string, unknown> {
     ...(a.provider !== undefined ? { provider: a.provider } : {}),
     ...(a.effort !== undefined ? { effort: a.effort } : {}),
     ...(a.accountRef !== undefined ? { accountRef: a.accountRef } : {}),
+    ...(a.accountPickedBy !== undefined ? { accountPickedBy: a.accountPickedBy } : {}),
     ...(a.watches !== undefined ? { watches: a.watches } : {}),
     ...(a.when !== undefined ? { when: a.when } : {}),
     ...(a.topics !== undefined ? { topics: a.topics } : {}),
@@ -522,30 +701,44 @@ export function agentOut(a: AgentRec): Record<string, unknown> {
     ...(a.style !== undefined ? { style: a.style } : {}),
     ...(a.quiet === true ? { quiet: true } : {}),
     ...(a.owned === true ? { owned: true } : {}),
+    ...(a.fromSeq !== undefined ? { fromSeq: a.fromSeq } : {}),
   };
 }
 
-/** The full thread row of the contract. */
-const MODE_RANK: Readonly<Record<ChatMode, number>> = { auto: 0, ask: 1, plan: 2 };
-/** A thread under another inherits its mode, never looser: a Job under an Ask first chat asks. The chain is read live, so a change of mode above reaches the Job's next turn and its next act. */
-function inheritedMode(db: Db, t: ThreadRec): ChatMode {
-  let mode = t.mode;
-  let cur: ThreadRec | null = t;
-  for (let i = 0; cur?.parentThreadId && i < 8; i++) {
-    cur = threadBy(db, cur.parentThreadId);
-    if (cur && MODE_RANK[cur.mode] > MODE_RANK[mode]) mode = cur.mode;
-  }
-  return mode;
+/** A chat and the chats above it, nearest first. */
+export function threadsUp(db: Db, t: ThreadRec): string[] {
+  const ids = [t.id];
+  for (let up = t.parentThreadId; up && !ids.includes(up) && ids.length < 9; up = threadBy(db, up)?.parentThreadId) ids.push(up);
+  return ids;
+}
+
+/** The chat an agent started this one from, when its level follows that chat. */
+export const levelFrom = (db: Db, id: string): string | undefined =>
+  optStr((db.all("SELECT origin FROM chat_level_from WHERE thread = ? AND own = 0", id) as Row[])[0]?.["origin"]);
+
+/**
+ * The level of a thread is never looser than the thread above it, nor than the chat an agent started it from: a Job under an Ask first chat asks, and so does a task made in one. Read live, so a change
+ * there reaches the next turn and the next act. The door reads the same rows by the same rule (lib/chat-mode.ts).
+ */
+export function inheritedMode(db: Db, t: ThreadRec, person?: string): { mode: ChatMode; neverBy?: string } {
+  const chain = levelChain(t.id, (id) => {
+    const r = id === t.id ? t : threadBy(db, id);
+    return r ? { modePlan: codeOfMode(r.mode), neverBy: r.neverBy, above: [r.parentThreadId, levelFrom(db, id)] } : undefined;
+  });
+  return chainMode(chain, person);
 }
 
 /** Do agents reply in the thread under the asking message? The person's own choice, else on for a channel (a project's main chat is its channel) and off for every other chat: groups, direct chats, your Assistant, personal chats, a chat about a record, task chats, Asks, threads, helpers. */
 export function agentsReplyInThreads(t: ThreadRec): boolean {
   if (t.kind !== "channel" && t.kind !== "chat") return false;
+  // a thread of a project has no reply threads in 2.0: the agents answer in the thread itself
+  if (t.projectId !== undefined) return false;
   return t.repliesIn ?? t.kind === "channel";
 }
 
+/** The full thread row of the contract. */
 export function threadOut(db: Db, t: ThreadRec): Record<string, unknown> {
-  const mode = inheritedMode(db, t);
+  const { mode, neverBy } = inheritedMode(db, t);
   const out: Record<string, unknown> = {
     threadId: t.id,
     kind: t.kind,
@@ -560,6 +753,7 @@ export function threadOut(db: Db, t: ThreadRec): Record<string, unknown> {
     if (v !== undefined) out[k] = v;
   };
   if (t.kind === "channel" || t.kind === "chat") out["agentRepliesInThreads"] = agentsReplyInThreads(t);
+  set("neverBy", neverBy);
   set("title", t.title);
   set("starter", t.starter);
   set("channelId", t.channelId);
@@ -570,6 +764,11 @@ export function threadOut(db: Db, t: ThreadRec): Record<string, unknown> {
   set("scopeType", t.scopeType);
   set("scopeId", t.scopeId);
   set("closedAt", t.closedAt);
+  set("projectId", t.projectId);
+  if (t.projectId !== undefined) out["reach"] = t.reach;
+  set("closedBy", t.closedBy);
+  set("closedHow", t.closedHow);
+  set("foldedInto", t.foldedInto);
   const stat = (db.all(
     'SELECT COUNT(*) AS n, MAX("createdAt") AS last FROM chat_message WHERE "thread" = ? AND deleted_at IS NULL',
     t.id,
@@ -613,6 +812,7 @@ export interface MessageRec {
   blocks: Array<Record<string, unknown>>;
   replyTo?: string;
   via?: { routineOwner: string };
+  /** The agent that filled this in, when it went out in somebody else's name through an automation. */ filledBy?: string;
   /** The person whose own account this turn ran on; absent when a key of the Space paid. */ paidBy?: string;
   /** The person an agent's message was written for: whose turn it was, whoever paid. The saved steps of the turn are theirs to read whole (F51). Absent on messages saved before it was kept (paidBy then). */ askedBy?: string;
   depth: number;
@@ -647,9 +847,10 @@ export function messageOf(r: Row): MessageRec {
   };
   const replyTo = optStr(r["replyTo"]);
   if (replyTo !== undefined) o.replyTo = replyTo;
-  const via = parseJson<{ routineOwner?: string; paidBy?: string } | null>(r["via"], null);
+  const via = parseJson<{ routineOwner?: string; paidBy?: string; filledBy?: string } | null>(r["via"], null);
   if (via?.routineOwner) o.via = { routineOwner: via.routineOwner };
   if (via?.paidBy) o.paidBy = via.paidBy;
+  if (via?.filledBy) o.filledBy = via.filledBy;
   const askedBy = optStr(r["askedBy"]);
   if (askedBy !== undefined) o.askedBy = askedBy;
   const editedAt = optNum(r["editedAt"]);
@@ -715,6 +916,7 @@ export function messageOut(m: MessageRec, enc: number, viewer?: string): Record<
     ...(m.replyTo !== undefined ? { replyTo: m.replyTo } : {}),
     ...(m.via !== undefined ? { via: m.via } : {}),
     ...(m.paidBy !== undefined ? { paidBy: m.paidBy } : {}),
+    ...(m.filledBy !== undefined ? { filledBy: m.filledBy } : {}),
     depth: m.depth,
     attachments: m.attachments,
     reactions: m.reactions,
@@ -779,6 +981,7 @@ export interface NewMessage {
   replyTo?: string | undefined;
   via?: { routineOwner: string } | undefined;
   paidBy?: string | undefined;
+  filledBy?: string | undefined;
   askedBy?: string | undefined;
   depth?: number;
   attachments?: string[];
@@ -811,7 +1014,9 @@ export function insertMessage(ctx: Pick<ChatCtx, "db" | "now">, thread: string, 
     m.body,
     JSON.stringify(m.blocks ?? []),
     m.replyTo ?? null,
-    m.via || m.paidBy ? JSON.stringify({ ...m.via, ...(m.paidBy ? { paidBy: m.paidBy } : {}) }) : null,
+    m.via || m.paidBy || m.filledBy
+      ? JSON.stringify({ ...m.via, ...(m.paidBy ? { paidBy: m.paidBy } : {}), ...(m.filledBy ? { filledBy: m.filledBy } : {}) })
+      : null,
     m.depth ?? 0,
     JSON.stringify(m.attachments ?? []),
     now,

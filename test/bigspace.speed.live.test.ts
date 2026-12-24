@@ -33,7 +33,11 @@ test("a big Space: first usable, the table, a record, search and Report a proble
     const person = (await api("records.query", { type: "big_contact", limit: 1 })) as {
       rows: { fields: { name: string } }[];
     };
-    assert.ok(first.rows[0] && person.rows[0], "the seed made matters and people");
+    // rows saved in the same instant stand in any order, so the test asks which organization is on top
+    const org = (await api("records.query", { type: "big_org", limit: 1 })) as {
+      rows: { fields: { name: string } }[];
+    };
+    assert.ok(first.rows[0] && person.rows[0] && org.rows[0], "the seed made matters, people and organizations");
     assert.ok(seeded.contactIds.length >= sizes.contacts, "every contact exists");
 
     // sign in as the owner (the claim a person does), then keep the session for fresh browsers
@@ -98,7 +102,11 @@ test("a big Space: first usable, the table, a record, search and Report a proble
     const firstName = first.rows[0]!.fields.name;
     // another table first, so the press below opens the big one from somewhere else
     await page.getByTestId("row-nav:type:big_org").click();
-    await page.getByText("Holdings 0", { exact: false }).first().waitFor({ timeout: 30_000 });
+    await page
+      .getByText(org.rows[0]!.fields.name, { exact: true })
+      .locator("visible=true")
+      .first()
+      .waitFor({ timeout: 30_000 });
     const t2 = Date.now();
     await page.getByTestId("row-nav:type:matter").click();
     await page.getByText(firstName, { exact: true }).locator("visible=true").first().waitFor({ timeout: 30_000 });
@@ -193,11 +201,26 @@ test("a big Space: first usable, the table, a record, search and Report a proble
       `opening a record ${opens.join(", ")} ms over ${BUDGET.recordMs}`,
     );
 
+    // the import reaches the search index a while after the rows are saved: wait until both names can be found, so step 5 times the search and not the indexing (the wait is reported)
+    const personName = person.rows[0]!.fields.name;
+    const indexing = Date.now();
+    const missing = new Set([firstName, personName]);
+    for (;;) {
+      for (const q of [...missing]) {
+        const out = (await api("search.query", { q, limit: 20 })) as { hits: { title: string }[] };
+        if (out.hits.some((h) => h.title === q)) missing.delete(q);
+      }
+      if (missing.size === 0 || Date.now() - indexing > 120_000) break;
+      await new Promise((r) => setTimeout(r, 2_000));
+    }
+    seen["searchableMs"] = Date.now() - indexing;
+    assert.deepEqual([...missing], [], `not in search ${seen["searchableMs"]} ms after the table was used`);
+
     // 5. search: a matter and a person, from the last key to the answer
     const searches: number[] = [];
     for (const [name, label] of [
       [firstName, "matter"],
-      [person.rows[0]!.fields.name, "person"],
+      [personName, "person"],
     ] as const) {
       await page.keyboard.press("Control+k");
       await page.getByTestId("cmdk-input").waitFor();

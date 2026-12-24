@@ -13,16 +13,20 @@ import type { FetchDeps } from "../../../../lib/public-fetch.ts";
 import { holdsHandedOutSecret } from "../../projections.ts";
 import { scan } from "../../../../lib/secret-scrub.ts";
 import { maskValue } from "../record.ts";
-import { raise } from "../../projections.ts";
+import { personalChrome, raise } from "../../projections.ts";
+import { cardDigest } from "../../../../lib/chrome-card-digest.ts";
 import type { CompCtx } from "../../projections.ts";
 import { MY_CHROME, pageOf, call, clip, defined, keepShot, prepare, run, shape, siteOf, whereOf } from "./common.ts";
 import { turnMessageAgeMs } from "./my-chrome-ask.ts";
+import { guarded, openAbout, specFor } from "./guard.ts";
 import type { ToolAnswer, ToolArgs, ToolSpec } from "./common.ts";
 
 interface Base {
   computerId?: string | undefined;
   inMyChrome?: boolean | undefined;
   tabId?: string | undefined;
+  /** The step of a script this act is (guard.ts actKey). */
+  step?: string | undefined;
 }
 const HTTP = /^https?:\/\//i;
 const needRef = (ctx: CompCtx, ref: unknown, what: string): string => {
@@ -30,9 +34,6 @@ const needRef = (ctx: CompCtx, ref: unknown, what: string): string => {
     raise(ctx, "validation.bad_input", `Name the element to ${what}: use a ref from chrome_snapshot.`);
   return ref;
 };
-const held = (out: ToolAnswer, done: string): string =>
-  typeof out["heldId"] === "string" ? `Waiting for approval: ${done}` : done;
-
 // ---- reading
 
 export async function snapshot(ctx: CompCtx, input: Base & { selector?: string; format?: "tree" | "text" }) {
@@ -105,6 +106,66 @@ export async function inspect(ctx: CompCtx, input: Base & { ref: string }) {
 export async function state(ctx: CompCtx, input: Base) {
   const out = await run(ctx, input, { name: "chrome_state", caption: null }, defined({ tabId: input.tabId }));
   return shape(ctx, "chrome_state", out, { url: "s", title: "s", loading: "b", downloads: "a?" });
+}
+
+/**
+ * The open held cards in the person's own Chrome, for the side panel. A person sees every card in their own Chrome; an agent sees only its own, in the Chrome of the person it works for. The Chrome that
+ * answers is the one signed in as that person (the port checks it), so one person never reads another's cards. What comes back is rebuilt field by field: no body and no header can pass through.
+ */
+export async function held(ctx: CompCtx) {
+  const person = ctx.principal.kind === "person" ? ctx.principal.id : ctx.actingFor;
+  const port = personalChrome();
+  if (!port || !person || !(await port.available({ space: ctx.space, person }))) return { connected: false, cards: [] };
+  let raw: Record<string, unknown>;
+  try {
+    raw = await port.call({
+      tool: "chrome_held",
+      args: { all: ctx.principal.kind === "person" },
+      agent: { id: ctx.principal.id, name: ctx.principal.id },
+      space: ctx.space,
+      person,
+      timeoutMs: 10_000,
+    });
+  } catch (e) {
+    const code = (e as { code?: unknown } | null)?.code;
+    if (code === "offline" || code === "timeout") return { connected: false, cards: [] };
+    raise(ctx, "validation.bad_input", e instanceof Error ? e.message.slice(0, 200) : "Your Chrome did not answer.");
+  }
+  const text = (v: unknown, n: number): string => (typeof v === "string" ? v.slice(0, n) : "");
+  const rows = Array.isArray(raw["cards"]) ? (raw["cards"] as unknown[]) : [];
+  const cards = (await Promise.all(rows.slice(0, 50).map(async (r) => {
+    if (typeof r !== "object" || r === null) return [];
+    const c = r as Record<string, unknown>;
+    const kind = c["kind"] === "payment" || c["kind"] === "delete" || c["kind"] === "script" ? c["kind"] : "send";
+    const agent = typeof c["agent"] === "object" && c["agent"] !== null ? (c["agent"] as Record<string, unknown>) : {};
+    const requests = (Array.isArray(c["requests"]) ? (c["requests"] as unknown[]) : []).slice(0, 50).flatMap((q) => {
+      if (typeof q !== "object" || q === null) return [];
+      const x = q as Record<string, unknown>;
+      return [{ method: text(x["method"], 10), host: text(x["host"], 200), path: text(x["path"], 300), other: x["other"] === true }];
+    });
+    if (typeof c["id"] !== "string" || c["id"] === "") return [];
+    // what the person is shown, as a fingerprint their Allow carries back (lib/chrome-card-digest.ts)
+    return [{ id: c["id"], kind, agent: { id: text(agent["id"], 80), name: text(agent["name"], 80) }, site: text(c["site"], 200), why: text(c["why"], 300), summary: text(c["summary"], 300), requests, expires: Number(c["expires"]) || 0, digest: await cardDigest(c) }];
+  }))).flat();
+  return { connected: true, cards: ctx.principal.kind === "person" ? await withTasks(ctx, cards) : cards };
+}
+
+/**
+ * Tie each card to the agent's ask to send it. The ask is a held call to a Chrome send that names the card (computers.chrome.send, send_pay, send_delete): the Gate's hold for it has a task the person
+ * decides (tasks.act approve to allow, gate.deny to refuse), so the panel needs both ids. A card nobody asked about yet has none. A Gate that cannot answer leaves the cards as they are.
+ */
+async function withTasks<T extends { id: string }>(ctx: CompCtx, cards: T[]): Promise<Array<T & { taskId?: string; holdId?: string }>> {
+  if (cards.length === 0) return cards;
+  let rows: Array<{ id?: unknown; taskId?: unknown; heldId?: unknown; capName?: unknown }> = [];
+  try {
+    rows = ((await ctx.call("gate.holds.list", { states: ["held"], limit: 200 })) as { holds?: typeof rows }).holds ?? [];
+  } catch {
+    return cards; // standard-ok: the cards still show; only the decide buttons wait for the Gate
+  }
+  return cards.map((c) => {
+    const h = rows.find((r) => r.heldId === c.id && typeof r.capName === "string" && r.capName.startsWith("computers.chrome.send") && typeof r.taskId === "string" && typeof r.id === "string");
+    return h ? { ...c, taskId: String(h.taskId), holdId: String(h.id) } : c;
+  });
 }
 
 /** Does not wake a sleeping computer: asleep means no browser, so nothing is connected and nothing is held. */
@@ -245,18 +306,6 @@ export async function searchWebTool(ctx: CompCtx, input: { query: string; site?:
 
 // ---- acting
 
-const DID: Readonly<Record<string, string>> = {
-  click: "Clicked",
-  double_click: "Double-clicked",
-  hover: "Hovered over",
-  press: "Pressed",
-  select: "Selected in",
-  scroll: "Scrolled",
-  check: "Checked",
-  uncheck: "Unchecked",
-  focus: "Focused",
-};
-
 export async function act(ctx: CompCtx, input: Base & { ref?: string; action: string; value?: string }) {
   const keyOrScroll = input.action === "press" || input.action === "scroll";
   const ref = keyOrScroll ? input.ref : needRef(ctx, input.ref, input.action.replace("_", " "));
@@ -266,21 +315,13 @@ export async function act(ctx: CompCtx, input: Base & { ref?: string; action: st
       "validation.bad_input",
       `${input.action === "press" ? "Name the key to press" : "Name the option to select"}.`,
     );
-  const spec: ToolSpec = {
-    name: "chrome_act",
-    caption: (a, o) =>
-      held(
-        o,
-        `${DID[input.action] ?? input.action} ${a["ref"] ? `element ${clip(a["ref"], 20)}` : input.action === "press" ? clip(input.value, 30) : "the page"}`.trim(),
-      ),
-  };
-  const out = await run(
+  const out = await guarded(
     ctx,
     input,
-    spec,
+    "chrome_act",
     defined({ tabId: input.tabId, ref, action: input.action, value: input.value }),
   );
-  return shape(ctx, "chrome_act", out, { ok: "b", heldId: "s?", snapshot: "s?", downloads: "a?" });
+  return shape(ctx, "chrome_act", out, { ok: "b", heldId: "s?", act: "s?", snapshot: "s?", downloads: "a?" });
 }
 
 export async function click(ctx: CompCtx, input: Base & { ref?: string; x?: number; y?: number; button?: string }) {
@@ -289,15 +330,10 @@ export async function click(ctx: CompCtx, input: Base & { ref?: string; x?: numb
   if (!byRef && !byXY) raise(ctx, "validation.bad_input", "Name the element by ref, or give x and y.");
   if (byXY && ((input.x as number) < 0 || (input.y as number) < 0))
     raise(ctx, "validation.bad_input", "x and y are inside the page: zero or more.");
-  const spec: ToolSpec = {
-    name: "chrome_click",
-    caption: (a, o) =>
-      held(o, byRef ? `Clicked element ${clip(a["ref"], 20)}` : `Clicked at ${String(a["x"])}, ${String(a["y"])}`),
-  };
-  const out = await run(
+  const out = await guarded(
     ctx,
     input,
-    spec,
+    "chrome_click",
     defined({
       tabId: input.tabId,
       ref: byRef ? input.ref : undefined,
@@ -306,28 +342,20 @@ export async function click(ctx: CompCtx, input: Base & { ref?: string; x?: numb
       button: input.button,
     }),
   );
-  return shape(ctx, "chrome_click", out, { ok: "b", heldId: "s?", downloads: "a?" });
+  return shape(ctx, "chrome_click", out, { ok: "b", heldId: "s?", act: "s?", downloads: "a?" });
 }
 
 export async function type(ctx: CompCtx, input: Base & { ref?: string; text: string; submit?: boolean }) {
   if (typeof input.text !== "string") raise(ctx, "validation.bad_input", "Give the text to type.");
   if (input.text.length > 20_000) raise(ctx, "validation.bad_input", "That is too much to type in one call.");
-  // The caption never carries the text: it may be a secret or a #Handle.field the computer is about to fill.
-  const spec: ToolSpec = {
-    name: "chrome_type",
-    caption: (a, o) =>
-      held(
-        o,
-        `${a["submit"] === true ? "Typed and submitted" : "Typed"}${a["ref"] ? ` into element ${clip(a["ref"], 20)}` : ""}`,
-      ),
-  };
-  const out = await run(
+  // The caption never carries the text (guard.ts specFor): it may be a secret or a #Handle.field the computer is about to fill.
+  const out = await guarded(
     ctx,
     input,
-    spec,
+    "chrome_type",
     defined({ tabId: input.tabId, ref: input.ref, text: input.text, submit: input.submit }),
   );
-  return shape(ctx, "chrome_type", out, { ok: "b", heldId: "s?", downloads: "a?" });
+  return shape(ctx, "chrome_type", out, { ok: "b", heldId: "s?", act: "s?", downloads: "a?" });
 }
 
 export async function fill(ctx: CompCtx, input: Base & { fields: Array<{ ref: string; value: string }> }) {
@@ -338,23 +366,18 @@ export async function fill(ctx: CompCtx, input: Base & { fields: Array<{ ref: st
     needRef(ctx, f.ref, "fill");
     if (typeof f.value !== "string") raise(ctx, "validation.bad_input", "Every field needs a value.");
   }
-  const spec: ToolSpec = {
-    name: "chrome_fill",
-    caption: (_a, o) => `Filled ${Number(o["filled"] ?? 0)} ${Number(o["filled"] ?? 0) === 1 ? "field" : "fields"}`,
-  };
-  const out = await run(ctx, input, spec, defined({ tabId: input.tabId, fields: input.fields }));
+  const out = await guarded(ctx, input, "chrome_fill", defined({ tabId: input.tabId, fields: input.fields }));
   return shape(ctx, "chrome_fill", out, { ok: "b", filled: "n" });
 }
 
 export async function open(
   ctx: CompCtx,
-  input: { computerId?: string | undefined; inMyChrome?: boolean | undefined; url: string; newTab?: boolean },
+  input: { computerId?: string | undefined; inMyChrome?: boolean | undefined; url: string; newTab?: boolean; step?: string | undefined },
 ) {
   if (typeof input.url !== "string" || !HTTP.test(input.url))
     raise(ctx, "validation.bad_input", "Open an http or https address.");
-  const spec: ToolSpec = { name: "chrome_open", caption: (a) => `Opened ${pageOf(a["url"])}`, timeoutMs: 60_000 };
-  const out = await run(ctx, input, spec, defined({ url: input.url, newTab: input.newTab }));
-  return shape(ctx, "chrome_open", out, { tabId: "s", url: "s", title: "s", downloads: "a?" });
+  const out = await guarded(ctx, input, "chrome_open", defined({ url: input.url, newTab: input.newTab }), openAbout(input.url));
+  return shape(ctx, "chrome_open", out, { tabId: "s?", url: "s?", title: "s?", heldId: "s?", act: "s?", downloads: "a?" });
 }
 
 export async function tabs(
@@ -387,6 +410,8 @@ export async function tabs(
       site: input.action === "find" ? input.site?.trim().slice(0, 200) : undefined,
     }),
   );
+  // a new tab for an address that changes something waits for a yes in the person's own Chrome: the answer is a held id, with no tabs yet
+  if (typeof out["heldId"] === "string") return shape(ctx, "chrome_tabs", out, { heldId: "s?", act: "s?", why: "s?" });
   const got = shape(ctx, "chrome_tabs", out, { tabs: "a" });
   got["tabs"] = (got["tabs"] as unknown[]).map((t) =>
     shape(ctx, "chrome_tabs", t as ToolAnswer, { tabId: "s", url: "s", title: "s", active: "b" }),
@@ -420,13 +445,18 @@ export async function evaluate(ctx: CompCtx, input: Base & { expression: string 
   if (typeof input.expression !== "string" || input.expression.trim() === "")
     raise(ctx, "validation.bad_input", "Give the expression to run.");
   if (input.expression.length > 20_000) raise(ctx, "validation.bad_input", "That expression is too long.");
-  const out = await run(
-    ctx,
-    input,
-    { name: "chrome_eval", caption: () => "Ran a script in the page" },
-    defined({ tabId: input.tabId, expression: input.expression }),
-  );
-  return shape(ctx, "chrome_eval", out, { result: "j" });
+  // the plain script: an isolated world with no network and no navigation (eval-world.js); it cannot post from the signed-in page
+  const out = await guarded(ctx, input, "chrome_eval", defined({ tabId: input.tabId, expression: input.expression }));
+  return shape(ctx, "chrome_eval", out, { result: "j?", heldId: "s?", act: "s?" });
+}
+
+/** The script with the network, in the page's own world: it can post from the person's signed-in session, so the door holds it for a person unless a rule covers it. */
+export async function evaluateNet(ctx: CompCtx, input: Base & { expression: string }) {
+  if (typeof input.expression !== "string" || input.expression.trim() === "")
+    raise(ctx, "validation.bad_input", "Give the expression to run.");
+  if (input.expression.length > 20_000) raise(ctx, "validation.bad_input", "That expression is too long.");
+  const out = await guarded(ctx, input, "chrome_eval_net", defined({ tabId: input.tabId, expression: input.expression }));
+  return shape(ctx, "chrome_eval_net", out, { result: "j?", heldId: "s?", act: "s?" });
 }
 
 export async function plan(
@@ -480,20 +510,23 @@ export async function resume(
 }
 
 /** Releases what agentd held. The Gate has already asked the person (the capability is `outward`, gate "send"); this only does it. */
-export async function send(
-  ctx: CompCtx,
-  input: { computerId?: string | undefined; inMyChrome?: boolean | undefined; heldId: string },
-) {
-  if (typeof input.heldId !== "string" || input.heldId === "")
-    raise(ctx, "validation.bad_input", "Give the id of the held item.");
-  const out = await run(
-    ctx,
-    input,
-    { name: "chrome_send", caption: () => "Sent what was waiting for approval", timeoutMs: 60_000 },
-    { heldId: input.heldId },
-  );
-  return shape(ctx, "chrome_send", out, { sent: "b", taskId: "s?", downloads: "a?" });
-}
+const releaseAs =
+  (act: "send" | "pay" | "delete") =>
+  async (ctx: CompCtx, input: { computerId?: string | undefined; inMyChrome?: boolean | undefined; heldId: string }) => {
+    if (typeof input.heldId !== "string" || input.heldId === "")
+      raise(ctx, "validation.bad_input", "Give the id of the held item.");
+    // the capability the door cleared says which act the hold must be: the extension refuses to release a payment under the send act, or a deletion under the pay act
+    const out = await run(
+      ctx,
+      input,
+      { name: "chrome_send", caption: () => "Sent what was waiting for approval", timeoutMs: 60_000 },
+      { heldId: input.heldId, act },
+    );
+    return shape(ctx, "chrome_send", out, { sent: "b", taskId: "s?", downloads: "a?", result: "j?" });
+  };
+export const send = releaseAs("send");
+export const sendPay = releaseAs("pay");
+export const sendDelete = releaseAs("delete");
 
 // ---- api
 
@@ -515,18 +548,18 @@ export async function api(
   if (typeof input.url !== "string" || !HTTP.test(input.url))
     raise(ctx, "validation.bad_input", "Call an http or https address.");
   if (input.method === "GET" && input.body !== undefined) raise(ctx, "validation.bad_input", "A GET call has no body.");
-  const out = await run(
-    ctx,
-    input,
-    { name: "chrome_api", caption: (a) => `Called ${String(a["method"])} ${siteOf(a["url"])}`, timeoutMs: 60_000 },
-    defined({ method: input.method, url: input.url, headers: input.headers, body: input.body }),
-  );
-  const got = shape(ctx, "chrome_api", out, { status: "n", headers: "o", body: "j" });
-  const headers: Record<string, string> = {};
-  for (const [k, v] of Object.entries(got["headers"] as Record<string, unknown>))
-    headers[k] = SENSITIVE_HEADER.test(k) ? "[masked]" : String(v);
-  got["headers"] = headers;
-  got["body"] = maskValue(got["body"]);
+  const args = defined({ method: input.method, url: input.url, headers: input.headers, body: input.body });
+  // A non-GET is held by this capability's own gate. On an agent's own computer a GET runs. In the person's own Chrome the extension holds a GET whose address changes something (an unsubscribe, a
+  // confirm, a pay or a delete by address) and answers with a held id.
+  const out = await run(ctx, input, specFor("chrome_api", args), args);
+  const got = shape(ctx, "chrome_api", out, { status: "n?", headers: "o?", body: "j?", heldId: "s?", act: "s?" });
+  if (got["headers"] !== undefined) {
+    const headers: Record<string, string> = {};
+    for (const [k, v] of Object.entries(got["headers"] as Record<string, unknown>))
+      headers[k] = SENSITIVE_HEADER.test(k) ? "[masked]" : String(v);
+    got["headers"] = headers;
+  }
+  if (got["body"] !== undefined) got["body"] = maskValue(got["body"]);
   return got;
 }
 

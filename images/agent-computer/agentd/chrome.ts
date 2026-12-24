@@ -15,10 +15,23 @@ import type { Cdp, CdpPipe } from "./cdp.ts";
 import { AgentError, badInput, notFound, paused, sleep, unavailable } from "./errors.ts";
 import { browserBounds } from "./desktop.ts";
 import type { Screen } from "./x11.ts";
+import { judgeFacts, PAGE_FACTS } from "./judge.js";
+import type { Facts, Verdict } from "./judge.js";
+import { evalIsolated, runMain } from "./eval-world.js";
+
+/** Rank of an act: what the door cleared for this call must be at least what the page says the act is. */
+const RANK: Record<string, number> = { none: 0, send: 1, delete: 2, pay: 3 };
+const NONE: Verdict = { act: "none", kind: "none", why: "", cantTell: false };
 
 const DEFAULT_PORT = 9222;
-const OUTWARD =
-  "\\b(send|post|publish|submit order|pay|purchase|buy now|place order|checkout|confirm payment|delete|remove account|transfer|donate)\\b";
+/** The facts of the element an act is about, read inside the page by judge.js: a ref, the element with focus (a typed Return), or the point a click lands on. */
+type Aim = { ref: string } | { active: true } | { x: number; y: number };
+const aimExpression = (a: Aim): string =>
+  "ref" in a
+    ? `document.querySelector('[data-vyre-ref=${JSON.stringify(a.ref)}]')`
+    : "active" in a
+      ? `(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a && a !== document.body ? a : null; })()`
+      : `(() => { const e = document.elementFromPoint(${Number(a.x)}, ${Number(a.y)}); return e ? (e.closest("a,button,input,select,textarea,summary,label,[role=button],[role=link],[onclick]") || e) : null; })()`;
 const HOLD_TTL_MS = 15 * 60_000;
 
 export interface ChromeState {
@@ -51,6 +64,8 @@ export interface Chrome {
   readonly port: number | null;
   /** The page tabs, the front one first. */
   tabs(): Promise<Target[]>;
+  /** The tab a call that names none works in, when it is not simply the front one. */
+  current?(): string | null;
   /** The browser target itself (Browser.*, Storage.*, Target.*). Close it when done. */
   browser(): Promise<Cdp>;
   /** A connection to one tab by id. Close it when done. */
@@ -384,7 +399,11 @@ export function launchChrome(
   /** The element of a ref, scrolled into view, with where its middle is, and whether acting on it would send something out. */
   // the agent's last action, for the desk's cursor: the element a tool chose (locate) and the point it pressed (mouse); browserd reads it (pointer)
   const seen = createPointerNote();
-  const locate = async (c: Cdp, ref: string): Promise<{ x: number; y: number; outward: boolean; label: string }> => {
+  const locate = async (
+    c: Cdp,
+    ref: string,
+    how: "press" | "enter" = "press",
+  ): Promise<{ x: number; y: number; outward: boolean; label: string; verdict: Verdict; facts: Facts }> => {
     const r = await evalIn<{
       x: number;
       y: number;
@@ -406,14 +425,35 @@ export function launchChrome(
       const raw = { tag: el.tagName || "", type: el.getAttribute("type") || "", aria: el.getAttribute("aria-label") || "", text: el.innerText || "", value: typeof el.value === "string" ? el.value : "", title: el.title || "", name: el.getAttribute("name") || "", placeholder: el.getAttribute("placeholder") || "", id: el.id || "", autocomplete: el.getAttribute("autocomplete") || "", editable: el.isContentEditable === true, role: el.getAttribute("role") || "" };
       const form = el.closest("form");
       const text = label + " " + (el.getAttribute("type") || "") + " " + (el.getAttribute("name") || "") + " " + (form ? (form.getAttribute("aria-label") || "") : "");
-      return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), bx: Math.round(b.left), by: Math.round(b.top), bw: Math.round(b.width), bh: Math.round(b.height), outward: new RegExp(${JSON.stringify(OUTWARD)}, "i").test(text), label, raw };
+      return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), bx: Math.round(b.left), by: Math.round(b.top), bw: Math.round(b.width), bh: Math.round(b.height), outward: false, label, raw };
     })()`,
     );
     if (!r) throw notFound(`There is no element ${ref} on this page. Take a new snapshot.`);
     // the name is made here from what the page said, never from a field's value (pointer.ts labelOf); the page's own label stays only inside the page for the outward test
     const safe = labelOf(r.raw);
     seen.chose({ x: r.bx, y: r.by, w: r.bw, h: r.bh, label: safe });
-    return { x: r.x, y: r.y, outward: r.outward, label: safe };
+    // what this act is is judged from the element's facts (judge.js), never from the words around it, and never by a model
+    const facts = await evalIn<Facts>(c, `(${PAGE_FACTS})(${aimExpression({ ref })})`);
+    const verdict = judgeFacts(facts, how);
+    return { x: r.x, y: r.y, outward: verdict.act !== "none", label: safe, verdict, facts };
+  };
+  /** The page's address facts only (origin, path, whether anyone is signed in), for an act that is not about one element. */
+  const ident = (c: Cdp): Promise<Facts> => evalIn<Facts>(c, `(${PAGE_FACTS})(null)`);
+  /** The facts and the judgement of what a click at a point, or a Return in the field with focus, would do. */
+  const judgeAim = async (c: Cdp, aim: Aim, how: "press" | "enter"): Promise<{ verdict: Verdict; facts: Facts }> => {
+    const facts = await evalIn<Facts>(c, `(${PAGE_FACTS})(${aimExpression(aim)})`);
+    return { verdict: judgeFacts(facts, how), facts };
+  };
+  /** What an act answers when it is only being judged, or when the door cleared less than the page says it is. Null: go ahead. */
+  const stopFor = (args: Record<string, unknown>, v: Verdict, f: Facts): Record<string, unknown> | null => {
+    const about = { act: v.act, kind: v.kind, why: v.why, cantTell: v.cantTell, origin: f.origin, path: f.path, stable: f.stable, signedIn: f.signedIn };
+    if (args["judgeOnly"] === true) return { judged: true, ...about };
+    const cleared = typeof args["cleared"] === "string" ? args["cleared"] : undefined;
+    // no door in front (a direct caller): the old way, the act is held here for chrome_send
+    if (cleared === undefined) return null;
+    if ((RANK[v.act] ?? 0) > (RANK[cleared] ?? 0))
+      return { ok: false, changed: true, ...about, why: `The page changed since it was looked at: ${v.why}. Look at the page again.` };
+    return null;
   };
 
   const mouse = async (c: Cdp, x: number, y: number, button = "left", count = 1): Promise<void> => {
@@ -535,10 +575,23 @@ export function launchChrome(
     }
     if (state.stopped) throw paused("The browser is stopped. Resume it first.");
     if (name === "chrome_plan") return { ok: true };
+    // What an act is, asked without doing it: the same code path as the act, stopped before it reaches the page. Its own name, so a browser that does not know it refuses and nothing is done.
+    if (name === "chrome_judge") {
+      const inner = typeof args["tool"] === "string" ? args["tool"] : "";
+      if (!["chrome_act", "chrome_click", "chrome_type", "chrome_fill", "chrome_eval", "chrome_eval_net"].includes(inner))
+        throw badInput(`${inner || "that"} is not an act this browser can judge.`);
+      const inside = typeof args["args"] === "object" && args["args"] !== null ? (args["args"] as Record<string, unknown>) : {};
+      return tool(inner, { ...inside, judgeOnly: true }, state);
+    }
     seen.during(name);
     await start();
     const s = (k: string): string | undefined => (typeof args[k] === "string" ? (args[k] as string) : undefined);
     const tabId = s("tabId");
+    /** Only for a caller with no door in front (no `cleared`): the act waits here for chrome_send, then runs once with exactly the clearance the page asked for. */
+    const holdAct = (what: string, verdict: Verdict): string =>
+      hold(what, async () => {
+        await tool(name, { ...args, cleared: verdict.act }, state);
+      });
 
     switch (name) {
       case "chrome_open": {
@@ -703,9 +756,30 @@ export function launchChrome(
           },
           true,
         );
+      // The plain script: an isolated world with the network and navigation taken away (eval-world.js). It is not an act on the world, so it is not held.
       case "chrome_eval":
         return withTab(tabId, async (c) => {
-          const v = await evalIn<unknown>(c, s("expression") ?? "");
+          const about = args["judgeOnly"] === true ? await ident(c) : null;
+          if (about) return { judged: true, act: "none", kind: "none", why: "a plain script has no way out", cantTell: false, ...about };
+          const r = await evalIsolated((m: string, p?: object) => c.send<unknown>(m, p as Record<string, unknown>), s("expression") ?? "");
+          if (r.exceptionDetails)
+            throw badInput(
+              `the page raised: ${(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text ?? "an error").slice(0, 300)}`,
+            );
+          const v = r.result?.value;
+          return { result: v === undefined ? null : v };
+        });
+      // The script with the network, in the page's own world. The door holds it for a person unless a rule covers it; it is never reached any other way.
+      case "chrome_eval_net":
+        return withTab(tabId, async (c) => {
+          const about = args["judgeOnly"] === true ? await ident(c) : null;
+          if (about) return { judged: true, act: "send", kind: "script", why: "a script with the network can post from the page", cantTell: false, ...about };
+          const r = await runMain((m: string, p?: object) => c.send<unknown>(m, p as Record<string, unknown>), s("expression") ?? "");
+          if (r.exceptionDetails)
+            throw badInput(
+              `the page raised: ${(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text ?? "an error").slice(0, 300)}`,
+            );
+          const v = r.result?.value;
           return { result: v === undefined ? null : v };
         });
       case "chrome_wait":
@@ -723,43 +797,60 @@ export function launchChrome(
           const button = s("button") === "right" ? "right" : s("button") === "middle" ? "middle" : "left";
           let x = Number(args["x"]);
           let y = Number(args["y"]);
-          let outward = false;
-          let label = "";
+          let label = "the page";
+          let verdict: Verdict;
+          let facts: Facts;
           if (typeof args["ref"] === "string") {
             const l = await locate(c, args["ref"]);
-            ({ x, y, outward, label } = l);
+            ({ x, y, label, verdict, facts } = l);
+          } else {
+            // a click at a point is judged by what is at that point, the same as a click on a ref
+            ({ verdict, facts } = await judgeAim(c, { x, y }, "press"));
           }
-          if (outward)
-            return {
-              ok: true,
-              heldId: hold(`Click "${label}"`, async () => withTab(tabId, async (c2) => mouse(c2, x, y, button))),
-            };
+          const stop = stopFor(args, verdict, facts);
+          if (stop) return stop;
+          if (verdict.act !== "none" && args["cleared"] === undefined)
+            return { ok: true, heldId: holdAct(`Click "${label}"`, verdict) };
           await mouse(c, x, y, button);
           return { ok: true };
         });
       case "chrome_type": {
         return withTab(tabId, async (c) => {
+          const submit = args["submit"] === true;
+          // typing text sends nothing; a Return in a field is judged by its form. The field is judged before anything is typed, so a changed page stops the act whole.
+          let verdict: Verdict = NONE;
+          let facts: Facts;
+          let at: { x: number; y: number } | null = null;
           if (typeof args["ref"] === "string") {
-            const l = await locate(c, args["ref"]);
-            await mouse(c, l.x, l.y);
+            const l = await locate(c, args["ref"], submit ? "enter" : "press");
+            at = l;
+            facts = l.facts;
+            if (submit) verdict = l.verdict;
+          } else {
+            const j = await judgeAim(c, { active: true }, "enter");
+            facts = j.facts;
+            if (submit) verdict = j.verdict;
           }
+          const stop = stopFor(args, verdict, facts);
+          if (stop) return stop;
+          // a submit that is held holds the whole act (the text and the Return), so a release types once
+          if (verdict.act !== "none" && args["cleared"] === undefined)
+            return { ok: true, heldId: holdAct("Type and press Enter in a field that sends something", verdict) };
+          if (at) await mouse(c, at.x, at.y);
           await c.send("Input.insertText", { text: s("text") ?? "" });
-          if (args["submit"] === true) {
-            const doIt = async (cc: Cdp): Promise<void> => key(cc, "Enter");
-            const risky = typeof args["ref"] === "string" && (await locate(c, args["ref"])).outward;
-            if (risky)
-              return {
-                ok: true,
-                heldId: hold("Press Enter in a field that sends something", async () => withTab(tabId, doIt)),
-              };
-            await doIt(c);
-          }
+          if (submit) await key(c, "Enter");
           return { ok: true };
         });
       }
       case "chrome_fill": {
         const fields = Array.isArray(args["fields"]) ? (args["fields"] as Array<{ ref: string; value: string }>) : [];
         return withTab(tabId, async (c) => {
+          if (args["judgeOnly"] === true || typeof args["cleared"] === "string") {
+            // filling a field is editing, not sending: the answer is none, with the page facts the repeat key is made from
+            const first = fields[0] ? (await locate(c, fields[0].ref)).facts : await ident(c);
+            const stop = stopFor(args, NONE, first);
+            if (stop) return stop;
+          }
           let n = 0;
           for (const f of fields) {
             const l = await locate(c, f.ref);
@@ -779,12 +870,26 @@ export function launchChrome(
         return withTab(tabId, async (c) => {
           const ref = s("ref");
           const l = ref ? await locate(c, ref) : null;
-          const outward = l?.outward === true && (action === "click" || action === "double_click");
-          if (outward && l)
-            return {
-              ok: true,
-              heldId: hold(`Click "${l.label}"`, async () => withTab(tabId, async (c2) => mouse(c2, l.x, l.y))),
-            };
+          // what the act is: a click or a double click, a check or a select on the element (its own handlers may send), and a Return or Space on whatever has focus
+          let verdict: Verdict = NONE;
+          let facts: Facts;
+          if (action === "press") {
+            const j = await judgeAim(c, { active: true }, "enter");
+            facts = j.facts;
+            const k = (s("value") ?? "").toLowerCase();
+            const isEnter = k === "enter" || k === "return";
+            const isSpace = k === " " || k === "space";
+            if (isEnter) verdict = j.facts.passiveKind ? j.verdict : judgeFacts(j.facts, "press");
+            else if (isSpace && !j.facts.passiveKind) verdict = judgeFacts(j.facts, "press");
+          } else if (l) {
+            facts = l.facts;
+            if (action === "click" || action === "double_click" || action === "check" || action === "uncheck" || action === "select")
+              verdict = l.verdict;
+          } else facts = await ident(c);
+          const stop = stopFor(args, verdict, facts);
+          if (stop) return stop;
+          if (verdict.act !== "none" && args["cleared"] === undefined)
+            return { ok: true, heldId: holdAct(`${action} ${l ? `"${l.label}"` : s("value") ?? ""}`.trim(), verdict) };
           if (action === "click" && l) await mouse(c, l.x, l.y);
           else if (action === "double_click" && l) await mouse(c, l.x, l.y, "left", 2);
           else if (action === "hover" && l)
@@ -936,6 +1041,7 @@ export function launchChrome(
       return connect(await pick(undefined));
     },
     heldIds: () => [...held.keys()],
+    current: () => active,
     pointer: () => seen.get(),
     extension: async () => {
       let workers = 0;

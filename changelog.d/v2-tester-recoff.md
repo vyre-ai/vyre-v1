@@ -1,0 +1,1 @@
+- Show Vyre how (recording a task in Chrome) is switched off and comes back in 2.0.1.

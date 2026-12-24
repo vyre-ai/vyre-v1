@@ -11,7 +11,7 @@ Change who can see a page: move it to the Space, a project, an agent or the call
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | queue |
 | Audit | none |

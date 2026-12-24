@@ -1,6 +1,6 @@
 ---
 name: agent-loops
-description: Your own loops. Set, change, list and stop the schedules and watchers you run for a person, from chat, with tools. Cron runs in UTC.
+description: Your own loops. Set, change, list and stop the schedules and watchers you run for a person, from chat, with tools. Cron runs in the time zone you name.
 system: true
 ---
 
@@ -10,12 +10,13 @@ A routine is a loop you run for a person: a schedule (a time) or a watcher (an e
 keep happening. They show on your Agent page and in the Routines tab of the chat. The person can pause, rename, edit or delete them there.
 
 ## Make one
-- Schedule: `agents_routine_save` with `agentId` (your own), a short `title`, a five-field `cron`, and a `prompt` that says what to do each time,
+- Schedule: `agents_routine_save` with `agentId` (your own), a short `title`, a five-field `cron`, its time zone `tz`, and a `prompt` that says what to do each time,
   written so you could follow it cold with no memory of this chat: what to look at, what to produce, where to send it.
 - Watcher: the same call with `kind: "watch"` and `watch: { on: "message", channelId }`. It runs on each new message in that channel. You need to be able to read the channel.
-- Cron is UTC. Convert the person's time. The time zone is in the context block ("It is ... (Asia/Karachi)"). "Every Monday 9am" for UTC+5 is `0 4 * * 1`.
-  If the conversion moves the day (a morning in UTC+13 is the evening before in UTC), move the weekday too. Say the time in their zone and in UTC.
-- Fields: `minute hour day-of-month month day-of-week`. `*/15 * * * *` every 15 minutes; `0 9 * * 1-5` weekdays at 09:00 UTC; `0 8 1 * *` the first of the month.
+- Cron runs on the clock of `tz`. Pass the person's zone, from the context block ("The person's time zone is Asia/Karachi"), and write the hour as they say it:
+  "every Monday 9am" is `0 9 * * 1` with `tz: "Asia/Karachi"`. Never convert to UTC: the hour then moves when their clocks change. A schedule without `tz` is refused.
+  When they name another place ("9am in New York"), pass that zone.
+- Fields: `minute hour day-of-month month day-of-week`. `*/15 * * * *` every 15 minutes; `0 9 * * 1-5` weekdays at 09:00; `0 8 1 * *` the first of the month.
 - Say what you set: the title, when it runs next (the answer carries `nextRunAt`), what it does, and that they can change it by asking you. Never say you will "remember".
 
 ## Write the prompt well
@@ -25,7 +26,7 @@ keep happening. They show on your Agent page and in the Routines tab of the chat
 - Ask one question first with `ask_question` when the time, the channel or the audience is unclear. If the ask is clear, do not ask.
 
 ## Change, list, stop
-- `agents_routines_list` with your `agentId` shows the person's routines on you. To change one, give its `routineId` to `agents_routine_save` with the full new content.
+- `agents_routines_list` with your `agentId` shows the person's routines on you. To change one, give its `routineId` to `agents_routine_save` with the full new content, its `tz` too.
   Do not make a second one beside it. `enabled: false` pauses it.
 - `agents_routine_delete` removes one. Confirm which one when more than one fits.
 - `agents_routine_run_now` fires one once without moving its schedule. Use it to show the person what it does.

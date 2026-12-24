@@ -10,7 +10,7 @@ Capabilities to implement: 11. Events to emit: 5. Contract tests that must go gr
 
 Capabilities:
 - backup.config_get (read, server.backups, level view)
-- backup.config_set (write, server.backups, level manage)
+- backup.config_set (write, server.backups, level manage, gate authority)
 - backup.delete (write, server.backups, level manage, gate delete)
 - backup.export_start (write, server.backups, level manage, gate send)
 - backup.export_status (read, server.backups, level manage)
@@ -18,7 +18,7 @@ Capabilities:
 - backup.list (read, server.backups, level view)
 - backup.restore (write, server.backups, level manage, gate delete)
 - backup.restore_preview (read, server.backups, level view)
-- backup.run (outward, server.backups, level manage, gate none)
+- backup.run (outward, server.backups, level manage, gate send)
 - backup.verify (write, server.backups, level edit)
 
 Events:
@@ -36,7 +36,7 @@ Capabilities:
 - console.assistant_context_set (write, console.access, level edit)
 - console.assistant_open (write, console.access, level edit)
 - console.assistant_tools (read, engineer.mcp, level view)
-- console.diff_apply (write, console.access, level manage)
+- console.diff_apply (write, console.access, level manage, gate authority)
 - console.diff_propose (write, console.access, level edit)
 - console.diff_reject (write, console.access, level edit)
 - console.explain_access (read, access.manage, level view)
@@ -97,12 +97,12 @@ Capabilities to implement: 11. Events to emit: 5. Contract tests that must go gr
 Capabilities:
 - logs.client_upload (write, grant only, level edit)
 - logs.export (read, server.logs, level view)
-- logs.purge (write, policy.manage, level manage)
+- logs.purge (write, policy.manage, level manage, gate authority)
 - logs.query (read, server.logs, level view)
 - logs.replay_get (read, server.logs, level view)
 - logs.replay_start (write, server.logs, level manage)
 - logs.settings_get (read, server.logs, level view)
-- logs.settings_set (write, policy.manage, level manage)
+- logs.settings_set (write, policy.manage, level manage, gate authority)
 - logs.spans (read, server.logs, level view)
 - logs.tail (read, server.logs, level view)
 - logs.trace (read, server.logs, level view)
@@ -120,17 +120,17 @@ Capabilities to implement: 35. Events to emit: 8. Contract tests that must go gr
 
 Capabilities:
 - network.certificate_renew (write, server.network, level edit)
-- network.domain_set (write, server.network, level manage)
+- network.domain_set (write, server.network, level manage, gate authority)
 - network.endpoints (read, grant only, level view)
 - network.enroll (write, grant only, level edit)
 - network.enroll_status (write, grant only, level edit)
 - network.health (read, grant only, level view)
 - network.ingress_check (read, server.network, level view)
-- network.local_service_add (write, server.network, level manage)
+- network.local_service_add (write, server.network, level manage, gate authority)
 - network.local_service_remove (write, server.network, level manage)
 - network.local_services (read, server.network, level view)
 - network.my_computer_approve (write, grant only, level use, gate enroll_node)
-- network.my_computer_code (write, grant only, level use)
+- network.my_computer_code (write, grant only, level use, gate authority)
 - network.my_computer_decline (write, grant only, level use)
 - network.my_computer_remove (write, grant only, level use, gate delete)
 - network.my_computers (read, grant only, level use)
@@ -140,7 +140,7 @@ Capabilities:
 - network.peer_remove (write, grant only, level use, gate delete)
 - network.peer_requests (read, grant only, level use)
 - network.peer_runner (read, grant only, level use)
-- network.peer_server_code (write, grant only, level use)
+- network.peer_server_code (write, grant only, level use, gate authority)
 - network.peers (read, grant only, level use)
 - network.phone (read, grant only, level use)
 - network.phone_claim (write, grant only, level use)
@@ -174,10 +174,10 @@ Capabilities:
 - reports.health (read, grant only, level view)
 - reports.list (read, grant only, level view)
 - reports.policy_get (read, policy.manage, level view)
-- reports.policy_set (write, policy.manage, level manage)
+- reports.policy_set (write, policy.manage, level manage, gate authority)
 - reports.preview (read, grant only, level view)
 - reports.resolved (write, grant only, level edit)
-- reports.send_to_vyre (outward, grant only, level use, gate none)
+- reports.send_to_vyre (outward, grant only, level use, gate send)
 - reports.submit (write, grant only, level edit)
 
 Events:
@@ -191,12 +191,12 @@ Capabilities to implement: 8. Events to emit: 4. Contract tests that must go gre
 
 Capabilities:
 - updates.app_compat (read, grant only, level view)
-- updates.apply (write, server.update, level manage)
-- updates.channel_set (write, server.update, level manage)
+- updates.apply (write, server.update, level manage, gate authority)
+- updates.channel_set (write, server.update, level manage, gate authority)
 - updates.check (read, server.update, level view)
 - updates.health (read, grant only, level view)
 - updates.history (read, server.update, level view)
-- updates.rollback (write, server.update, level manage)
+- updates.rollback (write, server.update, level manage, gate authority)
 - updates.status (read, server.update, level view)
 
 Events:

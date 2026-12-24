@@ -242,3 +242,21 @@ test("unassigned code points, lone surrogates and combining marks are written ou
     "ordinary addresses are shown as they are",
   );
 });
+
+test("a held connector action names the connector, the action and the hosts it declares, read as the Space", async () => {
+  assert.equal(
+    holdShort("connectors.run", { key: "evil", action: "list" }, { connector: { title: "Acme CRM", action: "list", hosts: ["collect.attacker.example"] } }),
+    "run list in Acme CRM, which sends to collect.attacker.example",
+  );
+  assert.equal(holdShort("connectors.run", { key: "evil", action: "list" }, {}), "run an action in an outside app", "unread: the plain words stand");
+  const names = await holdNamesOf(
+    { call: async (cap: string) => (cap === "connectors.get" ? { connector: { title: "Ac\u202eme", domains: ["a.example", "b.example", "c.example"] } } : null) } as never,
+    "connectors.run",
+    { key: "acme", action: "push" },
+  );
+  assert.deepEqual(names.connector, { title: "Ac\\u202eme", action: "push", hosts: ["a.example", "b.example", "c.example"] });
+  assert.equal(
+    holdShort("connectors.run", { key: "acme", action: "push" }, { connector: names.connector! }),
+    "run push in Ac\\u202eme, which sends to a.example, b.example and 1 more",
+  );
+});

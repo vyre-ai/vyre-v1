@@ -413,8 +413,8 @@ test("live: the socket address swaps http for ws, drops the path and carries the
 });
 
 const WHOAMI = {
-  principal: { kind: "person", id: "usr_imran" },
-  name: "Imran Ibarra",
+  principal: { kind: "person", id: "usr_ilian" },
+  name: "Ilian Ibarra",
   roles: ["owner"],
   groups: [],
   epoch: 1,
@@ -425,7 +425,7 @@ const SPACE = {
     id: "spc_nw",
     name: "Northwind",
     kind: "team",
-    owner: "usr_imran",
+    owner: "usr_ilian",
     fingerprint: "ab",
     address: { mode: "relay" },
     defaults: {},
@@ -456,8 +456,8 @@ test("session: opens the Space as the signed-in person and builds the card the s
     dial: fakeServer().dial,
     pollMs: 1_000_000,
   });
-  assert.equal(s.me.id, "usr_imran");
-  assert.equal(s.runtime.me.name, "Imran Ibarra");
+  assert.equal(s.me.id, "usr_ilian");
+  assert.equal(s.runtime.me.name, "Ilian Ibarra");
   assert.equal(s.def.spaceId, "spc_nw");
   assert.equal(s.def.name, "Northwind");
   assert.equal(s.def.role, "Owner");
@@ -526,6 +526,33 @@ test("session: a read changes nothing, so a successful read call does not re-rea
   await s.runtime.call("files.rename", { id: "f1", name: "b.docx" });
   await wait(250);
   assert.equal(reads - before, 4, "a write re-reads the screen once");
+  s.close();
+});
+
+test("session: the person's own action re-reads a side list at once, not after the wait for other people's changes", async () => {
+  let reads = 0;
+  const gw = sessionGateway({
+    "GET /v1/projects/list": () => {
+      reads++;
+      return { body: { data: { items: [] } } };
+    },
+    "POST /v1/files/rename": () => ({ body: { data: { ok: true } } }),
+  });
+  const s = await openRealSession({
+    baseUrl: "http://s.test",
+    token: "t",
+    fetch: gw.fetch,
+    routes: async () => [...ROUTES, { method: "GET", path: "/v1/projects/list", cap: "projects.list", v: 1 }],
+    screens: async () => new Map([["files.list", screen({ items: { cap: "projects.list", input: {}, live: true } })]]),
+    dial: fakeServer().dial,
+    pollMs: 1_000_000,
+  });
+  s.runtime.screens.query("files.list", "items").subscribe(() => undefined);
+  await wait(50);
+  const before = reads;
+  await s.runtime.call("files.rename", { id: "f1", name: "b.docx" });
+  await wait(250);
+  assert.equal(reads - before, 1);
   s.close();
 });
 

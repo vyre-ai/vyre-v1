@@ -1,6 +1,6 @@
 # mcp.setup.set
 
-Let an outside agent act for its person including setup, or take that back. Its person turns it on (they must hold the rights); its person or an owner or admin turns it off. Not a tool: no agent reaches it
+Let an outside agent act for its person including setup, or take that back. Its person turns it on (they must hold the rights) and turns it on again to renew it; it ends a day after it was given or renewed. Its person or an owner or admin turns it off. Not a tool: no agent reaches it
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@ Let an outside agent act for its person including setup, or take that back. Its 
 | Grant level | member |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |
@@ -35,6 +35,7 @@ type In = {
 ```ts
 type Out = {
   setup: boolean;
+  expiresAt?: number;
 };
 ```
 
@@ -57,6 +58,7 @@ type Out = {
     "setup": true
   },
   "output": {
+    "expiresAt": 1760000000000,
     "setup": true
   }
 }

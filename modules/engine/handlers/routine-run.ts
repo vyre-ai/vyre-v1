@@ -9,6 +9,7 @@
 import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
 import type { EngineCtx } from "../projections.ts";
 import { queueHeldNote } from "../held-notes.ts";
+import { ensureExtra } from "./extra/schema.ts";
 
 type Obj = Record<string, unknown>;
 export interface RoutineRunEvent {
@@ -25,6 +26,8 @@ const TURNS =
   'CREATE TABLE IF NOT EXISTS "engine_routine_turns" ("run_id" TEXT PRIMARY KEY, "thread_id" TEXT NOT NULL, "agent_id" TEXT NOT NULL, "qseq" INTEGER NOT NULL, "owner" TEXT NOT NULL, "state" TEXT NOT NULL)';
 const CHATS =
   'CREATE TABLE IF NOT EXISTS "engine_routine_chats" ("routine_id" TEXT PRIMARY KEY, "thread_id" TEXT NOT NULL)';
+/** The state of a link whose turn went well and whose answer is still to be saved: this and the id of that turn. A try that comes after it has another id, so it can not pass for it. */
+const WELL = "well:";
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 /** What the agent is told when its routine is due: what to do, and that nobody is waiting in the chat for an answer to a question. */
@@ -145,6 +148,7 @@ export async function onRoutineRun(
   }
   const watcher = str(p.requestedBy).startsWith("watch:");
   let threadId: string;
+  let note: string;
   if (watcher) {
     const trig = await triggerOf(host, p.runId, p.ownerId);
     if (!trig) {
@@ -152,32 +156,47 @@ export async function onRoutineRun(
       return [];
     }
     threadId = trig.threadId;
-    queueHeldNote(threadId, r.agentId, watcherNote(r, trig));
+    note = watcherNote(r, trig);
   } else {
     threadId = await chatOf(ctx, host, r, p.ownerId);
-    queueHeldNote(threadId, r.agentId, routineNote(r));
+    note = routineNote(r);
   }
-  ctx.db.run(
-    "INSERT OR IGNORE INTO engine_routine_runs (run_id, routine_id, thread_id, at) VALUES (?, ?, ?, ?)",
-    p.runId,
-    r.routineId,
-    threadId,
-    ctx.now(),
-  );
   await open(threadId, p.ownerId);
   // a watcher's agent need not be in the channel it watches: it answers there for the person who set the watcher
   engine.engage(threadId, { id: r.agentId, mode: "listen" });
-  const qseq = engine.wake(threadId, r.agentId, { routine: true, from: p.ownerId });
-  ctx.db.run(
-    "INSERT OR REPLACE INTO engine_routine_turns (run_id, thread_id, agent_id, qseq, owner, state) VALUES (?, ?, ?, ?, ?, ?)",
-    p.runId,
-    threadId,
-    r.agentId,
-    qseq,
-    p.ownerId,
-    "queued",
-  );
-  return [p.runId];
+  // one save: a server that stops in between has started nothing, and the event is read again
+  return together(ctx.db, () => {
+    if (ctx.db.all("SELECT 1 AS x FROM engine_routine_runs WHERE run_id = ?", p.runId).length > 0) return [];
+    const qseq = engine.wake(threadId, r.agentId, { about: `run:${p.runId}`, routine: true, from: p.ownerId });
+    queueHeldNote(threadId, r.agentId, note);
+    ctx.db.run(
+      "INSERT INTO engine_routine_runs (run_id, routine_id, thread_id, at) VALUES (?, ?, ?, ?)",
+      p.runId,
+      r.routineId,
+      threadId,
+      ctx.now(),
+    );
+    ctx.db.run(
+      "INSERT OR REPLACE INTO engine_routine_turns (run_id, thread_id, agent_id, qseq, owner, state) VALUES (?, ?, ?, ?, ?, 'queued')",
+      p.runId,
+      threadId,
+      r.agentId,
+      qseq,
+      p.ownerId,
+    );
+    return [p.runId];
+  });
+}
+
+const together = <T>(db: EngineCtx["db"], fn: () => T): T => (db.batch ? db.batch(fn) : fn());
+
+/** The routine's run that woke this turn, or undefined when a person or another agent did. */
+export function routineRunOf(ctx: Pick<EngineCtx, "db">, threadId: string, qseq: number): string | undefined {
+  ctx.db.run(TURNS);
+  const row = ctx.db.all("SELECT run_id FROM engine_routine_turns WHERE thread_id = ? AND qseq = ?", threadId, qseq)[0] as
+    | Obj
+    | undefined;
+  return str(row?.["run_id"]) || undefined;
 }
 
 /** The status a run ends with, from how its turn ended. */
@@ -207,13 +226,36 @@ export async function finishRoutineRun(
   const qseq = ev.qseq ?? qseqOf(ev.turnId);
   if (qseq === undefined) return null;
   const row = ctx.db.all(
-    "SELECT run_id, owner FROM engine_routine_turns WHERE thread_id = ? AND qseq = ? AND state = 'queued'",
+    `SELECT run_id, owner FROM engine_routine_turns WHERE thread_id = ? AND qseq = ? AND (state = 'queued' OR state LIKE '${WELL}%')`,
     ev.threadId,
     qseq,
   )[0] as Obj | undefined;
   if (!row) return null;
-  const runId = str(row["run_id"]);
-  ctx.db.run("UPDATE engine_routine_turns SET state = 'done' WHERE run_id = ?", runId);
+  // the answer is not saved yet: a server that stops here does the work again, so the run is over with the answer (runtime.ts, message.received)
+  if (ev.type === "turn.completed" && !answerSaved(ctx, ev.threadId, qseq)) {
+    ctx.db.run("UPDATE engine_routine_turns SET state = ? WHERE run_id = ?", WELL + ev.turnId, str(row["run_id"]));
+    return null;
+  }
+  return endRun(ctx, host, str(row["run_id"]), ev);
+}
+
+const answerSaved = (ctx: Pick<EngineCtx, "db">, threadId: string, qseq: number): boolean =>
+  ctx.db.all(
+    "SELECT 1 FROM engine_thread_queue WHERE thread_id = ? AND qseq = ? AND state IN ('queued', 'running', 'stopping')",
+    threadId,
+    qseq,
+  ).length === 0;
+
+/** Says to the run how its turn ended. The link stays open (ending) until the run took it, so a server that stops here says it at its next start (settleRoutineRuns). */
+async function endRun(
+  ctx: Pick<EngineCtx, "db">,
+  host: RoutineHost,
+  runId: string,
+  ev: { type: "turn.completed" | "turn.failed" | "turn.cancelled"; turnId: string; code?: string; message?: string },
+): Promise<string | null> {
+  const mark = (state: "ending" | "done"): void =>
+    void ctx.db.run("UPDATE engine_routine_turns SET state = ? WHERE run_id = ?", state, runId);
+  mark("ending");
   const status = runStatusOf(ev.type);
   try {
     await host.call("runs.record_step", {
@@ -242,10 +284,57 @@ export async function finishRoutineRun(
         : {}),
     });
   } catch (e) {
+    // over already (its owner stopped it), or deleted: nothing is left to say
+    const x = e as { code?: string; details?: { reason?: string } };
+    if (x.details?.reason === "run_finished" || x.code === "validation.not_found") mark("done");
     host.log?.("a routine run was not finished", { runId, error: e instanceof Error ? e.message : String(e) });
     return null;
   }
+  mark("done");
   return runId;
+}
+
+/**
+ * At a start: the runs whose turn was over when the last server stopped, and which were not told so. A turn that still waits or runs is picked up by the engine and ends its run itself.
+ * With a chat: the runs in it whose turn went well and whose answer is saved now. A turn that ended in another way tells its run itself (finishRoutineRun).
+ */
+export async function settleRoutineRuns(
+  ctx: Pick<EngineCtx, "db">,
+  host: RoutineHost,
+  threadId?: string,
+): Promise<string[]> {
+  // on a new Space no turn was saved yet, so its tables may not be there
+  ensureExtra(ctx.db);
+  ctx.db.run(TURNS);
+  const well = `r.state = '${WELL}' || q.turn_id`;
+  const left = ctx.db.all(
+    `SELECT r.run_id, q.state AS row_state, t.turn_id, t.state AS turn_state, t.error, ${well} AS well
+       FROM engine_routine_turns r
+       JOIN engine_thread_queue q ON q.thread_id = r.thread_id AND q.qseq = r.qseq AND q.state IN ('done', 'cancelled')
+       LEFT JOIN engine_turns t ON t.turn_id = (SELECT turn_id FROM engine_turns WHERE thread_id = r.thread_id AND COALESCE(row_qseq, qseq) = r.qseq ORDER BY started_at DESC LIMIT 1)
+      WHERE ${threadId === undefined ? `(r.state IN ('queued', 'ending') OR r.state LIKE '${WELL}%')` : `r.thread_id = ? AND ${well}`}`,
+    ...(threadId === undefined ? [] : [threadId]),
+  ) as Obj[];
+  const out: string[] = [];
+  for (const l of left) {
+    const type =
+      l["row_state"] === "cancelled" || l["turn_state"] === "cancelled"
+        ? "turn.cancelled"
+        : l["turn_state"] === "completed" || l["well"] === 1
+          ? "turn.completed"
+          : "turn.failed";
+    const runId = str(l["run_id"]);
+    let error: { code?: string; message?: string } = {};
+    if (typeof l["error"] === "string") error = JSON.parse(l["error"]) as typeof error;
+    const done = await endRun(ctx, host, runId, {
+      type,
+      turnId: str(l["turn_id"]) || `none:${runId}`,
+      ...(error.code ? { code: error.code } : {}),
+      ...(error.message ? { message: error.message } : {}),
+    });
+    if (done) out.push(done);
+  }
+  return out;
 }
 
 /**
@@ -260,13 +349,15 @@ export async function onRoutineRunStopped(
 ): Promise<string[]> {
   ctx.db.run(TURNS);
   const row = ctx.db.all(
-    "SELECT thread_id, qseq, owner FROM engine_routine_turns WHERE run_id = ? AND state = 'queued'",
+    `SELECT thread_id, qseq, owner FROM engine_routine_turns WHERE run_id = ? AND (state IN ('queued', 'stopping') OR state LIKE '${WELL}%')`,
     runId,
   )[0] as Obj | undefined;
   if (!row) return [];
-  ctx.db.run("UPDATE engine_routine_turns SET state = 'done' WHERE run_id = ?", runId);
+  // stopping first, done last: a server that stops in between stops the turn when it reads the event again
+  ctx.db.run("UPDATE engine_routine_turns SET state = 'stopping' WHERE run_id = ?", runId);
   const threadId = str(row["thread_id"]);
   await open(threadId, str(row["owner"]));
   await engine.stopTurn(threadId, Number(row["qseq"]), "stop");
+  ctx.db.run("UPDATE engine_routine_turns SET state = 'done' WHERE run_id = ?", runId);
   return [runId];
 }

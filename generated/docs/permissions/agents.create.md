@@ -15,5 +15,6 @@ Area: agents. Risk: medium. Applies to: space.
 ## Capabilities that need it
 
 - agents.create
+- agents.draft
 - agents.outside.connect
 - threads.agent.create

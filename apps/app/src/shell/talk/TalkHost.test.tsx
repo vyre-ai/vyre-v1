@@ -3,7 +3,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRoot } from "test-renderer";
 import { find, flush, installDom, mount, press, textOf, typeInto } from "../../../../../ui/src/testing/dom.ts";
-import { TalkSheet, keyFields, offersSpace } from "./TalkHost.tsx";
+import { useContext } from "react";
+import { TalkContext } from "../../../../../ui/src/Composer/index.tsx";
+import type { TalkPort } from "../../../../../ui/src/Composer/index.tsx";
+import { TalkHost, TalkSheet, keyFields, offersSpace } from "./TalkHost.tsx";
 import type { TalkStatus } from "./TalkHost.tsx";
 import type { ShellRuntime } from "../providers/runtime.tsx";
 
@@ -171,5 +174,121 @@ test("a bad key says one line and stays in the sheet; Not now calls nothing; a l
     await press(find(r2, "talk-turn-on"));
     await flush();
     assert.match(textOf(find(r2, "talk-error")), /An admin can turn on Talk for everyone/);
+  });
+});
+
+// ---- the Talk session is ended once, whichever way the mic stops ----
+
+class FakeSocket {
+  static all: FakeSocket[] = [];
+  listeners: Record<string, () => void> = {};
+  closed = 0;
+  constructor(
+    public url: string,
+    public protocols: string[],
+  ) {
+    FakeSocket.all.push(this);
+  }
+  addEventListener(t: string, f: () => void): void {
+    this.listeners[t] = f;
+  }
+  close(): void {
+    this.closed++;
+  }
+}
+
+async function withSession(
+  run: (h: {
+    port: () => TalkPort;
+    ends: () => { sessionId: string }[];
+    page: Record<string, () => void>;
+  }) => Promise<void>,
+): Promise<void> {
+  await withDom(async () => {
+    const g = globalThis as Record<string, unknown>;
+    const page: Record<string, () => void> = {};
+    const had = { ws: g["WebSocket"], add: g["addEventListener"], rem: g["removeEventListener"] };
+    g["WebSocket"] = FakeSocket;
+    g["addEventListener"] = (t: string, f: () => void) => void (page[t] = f);
+    g["removeEventListener"] = (t: string) => void delete page[t];
+    FakeSocket.all = [];
+    let n = 0;
+    const w = rt("team", (cap) => {
+      if (cap === "talk.status") return status({ source: "own" });
+      if (cap === "talk.session")
+        return {
+          sessionId: `ses_${++n}`,
+          provider: "deepgram",
+          url: "wss://dg.example/x",
+          protocols: ["token", "t"],
+          source: "own",
+          expiresIn: 30,
+        };
+      return { minutes: 1, recorded: true };
+    });
+    let seen: TalkPort | null = null;
+    const Probe = () => {
+      seen = useContext(TalkContext);
+      return null;
+    };
+    try {
+      await mount(
+        createRoot,
+        <TalkHost rt={w.rt}>
+          <Probe />
+        </TalkHost>,
+      );
+      await flush();
+      await run({
+        port: () => seen as TalkPort,
+        ends: () => w.calls.filter((c) => c.cap === "talk.session_end").map((c) => c.input as { sessionId: string }),
+        page,
+      });
+    } finally {
+      g["WebSocket"] = had.ws;
+      g["addEventListener"] = had.add;
+      g["removeEventListener"] = had.rem;
+      if (had.ws === undefined) delete g["WebSocket"];
+      if (had.add === undefined) delete g["addEventListener"];
+      if (had.rem === undefined) delete g["removeEventListener"];
+    }
+  });
+}
+
+test("the mic socket closing by itself ends the session once, with the id talk.session gave", async () => {
+  await withSession(async (h) => {
+    const port = h.port();
+    assert.ok(port, "the shell gives a port on the web");
+    await port.session();
+    const sock = port.deps!.openSocket!("wss://dg.example/x", ["token", "t"]) as unknown as FakeSocket;
+    assert.deepEqual(h.ends(), [], "nothing ends while it listens");
+    sock.listeners["close"]!();
+    sock.listeners["close"]!();
+    assert.deepEqual(h.ends(), [{ sessionId: "ses_1" }]);
+  });
+});
+
+test("the person stopping (the engine closes the socket) ends the session once", async () => {
+  await withSession(async (h) => {
+    const port = h.port();
+    await port.session();
+    const sock = port.deps!.openSocket!("wss://dg.example/x", []) as unknown as FakeSocket;
+    (sock as unknown as { close(): void }).close();
+    (sock as unknown as { close(): void }).close();
+    assert.deepEqual(h.ends(), [{ sessionId: "ses_1" }]);
+    assert.equal(sock.closed, 2, "the real socket is still closed");
+  });
+});
+
+test("the page hiding ends the open session; a new session first closes the one before", async () => {
+  await withSession(async (h) => {
+    const port = h.port();
+    await port.session();
+    await port.session();
+    assert.deepEqual(h.ends(), [{ sessionId: "ses_1" }]);
+    h.page["pagehide"]!();
+    assert.deepEqual(h.ends(), [{ sessionId: "ses_1" }, { sessionId: "ses_2" }]);
+    h.page["pagehide"]!();
+    assert.equal(h.ends().length, 2, "nothing open, nothing more to end");
   });
 });

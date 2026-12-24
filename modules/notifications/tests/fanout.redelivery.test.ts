@@ -69,6 +69,13 @@ test("the same member.joined event handed over twice (a kind with no collapse ke
     payload: { personId: "usr_other", invitedBy: alice.id },
   } as never);
   assert.equal(rows(h, "member.joined"), 2);
+  // an agent invited this one: nobody has an Inbox to read it in, and nothing fails
+  await fan.run(ctx, {
+    id: "evt_joined_3",
+    name: "member.joined",
+    payload: { personId: "usr_third", invitedBy: "agt_dex" },
+  } as never);
+  assert.equal(rows(h, "member.joined"), 2);
 });
 
 test("a fanout that stopped after its first recipient: the redelivery reaches only the ones it had not reached", async () => {

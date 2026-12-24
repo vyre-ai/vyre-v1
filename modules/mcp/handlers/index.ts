@@ -8,10 +8,13 @@ import {
   oauthDecline,
   oauthReplayed,
   oauthRequest,
+  oauthWaiting,
+  setupNote,
   setupSet,
 } from "./oauth.ts";
 import {
   health,
+  scriptRun,
   sessionClose,
   sessionMint,
   sessionsList,
@@ -23,6 +26,7 @@ import {
 
 export const handlers = {
   "mcp.oauth.request": oauthRequest,
+  "mcp.oauth.waiting": oauthWaiting,
   "mcp.oauth.allow": oauthAllow,
   "mcp.oauth.decline": oauthDecline,
   "mcp.oauth.replayed": oauthReplayed,
@@ -30,6 +34,7 @@ export const handlers = {
   "mcp.connected.link": connectedLink,
   "mcp.connected.remove": connectedRemove,
   "mcp.setup.set": setupSet,
+  "mcp.setup.note": setupNote,
   "mcp.activity.list": activityList,
   "mcp.session.mint": sessionMint,
   "mcp.session.close": sessionClose,
@@ -37,6 +42,7 @@ export const handlers = {
   "mcp.tools.list": toolsList,
   "mcp.tool.search": toolSearch,
   "mcp.tool.describe": toolDescribe,
+  "mcp.script.run": scriptRun,
   "mcp.toolsets.list": toolsetsList,
   "mcp.health": health,
 };

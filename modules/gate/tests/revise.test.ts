@@ -159,7 +159,7 @@ test("an email is edited in its text and loses its HTML; a refused card rewrite 
     const h = harness();
     const mail = {
       mailboxId: "mbx_1",
-      to: [{ address: "aliza@example.com" }],
+      to: [{ address: "alina@example.com" }],
       subject: "Deed",
       text: "old",
       html: "<p>old</p>",
@@ -176,7 +176,7 @@ test("an email is edited in its text and loses its HTML; a refused card rewrite 
     await h.call("gate.holds.revise", { holdId: p.holdId, taskId: p.taskId, body: "new" }, person(alice));
     assert.deepEqual(findHold(h.ctxFor(null, { id: alice.id, kind: "person" }).db, p.holdId)!.input, {
       mailboxId: "mbx_1",
-      to: [{ address: "aliza@example.com" }],
+      to: [{ address: "alina@example.com" }],
       subject: "Deed",
       text: "new",
     });

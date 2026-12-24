@@ -1,0 +1,1 @@
+- A legal hold now also keeps mail, text messages, the entries of a conversation and what Vyre remembers. A hold on a person keeps the mail and texts with them, also when they were only copied in, and every memory about them or from them.

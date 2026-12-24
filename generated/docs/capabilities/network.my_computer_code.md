@@ -11,7 +11,7 @@ Make a join code for your own computer or server (a Mac, PC or Linux box): it wi
 | Grant level | use |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

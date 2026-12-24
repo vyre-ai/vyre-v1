@@ -1,0 +1,206 @@
+# threads.main
+
+Open my main chat with an agent: the one we always use, made the first time
+
+| | |
+|---|---|
+| Module | chat |
+| Version | 1 (since 1.0.0) |
+| Effects | write |
+| Permission | chats.private |
+| Grant level | edit |
+| Risk | medium |
+| Resource | space |
+| Gate | none |
+| Idempotency | key |
+| Offline | online |
+| Audit | none |
+| Team Space only | no |
+| HTTP | POST /v1/threads/main |
+| MCP tool | none |
+| CLI | none |
+| Emits | thread.started, agent.engaged |
+
+## Input
+
+```ts
+type In = {
+  agentId: string;
+  idempotencyKey: string;
+};
+```
+
+## Output
+
+```ts
+type Out = {
+  thread: {
+    threadId: string;
+    kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
+    title?: string;
+    starter?: string;
+    channelId?: string;
+    parentThreadId?: string;
+    parentMessageId?: string;
+    recordId?: string;
+    folderId?: string;
+    scopeType?: string;
+    scopeId?: string;
+    listed: boolean;
+    planMode: boolean;
+    mode?: "ask" | "auto" | "plan" | "never";
+    agentRepliesInThreads?: boolean;
+    members: Array<{
+        kind: "person" | "agent" | "actor" | "service";
+        id: string;
+      }>;
+    agents: Array<{
+        agentId: string;
+        mode: "lead" | "listen";
+        model?: string;
+        provider?: string;
+        effort?: "low" | "medium" | "high" | "max";
+        accountRef?: string;
+        accountPickedBy?: string;
+        watches?: boolean;
+        when?: "always" | "topics" | "hours";
+        topics?: string;
+        hoursFrom?: string;
+        hoursTo?: string;
+        style?: "short" | "full";
+        quiet?: boolean;
+        owned?: boolean;
+        fromSeq?: number;
+      }>;
+    createdAt: number;
+    closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
+    joinedAt?: Record<string, unknown>;
+    sharedAt?: number;
+    replyCount?: number;
+    lastMessageAt?: number;
+    path?: Array<{
+        title: string;
+        threadId: string;
+      }>;
+    unread?: number;
+    following?: boolean;
+    muted?: boolean;
+    repliers?: Array<{
+        kind: "person" | "agent" | "actor" | "service";
+        id: string;
+      }>;
+    parentTitle?: string;
+    preview?: string;
+  };
+};
+```
+
+## Errors
+
+- internal.unexpected
+- permission.above_clearance
+- permission.no_grant
+- permission.role_lacks_permission
+- validation.bad_input
+- validation.not_found
+- validation.precondition_failed
+
+## Example
+
+```json
+{
+  "name": "example",
+  "input": {
+    "agentId": "agt_a1b2c3",
+    "idempotencyKey": "idem_1"
+  },
+  "output": {
+    "thread": {
+      "agentRepliesInThreads": true,
+      "agents": [
+        {
+          "accountPickedBy": "example",
+          "accountRef": "example",
+          "agentId": "agt_a1b2c3",
+          "effort": "low",
+          "fromSeq": 1,
+          "hoursFrom": "09:00",
+          "hoursTo": "09:00",
+          "mode": "lead",
+          "model": "claude-sonnet-5-5",
+          "owned": true,
+          "provider": "anthropic",
+          "quiet": true,
+          "style": "short",
+          "topics": "example",
+          "watches": true,
+          "when": "always"
+        }
+      ],
+      "channelId": "chn_a1b2c3",
+      "closedAt": 1760000000000,
+      "closedBy": "example",
+      "closedHow": "person",
+      "createdAt": 1760000000000,
+      "foldedInto": "thr_a1b2c3",
+      "folderId": "fld_a1b2c3",
+      "following": true,
+      "joinedAt": {},
+      "kind": "chat",
+      "lastMessageAt": 1760000000000,
+      "line": "example",
+      "lineAt": 1760000000000,
+      "lineKind": "done",
+      "listed": true,
+      "members": [
+        {
+          "id": "usr_a1b2c3",
+          "kind": "person"
+        }
+      ],
+      "mode": "ask",
+      "muted": true,
+      "parentMessageId": "msg_a1b2c3",
+      "parentThreadId": "thr_a1b2c3",
+      "parentTitle": "example",
+      "path": [
+        {
+          "threadId": "thr_a1b2c3",
+          "title": "example"
+        }
+      ],
+      "pieceId": "tsk_a1b2c3",
+      "planMode": true,
+      "preview": "example",
+      "projectId": "prj_a1b2c3",
+      "reach": "project",
+      "recordId": "rec_a1b2c3",
+      "repliers": [
+        {
+          "id": "usr_a1b2c3",
+          "kind": "person"
+        }
+      ],
+      "replyCount": 1,
+      "scopeId": "example",
+      "scopeType": "record",
+      "sharedAt": 1760000000000,
+      "starter": "example",
+      "threadId": "thr_a1b2c3",
+      "title": "example",
+      "unread": 1,
+      "working": true
+    }
+  }
+}
+```

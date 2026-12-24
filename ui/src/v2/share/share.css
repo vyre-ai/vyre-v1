@@ -1,0 +1,23 @@
+/* The one Share window, as drawn in prototypes/vyre-files.html. */
+.v2-share{width:min(440px,calc(100vw - 32px));max-height:min(640px,calc(100vh - 32px));padding:0;border:1px solid var(--line2);border-radius:14px;background:var(--main);color:var(--ink);box-shadow:var(--shadow2);font:15px/1.45 var(--font);text-align:left;overflow:hidden}
+.v2-share::backdrop{background:var(--scrim)}
+.v2-share *{box-sizing:border-box}
+.v2-share .in{display:flex;flex-direction:column;max-height:min(640px,calc(100vh - 34px));overflow-y:auto}
+.v2-share button{appearance:none;font:inherit;color:inherit;background:none;border:0;margin:0;cursor:pointer;text-align:left}
+.v2-share button:disabled{cursor:default;opacity:.55}
+.v2-share :is(button,input):focus-visible{outline:2px solid var(--act);outline-offset:-2px;border-radius:9px}
+.v2-share :is(h2,p){margin:0;padding:0 20px 8px}
+.v2-share h2{padding-top:18px;padding-bottom:4px;font-size:16px;font-weight:600;letter-spacing:-.01em;overflow-wrap:anywhere}
+.v2-share .sub,.v2-share .none{color:var(--ink3);font-size:13px}
+.v2-share .who{font-size:13.5px;font-weight:500}
+.v2-share .bad{color:var(--amber);font-size:13px}
+.v2-share :is(.opt,.pick){display:flex;flex:none;align-items:center;gap:12px;width:100%;min-height:48px;padding:6px 20px;border-top:1px solid var(--line2)}
+.v2-share :is(.opt,.pick):not(:disabled):hover{background:var(--hover)}
+.v2-share :is(.opt,.pick) b{display:block;font-weight:500}.v2-share :is(.opt,.pick) small{display:block;color:var(--ink3);font-size:12px}
+.v2-share .ck{margin-left:auto;flex:none}
+.v2-share .ppl{border-top:1px solid var(--line2)}
+.v2-share .rows{max-height:220px;overflow-y:auto}.v2-share .rows .pick{padding-left:32px}
+.v2-share .none{padding-top:10px}
+.v2-share .find{display:block;width:calc(100% - 40px);margin:10px 20px;padding:8px 10px;border:1px solid var(--line2);border-radius:9px;background:none;color:inherit;font:inherit}
+.v2-share .ft{display:flex;flex:none;gap:8px;padding:12px 20px;border-top:1px solid var(--line2)}.v2-share .ft span{flex:1}
+.v2-share .ft .bt{padding:7px 14px;border:1px solid var(--line2);border-radius:9px;font-size:14px}.v2-share .ft .bt:hover{background:var(--hover)}

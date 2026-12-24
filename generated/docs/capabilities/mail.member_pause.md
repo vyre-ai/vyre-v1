@@ -11,7 +11,7 @@ The connector stops a member's delegated mailbox, or starts it again; what is al
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

@@ -1,3 +1,10 @@
+import { answerWhatLackedAI, answerWhatWaited } from "./license-line.ts";
+import { ensureExtra } from "./handlers/extra/schema.ts";
+import { forgetProject, forgetZones } from "./handlers/cost.ts";
+import { noteScriptAnswer } from "./script-host.ts";
+import { findAsk, resumeOnAnswer } from "./handlers/checkpoint.ts";
+import type { Ask } from "./handlers/checkpoint.ts";
+import { followFold } from "./handlers/fold.ts";
 import { eraseTables, eraseWhere, tryAll, tryRun } from "../../lib/erase-agent.ts";
 import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 // engine module entry (lane L2). The host loads the generated stubs while manifests/engine.ts says `status: 'stub'`; the last engine packet flips it to live
@@ -7,7 +14,6 @@ import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 // with recover() replays the same message bodies, and a tool call held at the Gate parks the turn on its task (turn.waiting) until resume().
 import { erase as erasePoints, sweep as sweepPoints } from "./checkpoints.ts";
 import { forgetPlacement } from "./placement-cache.ts";
-import { recallPick } from "./last-pick.ts";
 import { forgetProvider } from "./model-health.ts";
 import { createTurnEngine } from "../../agent/src/turn-engine/engine.ts";
 import type { EngineOptions, TurnEngine } from "../../agent/src/turn-engine/engine.ts";
@@ -27,6 +33,8 @@ import type { Handler } from "../../host/src/invoke.ts";
 import { bridgeConsumers } from "./handlers/bridge.ts";
 import { gateResumeConsumers } from "./handlers/gate-resume.ts";
 import { sweepWaits } from "./crew-waits.ts";
+import { sweepHandoffs } from "./handoffs.ts";
+import { joinQuiet, notePosted } from "./quiet-join.ts";
 import { warmApiToolCatalogSliced } from "./api-tools.ts";
 import { reconcileAll } from "./handlers/crew.ts";
 import { captureConsumers, capturePeriodic } from "./handlers/capture.ts";
@@ -37,17 +45,22 @@ import {
   ensureRuntime,
   openAs,
   recoverStale,
+  wakeHeld,
   setEngineHost,
   wakeAfterUnblock,
 } from "./runtime.ts";
 import { onTaskEvent, sweepBaton } from "./handlers/task-baton.ts";
+import { ownLimitsChanged, raiseFromCard } from "./handlers/spend.ts";
+import { cardBack, cardGone, stoppedByCard } from "./handlers/spend-card.ts";
 import { onRoutineRun, onRoutineRunStopped } from "./handlers/routine-run.ts";
+import { dropHeldWaits, onWaitEnded, startHeldWaits, waitChat } from "./handlers/wait-ended.ts";
+import type { WaitEnded } from "./handlers/wait-ended.ts";
 import type { RoutineRunEvent } from "./handlers/routine-run.ts";
 import { onGoalEvent } from "./handlers/goal-wake.ts";
-import { markLostJobs, ownerChanged, resumeAgent, stopAgent, stopPerson } from "./handlers/departures.ts";
+import { markLostJobs, ownerChanged, resumeAgent, stopAgent, stopAgentIn, stopPerson } from "./handlers/departures.ts";
 import type { EngineCtx } from "./projections.ts";
 import { installOnConnect } from "./engine-setup.ts";
-import { heldNote, queueHeldNote } from "./held-notes.ts";
+import { chatOfHold, heldNote, queueHeldNote } from "./held-notes.ts";
 import { BRIDGE_PREFIX } from "./handlers/bridge.ts";
 
 // Every engine capability first makes sure the runtime exists on a daemon that wired the engine seam (the first call builds it; a daemon without the seam leaves it unbound).
@@ -83,7 +96,9 @@ export const periodic = {
     everyMs: 5_000,
     run: async (ctx: EngineCtx): Promise<void> => {
       const engine = await ensureRuntime(ctx);
-      if (engine) await recoverStale(ctx, engine);
+      if (!engine) return;
+      await recoverStale(ctx, engine);
+      await wakeHeld(ctx, engine, ctx.now());
     },
   },
   /** The one sweep of Rewind's points (checkpoints.ts sweep): points older than 14 days go, in every chat, touched or not; stores over their cap are cut; the Space's total is held under its cap. A rewind a restart cut short stays listed with Undo. */
@@ -106,6 +121,38 @@ export const periodic = {
         ctx,
         { call: host.call, now: () => ctx.now(), ...(host.log ? { log: host.log } : {}) },
         await ensureRuntime(ctx),
+      );
+    },
+  },
+  /** Messages nobody picks up: tried again, then the lead hears it, then a person (handoffs.ts). */
+  "engine.handoffs": {
+    everyMs: 30_000,
+    run: async (ctx: EngineCtx): Promise<string[]> => {
+      const host = engineHost();
+      const engine = host && (await ensureRuntime(ctx));
+      if (!host || !engine) return [];
+      return sweepHandoffs({
+        db: ctx.db,
+        host,
+        now: () => ctx.now(),
+        retry: (threadId) => recoverStale(ctx, engine, ["queued", "running", "stopping"], threadId),
+      });
+    },
+  },
+  /** An idle agent reads what is new in its project's Forum, within its free time (quiet-join.ts). */
+  "engine.quiet_join": {
+    everyMs: 600_000,
+    run: async (ctx: EngineCtx): Promise<string[]> => {
+      const host = engineHost();
+      const engine = host && (await ensureRuntime(ctx));
+      if (!host || !engine) return [];
+      return joinQuiet(
+        ctx,
+        { call: host.call, ...(host.log ? { log: host.log } : {}) },
+        engine,
+        async (threadId, person) => {
+          await openAs(ctx, threadId, person);
+        },
       );
     },
   },
@@ -171,17 +218,37 @@ export const consumers = keptWhileStopping({
   ...withRuntime(bridgeConsumers),
   ...withRuntime(gateResumeConsumers),
   ...captureConsumers,
+  /** A post in a project's Forum is something a quiet agent of that project may read (quiet-join.ts). */
+  "engine.forum_posted": {
+    on: ["forum.posted"],
+    run: async (ctx: EngineCtx, event: Parameters<typeof notePosted>[1]): Promise<void> => notePosted(ctx, event),
+  },
+  /** Somebody took an agent out of a thread: what it was doing there stops, as when it is stopped. One that stepped out by itself finishes its turn. */
+  "engine.agent_taken_out": {
+    on: ["agent.disengaged"],
+    run: async (ctx: EngineCtx, event: { payload: { threadId: string; agentId: string; by?: string } }): Promise<void> => {
+      const { threadId, agentId, by } = event.payload;
+      if (by !== agentId) await stopAgentIn(ctx, await ensureRuntime(ctx), threadId, agentId);
+    },
+  },
   /** An agent ended or stopped: what it had running stops with it, and a Job follows (running, paused, lost, stopped). */
   "engine.agent_lifecycle": {
     on: ["agent.deleted", "agent.paused", "agent.resumed"],
     run: async (ctx: EngineCtx, event: { name: string; payload: { agentId: string } }): Promise<string[]> => {
       const engine = await ensureRuntime(ctx);
       const id = event.payload.agentId;
-      if (event.name === "agent.deleted") return stopAgent(ctx, engine, id, "stopped");
+      if (event.name === "agent.deleted") {
+        dropHeldWaits(ctx, id);
+        return stopAgent(ctx, engine, id, "stopped");
+      }
       if (event.name === "agent.paused") return stopAgent(ctx, engine, id, "paused");
-      return resumeAgent(ctx, engine, id, async (threadId, asker) => {
+      const open = async (threadId: string, asker: string): Promise<void> => {
         await openAs(ctx, threadId, asker);
-      });
+      };
+      const woken = await resumeAgent(ctx, engine, id, open);
+      const host = engineHost();
+      if (!engine || !host) return woken;
+      return [...woken, ...(await startHeldWaits(ctx, engine, waitChat(host, open), id))];
     },
   },
   /** A chat was erased for good: the engine's own copy of its words, its queue, waits and per-chat state go with it (F77: an erase left these behind). */
@@ -202,9 +269,25 @@ export const consumers = keptWhileStopping({
         "engine_typed_message",
         "engine_step_turns",
         "engine_task_baton",
+        "engine_reply_outbox",
+        "engine_wait_wakes",
+        "engine_wait_held",
       ])
         tryRun(ctx.db, `DELETE FROM ${t} WHERE thread_id = ?`, id);
       return [id];
+    },
+  },
+  /** A license code was entered: what waited for it is answered now (license-line.ts). */
+  "engine.license_in": {
+    on: ["license.changed"],
+    run: async (ctx: EngineCtx, event: { payload: { state: string } }): Promise<string[]> => {
+      const h = engineHost();
+      if (!h || (event.payload.state !== "active" && event.payload.state !== "grace")) return [];
+      // no engine here means no turn ever ran, so nothing waited (and there is no turn table to read)
+      if (!(await ensureRuntime(ctx))) return [];
+      // a code entered before the first reply: the turn table is made here
+      ensureExtra(ctx.db);
+      return answerWhatWaited(h.call, ctx.db, ctx.now());
     },
   },
   /** A routine's Run was stopped: the turn it woke stops too, durably (handlers/routine-run.ts onRoutineRunStopped). */
@@ -223,45 +306,28 @@ export const consumers = keptWhileStopping({
       );
     },
   },
+  /** An agent's wait ended: it starts again in the chat it was in (handlers/wait-ended.ts). */
+  "engine.wait_ended": {
+    on: ["run.succeeded", "run.failed", "run.stopped"],
+    run: async (ctx: EngineCtx, event: WaitEnded): Promise<string[]> => {
+      if (!event.payload.wake) return [];
+      const engine = await ensureRuntime(ctx);
+      if (!engine) return [];
+      const host = engineHost();
+      if (!host) return [];
+      return onWaitEnded(
+        ctx,
+        engine,
+        waitChat(host, (threadId, personId) => openAs(ctx, threadId, personId)),
+        event,
+      );
+    },
+  },
   /** A machine was drained, its limits changed, or it ran out of room or has room again: where a chat runs may differ now, so the per-chat placement words are read again (placement-cache.ts). */
   "engine.placement_cache": {
     on: ["machine.changed"],
     run: async (): Promise<void> => {
       forgetPlacement();
-    },
-  },
-  /** A new chat starts on the model its person last picked, so the composer shows it before the first message (last-pick.ts). */
-  "engine.remembered_pick": {
-    on: ["thread.started"],
-    run: async (
-      ctx: EngineCtx,
-      event: { payload: { threadId: string; kind?: string; starter?: string } },
-    ): Promise<void> => {
-      const p = event.payload;
-      const h = engineHost();
-      if (!h || (p.kind !== "chat" && p.kind !== "ask") || !p.starter?.startsWith("usr_")) return;
-      await ensureRuntime(ctx);
-      const t = (await h.call("threads.get", { threadId: p.threadId }, p.starter).catch(() => null)) as {
-        thread?: { agents?: Array<{ agentId: string; mode?: string; model?: string }> };
-      } | null;
-      // as the person: a private chat answers only to them
-      for (const a of t?.thread?.agents ?? []) {
-        const pick = a.model ? null : recallPick(ctx.db, p.starter, a.agentId);
-        if (pick)
-          await h
-            .call(
-              "engine.set_model",
-              {
-                threadId: p.threadId,
-                agentId: a.agentId,
-                model: pick.model,
-                ...(pick.provider ? { provider: pick.provider } : {}),
-                ...(pick.effort ? { effort: pick.effort } : {}),
-              },
-              p.starter,
-            )
-            .catch(() => undefined);
-      }
     },
   },
   /** What a chat, an agent or a person owned goes, and so do the points of their work folders: a point is a copy of their files (checkpoints.ts erase). */
@@ -287,10 +353,16 @@ export const consumers = keptWhileStopping({
     run: async (ctx: EngineCtx, event: { payload: { personId: string } }): Promise<string[]> =>
       stopPerson(ctx, await ensureRuntime(ctx), event.payload.personId),
   },
+  /** The Space profile changed (its time zone among it): the months the budget counts in are read again at once. */
+  "engine.space_zone": {
+    on: ["space.updated"],
+    run: async (_ctx: EngineCtx, _event: unknown): Promise<void> => forgetZones(),
+  },
   /** The owner of a chat changed: its next turn runs for them. */
   "engine.thread_owner": {
     on: ["thread.updated"],
     run: async (ctx: EngineCtx, event: { payload: { threadId: string; starter?: string } }): Promise<void> => {
+      forgetProject(event.payload.threadId); // a chat that moved to another project is read again with its next cost row
       if (event.payload.starter) ownerChanged(await ensureRuntime(ctx), event.payload.threadId, event.payload.starter);
     },
   },
@@ -311,6 +383,16 @@ export const consumers = keptWhileStopping({
               .channel.mainThreadId
           : undefined);
       return threadId ? checkGroupAccount(h, threadId, p.personId ? [p.personId] : undefined) : [];
+    },
+  },
+  /** An AI account was connected: what was sent before there was one is answered now (license-line.ts). */
+  "engine.account_in": {
+    on: ["provider.added"],
+    run: async (ctx: EngineCtx): Promise<string[]> => {
+      const h = engineHost();
+      if (!h || !(await ensureRuntime(ctx))) return [];
+      ensureExtra(ctx.db);
+      return answerWhatLackedAI(h.call, ctx.db, ctx.now());
     },
   },
   "engine.no_account_sweep": {
@@ -497,7 +579,7 @@ export const consumers = keptWhileStopping({
    * itself and is left alone.
    */
   "engine.hold_answered": {
-    on: ["gate.approved", "gate.denied"],
+    on: ["gate.approved", "gate.denied", "gate.expired"],
     run: async (
       ctx: EngineCtx,
       event: {
@@ -506,16 +588,22 @@ export const consumers = keptWhileStopping({
           taskId?: string;
           holdId?: string;
           capName?: string;
-          threadId?: string;
           agentId?: string;
           actingFor?: string;
           askedBy?: { kind?: string; id?: string };
           by?: string;
           note?: string;
+          outcome?: string;
         };
       },
     ): Promise<string[]> => {
       const p = event.payload;
+      // nobody answered in time: a script waiting on it is told, and nobody is woken. A hold passed on to someone else is still open
+      if (event.name === "gate.expired") {
+        if (p.outcome === "dropped" && p.taskId)
+          noteScriptAnswer(p.taskId, false, undefined, "nobody answered in time");
+        return [];
+      }
       const host = engineHost();
       const agentId = p.agentId ?? (p.askedBy?.kind === "agent" ? p.askedBy.id : undefined);
       const person = p.actingFor?.startsWith("usr_")
@@ -523,7 +611,7 @@ export const consumers = keptWhileStopping({
         : p.askedBy?.kind === "agent" && p.by?.startsWith("usr_")
           ? p.by
           : undefined;
-      if (!host || !p.taskId || !p.holdId || !p.threadId?.startsWith("thr_") || !agentId || !person) return [];
+      if (!host || !p.taskId || !p.holdId || !agentId || !person) return [];
       try {
         if (ctx.db.all("SELECT 1 AS x FROM engine_waits WHERE task_id = ?", p.taskId).length > 0) return [];
       } catch {
@@ -531,8 +619,13 @@ export const consumers = keptWhileStopping({
       }
       // a parked turn's hold whose wait row the resume already removed: that turn continues by itself; a second wake here would start a turn the person's newest message did not open
       if (wasParked(p.taskId)) return [];
+      // the note does not say which chat: the people who get it may not be in it
+      const threadId = await chatOfHold((cap, i) => host.call(cap, i), p.holdId);
+      if (!threadId?.startsWith("thr_")) return [];
       const engine = await ensureRuntime(ctx);
       if (!engine) return [];
+      // a turn whose own AI key use was held and is still parked on this hold is resumed by engine.gate_resume, not woken a second time here
+      if (engine.parkedOn(p.taskId)) return [];
       const approved = event.name === "gate.approved";
       let by = "a person";
       try {
@@ -557,23 +650,25 @@ export const consumers = keptWhileStopping({
           /* what it gave back is a convenience */
         }
       }
+      const goOn = noteScriptAnswer(p.taskId, approved, result, p.note);
       queueHeldNote(
-        p.threadId,
+        threadId,
         agentId,
-        heldNote({
-          approved,
-          cap: p.capName ?? "call",
-          by,
-          ...(result !== undefined ? { result } : {}),
-          ...(p.note ? { note: p.note } : {}),
-        }),
+        (goOn ? `${goOn}\n` : "") +
+          heldNote({
+            approved,
+            cap: p.capName ?? "call",
+            by,
+            ...(result !== undefined ? { result } : {}),
+            ...(p.note ? { note: p.note } : {}),
+          }),
         person,
       );
       if (host.postAs) {
         await Promise.resolve(
           host.postAs(agentId, {
             actingFor: person,
-            threadId: p.threadId,
+            threadId,
             body: "",
             mentions: [],
             clientId: BRIDGE_PREFIX + mintEngineId("b", ctx.now()).slice(2),
@@ -593,8 +688,8 @@ export const consumers = keptWhileStopping({
         );
       }
       try {
-        await openAs(ctx, p.threadId, person);
-        engine.wake(p.threadId, agentId, { answers: p.taskId });
+        await openAs(ctx, threadId, person);
+        engine.wake(threadId, agentId, { about: `answer:${p.taskId}`, answers: p.taskId });
       } catch (e) {
         host.log?.("the agent was not woken after its held call was answered", {
           taskId: p.taskId,
@@ -652,6 +747,32 @@ export const consumers = keptWhileStopping({
     },
   },
   /** Done on a file an agent asked for: the agent's next turn starts in that chat with a note from Vyre, the same wake path as an approved held call. */
+  /** A reply chain was folded into its parent thread: the engine's copy of the moved messages is made again in the parent, and what it kept for the old thread is dropped (handlers/fold.ts). */
+  "engine.thread_folded": {
+    on: ["thread.updated"],
+    run: async (ctx: EngineCtx, event: { payload: { threadId?: unknown; fields?: unknown } }): Promise<string[]> => {
+      const host = engineHost();
+      if (!host) return [];
+      return followFold(ctx, host.call, event);
+    },
+  },
+  /** The person answered the question a turn parked at its ceiling asked: the turn goes on (handlers/checkpoint.ts). */
+  "engine.checkpoint_answered": {
+    on: ["task.transitioned"],
+    run: async (ctx: EngineCtx, event: { payload: { taskId?: unknown; to?: unknown } }): Promise<string[]> => {
+      const host = engineHost();
+      if (!host) return [];
+      const carryOn = async (ask: Ask): Promise<boolean> => {
+        const engine = await ensureRuntime(ctx);
+        if (!engine) return false;
+        await openAs(ctx, ask.threadId, ask.asker);
+        return engine.carryOn(ask.threadId, ask.qseq) !== null;
+      };
+      return (await resumeOnAnswer(host.call, event, (id) => findAsk(ctx.db, id), carryOn))
+        ? [String(event.payload.taskId)]
+        : [];
+    },
+  },
   "engine.redact_ready": {
     on: ["file.redact_ready"],
     run: async (
@@ -709,7 +830,7 @@ export const consumers = keptWhileStopping({
       }
       try {
         await openAs(ctx, p.threadId, p.actingFor);
-        engine.wake(p.threadId, p.agentId);
+        engine.wake(p.threadId, p.agentId, { about: `review:${p.requestId}` });
       } catch (e) {
         host.log?.("the agent was not woken after the file was reviewed", {
           requestId: p.requestId,
@@ -720,24 +841,59 @@ export const consumers = keptWhileStopping({
       return [p.requestId];
     },
   },
+  /** "Raise once" was pressed on the card of a used-up limit: the limit goes up (handlers/spend.ts). */
+  "engine.limit_raised": {
+    on: ["task.completed"],
+    run: async (ctx: EngineCtx, event: { payload: { taskId: string; movedBy?: { id?: unknown; kind?: unknown } } }): Promise<string[]> =>
+      (await raiseFromCard(ctx, event)) ? [event.payload.taskId] : [],
+  },
+  /** "Stop" was pressed on it: the next answer says so, not that the limit can still be raised there. */
+  "engine.limit_stopped": {
+    on: ["task.transitioned"],
+    run: async (ctx: EngineCtx, event: { payload: { taskId: string; to?: unknown; movedBy?: { id?: unknown; kind?: unknown } } }): Promise<string[]> =>
+      event.payload.to === "canceled" && stoppedByCard(ctx, event.payload.taskId, event.payload.movedBy ?? {}) ? [event.payload.taskId] : [],
+  },
+  /** It was deleted or put away without an answer: the next refused answer asks again. */
+  "engine.limit_gone": {
+    on: ["task.deleted", "task.archived"],
+    run: async (ctx: EngineCtx, event: { payload: { taskId: string } }): Promise<string[]> => (cardGone(ctx, event.payload.taskId) ? [event.payload.taskId] : []),
+  },
+  "engine.limit_back": {
+    on: ["task.restored", "task.unarchived"],
+    run: async (ctx: EngineCtx, event: { payload: { taskId: string } }): Promise<string[]> => ((await cardBack(ctx, event.payload.taskId)) ? [event.payload.taskId] : []),
+  },
+  "engine.own_limit_changed": {
+    on: ["agent.config_changed"],
+    run: async (ctx: EngineCtx, event: { at?: number; payload: { agentId: string; fields?: unknown } }): Promise<string[]> => {
+      if (!Array.isArray(event.payload.fields) || !event.payload.fields.includes("limits")) return [];
+      await ownLimitsChanged(ctx, event.payload.agentId, event.at ?? ctx.now());
+      return [event.payload.agentId];
+    },
+  },
   "engine.unblock": {
     on: ["task.completed"],
-    run: async (ctx: EngineCtx, event: { payload: { taskId: string } }): Promise<string[]> =>
-      (await wakeAfterUnblock(ctx, event.payload.taskId)) ? [event.payload.taskId] : [],
+    run: async (ctx: EngineCtx, event: { payload: { taskId: string; movedBy?: { id: string; kind: string; actingFor?: string } } }): Promise<string[]> =>
+      (await wakeAfterUnblock(ctx, event.payload.taskId, event.payload.movedBy)) ? [event.payload.taskId] : [],
   },
 });
 
 export interface RuntimeOptions extends Omit<EngineOptions, "queue" | "leases" | "messages" | "waits" | "newId"> {
+  /** A turn engine is built with the license rule (hooks with licenseRefusal, as wireHooks gives when the host has the rule) or says so out loud: `dev: true` is for a test rig and a development build. Neither: it will not build. */
+  dev?: true;
   db: Db;
 }
 
 /** The turn engine on this module's tables. Bind it (bindEngine) so the control handlers reach it. */
 export function createEngineRuntime(o: RuntimeOptions): TurnEngine {
-  const { db, ...rest } = o;
+  const { db, dev, ...rest } = o;
+  if (dev !== true && !o.hooks?.licenseRefusal)
+    throw new Error(
+      "A turn engine needs the license rule: pass hooks with the license check, or dev: true for a test rig.",
+    );
   const now = o.now ?? Date.now;
   return createTurnEngine({
     ...rest,
-    queue: sqlQueue(db),
+    queue: sqlQueue(db, now),
     leases: sqlLeases(db),
     messages: sqlMessages(db, now),
     waits: sqlWaits(db),
@@ -765,12 +921,17 @@ const ENGINE_BY_THREAD = [
   "engine_typed_message",
   "engine_step_turns",
   "engine_task_baton",
+  "engine_reply_outbox",
+  "engine_wait_wakes",
+  "engine_wait_held",
 ] as const;
 export const hostCalls = {
   "engine.erase_agent": eraseTables(
     [
       ["engine_thread_queue", "agent_id"],
       ["engine_waits", "agent_id"],
+      ["engine_reply_outbox", "agent_id"],
+      ["engine_wait_held", "agent_id"],
       ["engine_agent_state", "agent_id"],
       ["engine_unblock", "agent_id"],
       ["engine_crew_job", "agent_id"],

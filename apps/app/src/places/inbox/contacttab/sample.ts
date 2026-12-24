@@ -47,10 +47,10 @@ export const threads: Record<string, ThreadItem[]> = {
       at: ago(4320),
       direction: "in",
       title: "Client intake form",
-      preview: "Hi Imran, I filled out your intake form this morning.",
+      preview: "Hi Ilian, I filled out your intake form this morning.",
       ref: {
         subject: "Client intake form",
-        body: "Hi Imran,\n\nI filled out your intake form this morning. Let me know if you need anything else from me before Thursday.\n\nElena",
+        body: "Hi Ilian,\n\nI filled out your intake form this morning. Let me know if you need anything else from me before Thursday.\n\nElena",
         via: "hello@",
         attachments: [{ name: "Intake-Elena-Rivera.pdf", size: "182 KB" }],
         chips: [
@@ -68,11 +68,11 @@ export const threads: Record<string, ThreadItem[]> = {
       preview: "Thanks Elena, got it.",
       ref: {
         subject: "Re: Client intake form",
-        body: "Thanks Elena, got it. I will go through it tonight and send the lease draft tomorrow.\n\nImran",
+        body: "Thanks Elena, got it. I will go through it tonight and send the lease draft tomorrow.\n\nIlian",
         via: "Work Gmail",
         status: "delivered",
         quoted:
-          "On Fri, Oct 20 at 9:12 AM Elena Rivera wrote:\n> Hi Imran,\n> I filled out your intake form this morning.",
+          "On Fri, Oct 20 at 9:12 AM Elena Rivera wrote:\n> Hi Ilian,\n> I filled out your intake form this morning.",
       },
     },
     {
@@ -92,7 +92,7 @@ export const threads: Record<string, ThreadItem[]> = {
         recordingUrl: SILENT_WAV,
         transcript: [
           { who: "Elena", text: "Hi, it is Elena. I will send the lease on Thursday." },
-          { who: "Imran", text: "Perfect. Can we talk for ten minutes on Friday morning?" },
+          { who: "Ilian", text: "Perfect. Can we talk for ten minutes on Friday morning?" },
           { who: "Elena", text: "Yes, nine thirty works." },
         ],
       },
@@ -130,7 +130,7 @@ export const threads: Record<string, ThreadItem[]> = {
       preview: "Attached is draft 3 of the lease.",
       ref: {
         subject: "Lease documents for Thursday",
-        body: "Hi Imran,\n\nAttached is draft 3 of the lease. Marcus at the property company asked for a reply by Friday, so a quick read tonight would help.\n\nThank you,\nElena",
+        body: "Hi Ilian,\n\nAttached is draft 3 of the lease. Marcus at the property company asked for a reply by Friday, so a quick read tonight would help.\n\nThank you,\nElena",
         quoted: ELENA_QUOTE,
         via: "Work Gmail",
         attachments: [
@@ -165,7 +165,7 @@ export const threads: Record<string, ThreadItem[]> = {
         summary: "Marcus confirms invoice 1038 landed. He asks for 1041 again and agrees to net 15 on the next one.",
         transcript: [
           { who: "Marcus", text: "Invoice 1038 landed on Monday, thank you." },
-          { who: "Imran", text: "Good. I will send 1041 today." },
+          { who: "Ilian", text: "Good. I will send 1041 today." },
           { who: "Marcus", text: "Net 15 on the next one works for us." },
         ],
       },
@@ -239,12 +239,12 @@ export const threads: Record<string, ThreadItem[]> = {
 // Josh Cohen is on two threads. "Claude in Chrome for Clio Grow + follow-up": Maya added you later, you answered, Josh replied (you reacted with a heart) and has written twice
 // since you last looked. "Welcome to Scout, Josh": Andrea started it with you on Cc and Josh replied. The Scout thread is one object, so it shows whole under Andrea too.
 
-const ME = "imran@northwind.example",
+const ME = "ilian@northwind.example",
   JOSH = "josh@cohenshah.example",
   ANDREA = "andrea@scout.example",
   MAYA = "maya@northwind.example";
 const P = {
-  me: { address: ME, name: "Imran Ibarra" },
+  me: { address: ME, name: "Ilian Ibarra" },
   josh: { address: JOSH, name: "Josh Cohen" },
   andrea: { address: ANDREA, name: "Andrea Volkov" },
   maya: { address: MAYA, name: "Maya Chen" },
@@ -279,7 +279,7 @@ const msg = (
 const CHROME = "Claude in Chrome for Clio Grow + follow-up",
   SCOUT = "Welcome to Scout, Josh";
 const SCOUT_HTML =
-  '<p>Hi Josh,</p><p>Welcome to Scout. Your workspace for <b>Cohen &amp; Shah Law</b> is ready, and your team can sign in now.</p><p><a href="https://app.scout.example/w/cohen-shah" target="_blank" rel="noopener noreferrer nofollow">Open your workspace</a> <span class="vy-link-host">(app.scout.example)</span></p><p>Imran is copied here. He will connect Scout to Clio Grow when you meet.</p><p>Andrea</p>';
+  '<p>Hi Josh,</p><p>Welcome to Scout. Your workspace for <b>Cohen &amp; Shah Law</b> is ready, and your team can sign in now.</p><p><a href="https://app.scout.example/w/cohen-shah" target="_blank" rel="noopener noreferrer nofollow">Open your workspace</a> <span class="vy-link-host">(app.scout.example)</span></p><p>Ilian is copied here. He will connect Scout to Clio Grow when you meet.</p><p>Andrea</p>';
 const scoutThread = (unread: boolean): MailThread => ({
   threadId: "gm_18c39f7b2d10",
   subject: SCOUT,
@@ -298,7 +298,7 @@ const scoutThread = (unread: boolean): MailThread => ({
         [P.josh],
         [P.me],
         SCOUT,
-        "Hi Josh,\n\nWelcome to Scout. Your workspace for Cohen & Shah Law is ready, and your team can sign in now.\n\nOpen your workspace (app.scout.example)\n\nImran is copied here. He will connect Scout to Clio Grow when you meet.\n\nAndrea",
+        "Hi Josh,\n\nWelcome to Scout. Your workspace for Cohen & Shah Law is ready, and your team can sign in now.\n\nOpen your workspace (app.scout.example)\n\nIlian is copied here. He will connect Scout to Clio Grow when you meet.\n\nAndrea",
         { html: SCOUT_HTML, imagesHeld: 1, signature: "Andrea Volkov\nCEO, Scout\nscout.example" },
       ),
     },
@@ -311,11 +311,11 @@ const scoutThread = (unread: boolean): MailThread => ({
         [P.andrea],
         [P.me],
         `RE: ${SCOUT}`,
-        "Thanks Andrea. I am in and the team is set up.\n\nImran, can you connect it to Clio Grow when we meet Wednesday?",
+        "Thanks Andrea. I am in and the team is set up.\n\nIlian, can you connect it to Clio Grow when we meet Wednesday?",
         {
           signature: JOSH_SIG,
           quoted:
-            "-----Original Message-----\nFrom: Andrea Volkov <andrea@scout.example>\nSent: Friday, October 23, 2026 9:10 AM\nTo: Josh Cohen <josh@cohenshah.example>\nCc: Imran Ibarra <imran@northwind.example>\nSubject: Welcome to Scout, Josh\n\nHi Josh,\nWelcome to Scout. Your workspace for Cohen & Shah Law is ready.",
+            "-----Original Message-----\nFrom: Andrea Volkov <andrea@scout.example>\nSent: Friday, October 23, 2026 9:10 AM\nTo: Josh Cohen <josh@cohenshah.example>\nCc: Ilian Ibarra <ilian@northwind.example>\nSubject: Welcome to Scout, Josh\n\nHi Josh,\nWelcome to Scout. Your workspace for Cohen & Shah Law is ready.",
         },
       ),
     },
@@ -341,7 +341,7 @@ export const mailThreads: Record<string, MailThread[]> = {
             [P.josh],
             [P.me],
             `Re: ${CHROME}`,
-            "Hi Josh,\n\nAdding Imran, who set up Claude in Chrome for our own Clio Grow intake. Imran, Josh wants the same setup for his intake team, and a follow-up after each consult.",
+            "Hi Josh,\n\nAdding Ilian, who set up Claude in Chrome for our own Clio Grow intake. Ilian, Josh wants the same setup for his intake team, and a follow-up after each consult.",
             {
               signature: "Maya Chen\nClient Success | Northwind\n+1 415 555 0140",
               quoted:
@@ -358,10 +358,10 @@ export const mailThreads: Record<string, MailThread[]> = {
             [P.josh],
             [P.maya],
             `Re: ${CHROME}`,
-            "Hi Josh,\n\nHappy to. The short version: Claude in Chrome reads each new lead in Clio Grow, fills the matter fields and leaves a note for your team to check before anything is saved. I can set it up with your intake lead on a 30-minute call. Tuesday or Wednesday afternoon both work.\n\nImran",
+            "Hi Josh,\n\nHappy to. The short version: Claude in Chrome reads each new lead in Clio Grow, fills the matter fields and leaves a note for your team to check before anything is saved. I can set it up with your intake lead on a 30-minute call. Tuesday or Wednesday afternoon both work.\n\nIlian",
             {
               quoted:
-                "On Thu, Oct 22, 2026 at 11:30 AM Maya Chen <maya@northwind.example> wrote:\n> Adding Imran, who set up Claude in Chrome for our own Clio Grow intake.",
+                "On Thu, Oct 22, 2026 at 11:30 AM Maya Chen <maya@northwind.example> wrote:\n> Adding Ilian, who set up Claude in Chrome for our own Clio Grow intake.",
             },
           ),
         },
@@ -379,7 +379,7 @@ export const mailThreads: Record<string, MailThread[]> = {
               signature: JOSH_SIG,
               reactions: [{ emoji: "\u2764\ufe0f", from: P.me, at: ago(2660) }],
               quoted:
-                "From: Imran Ibarra <imran@northwind.example>\nSent: Thursday, October 22, 2026 1:30 PM\nTo: Josh Cohen <josh@cohenshah.example>\nCc: Maya Chen <maya@northwind.example>\nSubject: Re: Claude in Chrome for Clio Grow + follow-up",
+                "From: Ilian Ibarra <ilian@northwind.example>\nSent: Thursday, October 22, 2026 1:30 PM\nTo: Josh Cohen <josh@cohenshah.example>\nCc: Maya Chen <maya@northwind.example>\nSubject: Re: Claude in Chrome for Clio Grow + follow-up",
             },
           ),
         },
@@ -392,11 +392,11 @@ export const mailThreads: Record<string, MailThread[]> = {
             [P.me],
             [P.maya],
             `RE: ${CHROME}`,
-            "Hi Imran,\n\nQuick one before Wednesday. Our lead form also feeds a Google Sheet that Rachel's team works from, so the intake team sees each lead twice. Could Claude in Chrome check the sheet first and skip anything already in Clio Grow? If that is easy, we would also like it to tag the practice area, so the right attorney gets the lead the same morning.\n\nThe second thing is the follow-up. Right now nobody writes after the consult, so the lead goes quiet and we lose about a third of them. A short email the next morning, then we will call on day three. Could the same setup draft that email for Rachel to send?",
+            "Hi Ilian,\n\nQuick one before Wednesday. Our lead form also feeds a Google Sheet that Rachel's team works from, so the intake team sees each lead twice. Could Claude in Chrome check the sheet first and skip anything already in Clio Grow? If that is easy, we would also like it to tag the practice area, so the right attorney gets the lead the same morning.\n\nThe second thing is the follow-up. Right now nobody writes after the consult, so the lead goes quiet and we lose about a third of them. A short email the next morning, then we will call on day three. Could the same setup draft that email for Rachel to send?",
             {
               signature: JOSH_SIG,
               quoted:
-                "-----Original Message-----\nFrom: Josh Cohen <josh@cohenshah.example>\nSent: Thursday, October 22, 2026 3:40 PM\nTo: Imran Ibarra <imran@northwind.example>\nSubject: RE: Claude in Chrome for Clio Grow + follow-up\n\nThanks, I will put in the card for the Clio seat today.",
+                "-----Original Message-----\nFrom: Josh Cohen <josh@cohenshah.example>\nSent: Thursday, October 22, 2026 3:40 PM\nTo: Ilian Ibarra <ilian@northwind.example>\nSubject: RE: Claude in Chrome for Clio Grow + follow-up\n\nThanks, I will put in the card for the Clio seat today.",
             },
           ),
         },
@@ -413,7 +413,7 @@ export const mailThreads: Record<string, MailThread[]> = {
             {
               signature: "Sent from my iPhone",
               quoted:
-                "> On Oct 24, 2026, at 9:04 AM, Josh Cohen <josh@cohenshah.example> wrote:\n>\n> Hi Imran,\n> Quick one before Wednesday.",
+                "> On Oct 24, 2026, at 9:04 AM, Josh Cohen <josh@cohenshah.example> wrote:\n>\n> Hi Ilian,\n> Quick one before Wednesday.",
             },
           ),
         },
@@ -546,7 +546,7 @@ export const draftSeeds: DraftSeed[] = [
     agentId: "agt_intake",
     mailboxId: "mbx_work",
     subject: "Re: Lease documents for Thursday",
-    body: "Hi Elena,\n\nThanks for draft 3. I will read it tonight and reply to Marcus by Friday morning.\n\nImran",
+    body: "Hi Elena,\n\nThanks for draft 3. I will read it tonight and reply to Marcus by Friday morning.\n\nIlian",
     to: "elena@example.test",
   },
 ];
@@ -565,7 +565,7 @@ const draftRow = (d: DraftSeed): DraftRow => ({
   threadId: d.to.includes("@") ? "thr_lease" : "thr_1041",
   direction: "out",
   status: "draft",
-  from: { address: "imran@northwind.example" },
+  from: { address: "ilian@northwind.example" },
   to: [{ address: d.to, contactId: d.contactId }],
   cc: [],
   subject: d.subject,

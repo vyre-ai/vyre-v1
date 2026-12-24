@@ -7,15 +7,21 @@ import { mintRecordId } from "../../../lib/ids.ts";
 import { openRecords } from "../impl.ts";
 import { createPurgeHandlers } from "../handlers/purge.ts";
 import { ITEM } from "../fixtures/seed.ts";
+import { fromForm, propose } from "../handlers/review.ts";
+import { ensureComputedTables } from "../handlers/computed.ts";
+import { createCommentsHandlers } from "../handlers/comments.ts";
+import type { CommentsCtx } from "../handlers/comments.ts";
 
 const ctx = () => {
   const emitted: { name: string; subject: string; payload: Record<string, unknown> }[] = [];
   return {
     emitted,
-    trace: { traceId: "0123456789abcdef0123456789abcdef" },
+    trace: { traceId: "0123456789abcdef0123456789abcdef", spanId: "0123456789abcdef" },
+    now: () => 1_760_000_000_000,
     emit: (name: string, subject: string, payload: Record<string, unknown>) => {
       emitted.push({ name, subject, payload });
     },
+    call: async (): Promise<unknown> => ({ held: [], overridden: false }), // nothing is on legal hold here
   };
 };
 
@@ -115,4 +121,62 @@ test("a record in Trash is purged too, and Trash purge keeps the young and the h
   assert.ok(await w.rec.store.get("item", held, { include_deleted: true }), "the held record stays");
   assert.ok(await w.rec.store.get("item", young, { include_deleted: true }), "the young Trash record stays");
   assert.ok(await w.rec.store.get("item", live), "a live record is never purged");
+});
+
+test("delete for good takes what visitors, agents and people left about the row; Trash keeps it", async () => {
+  const w = await world();
+  const tx = w.rec.host.tx;
+  const gone = await w.make("gone");
+  const trashed = await w.make("trashed");
+  ensureComputedTables(tx);
+  const comments = createCommentsHandlers({ store: w.rec.store, tx });
+  const who = {
+    ...ctx(),
+    principal: { kind: "person", id: "usr_dana" },
+    call: async () => ({ record: { id: gone } }),
+    recordFieldGate: async () => () => true,
+  } as unknown as CommentsCtx;
+  for (const id of [gone, trashed]) {
+    fromForm(tx, { type: "item", recordId: id });
+    tx.run("INSERT INTO records_form_visits (type, id, at) VALUES (?, ?, ?)", "item", id, 5);
+    propose(tx, { type: "item", recordId: id, field: "name", source: { kind: "form", actor: "form", at: 5 } });
+    tx.run("INSERT INTO records_computed (type, id, field, value, computed_at, inputs) VALUES (?, ?, ?, ?, 1, ?)", "item", id, "total", "7", "[]");
+    const c = await comments["records.comments.add"](who, { type: "item", recordId: id, text: "she is leaving him" });
+    tx.run("INSERT INTO records_comment_agent (comment_id, agent_id, state) VALUES (?, ?, ?)", c.comment.commentId, "agt_1", "asked");
+  }
+  const left = (id: string): Record<string, number> => {
+    const n = (sql: string): number => tx.get<{ n: number }>(sql, id)!.n;
+    return {
+      visits: n("SELECT COUNT(*) AS n FROM records_form_visits WHERE id = ?"),
+      sources: n("SELECT COUNT(*) AS n FROM records_value_sources WHERE id = ?"),
+      computed: n("SELECT COUNT(*) AS n FROM records_computed WHERE id = ?"),
+      comments: n("SELECT COUNT(*) AS n FROM records_comment WHERE record_id = ?"),
+      asked: n("SELECT COUNT(*) AS n FROM records_comment_agent WHERE comment_id IN (SELECT id FROM records_comment WHERE record_id = ?)"),
+    };
+  };
+  const asked = (): number => tx.get<{ n: number }>("SELECT COUNT(*) AS n FROM records_comment_agent")!.n;
+  const before = left(trashed);
+  assert.ok(Object.values(before).every((n) => n > 0), "every list holds something before");
+  for (const id of [gone, trashed]) await w.rec.store.remove("item", id, (await w.rec.store.get("item", id))!.version);
+  assert.deepEqual(left(gone), before, "a row in Trash keeps all of it");
+  await w.purge["records.purge"](ctx(), { type: "item", recordId: gone, idempotencyKey: "k1" });
+  assert.deepEqual(left(gone), { visits: 0, sources: 0, computed: 0, comments: 0, asked: 0 });
+  assert.deepEqual(left(trashed), before, "the other row keeps its own");
+  assert.equal(asked(), 1, "no request to an agent is left pointing at an erased comment");
+});
+
+test("a record governance holds stays, on its own erase and on the daily clean-up; released, it goes", async () => {
+  const w = await world();
+  const id = await w.make("held by governance");
+  await w.rec.store.remove("item", id, (await w.rec.store.get("item", id))!.version);
+  w.tick(40 * 86_400_000);
+  const held = { ...ctx(), call: async (): Promise<unknown> => ({ held: [id], overridden: false }) };
+  const sweep = (c: ReturnType<typeof ctx>, k: string) =>
+    w.purge["records.purge_trashed"](c, { before: w.now(), idempotencyKey: k });
+  assert.deepEqual(await sweep(held, "h1"), { removed: 0, more: false, skippedOnHold: 1 });
+  await assert.rejects(w.purge["records.purge"](held, { type: "item", recordId: id, idempotencyKey: "h2" }), (e) =>
+    /on legal hold/.test(JSON.stringify((e as { error?: unknown }).error)),
+  );
+  assert.ok(await w.rec.store.get("item", id, { include_deleted: true }));
+  assert.equal((await sweep(ctx(), "h3")).removed, 1);
 });

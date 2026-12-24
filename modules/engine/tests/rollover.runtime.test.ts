@@ -32,6 +32,7 @@ test("a turn whose last call was shown 170k of a 200k window is followed by a ro
       return {};
     },
     async call(cap, input) {
+      if (cap === "engine.spend.agent_gate") return {}; // no limit is used up
       if (cap === "engine.account.resolve")
         return {
           accountRef: "#Dana_Claude",
@@ -57,7 +58,7 @@ test("a turn whose last call was shown 170k of a 200k window is followed by a ro
     await handlers["engine.stop"]!(h.ctx as never, { threadId: THREAD } as never).catch(() => undefined);
     saveResumeId(
       h.db,
-      { threadId: THREAD, agentId: "agt_intake", person: "usr_dana", driver: "claude_code" },
+      { threadId: THREAD, agentId: "agt_intake", driver: "claude_code" },
       "7c1e",
       1,
     );

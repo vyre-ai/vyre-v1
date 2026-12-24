@@ -13,6 +13,7 @@
 // @reads ../migrations/0015_built_from.sql
 // @reads ../migrations/0016_branch_protection.sql
 // @reads ../migrations/0017_hook_vault.sql
+import { keyNotAimable } from "../../../lib/key-aim.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import { touchActivity } from "../projections.ts";
 import {
@@ -32,6 +33,7 @@ import {
   str,
 } from "./deploy.ts";
 import { takeGateFp, uploadFingerprint, wasApproved } from "../../../lib/key-target.ts";
+import { nextPathOf } from "../../../lib/next-path.ts";
 import { looksSecret } from "./secrets.ts";
 import { sitePlan } from "./plan.ts";
 import type { SitePlan } from "./plan.ts";
@@ -440,6 +442,19 @@ function lastError(lines: readonly string[]): string | null {
 
 // ---- env, tokens and addons, filled while the call is still the caller's
 
+/** A code address typed by the caller with a Vault key: a key they may only use goes to GitHub or to a website already approved for it. */
+export async function mayAimSource(ctx: Ctx, s: SourceSpec | null): Promise<void> {
+  if (!s?.repo || !s.tokenHandle) return;
+  const stuck = await keyNotAimable(ctx.call, [s.tokenHandle], repoUrl(s.repo), ["github.com"]);
+  if (stuck !== null)
+    fail(
+      ctx,
+      "permission.no_grant",
+      `You may use ${stuck}, but only someone who can change it can send it to that address.`,
+      { field: "source.tokenHandle" },
+    );
+}
+
 async function filled(ctx: Ctx, handle: string, ref: string): Promise<string> {
   const h = routesHost();
   if (!h?.take)
@@ -457,6 +472,12 @@ async function filled(ctx: Ctx, handle: string, ref: string): Promise<string> {
   const v = h.take(ref);
   if (v === undefined) fail(ctx, "validation.precondition_failed", `The Vault key ${handle} has no value.`, { handle });
   return v;
+}
+
+/** The key a site's code address is fetched with, asked every time it is filled: it may not have existed when the address was saved. */
+async function sourceToken(ctx: Ctx, s: SourceSpec, handle: string, ref: string): Promise<string> {
+  await mayAimSource(ctx, s);
+  return filled(ctx, handle, ref);
 }
 
 async function secretOf(ctx: Ctx, r: Row): Promise<string> {
@@ -1144,7 +1165,10 @@ async function sitesDeploy(ctx: Ctx, input: unknown): Promise<{ deployment: unkn
     fail(ctx, "validation.bad_input", "An artifact is published with artifact_publish, not deployed.");
   // a new source is kept once the deploy is going ahead: every refusal below comes before the write (ruling 90)
   const newSource = o.source !== undefined && o.source !== null ? JSON.stringify(cleanSource(ctx, o.source)) : null;
-  if (newSource !== null) site = { ...site, source: newSource };
+  if (newSource !== null) {
+    site = { ...site, source: newSource };
+    await mayAimSource(ctx, sourceOf(site));
+  }
   const source = sourceOf(site);
   if (!source)
     fail(
@@ -1156,7 +1180,7 @@ async function sitesDeploy(ctx: Ctx, input: unknown): Promise<{ deployment: unkn
   if (need) fail(ctx, "validation.precondition_failed", need);
   const siteId = str(site.id);
   const current = isNull(site.current_deployment) ? null : str(site.current_deployment);
-  const token = source.tokenHandle ? await filled(ctx, source.tokenHandle, `${siteId}:token:${ctx.now()}`) : null;
+  const token = source.tokenHandle ? await sourceToken(ctx, source, source.tokenHandle, `${siteId}:token:${ctx.now()}`) : null;
   // a deploy by anything but a person (an agent, or a push) on a site that holds a production Vault key is only as good as what the Gate approved: no reading of its own, and the build refuses without one
   const strict =
     (ctx.principal.kind !== "person" || ctx.origin === "sites-push") &&
@@ -1446,6 +1470,7 @@ async function sitesShip(ctx: Ctx, input: unknown): Promise<Record<string, unkno
       if (o["source"] !== undefined) {
         const have = sourceOf(mustSite(ctx, str(mine.id)));
         const given = cleanSource(ctx, o["source"]);
+        await mayAimSource(ctx, given);
         if (have && sourceKey(have) !== sourceKey(given))
           fail(
             ctx,
@@ -1462,6 +1487,8 @@ async function sitesShip(ctx: Ctx, input: unknown): Promise<Record<string, unkno
           field: "source",
         });
       const made = (await ctx.call("sites.create", {
+        // one key for this try: a later call finds the site by its name above, so it never needs the old key
+        idempotencyKey: `ship:${ctx.trace.traceId}:${name.trim()}`,
         name,
         kind: optStr(ctx, o, "kind") ?? "app",
         source: o["source"],
@@ -1680,7 +1707,7 @@ async function sitesPreviewRebuild(ctx: Ctx, input: unknown): Promise<{ deployme
   cancels.set(depId, ac);
   let token: string | null = null;
   try {
-    token = source.tokenHandle ? await filled(ctx, source.tokenHandle, `${siteId}:token:${ctx.now()}`) : null;
+    token = source.tokenHandle ? await sourceToken(ctx, source, source.tokenHandle, `${siteId}:token:${ctx.now()}`) : null;
   } catch (e) {
     cancels.delete(depId);
     finish(ctx.db, depId, "failed", {
@@ -2315,7 +2342,8 @@ async function sitesPlan(ctx: Ctx, input: unknown): Promise<Record<string, unkno
   const site = siteId ? mustSite(ctx, siteId) : null;
   const source = o.source ? cleanSource(ctx, o.source) : site ? sourceOf(site) : null;
   if (!source) fail(ctx, "validation.precondition_failed", "Give a source to read.");
-  const token = source.tokenHandle ? await filled(ctx, source.tokenHandle, `plan:${ctx.now()}`) : null;
+  if (o.source) await mayAimSource(ctx, source);
+  const token = source.tokenHandle ? await sourceToken(ctx, source, source.tokenHandle, `plan:${ctx.now()}`) : null;
   let fetched: Awaited<ReturnType<typeof fetchSource>> | null = null;
   try {
     fetched = await fetchSource(source, {
@@ -2393,18 +2421,29 @@ const hashHex = async (text: string): Promise<string> =>
 const SIGNIN_MS = 2 * 60_000;
 export const SESSION_MS = 24 * 60 * 60_000;
 
-/** A ticket for one person and one site: in the sign-in link for two minutes, then traded at the site's address for a day-long cookie. */
-export async function newTicket(db: Db, siteId: string, principal: string, ms: number, now: number): Promise<string> {
+/** The secret of a ticket for one person and one site. `kind` "link" is kept under another name than a cookie, so neither can be used as the other. */
+async function ticketOf(db: Db, siteId: string, principal: string, ms: number, now: number, kind: "cookie" | "link"): Promise<string> {
   const token = toHex(globalThis.crypto.getRandomValues(new Uint8Array(24)));
   db.run("DELETE FROM sites_ticket WHERE expires_at < ?", now);
   db.run(
     "INSERT INTO sites_ticket (token_hash, site_id, principal, expires_at) VALUES (?, ?, ?, ?)",
-    await hashHex(token),
+    await hashHex(kind === "link" ? `l:${token}` : token),
     siteId,
     principal,
     now + ms,
   );
   return token;
+}
+/** The day-long cookie of a person at a site's own address. */
+export const newTicket = (db: Db, siteId: string, principal: string, ms: number, now: number): Promise<string> => ticketOf(db, siteId, principal, ms, now, "cookie");
+
+/** Trade a sign-in link: who it is for, once. The link is used up, also when it has ended. Null when it is not good for this site now. */
+export async function spendSigninLink(db: Db, siteId: string, code: string, now: number): Promise<string | null> {
+  const hash = await hashHex(`l:${code}`);
+  const t = (db.all("SELECT principal, expires_at FROM sites_ticket WHERE token_hash = ? AND site_id = ?", hash, siteId) as Row[])[0];
+  if (!t) return null;
+  db.run("DELETE FROM sites_ticket WHERE token_hash = ?", hash);
+  return Number(t.expires_at) <= now ? null : str(t.principal);
 }
 
 async function sitesSigninLink(ctx: Ctx, input: unknown): Promise<{ url: string; expiresAt: number }> {
@@ -2420,9 +2459,8 @@ async function sitesSigninLink(ctx: Ctx, input: unknown): Promise<{ url: string;
     ctx.authorize({ perm: null, level: "view" }, { type: "site", id: str(site.id) }).effect !== "allow"
   )
     fail(ctx, "permission.no_grant", "This site is not shared with you.");
-  const nextRaw = optStr(ctx, o, "next") ?? "/";
-  const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw.slice(0, 2000) : "/";
-  const token = await newTicket(ctx.db, str(site.id), ctx.principal.id, SIGNIN_MS, ctx.now());
+  const next = nextPathOf(optStr(ctx, o, "next"));
+  const token = await ticketOf(ctx.db, str(site.id), ctx.principal.id, SIGNIN_MS, ctx.now(), "link");
   return {
     url: `https://${host}/__vyre/signin?t=${token}&next=${encodeURIComponent(next)}`,
     expiresAt: ctx.now() + SIGNIN_MS,
@@ -2586,7 +2624,7 @@ async function sitesHeadCheck(
   const site = mustSite(ctx, reqStr(ctx, o, "siteId"));
   const source = sourceOf(site);
   if (!source?.repo) return { changed: true };
-  const token = source.tokenHandle ? await filled(ctx, source.tokenHandle, `${str(site.id)}:head:${ctx.now()}`) : null;
+  const token = source.tokenHandle ? await sourceToken(ctx, source, source.tokenHandle, `${str(site.id)}:head:${ctx.now()}`) : null;
   const head = (await headReader(source.repo, source.branch, token).catch(() => null)) ?? undefined;
   const last = one(
     ctx,

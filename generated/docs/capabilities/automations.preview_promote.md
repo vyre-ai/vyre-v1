@@ -41,6 +41,7 @@ type Out = {
       }>;
     vaultNames: Array<string>;
     connections: Array<string>;
+    reads: Array<string>;
     keysToReplace: Array<{
         stepId: string;
         keyId: string;
@@ -85,6 +86,9 @@ type Out = {
           "reason": "example",
           "stepId": "example"
         }
+      ],
+      "reads": [
+        "example"
       ],
       "vaultNames": [
         "example"

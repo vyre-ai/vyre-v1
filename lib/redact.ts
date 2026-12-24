@@ -34,6 +34,26 @@ export function agentBound(c: {
   );
 }
 
+/** Reads that hand back a file's content and name the file: the read gate checks these wherever they run, also when another action opens the file on its way. */
+export const FILE_CONTENT: ReadonlySet<string> = new Set([
+  "files.read",
+  "files.viewer_data",
+  "files.diff",
+  "sheets.info",
+  "sheets.read_rows",
+  "files.lint",
+  "previews.text",
+  "previews.get",
+  "previews.pages",
+  "previews.thumbnails",
+  "files.markup.get",
+  "files.marks.list",
+  "files.redact.detect",
+  "mounts.sheet_read",
+  "mounts.open",
+  "mounts.history",
+]);
+
 /**
  * One mark of the layer. `text` is what a span covers; a box or a transcript range keeps the words under it when they are known (on-server text recognition, the transcript line), so the text an
  * agent reads is redacted as well as the picture. `occurrence` picks one match of `text` (0 based); null means every match. A `name` mark is a piece of the file's own name.
@@ -63,6 +83,34 @@ export function occurrences(text: string, needle: string): number[] {
     from = i + needle.length;
   }
 }
+
+/** How often each of `needles` stands in `text`, as `occurrences` counts, but the text is read once: a contact sheet with thousands of emails must not be read again for each of them. */
+export function countAll(text: string, needles: Iterable<string>): Map<string, number> {
+  const counts = new Map<string, number>(),
+    lengths = new Map<string, Set<number>>(),
+    free = new Map<string, number>();
+  for (const n of needles) {
+    if (!n) continue;
+    counts.set(n, 0);
+    const head = n.slice(0, HEAD),
+      had = lengths.get(head);
+    if (had) had.add(n.length);
+    else lengths.set(head, new Set([n.length]));
+  }
+  const heads = [...new Set([...lengths.keys()].map((h) => h.length))];
+  for (let i = 0; i < text.length; i++)
+    for (const h of heads)
+      for (const len of lengths.get(text.slice(i, i + h)) ?? []) {
+        const t = text.slice(i, i + len),
+          was = counts.get(t);
+        if (was === undefined || t.length !== len || i < (free.get(t) ?? 0)) continue;
+        counts.set(t, was + 1);
+        free.set(t, i + len);
+      }
+  return counts;
+}
+/** Letters a needle is first looked up by. */
+const HEAD = 6;
 
 type Span = [number, number];
 
@@ -200,28 +248,128 @@ const RULES: { kind: DetectKind; label: string; re: RegExp }[] = [
   },
 ];
 
+/** A word as names are compared: small letters, accents off (Núñez is nunez). */
+const fold = (w: string): string =>
+  w
+    .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase();
+/** Scripts written without spaces between words: a name is looked for as it is written, since a word cannot be cut out. */
+const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+const WORD = /[\p{L}\p{M}\p{N}]+/gu;
+/** What may stand between two words of a name in a text: white space, a line break, a comma (a table), or a full stop after an initial. */
+const GAP = /^(?:\s+|,\s*|\.\s+)$/u;
+/** Between two words the name itself writes joined (Anne-Marie, O'Brien) an apostrophe or a hyphen may stand too. */
+const JOINED_GAP = /^(?:\s+|['\u2019\u2010-\u2015-]\s*)$/u;
+const COMMA = /^\s*,\s*$/;
+interface NameForm {
+  name: string;
+  words: string[];
+  gaps: RegExp[];
+}
+
 /**
- * Things in `text` a person may want hidden from AI: names from the Space's Records, then SSNs, dates of birth, account and case numbers, phones, emails and addresses. Each text is suggested once,
- * with how often it appears; `skip` (already redacted, or skipped) is left out. Patterns only: no AI reads the file to make these.
+ * Where names of a list stand in `text`, each with the literal words found and how often. Upper and lower case, accents and line breaks make no difference, and "Rivera, Elena" is Elena Rivera. A name
+ * of one word is an ordinary word too often (Will, Grace), so it counts only from four letters on, written with the same capitals or all in capitals. The names are looked up by their first
+ * word while the text is read once, so a list of thousands costs no more than a short one.
  */
-export function detect(text: string, opts: { names?: readonly string[]; skip?: readonly string[] } = {}): Suggestion[] {
+export function namesIn(text: string, names: readonly string[]): { name: string; text: string; count: number }[] {
+  const forms = new Map<string, NameForm[]>(),
+    found = new Map<string, { name: string; text: string; count: number }>();
+  const hit = (name: string, t: string, count = 1): void => {
+    const was = found.get(t);
+    if (was) was.count += count;
+    else found.set(t, { name, text: t, count });
+  };
+  for (const name of new Set(names.map((n) => n.trim()))) {
+    if (NO_SPACES.test(name)) {
+      const n = [...name].length >= 2 ? occurrences(text, name).length : 0;
+      if (n) hit(name, name, n);
+      continue;
+    }
+    const at = [...name.matchAll(WORD)],
+      words = at.map((m) => fold(m[0]));
+    if (words.length === 0 || (words.length === 1 && [...words[0]!].length < 4)) continue;
+    const gaps = at
+      .slice(1)
+      .map((m, i) => (/\s/.test(name.slice(at[i]!.index + at[i]![0].length, m.index)) ? GAP : JOINED_GAP));
+    const add = (f: NameForm): void => {
+      const list = forms.get(f.words[0]!);
+      if (list) list.push(f);
+      else forms.set(f.words[0]!, [f]);
+    };
+    add({ name, words, gaps });
+    // family name first: only where the name has a space, never inside a joined word
+    for (let k = 1; k < words.length; k++)
+      if (gaps[k - 1] === GAP)
+        add({
+          name,
+          words: [...words.slice(k), ...words.slice(0, k)],
+          gaps: [...gaps.slice(k), COMMA, ...gaps.slice(0, k - 1)],
+        });
+  }
+  if (forms.size === 0) return [...found.values()];
+  const at = [...text.matchAll(WORD)],
+    words = at.map((m) => fold(m[0]));
+  for (let i = 0; i < at.length; i++) {
+    let best: NameForm | undefined;
+    for (const f of forms.get(words[i]!) ?? []) {
+      if (best && best.words.length >= f.words.length) continue;
+      if (f.words.length === 1) {
+        const w = at[i]![0];
+        if (w !== f.name && w !== f.name.toUpperCase()) continue;
+      } else if (
+        !f.words.every(
+          (w, k) =>
+            words[i + k] === w &&
+            (k === 0 ||
+              f.gaps[k - 1]!.test(text.slice(at[i + k - 1]!.index + at[i + k - 1]![0].length, at[i + k]!.index))),
+        )
+      )
+        continue;
+      best = f;
+    }
+    if (!best) continue;
+    const last = at[i + best.words.length - 1]!;
+    hit(best.name, text.slice(at[i]!.index, last.index + last[0].length));
+    i += best.words.length - 1;
+  }
+  return [...found.values()];
+}
+
+/**
+ * Things in `text` a person may want hidden from AI: names, then SSNs, dates of birth, account and case numbers, phones, emails and addresses. Each text is suggested once, with how often it
+ * appears; `skip` (already redacted, or skipped) is left out. `names` are the ones this file is known to be about, so what is built from them is looked for as well; `contacts` is the Space's whole
+ * list, and only those that stand in the text count. Patterns only: no AI reads the file to make these.
+ */
+export function detect(
+  text: string,
+  opts: { names?: readonly string[]; contacts?: readonly string[]; skip?: readonly string[] } = {},
+): Suggestion[] {
   const out: Suggestion[] = [],
-    skip = new Set(opts.skip ?? []);
-  const add = (kind: DetectKind, label: string, t: string): void => {
+    seen = new Set(opts.skip ?? []);
+  const add = (kind: DetectKind, label: string, t: string, count?: number): void => {
     const v = t.trim();
-    if (v.length < 3 || skip.has(v) || out.some((o) => o.text === v)) return;
-    const count = occurrences(text, v).length;
-    if (count) out.push({ kind, label, text: v, count });
+    if (v.length < 2 || seen.has(v)) return;
+    seen.add(v);
+    out.push({ kind, label, text: v, count: count ?? 0 });
   };
   const names = opts.names ?? [];
-  for (const n of names) if (n.trim().includes(" ") || n.trim().length >= 4) add("name", "Name", n);
-  for (const d of builtFromNames(text, names)) add(d.kind, d.label, d.text);
+  const present = namesIn(text, [...names, ...(opts.contacts ?? [])]);
+  for (const p of present) add("name", "Name", p.text, p.count);
+  for (const d of builtFromNames(text, [...new Set([...names, ...present.map((p) => p.name)])]))
+    add(d.kind, d.label, d.text);
   for (const r of RULES) {
     r.re.lastIndex = 0;
     let m: RegExpExecArray | null;
     while ((m = r.re.exec(text))) add(r.kind, r.label, m[0]);
   }
-  return out;
+  const counts = countAll(
+    text,
+    out.filter((s) => !s.count).map((s) => s.text),
+  );
+  for (const s of out) s.count ||= counts.get(s.text) ?? 0;
+  return out.filter((s) => s.count > 0);
 }
 
 /** An email, handle, web address or user name: a run of word characters joined by . _ - + @ / : that a name can hide inside. */
@@ -237,23 +385,29 @@ export function builtFromNames(
   text: string,
   names: readonly string[],
 ): { kind: DetectKind; label: string; text: string }[] {
-  const pieces = [
-    ...new Set(names.flatMap((n) => n.toLowerCase().split(/[^\p{L}]+/u)).filter((p) => [...p].length >= 3)),
-  ];
-  if (pieces.length === 0) return [];
-  const out: { kind: DetectKind; label: string; text: string }[] = [];
+  const pieces = new Set(names.flatMap((n) => fold(n).split(/[^\p{L}]+/u)).filter((p) => [...p].length >= 3));
+  if (pieces.size === 0) return [];
+  const sizes = [...new Set([...pieces].map((p) => p.length))];
+  /** Does a word carry a piece of `min` letters or more: its parts are looked up, so many names cost no more than one. */
+  const carries = (low: string, min: number): boolean =>
+    sizes.some((n) => {
+      if (n >= min) for (let i = 0; i + n <= low.length; i++) if (pieces.has(low.slice(i, i + n))) return true;
+      return false;
+    });
+  const out: { kind: DetectKind; label: string; text: string }[] = [],
+    seen = new Set<string>();
   IDENT.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = IDENT.exec(text))) {
-    const t = m[0],
-      low = t.toLowerCase();
-    if (pieces.includes(low) || pieces.some((p) => low === `${p}'s`)) continue;
+    const t = m[0];
+    if (seen.has(t)) continue;
+    seen.add(t);
+    const low = fold(t);
+    if (pieces.has(low)) continue;
     const joined = /[._+@/:\d-]/.test(t);
-    const hit = pieces.some((p) => low.includes(p) && (joined || [...p].length >= 4));
-    if (!hit) continue;
+    if (!carries(low, joined ? 3 : 4)) continue;
     // a capitalised word that merely starts or ends with a name piece (Riverside) is a word, not an identifier
     if (!joined && /^\p{Lu}\p{Ll}+$/u.test(t)) continue;
-    if (out.some((o) => o.text === t)) continue;
     out.push(
       EMAIL.test(t)
         ? { kind: "email", label: "Email with a name in it", text: t }
@@ -261,13 +415,16 @@ export function builtFromNames(
     );
   }
   // another full name that shares a word with one (Marco Rivera beside a redacted Elena Rivera) gives the family name away
-  const known = new Set(names.map((n) => n.trim().toLowerCase()));
+  const known = new Set(names.map((n) => fold(n.trim())));
+  const told = new Set(out.map((o) => o.text));
   FULL_NAME.lastIndex = 0;
   while ((m = FULL_NAME.exec(text))) {
-    const t = m[0].replace(/^(?:Dr|Mr|Mrs|Ms)\. /, ""),
-      words = t.toLowerCase().split(" ");
-    if ([...known].some((k) => t.toLowerCase().includes(k)) || out.some((o) => o.text === t)) continue; // the name itself, or a run of words around it (Signed Elena Rivera)
-    if (words.some((w) => [...w].length >= 4 && pieces.includes(w)))
+    const t = m[0].replace(/^(?:Dr|Mr|Mrs|Ms)\. /, "");
+    if (told.has(t)) continue;
+    told.add(t);
+    const words = fold(t).split(" ");
+    if (words.some((_, i) => words.some((_w, j) => j >= i && known.has(words.slice(i, j + 1).join(" "))))) continue; // the name itself, or a run of words around it (Signed Elena Rivera)
+    if (words.some((w) => [...w].length >= 4 && pieces.has(w)))
       out.push({ kind: "name", label: "Shares a name", text: t });
   }
   return out;

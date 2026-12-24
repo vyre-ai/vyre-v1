@@ -2,6 +2,7 @@
 // seventh state: the task keeps the state it had, so Put back is one write and the task is exactly where it was. A marked task leaves Needs you, My work, the long list, the counts and the clock;
 // tasks.get, a search and the Archived list still show it, with who put it away, when and why.
 // Archiving never strands whoever is waiting: a held act is rejected, a task a Run waits on is canceled, and a task another open task waits on is canceled, each through the path that tells the waiter.
+import { together } from "../../../lib/together.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 import {
   clearArchived,
@@ -18,7 +19,8 @@ import {
   whoIs,
 } from "../projections.ts";
 import type { ArchiveCode, Task, TasksCtx } from "../projections.ts";
-import { mayLetGo } from "./state.ts";
+import { checkLetGo, mayPutBack } from "./away.ts";
+import { guardLimitAway } from "./state.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -47,26 +49,30 @@ export function cannotArchive(ctx: TasksCtx, t: Task): { message: string; reason
 export function putAway(ctx: TasksCtx, t: Task, a: { code: ArchiveCode; why: string; proof?: unknown }): Task {
   const why = a.why.replace(/\s+/g, " ").trim().slice(0, WHY_MAX);
   const by = ctx.principal.id;
-  touch(ctx, ctx.db, t);
-  markArchived(ctx.db, t, { at: ctx.now(), by, code: a.code, why }, a.proof);
-  emitTask(
-    ctx,
-    ctx.db,
-    "task.archived",
-    t,
-    { title: t.title, code: a.code, ...(why ? { why } : {}), by },
-    { type: `archived:${a.code}`, by, ...(why ? { note: why } : {}) },
-  );
+  together(ctx, () => {
+    touch(ctx, ctx.db, t);
+    markArchived(ctx.db, t, { at: ctx.now(), by, code: a.code, why }, a.proof);
+    emitTask(
+      ctx,
+      ctx.db,
+      "task.archived",
+      t,
+      { title: t.title, code: a.code, ...(why ? { why } : {}), by },
+      { type: `archived:${a.code}`, by, ...(why ? { note: why } : {}) },
+    );
+  });
   return t;
 }
 
 export async function archive(ctx: TasksCtx, input: In): Promise<unknown> {
   // back: true is the agent's way to put it back (the same as tasks.unarchive, which the app calls)
   if (input.back === true) return unarchive(ctx, input);
-  const t = getTask(ctx, input.taskId);
+  const asked = getTask(ctx, input.taskId);
   const server = isTrustedService(whoIs(ctx));
-  if (!server && !visibleTo(ctx, t)) raise(ctx, "permission.not_found", "That task is not available.");
-  if (!server && !mayLetGo(ctx, t)) refuse(ctx, "Only someone on this task can archive it.", "wrong_actor");
+  if (!server && !visibleTo(ctx, asked)) raise(ctx, "permission.not_found", "That task is not available.");
+  await checkLetGo(ctx, asked, "Only someone on this task can archive it.");
+  const t = getTask(ctx, input.taskId); // as it is now: it may have changed while the check waited
+  guardLimitAway(ctx, t);
   if (t.archived !== undefined) return { task: out(ctx, t) }; // archived already: the first reason stands
   const no = cannotArchive(ctx, t);
   if (no) refuse(ctx, no.message, no.reason);
@@ -75,19 +81,22 @@ export async function archive(ctx: TasksCtx, input: In): Promise<unknown> {
 }
 
 export async function unarchive(ctx: TasksCtx, input: In): Promise<unknown> {
-  const t = getTask(ctx, input.taskId);
+  const kept = getTask(ctx, input.taskId);
   const server = isTrustedService(whoIs(ctx));
-  if (!server && !visibleTo(ctx, t)) raise(ctx, "permission.not_found", "That task is not available.");
-  if (!server && !mayLetGo(ctx, t)) refuse(ctx, "Only someone on this task can put it back.", "wrong_actor");
+  if (!server && !visibleTo(ctx, kept)) raise(ctx, "permission.not_found", "That task is not available.");
+  if (!server && !(await mayPutBack(ctx, kept))) refuse(ctx, "Only someone on this task can put it back.", "wrong_actor");
+  const t = getTask(ctx, input.taskId);
   if (t.archived === undefined) return { task: out(ctx, t) };
   const was = t.archived;
-  clearArchived(ctx.db, t);
-  // a person said it still matters: a rule that meets it again (an event delivered twice, a goal that ended) leaves it alone
-  ctx.db.run("INSERT OR REPLACE INTO tasks_putback (task_id, at) VALUES (?, ?)", t.id, ctx.now());
-  // put back after its moment passed: a person says it still matters, so it is not put away again a minute later
-  if (was.code === "passed" || was.code === "quiet" || was.code === "asked") clearMoment(ctx.db, t);
-  ctx.db.run("DELETE FROM tasks_ask WHERE task_id = ?", t.id);
-  touch(ctx, ctx.db, t);
-  emitTask(ctx, ctx.db, "task.unarchived", t, { code: was.code }, { type: "unarchived", by: ctx.principal.id });
+  together(ctx, () => {
+    clearArchived(ctx.db, t);
+    // a person said it still matters: a rule that meets it again (an event delivered twice, a goal that ended) leaves it alone
+    ctx.db.run("INSERT OR REPLACE INTO tasks_putback (task_id, at) VALUES (?, ?)", t.id, ctx.now());
+    // put back after its moment passed: a person says it still matters, so it is not put away again a minute later
+    if (was.code === "passed" || was.code === "quiet" || was.code === "asked") clearMoment(ctx.db, t);
+    ctx.db.run("DELETE FROM tasks_ask WHERE task_id = ?", t.id);
+    touch(ctx, ctx.db, t);
+    emitTask(ctx, ctx.db, "task.unarchived", t, { code: was.code }, { type: "unarchived", by: ctx.principal.id });
+  });
   return { task: out(ctx, t) };
 }

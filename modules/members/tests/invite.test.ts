@@ -32,8 +32,8 @@ async function invite(h: ReturnType<typeof harness>, extra: Record<string, unkno
   return { ...out, code: codeFrom(out.link) };
 }
 
-test("the module answers all 43 capabilities and the migration names its tables", () => {
-  assert.equal(Object.keys(handlers).length, 43);
+test("the module answers all 44 capabilities and the migration names its tables", () => {
+  assert.equal(Object.keys(handlers).length, 44);
   for (const [k, fn] of Object.entries(handlers)) assert.equal(typeof fn, "function", k);
   const sql = readFileSync(new URL("../migrations/0001_members.sql", import.meta.url), "utf8");
   for (const t of ["members_invites", "members_joins", "members_status", "members_policy"])
@@ -167,6 +167,7 @@ test("golden 2: accepting makes the account, the role, Everyone and the invite's
     role: "member",
     idempotencyKey: "join:usr_dana:project:prj_a",
   });
+  assert.deepEqual(h.world.projectsGivenBy, ["usr_admin"], "the inviter gives the project, never the host");
   assert.deepEqual(h.calls.find((c) => c.cap === "channels.members.add")!.input, {
     channelId: "chn_a",
     personIds: ["usr_dana"],
@@ -424,4 +425,142 @@ test("on a Space reached at its phone address the link carries the code and the 
     { role: "rol_member", idempotencyKey: "p2" },
   );
   assert.match(plain.link, /^https:\/\/maya\.vyre\.run\/join\/[A-Z0-9]{4}-[A-Z0-9]{4}#fp=ab12cd34ef567890$/);
+});
+
+test("a guest invited into a project is a guest there, and gets no Everyone group, first channel or company mailbox", async () => {
+  const h = harness();
+  const { code } = await invite(h, { role: "rol_guest", projects: ["prj_a"] });
+  await handlers["members.accept"](h.anon, { code, ...JOIN });
+  assert.equal(h.world.projectRoles.get("prj_a")!.get("usr_dana"), "guest");
+  const steps = JSON.parse(String(h.raw.rows("members_joins")[0]!["steps"])) as { k: string }[];
+  assert.deepEqual(
+    steps.map((s) => s.k),
+    ["role:rol_guest", "project:prj_a", "checklist"],
+  );
+});
+
+test("an invite an agent made gives no project: it waits for an admin, said plainly", async () => {
+  const h = harness();
+  const out = await handlers["members.invites.create"](h.by({ kind: "agent", id: "agt_a" }), {
+    role: "rol_member",
+    projects: ["prj_a"],
+    idempotencyKey: "by-agent",
+  });
+  const code = decodeURIComponent(new URL(out.link).pathname.split("/").pop()!);
+  await handlers["members.accept"](h.anon, { code, ...JOIN });
+  assert.equal(h.world.projectRoles.get("prj_a")?.has("usr_dana") ?? false, false);
+  assert.deepEqual(h.world.projectsGivenBy, []);
+  const { joins } = await handlers["members.joins.list"](h.as("usr_admin"), {});
+  assert.match(joins[0]!.steps[0]!.error, /cannot add people to this project/);
+});
+
+test("an invite gives nothing until it is known what the inviter may give; and when the offered role is gone, the person is a guest, in the project and the channel too", async () => {
+  const h = harness();
+  const { code } = await invite(h, { role: "rol_admin", groups: ["grp_sales"], projects: ["prj_a"], channels: ["chn_a"] });
+  h.world.principals.get("usr_admin")!.roles = ["rol_member"];
+  h.world.failing.add("access.roles.get:rol_admin");
+  await handlers["members.accept"](h.anon, { code, ...JOIN });
+  const dana = h.world.principals.get("usr_dana")!;
+  assert.deepEqual([dana.roles, dana.groups], [[], []]);
+  assert.equal(h.world.projectRoles.get("prj_a")?.has("usr_dana") ?? false, false);
+  h.world.failing.clear();
+  h.world.roles.delete("rol_admin");
+  h.advance(1000);
+  await drainJoins(h.ctx);
+  assert.deepEqual([dana.roles, dana.groups], [["rol_guest"], []]);
+  assert.equal(h.world.projectRoles.get("prj_a")!.get("usr_dana"), "guest");
+  const added = h.calls.find((c) => c.cap === "channels.members.add")!.input as { fromStart?: boolean };
+  assert.equal(added.fromStart, false, "a guest reads the channel from the moment they came");
+  assert.equal(h.calls.some((c) => c.cap === "channels.home_join"), false);
+  const { joins } = await handlers["members.joins.list"](h.as("usr_owner"), {});
+  assert.deepEqual(joins[0]!.steps.map((s) => s.key), ["group:grp_sales"]);
+  assert.match(joins[0]!.steps[0]!.error, /can not add people to this group/);
+});
+
+test("an agent can invite a Member or a Guest, and nothing more", async () => {
+  const h = harness();
+  const by = h.by({ kind: "agent", id: "agt_a" });
+  for (const offer of [{ role: "rol_admin" }, { role: "rol_member", groups: ["grp_sales"] }])
+    await assert.rejects(
+      () => handlers["members.invites.create"](by, { ...offer, idempotencyKey: "a" }),
+      (e) => codeOf(e) === "permission.role_lacks_permission",
+    );
+  assert.equal(h.raw.rows("members_invites").length, 0);
+});
+
+test("somebody removed before their role was known is given nothing by a later retry", async () => {
+  const h = harness();
+  const { code } = await invite(h, { role: "rol_admin", projects: ["prj_a"] });
+  h.world.principals.get("usr_admin")!.roles = ["rol_member"];
+  h.world.failing.add("access.roles.get:rol_admin");
+  await handlers["members.accept"](h.anon, { code, ...JOIN });
+  const dana = h.world.principals.get("usr_dana")!;
+  dana.status = "removed";
+  h.world.failing.clear();
+  h.advance(1000);
+  await drainJoins(h.ctx);
+  assert.deepEqual([dana.roles, dana.groups], [[], []]);
+  assert.equal(h.world.projectRoles.get("prj_a")?.has("usr_dana") ?? false, false);
+});
+
+test("the smaller role is not given again after an admin took it away", async () => {
+  const h = harness();
+  const { code } = await invite(h, { role: "rol_admin" });
+  h.world.principals.get("usr_admin")!.roles = ["rol_member"];
+  h.world.failing.add("access.roles.assign:rol_member");
+  await handlers["members.accept"](h.anon, { code, ...JOIN });
+  h.advance(1000);
+  h.world.audit.push({
+    at: h.now(),
+    actor: { kind: "person", id: "usr_owner" },
+    action: "access.roles.unassign",
+    class: "write",
+    after: { targets: [{ kind: "person", id: "usr_dana" }, { kind: "role", id: "rol_member" }] },
+  });
+  h.world.failing.clear();
+  h.advance(1000);
+  await drainJoins(h.ctx);
+  assert.deepEqual(h.world.principals.get("usr_dana")!.roles, []);
+});
+
+test("once the role was made smaller it stays so, also when the inviter may give the bigger one again before the next try", async () => {
+  const h = harness();
+  const { code } = await invite(h, { role: "rol_admin" });
+  h.world.principals.get("usr_admin")!.roles = ["rol_member"];
+  h.world.failing.add("access.roles.assign:rol_member");
+  await handlers["members.accept"](h.anon, { code, ...JOIN });
+  assert.deepEqual(h.world.principals.get("usr_dana")!.roles, []);
+  h.world.principals.get("usr_admin")!.roles = ["rol_admin"];
+  h.world.failing.clear();
+  h.advance(1000);
+  await drainJoins(h.ctx);
+  assert.deepEqual(h.world.principals.get("usr_dana")!.roles, ["rol_member"]);
+});
+
+test("an invite names only channels its maker is in and manages, asked again when it is accepted and at every retry", async () => {
+  const h = harness();
+  h.world.channelsNotTheirs.set("chn_theirs:usr_admin", "no").set("chn_shut:usr_admin", "unseen");
+  await assert.rejects(invite(h, { channels: ["chn_a", "chn_theirs"] }), (e) => codeOf(e) === "permission.no_grant");
+  await assert.rejects(invite(h, { channels: ["chn_a", "chn_shut"] }), (e) => codeOf(e) === "permission.not_found");
+  assert.equal(h.raw.rows("members_invites").length, 0);
+  const { code } = await invite(h, { channels: ["chn_a", "chn_b"] });
+  h.world.channelsNotTheirs.set("chn_a:usr_admin", "unseen");
+  await handlers["members.accept"](h.anon, { code, ...JOIN });
+  const isIn = (c: string) => h.world.channelMembers.get(c)?.has("usr_dana") ?? false;
+  assert.deepEqual([isIn("chn_a"), isIn("chn_b")], [false, true], "the other channel is not held up");
+  const { joins } = await handlers["members.joins.list"](h.as("usr_admin"), {});
+  assert.match(joins[0]!.steps[0]!.error, /cannot add people to this channel/);
+  await drainJoins(h.anon);
+  assert.equal(isIn("chn_a"), false, "a retry asks again");
+  h.world.channelsNotTheirs.clear();
+  await drainJoins(h.anon);
+  assert.equal(isIn("chn_a"), true, "back in the channel, their invitation counts again");
+});
+
+test("an agent's invite names no channel", async () => {
+  const h = harness();
+  await assert.rejects(
+    handlers["members.invites.create"](h.by({ kind: "agent", id: "agt_a" }), { role: "rol_member", channels: ["chn_a"], idempotencyKey: "agent-chn" }),
+    (e) => codeOf(e) === "permission.no_grant",
+  );
 });

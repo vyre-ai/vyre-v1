@@ -1,4 +1,4 @@
-// A Space on Vyre's relay, reached from the daemon (#935 side finding, #941): a name such as meier.vyre.run answers only a small shell page; every request and every live socket rides the box's channel,
+// A Space on Vyre's relay, reached from the daemon (#935 side finding, #941): a name such as larkin.vyre.run answers only a small shell page; every request and every live socket rides the box's channel,
 // sealed to the box key. The device-link (compute/device-link.ts) and the engine it starts dial the Space's address with a plain WebSocket and plain HTTP, which on a relay name reach the edge and get that page
 // back. This module gives them an address that works: a loopback server on this computer that carries each request and each WebSocket over the channel (peers/link.ts), so the caller uses it as the Space's
 // own address and changes nothing else. The key is the one the box signed in the name's info.json, checked against the route (the same check as relay/client/attest.js, which host may not import).

@@ -19,6 +19,8 @@ function withThreads(o: Parameters<typeof harness>[0] = {}): Harness {
   h.callee("chat.post", () => ({ message: {} }));
   h.callee("threads.members.remove", () => ({}));
   h.callee("threads.remove_agent", () => ({}));
+  // the real chat says which task a chat belongs to: only that chat has its members changed by the task
+  h.callee("threads.get", (i: { threadId: string }) => ({ thread: { scopeType: "task", scopeId: `tsk_${i.threadId.slice(4)}` } }));
   return h;
 }
 async function refused(p: Promise<unknown>, reason: string): Promise<void> {
@@ -195,20 +197,25 @@ test("probe 7: the handlers that change a task check who is calling", async () =
   assert.equal(findTask(h.db, id)!.title, "Draft it");
 });
 
-test("a thread linked later seats the slots, and anyone who sees the task may link it", async () => {
+test("a thread linked later seats the slots when it is the task's own, and nobody when it is somebody else's chat", async () => {
   const h = withThreads();
   h.callee("chat.start", () => {
     throw new Error("chat is down");
   });
   const id = (await h.call("tasks.create", newTask({ reviewer: bob }), me)).task.id as string;
   assert.equal(findTask(h.db, id)!.threadId, undefined);
+  const seated = (): string[] =>
+    h.threadCalls
+      .filter((c) => c.cap === "threads.members.add")
+      .map((c) => (c.input as { personId: string }).personId)
+      .sort();
   h.threadCalls.length = 0;
-  await h.call("tasks.update", { taskId: id, threadId: "thr_later1" }, { id: bob.id });
-  const seated = h.threadCalls
-    .filter((c) => c.cap === "threads.members.add")
-    .map((c) => (c.input as { personId: string }).personId)
-    .sort();
-  assert.deepEqual(seated, [alice.id, bob.id]);
+  await h.call("tasks.update", { taskId: id, threadId: `thr_${id.slice(4)}` }, { id: bob.id });
+  assert.deepEqual(seated(), [alice.id, bob.id]);
+  const other = (await h.call("tasks.create", newTask({ reviewer: bob }), me)).task.id as string;
+  h.threadCalls.length = 0;
+  await h.call("tasks.update", { taskId: other, threadId: "thr_later1" }, { id: bob.id });
+  assert.deepEqual(seated(), [], "anyone who sees the task may link a chat, and linking lets nobody into it");
 });
 
 test("the clock: the due day begins at the holder's midnight, the due time passes, each said once", async () => {
@@ -341,4 +348,28 @@ test("the holder a task was taken from leaves its thread; one still on it stays"
     [],
     "the creator stays",
   );
+});
+
+test("a review or an approval that was sent back leaves Needs you at once, also when it is late, and comes back when it is handed in again", async () => {
+  for (const kind of ["review", "approve"] as const)
+    for (const due of [undefined, NOW - 3 * DAY]) {
+      const h = withThreads();
+      const as = { id: bob.id };
+      const id = (
+        await h.call("tasks.create", { kind, title: "Look at the plan", assigned: bob, ...(due ? { due } : {}) }, me)
+      ).task.id as string;
+      const listed = async (): Promise<string[]> =>
+        (await h.call("tasks.needs_you", {}, as)).items.map((i: { task: { id: string } }) => i.task.id);
+      const what = `${kind}${due ? ", late" : ""}`;
+      assert.deepEqual(await listed(), [id], `${what}: waits for the person asked`);
+      // a review has a Send back button; Deny closes an approval, so that one goes back by a move
+      if (kind === "review")
+        await h.call("tasks.act", { taskId: id, action: "send_back", note: "Wrong date", idempotencyKey: "k1" }, as);
+      else await h.call("tasks.transition", { taskId: id, to: "doing", note: "Wrong date" }, as);
+      assert.equal(findTask(h.db, id)?.state, "doing");
+      assert.deepEqual(await listed(), [], `${what}: sent back`);
+      assert.equal((await h.call("tasks.count_needs_you", {}, as)).count, 0);
+      await h.call("tasks.transition", { taskId: id, to: kind === "review" ? "in_review" : "awaiting_approval" }, as);
+      assert.deepEqual(await listed(), [id], `${what}: handed in again`);
+    }
 });

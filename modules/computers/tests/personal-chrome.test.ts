@@ -3,10 +3,12 @@
 // person's agent. A held item and the first picture leave their cards in the chat.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bindPersonalChrome } from "../projections.ts";
+import { bindPersonalChrome, ensure } from "../projections.ts";
 import type { PersonalChrome } from "../projections.ts";
 import { asPerson, codeOf, DANA, harness, OMAR } from "../fixtures/harness.ts";
 import { tool } from "./tools.fixture.ts";
+import { consumers } from "../impl.ts";
+import { cardDigest } from "../../../lib/chrome-card-digest.ts";
 
 const THUMB = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
 function port(o: { person?: string; open?: boolean; answers?: Record<string, Record<string, unknown>> } = {}) {
@@ -37,8 +39,9 @@ function port(o: { person?: string; open?: boolean; answers?: Record<string, Rec
     frame: () => ({ site: "mail.test", thumb: THUMB }),
     plan: () => ({ goal: "Draft the email", steps: ["Opened Contacts", "Drafted the email"], done: 2 }),
     drop() {},
-    takeOver() {},
+    jobDone() {}, takeOver() {},
     watch() {},
+    linkHold() {},
   };
   bindPersonalChrome(p);
   return calls;
@@ -465,6 +468,286 @@ test("find passes its site to the extension, and needs one", async () => {
       () => tool["computers.chrome.tabs"]!(h.ctx, { ...MINE, action: "find" }),
       (e) => codeOf(e) === "validation.bad_input",
     );
+  } finally {
+    bindPersonalChrome(null);
+  }
+});
+
+test("in the person's own Chrome an act goes straight to the extension, which holds it: no free path, no probe, and a hold is released under the act the extension named", async () => {
+  const calls = port({
+    answers: {
+      chrome_click: { ok: false, heldId: "hld_ab12", act: "pay", why: "held" },
+      chrome_eval: { ok: false, heldId: "hld_cd34", act: "send", why: "held" },
+      chrome_open: { ok: false, heldId: "hld_ef56", act: "send", why: "held" },
+      chrome_send: { sent: true },
+    },
+  });
+  try {
+    const h = agentFor(DANA, "thr_acts");
+    const click = await tool["computers.chrome.click"]!(h.ctx, { ...MINE, ref: "e2" });
+    assert.deepEqual([click.ok, click.heldId, click.act], [false, "hld_ab12", "pay"], "the held answer reaches the agent with its act");
+    const script = await tool["computers.chrome.eval"]!(h.ctx, { ...MINE, expression: "1" });
+    assert.deepEqual([script.heldId, script.act], ["hld_cd34", "send"]);
+    const open = await tool["computers.chrome.open"]!(h.ctx, { ...MINE, url: "https://mail.test/u/unsubscribe" });
+    assert.equal(open.heldId, "hld_ef56");
+    assert.deepEqual(
+      calls.map((c) => c.tool),
+      ["chrome_click", "chrome_eval", "chrome_open"],
+      "only the three acts went out: no judgement call, and nothing was done by the free path",
+    );
+    assert.equal(h.calls("computers.act.apply").length, 0, "the free path is for an agent's own computer");
+    await tool["computers.chrome.send_pay"]!(h.ctx, { ...MINE, heldId: "hld_ab12" });
+    await tool["computers.chrome.send"]!(h.ctx, { ...MINE, heldId: "hld_cd34" });
+    await tool["computers.chrome.send_delete"]!(h.ctx, { ...MINE, heldId: "hld_gh78" });
+    assert.deepEqual(
+      calls.slice(3).map((c) => [c.tool, c.args["act"]]),
+      [["chrome_send", "pay"], ["chrome_send", "send"], ["chrome_send", "delete"]],
+      "each release says which gate act the door cleared, so the extension can refuse a mismatch",
+    );
+  } finally {
+    bindPersonalChrome(null);
+  }
+});
+
+function heldPort(person: string, answers: Record<string, unknown>) {
+  const calls: Array<{ tool: string; args: Record<string, unknown>; agent: { id: string } }> = [];
+  bindPersonalChrome({
+    async available(a) {
+      return a.person === person;
+    },
+    async call(a) {
+      calls.push(a);
+      return answers as Record<string, unknown>;
+    },
+    held: async () => null,
+    frame: () => null,
+    plan: () => null,
+    drop() {},
+    jobDone() {}, takeOver() {},
+    watch() {},
+    linkHold() {},
+  });
+  return calls;
+}
+const CARD = {
+  id: "hld_1",
+  kind: "send",
+  agent: { id: "agt_mira", name: "Mira" },
+  site: "example.com",
+  why: "The page is about to send something in script.",
+  summary: "Mira's press on example.com is about to send 2 requests",
+  requests: [
+    { method: "POST", host: "example.com", path: "/cart", other: false },
+    { method: "PUT", host: "api.other.test", path: "/x", other: true, body: "card=4242", headers: { cookie: "sid=1" } },
+  ],
+  expires: 1_760_000_600_000,
+  body: "never passes",
+};
+
+test("the open cards in your own Chrome: a person sees all of them, an agent only its own, and nothing but what the card shows gets through", async () => {
+  const calls = heldPort(DANA, { cards: [CARD, { ...CARD, id: "hld_2", kind: "weird" }, { nothing: 1 }] });
+  try {
+    const mine = await tool["computers.chrome.held"]!(harness({ principal: { kind: "person", id: DANA } }).ctx, {});
+    assert.equal(mine.connected, true);
+    assert.deepEqual(mine.cards.map((c: { id: string; kind: string }) => [c.id, c.kind]), [["hld_1", "send"], ["hld_2", "send"]], "a card with no id is dropped, an unknown kind reads as send");
+    assert.deepEqual(mine.cards[0].agent, { id: "agt_mira", name: "Mira" });
+    assert.deepEqual(mine.cards[0].requests[1], { method: "PUT", host: "api.other.test", path: "/x", other: true }, "method, host and path: no body, no header");
+    assert.equal(mine.cards[0].digest, await cardDigest(CARD), "the card carries the fingerprint the Allow will bring back, made as the Space makes it");
+    assert.equal(JSON.stringify(mine).includes("4242"), false);
+    assert.equal(JSON.stringify(mine).includes("never passes"), false);
+    assert.deepEqual(calls[0]!.args, { all: true }, "the Chrome's owner asks for every card in it");
+    // an agent asks for its own
+    await tool["computers.chrome.held"]!(agentFor(DANA).ctx, {});
+    assert.deepEqual(calls[1]!.args, { all: false });
+    assert.equal(calls[1]!.agent.id, "agt_scout");
+  } finally {
+    bindPersonalChrome(null);
+  }
+});
+
+test("one person cannot read another's held cards: the Chrome that answers is the one signed in as the caller", async () => {
+  const calls = heldPort(DANA, { cards: [CARD] });
+  try {
+    const other = await tool["computers.chrome.held"]!(harness({ principal: { kind: "person", id: OMAR } }).ctx, {});
+    assert.deepEqual(other, { connected: false, cards: [] });
+    const agentOfOmar = await tool["computers.chrome.held"]!(agentFor(OMAR).ctx, {});
+    assert.deepEqual(agentOfOmar, { connected: false, cards: [] });
+    assert.equal(calls.length, 0, "Dana's Chrome was never asked");
+    bindPersonalChrome(null);
+    assert.deepEqual(await tool["computers.chrome.held"]!(harness({ principal: { kind: "person", id: DANA } }).ctx, {}), { connected: false, cards: [] }, "no Chrome open at all");
+  } finally {
+    bindPersonalChrome(null);
+  }
+});
+
+test("a card is tied to the agent's ask to send it: the task and the hold the person decides, for the person only, and none until the agent asked", async () => {
+  const calls = heldPort(DANA, { cards: [CARD, { ...CARD, id: "hld_2" }] });
+  const holds = [
+    { id: "hld_gate1", taskId: "tsk_a1", heldId: "hld_1", capName: "computers.chrome.send", state: "held" },
+    { id: "hld_gate2", taskId: "tsk_b2", heldId: "hld_other", capName: "computers.chrome.send", state: "held" },
+    { id: "hld_gate3", taskId: "tsk_c3", heldId: "hld_2", capName: "mail.send", state: "held" },
+  ];
+  try {
+    const h = harness({ principal: { kind: "person", id: DANA }, respond: { "gate.holds.list": () => ({ holds }) } });
+    const mine = await tool["computers.chrome.held"]!(h.ctx, {});
+    assert.deepEqual(mine.cards.map((c: { id: string; taskId?: string; holdId?: string }) => [c.id, c.taskId, c.holdId]), [["hld_1", "tsk_a1", "hld_gate1"], ["hld_2", undefined, undefined]], "only a Chrome send that names this card ties to it");
+    assert.deepEqual(h.called.find((c) => c.cap === "gate.holds.list")!.input, { states: ["held"], limit: 200 });
+    // an agent reading its own cards gets no decide ids
+    const a = agentFor(DANA);
+    a.respond["gate.holds.list"] = () => ({ holds });
+    const theirs = await tool["computers.chrome.held"]!(a.ctx, {});
+    assert.equal(theirs.cards.some((c: { taskId?: string }) => c.taskId !== undefined), false);
+    assert.equal(calls.length, 2);
+    // a Gate that cannot answer leaves the cards
+    const down = harness({ principal: { kind: "person", id: DANA }, respond: { "gate.holds.list": () => { throw new Error("down"); } } });
+    assert.equal((await tool["computers.chrome.held"]!(down.ctx, {})).cards.length, 2);
+  } finally {
+    bindPersonalChrome(null);
+  }
+});
+
+test("when the person says no to the agent's ask to send, or it runs out, the card is dropped in their Chrome; a yes and any other hold touch nothing", async () => {
+  const dropped: string[] = [];
+  const asked: string[] = [];
+  bindPersonalChrome({
+    async available() {
+      return true;
+    },
+    async call(a) {
+      asked.push(a.agent.id);
+      return { cards: a.agent.id === "agt_mira" ? [{ id: "hld_1" }] : [] };
+    },
+    held: async () => null,
+    frame: () => null,
+    plan: () => null,
+    drop: (id: string) => void dropped.push(id),
+    jobDone() {}, takeOver() {},
+    watch() {},
+    linkHold() {},
+  });
+  try {
+    const hold = { id: "hld_gate1", heldId: "hld_1", capName: "computers.chrome.send", state: "denied", principal: { kind: "agent", id: "agt_mira" }, actingFor: DANA };
+    const other = { ...hold, id: "hld_gate9", principal: { kind: "agent", id: "agt_other" } };
+    const h = harness({ principal: { kind: "system", id: "gate" } as never, respond: { "gate.holds.get": (i) => ({ hold: i["holdId"] === "hld_gate1" ? hold : i["holdId"] === "hld_gate9" ? other : { id: i["holdId"], capName: "mail.send" } }) } });
+    const run = consumers["computers.chrome_send_refused"].run;
+    assert.deepEqual(await run(h.ctx, { name: "gate.denied", payload: { holdId: "hld_gate1", capName: "computers.chrome.send" } }), ["hld_1"]);
+    assert.deepEqual(await run(h.ctx, { name: "gate.expired", payload: { holdId: "hld_gate1", capName: "computers.chrome.send_pay" } }), ["hld_1"]);
+    assert.deepEqual(await run(h.ctx, { name: "gate.denied", payload: { holdId: "hld_x", capName: "mail.send" } }), [], "not a Chrome send");
+    assert.deepEqual(await run(h.ctx, { name: "gate.denied", payload: { holdId: "hld_y", capName: "computers.chrome.send" } }), [], "a hold that names no card");
+    assert.deepEqual(await run(h.ctx, { name: "gate.denied", payload: { holdId: "hld_gate9", capName: "computers.chrome.send" } }), [], "a hold of another agent does not drop this agent's card");
+    assert.deepEqual(asked.slice(-1), ["agt_other"], "the card is looked for among the asking agent's own");
+    assert.deepEqual(dropped, ["hld_1", "hld_1"]);
+    assert.deepEqual(consumers["computers.chrome_send_refused"].on, ["gate.denied", "gate.expired"], "a yes is the approved call itself");
+  } finally {
+    bindPersonalChrome(null);
+  }
+});
+
+test("when an agent asks to send what its person's Chrome holds, the card is sealed at that moment: only its own card, only a Chrome send", async () => {
+  const calls: Array<{ tool: string; args: Record<string, unknown>; agent: string; person?: string }> = [];
+  const linked: unknown[][] = [];
+  bindPersonalChrome({
+    async available() {
+      return true;
+    },
+    async call(a) {
+      calls.push({ tool: a.tool, args: a.args, agent: a.agent.id, ...(a.person ? { person: a.person } : {}) });
+      return { cards: a.agent.id === "agt_mira" && a.args["all"] === false ? [{ id: "hld_1" }] : [] };
+    },
+    held: async () => null,
+    frame: () => null,
+    plan: () => null,
+    drop() {},
+    jobDone() {}, takeOver() {},
+    watch() {},
+    linkHold: (...a: unknown[]) => void linked.push(a),
+  });
+  try {
+    const hold = { id: "hld_gate1", heldId: "hld_1", capName: "computers.chrome.send", principal: { kind: "agent", id: "agt_mira" }, actingFor: DANA };
+    const other = { ...hold, id: "hld_gate9", principal: { kind: "agent", id: "agt_other" } };
+    const h = harness({ principal: { kind: "system", id: "gate" } as never, respond: { "gate.holds.get": (i) => ({ hold: i["holdId"] === "hld_gate9" ? other : hold }) } });
+    const run = consumers["computers.chrome_send_sealed"].run;
+    assert.deepEqual(await run(h.ctx, { name: "gate.requested", payload: { holdId: "hld_gate1", taskId: "tsk_1", capName: "computers.chrome.send" } }), ["hld_1"]);
+    assert.deepEqual(linked, [[DANA, "hld_1", "tsk_1", "hld_gate1"]], "that person's extension is told which task and hold the card is decided with");
+    assert.deepEqual(calls.at(-1), { tool: "chrome_held", args: { all: true, seal: "hld_1" }, agent: "agt_mira", person: DANA }, "sealed for that person's Chrome");
+    const before = calls.length;
+    assert.deepEqual(await run(h.ctx, { name: "gate.requested", payload: { holdId: "hld_gate9", capName: "computers.chrome.send" } }), [], "not the asking agent's own card");
+    assert.deepEqual(await run(h.ctx, { name: "gate.requested", payload: { holdId: "hld_x", capName: "mail.send" } }), [], "not a Chrome send");
+    assert.equal(calls.slice(before).some((c) => c.args["seal"] !== undefined), false, "nothing else was sealed");
+    assert.deepEqual(consumers["computers.chrome_send_sealed"].on, ["gate.requested"]);
+  } finally {
+    bindPersonalChrome(null);
+  }
+});
+
+test("a card that could not be sealed when the agent asked is said in the log, with the hold", async () => {
+  bindPersonalChrome({
+    async available() {
+      return true;
+    },
+    async call() {
+      throw new Error("Chrome did not answer");
+    },
+    held: async () => null,
+    frame: () => null,
+    plan: () => null,
+    drop() {},
+    jobDone() {}, takeOver() {},
+    watch() {},
+    linkHold() {},
+  });
+  try {
+    const hold = { id: "hld_gate1", heldId: "hld_1", capName: "computers.chrome.send", principal: { kind: "agent", id: "agt_mira" }, actingFor: DANA };
+    const h = harness({ principal: { kind: "system", id: "gate" } as never, respond: { "gate.holds.get": () => ({ hold }) } });
+    const said: Array<{ msg: string; attrs: Record<string, unknown> }> = [];
+    (h.ctx as { log: { warn(msg: string, attrs: Record<string, unknown>): void } }).log.warn = (msg, attrs) => void said.push({ msg, attrs });
+    assert.deepEqual(await consumers["computers.chrome_send_sealed"].run(h.ctx, { name: "gate.requested", payload: { holdId: "hld_gate1", taskId: "tsk_1", capName: "computers.chrome.send" } }), []);
+    assert.equal(said.length, 1);
+    assert.equal(said[0]!.attrs["holdId"], "hld_gate1");
+    assert.match(String(said[0]!.attrs["error"]), /did not answer/);
+  } finally {
+    bindPersonalChrome(null);
+  }
+});
+
+test("the agent's Chrome tabs are due when its chat is closed, not when one answer finishes", async () => {
+  const done: string[] = [];
+  bindPersonalChrome({ available: async () => false, call: async () => ({}), held: async () => null, frame: () => null, plan: () => null, drop() {}, jobDone: (a: string) => void done.push(a), takeOver() {}, watch() {}, linkHold() {} });
+  const run = consumers["computers.browser_turns"].run;
+  const ctx = { ...harness().ctx, space: "spc_jobs", now: () => 1_000 } as never;
+  const turn = (name: string, agentId: string, turnId: string, threadId: string) => run(ctx, { name, payload: { agentId, turnId, threadId } });
+  const closed = (threadId: string) => run(ctx, { name: "thread.closed", payload: { threadId } });
+  await turn("turn.started", "agt_mira", "trn_1", "thr_a");
+  await turn("turn.completed", "agt_mira", "trn_1", "thr_a");
+  assert.deepEqual(done, [], "an answer finished, the person may still come back to it");
+  await turn("turn.started", "agt_mira", "trn_2", "thr_b");
+  await turn("turn.completed", "agt_mira", "trn_2", "thr_b");
+  await closed("thr_a");
+  assert.deepEqual(done, [], "it still has an open chat");
+  await closed("thr_b");
+  assert.deepEqual(done, ["agt_mira"]);
+  await turn("turn.started", "agt_scout", "trn_3", "thr_c");
+  await closed("thr_c");
+  assert.deepEqual(done, ["agt_mira"], "still mid-turn");
+  await turn("turn.completed", "agt_scout", "trn_3", "thr_c");
+  assert.deepEqual(done, ["agt_mira", "agt_scout"]);
+});
+
+test("a chat still open before a restart keeps the agent's Chrome tabs when another of its chats is closed", async () => {
+  const done: string[] = [];
+  bindPersonalChrome({ available: async () => false, call: async () => null, held: async () => null, frame: () => null, plan: () => null, drop() {}, jobDone: (a: string) => void done.push(a), takeOver() {}, watch() {}, linkHold() {} });
+  try {
+    const ctx = { ...harness().ctx, space: "spc_restart", now: () => 1_000 };
+    // what a server that has since restarted left behind: a chat of this agent that is open and has been quiet ever since
+    ensure(ctx.db);
+    ctx.db.run("INSERT INTO computers_chrome_chats (agent_id, thread_id, closed) VALUES (?, ?, 0)", "agt_nia", "thr_waiting");
+    const after = consumers["computers.browser_turns"].run;
+    await after(ctx as never, { name: "turn.started", payload: { agentId: "agt_nia", turnId: "trn_b", threadId: "thr_b" } });
+    await after(ctx as never, { name: "turn.completed", payload: { agentId: "agt_nia", turnId: "trn_b", threadId: "thr_b" } });
+    await after(ctx as never, { name: "thread.closed", payload: { threadId: "thr_b" } });
+    assert.deepEqual(done, [], "the first chat is still open");
+    await after(ctx as never, { name: "thread.closed", payload: { threadId: "thr_waiting" } });
+    assert.deepEqual(done, ["agt_nia"]);
   } finally {
     bindPersonalChrome(null);
   }

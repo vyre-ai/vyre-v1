@@ -3,6 +3,7 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import type { ReactElement, ReactNode } from "react";
 import type { LiveQuery, QueryState, ScreenHooks } from "../../../../../../client/src/index.ts";
+import { ScreensProvider } from "../../../load/screens.tsx";
 import type { Clock } from "./model.ts";
 
 /** Where a click goes. The shell decides how a thing opens; this screen only says what. */
@@ -41,7 +42,11 @@ export interface NeedsYouData {
 const Ctx = createContext<NeedsYouData | null>(null);
 
 export function NeedsYouDataProvider({ value, children }: { value: NeedsYouData; children: ReactNode }): ReactElement {
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      <ScreensProvider screens={value.screens}>{children}</ScreensProvider>
+    </Ctx.Provider>
+  );
 }
 
 export function useOptionalNeedsData(): NeedsYouData | null {

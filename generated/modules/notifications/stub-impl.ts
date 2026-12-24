@@ -4,8 +4,9 @@ import type { Handlers } from './handlers.ts';
 
 /** Example answers: the first example output of each capability (used when the host serves a stub module). */
 export const handlers: Handlers<HandlerCtx> = {
+  "notifications.act": async () => ({"action":"example","done":true} as unknown) as never,
   "notifications.away.clear": async () => ({"digestId":"dgs_a1b2c3","waitedApprovals":1,"waitedDigest":1} as unknown) as never,
-  "notifications.away.get": async () => ({"away":true,"delegate":{"id":"usr_a1b2c3","kind":"person"},"until":1760000000000} as unknown) as never,
+  "notifications.away.get": async () => ({"away":true,"catchUp":true,"delegate":{"id":"usr_a1b2c3","kind":"person"},"since":1760000000000,"until":1760000000000} as unknown) as never,
   "notifications.away.set": async () => ({"until":1760000000000} as unknown) as never,
   "notifications.away.who": async () => ({"people":[{"person":"usr_a1b2c3","until":1760000000000}]} as unknown) as never,
   "notifications.counts": async () => ({"dots":{},"otherSpaces":[{"needsYou":1,"spaceId":"spc_a1b2c3"}],"rail":{"directConversations":1,"needsYou":1}} as unknown) as never,
@@ -15,7 +16,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "notifications.digest.collect": async () => ({"items":[{"at":1760000000000,"count":1,"kind":"approval.requested","subject":{"id":"rec_a1b2c3","type":"space"},"title":"example"}]} as unknown) as never,
   "notifications.kind.set_level": async () => ({"channels":["desktop"],"kind":"approval.requested","level":"interrupt"} as unknown) as never,
   "notifications.kinds.list": async () => ({"kinds":[{"key":"approval.requested","level":"interrupt","mine":{"channels":["desktop"],"level":"interrupt"},"place":"home","respectHours":true,"title":"example"}]} as unknown) as never,
-  "notifications.list": async () => ({"next":"example","notifications":[{"actions":[{"cap":"example","label":"example"}],"at":1760000000000,"body":"example","count":1,"id":"ntf_a1b2c3","kind":"approval.requested","level":"interrupt","place":"home","seenAt":1760000000000,"spaceId":"spc_a1b2c3","subject":{"id":"rec_a1b2c3","type":"space"},"title":"example"}],"total":1} as unknown) as never,
+  "notifications.list": async () => ({"next":"example","notifications":[{"actions":[{"cap":"example","label":"example"}],"at":1760000000000,"body":"example","count":1,"holdKind":"send","id":"ntf_a1b2c3","kind":"approval.requested","level":"interrupt","place":"home","seenAt":1760000000000,"spaceId":"spc_a1b2c3","subject":{"id":"rec_a1b2c3","type":"space"},"title":"example","urgent":true}],"total":1} as unknown) as never,
   "notifications.mark_seen": async () => ({"marked":1} as unknown) as never,
   "notifications.mute.clear": async () => ({"cleared":true} as unknown) as never,
   "notifications.mute.list": async () => ({"mutes":[{"target":{"id":"agt_a1b2c3","kind":"person"},"until":1760000000000}]} as unknown) as never,
@@ -26,4 +27,6 @@ export const handlers: Handlers<HandlerCtx> = {
   "notifications.rules.set": async () => ({"rules":{"emailBackstop":true,"mutedAgents":["agt_a1b2c3"],"mutedChannels":["chn_a1b2c3"],"mutedRecords":["rec_a1b2c3"],"workingHours":{"days":[1],"from":"09:00","to":"18:00","tz":"Asia/Karachi"}}} as unknown) as never,
   "notifications.send": async () => ({"notificationId":"ntf_a1b2c3","outcome":"interrupt"} as unknown) as never,
   "notifications.unseen_by_thread": async () => ({"capped":true,"counts":[{"mentions":1,"threadId":"thr_a1b2c3"}]} as unknown) as never,
+  "notifications.urgent_words.get": async () => ({"words":["example"]} as unknown) as never,
+  "notifications.urgent_words.set": async () => ({"words":["example"]} as unknown) as never,
 };

@@ -1,0 +1,1 @@
+- The huddle is ported from the prototype as one surface: the live call with Mute, Bring in, Voices and Leave as labelled buttons, what a call changed with Undo, voices, the ring, the plan, a transcript with word fixes, past calls found by describing them, and the phone.

@@ -11,6 +11,7 @@ import type { SeamFetch } from "../src/seams/ports.ts";
 import { loadConfig } from "../src/daemon/config.ts";
 import { startDaemon } from "../src/daemon/daemon.ts";
 import type { Daemon, DaemonOptions } from "../src/daemon/daemon.ts";
+import { standIn, waitFor } from "../../test/memory-live-kit.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -59,6 +60,9 @@ const boot = (dir: string, seamFetch?: SeamFetch): Promise<Daemon> =>
         }),
       },
     },
+    // a model that calls the tools its message names; the server runs the turn and writes down what the tools answered
+    engineOpenSession: standIn,
+    providerFetch: (async () => Response.json({ data: [{ id: "claude-sonnet-5-5" }] })) as unknown as typeof fetch,
     session: (h) => {
       const token = /^Bearer (.+)$/.exec(String(h["authorization"] ?? ""))?.[1];
       if (token === OWNER)
@@ -101,6 +105,54 @@ function noSecret(text: string, where: string): void {
   assert.equal(text.includes(SECRET), false, `${where} contained the key: ${text}`);
 }
 
+/** A real turn in which the agent calls these tools: everything the server kept of it, and the answer in the chat. */
+async function turnWith(daemon: Daemon, folderId: string, tools: [string, unknown][]): Promise<string> {
+  const added = await post(daemon, OWNER, "/v1/providers/add", {
+    providerKey: "anthropic",
+    connection: "api_key",
+    apiKey: "sk-ant-api03-TESTsecretVALUE0123456789abcdefXYZ", // secret-scan: fake
+    name: "Team AI",
+    scope: "shared",
+    folderId,
+    idempotencyKey: "transcript-account",
+  });
+  assert.equal(added.status, 200, added.text);
+  const uses = await post(daemon, OWNER, "/v1/agents/update", {
+    agentId: "agt_scout",
+    patch: { accountPolicy: "key", accountKey: (added.data["provider"] as { handle?: string } | undefined)?.handle },
+    idempotencyKey: "transcript-agent",
+  });
+  assert.equal(uses.status, 200, uses.text);
+  const started = await post(daemon, OWNER, "/v1/chat/start", {
+    kind: "chat",
+    agentIds: ["agt_scout"],
+    idempotencyKey: "transcript-chat",
+  });
+  assert.equal(started.status, 200, started.text);
+  const threadId = String((started.data["thread"] as { threadId?: string } | undefined)?.threadId ?? "");
+  const asked = await post(daemon, OWNER, "/v1/chat/post", {
+    threadId,
+    body: tools.map(([name, input]) => `TOOL ${name} ${JSON.stringify(input)}`).join("\n"),
+    mentions: [{ kind: "agent", id: "agt_scout" }],
+    idempotencyKey: "transcript-ask",
+  });
+  assert.equal(asked.status, 200, asked.text);
+  const turnId = await waitFor(async () => {
+    const list = await post(daemon, OWNER, "/v1/engine/turns/list", { threadId });
+    const turn = ((list.data["turns"] ?? []) as { turnId: string; state: string }[])[0];
+    return turn && ["completed", "failed", "cancelled"].includes(turn.state) ? turn.turnId : null;
+  }, 20_000);
+  const said = await waitFor(async () => {
+    const r = await post(daemon, OWNER, "/v1/chat/messages/list", { threadId });
+    return r.text.includes("TOOL RESULT") ? r.text : null;
+  }, 20_000);
+  const got = await post(daemon, AGENT, "/v1/engine/turn/get", { turnId });
+  assert.equal(got.status, 200, got.text);
+  const kept = JSON.stringify(daemon.db!.all("SELECT kind, data FROM engine_turn_blocks WHERE turn_id = ?", turnId));
+  for (const [name] of tools) assert.equal(kept.includes(name), true, `the turn did not call ${name}: ${kept}`);
+  return `${got.text}\n${kept}\n${said}`;
+}
+
 test("an agent that reads a Vault item never receives the key, and the turn transcript does not contain it", async () => {
   const dir = seededDir();
   const daemon = await boot(dir);
@@ -130,13 +182,6 @@ test("an agent that reads a Vault item never receives the key, and the turn tran
     const reveal = await post(daemon, AGENT, "/v1/vault/item/reveal", { itemId });
     noSecret(reveal.text, "reveal");
     assert.equal(reveal.text.includes("Agents use values by handle; they never see them."), true, reveal.text);
-    let revealBody: unknown = reveal.text;
-    try {
-      revealBody = JSON.parse(reveal.text);
-    } catch {
-      /* append the raw body when it is not JSON */
-    }
-
     const fill = await post(daemon, AGENT, "/v1/vault/fill", {
       handle: `${handle}.api_key`,
       target: { kind: "env", ref: "STRIPE_KEY" },
@@ -145,48 +190,11 @@ test("an agent that reads a Vault item never receives the key, and the turn tran
     noSecret(fill.text, "fill");
     assert.equal(fill.text.includes("Agents use values by handle"), true, fill.text);
 
-    const started = await post(daemon, OWNER, "/v1/chat/start", {
-      kind: "chat",
-      agentIds: ["agt_scout"],
-      idempotencyKey: "transcript-chat",
-    });
-    assert.equal(started.status, 200, started.text);
-    const threadId = String((started.data["thread"] as { threadId?: string } | undefined)?.threadId ?? "");
-    assert.match(threadId, /^thr_/);
-
-    const enqueued = await post(daemon, AGENT, "/v1/engine/turn/enqueue", {
-      threadId,
-      agentId: "agt_scout",
-      kind: "wake",
-      from: "usr_olivia",
-    });
-    assert.equal(enqueued.status, 200, enqueued.text);
-    const qseq = enqueued.data["qseq"];
-    assert.equal(typeof qseq, "number");
-
-    const running = await post(daemon, AGENT, "/v1/engine/turn/start", {
-      threadId,
-      agentId: "agt_scout",
-      qseq,
-      placement: "host",
-      engine: "anthropic",
-      model: "claude",
-    });
-    assert.equal(running.status, 200, running.text);
-    const turnId = String((running.data["turn"] as { turnId?: string } | undefined)?.turnId ?? "");
-    assert.match(turnId, /^trn_/);
-
-    const appended = await post(daemon, AGENT, "/v1/engine/turn/append", {
-      turnId,
-      kind: "tool_result",
-      data: revealBody,
-    });
-    assert.equal(appended.status, 200, appended.text);
-    noSecret(appended.text, "append");
-
-    const got = await post(daemon, AGENT, "/v1/engine/turn/get", { turnId });
-    assert.equal(got.status, 200, got.text);
-    noSecret(got.text, "turn get");
+    const turn = await turnWith(daemon, folderId, [
+      ["vault_item_reveal", { itemId }],
+      ["vault_fill", { handle: `${handle}.api_key`, target: { kind: "env", ref: "STRIPE_KEY" }, returnValue: true }],
+    ]);
+    noSecret(turn, "the turn");
   } finally {
     await daemon.stop();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -239,28 +247,6 @@ test("a try_read response from the app never enters an agent turn transcript", a
     noSecret(read.text, "try_read reply");
     assert.equal(read.text.includes(BODY), false, `the app's response reached the reply: ${read.text}`);
 
-    const started = await post(daemon, OWNER, "/v1/chat/start", {
-      kind: "chat",
-      agentIds: ["agt_scout"],
-      idempotencyKey: "tr-read-chat",
-    });
-    const threadId = String((started.data["thread"] as { threadId?: string } | undefined)?.threadId ?? "");
-    const enqueued = await post(daemon, AGENT, "/v1/engine/turn/enqueue", {
-      threadId,
-      agentId: "agt_scout",
-      kind: "wake",
-      from: "usr_olivia",
-    });
-    const running = await post(daemon, AGENT, "/v1/engine/turn/start", {
-      threadId,
-      agentId: "agt_scout",
-      qseq: enqueued.data["qseq"],
-      placement: "host",
-      engine: "anthropic",
-      model: "claude",
-    });
-    const turnId = String((running.data["turn"] as { turnId?: string } | undefined)?.turnId ?? "");
-    assert.match(turnId, /^trn_/);
     // The agent asks for the same read and the whole reply goes into the turn, as an engine does with a tool result. A key goes only to a host a person approved for it (Always allow on the held read).
     const approved = await post(daemon, OWNER, "/v1/automations/key_hosts/allow", {
       vaultItemId: handle,
@@ -278,22 +264,22 @@ test("a try_read response from the app never enters an agent turn transcript", a
     assert.equal(asAgent.status, 200, asAgent.text);
     noSecret(asAgent.text, "agent try_read reply");
     assert.equal(asAgent.text.includes(BODY), false, asAgent.text);
-    let toolResult: unknown = asAgent.text;
-    try {
-      toolResult = JSON.parse(asAgent.text);
-    } catch {
-      /* the raw body is appended when it is not JSON */
-    }
-    const appended = await post(daemon, AGENT, "/v1/engine/turn/append", {
-      turnId,
-      kind: "tool_result",
-      data: toolResult,
-    });
-    assert.equal(appended.status, 200, appended.text);
-    const got = await post(daemon, AGENT, "/v1/engine/turn/get", { turnId });
-    assert.equal(got.status, 200, got.text);
-    noSecret(got.text, "turn get");
-    assert.equal(got.text.includes(BODY), false, `the app's response is in the transcript: ${got.text}`);
+    const before = sent.length;
+    const turn = await turnWith(daemon, folderId, [
+      [
+        "automations_try_read",
+        {
+          method: "GET",
+          path: "/v1/customers",
+          domains: ["api.stripe.com"],
+          vaultItemId: `${handle}.api_key`,
+          actionKey: "list_customers",
+        },
+      ],
+    ]);
+    assert.equal(sent.length, before + 1, "the agent in the turn really made the read");
+    noSecret(turn, "the turn");
+    assert.equal(turn.includes(BODY), false, `the app's response is in the turn: ${turn}`);
   } finally {
     await daemon.stop();
     fs.rmSync(dir, { recursive: true, force: true });

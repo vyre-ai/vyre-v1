@@ -11,7 +11,7 @@ Admin toggle "All in the Space" for agent lists (logged)
 | Grant level | edit |
 | Risk | low |
 | Resource | space |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

@@ -133,6 +133,28 @@ test("tabs: Back and a returned-to tab restore the scroll of the page and the li
     assert.equal(again.first, start.first, "the tab comes back at the same message");
     assert.ok(Math.abs(again.off - start.off) <= 4, `and at the same place on screen (${start.off}, now ${again.off})`);
 
+    // The pane makes the page narrower, so the text wraps onto more lines and later messages move down. What stays is the message at the top edge: its first line keeps its place.
+    const lines = (): Promise<{ n: number; top: number }[]> =>
+      page.evaluate(() => {
+        const f = document.querySelector('[data-testid="conversation-feed"]') as HTMLElement;
+        const from = f.getBoundingClientRect().top;
+        return [...f.querySelectorAll("*")]
+          .filter((e) => /^Message \d+:/.test((e.textContent ?? "").trim()) && e.children.length === 0)
+          .map((e) => ({
+            n: Number(/\d+/.exec(e.textContent ?? "")![0]),
+            top: Math.round(e.getBoundingClientRect().top - from),
+          }));
+      });
+    const edgeLine = (await lines()).filter((l) => l.top <= 0).pop();
+    assert.ok(edgeLine, "a message crosses the top edge");
+    const held = async (what: string): Promise<void> => {
+      const now = (await lines()).find((l) => l.n === edgeLine.n)?.top;
+      assert.ok(
+        now !== undefined && Math.abs(now - edgeLine.top) <= 4,
+        `${what} (message ${edgeLine.n} at ${edgeLine.top}, now ${now})`,
+      );
+    };
+
     // (c) the pane opens on Files; leave the tab and come back: still on Files
     await page.getByTestId("pane-button").first().click();
     await page.waitForTimeout(1200);
@@ -141,10 +163,7 @@ test("tabs: Back and a returned-to tab restore the scroll of the page and the li
     await page.waitForTimeout(800);
     const during = await top();
     say(`the pane opened on Files: page scrollTop ${during.y} (was ${start.y})`);
-    assert.ok(
-      Math.abs(during.off - start.off) <= 4 && during.first === start.first,
-      "opening the pane did not move the page",
-    );
+    await held("opening the pane did not move the page");
     await page.screenshot({ path: path.join(shots, "3-pane-on-files.png") });
     await page.getByTestId("tab-strip").first().getByTestId("tab-files").click();
     await page.waitForTimeout(1200);
@@ -160,10 +179,7 @@ test("tabs: Back and a returned-to tab restore the scroll of the page and the li
     say(`tab returned to: pane tabs selected ${JSON.stringify(sel)}, scrollTop ${(await top()).y}`);
     await page.screenshot({ path: path.join(shots, "4-returned-pane.png") });
     assert.ok(sel.includes("Files"), `the pane is on Files again (${JSON.stringify(sel)})`);
-    {
-      const r = await top();
-      assert.ok(r.first === start.first && Math.abs(r.off - start.off) <= 4, "and the page is where it was");
-    }
+    await held("and the page is where it was");
     // closing the pane does not move the page either
     await page.getByTestId("pane-toggle").first().click();
     await page.waitForTimeout(900);

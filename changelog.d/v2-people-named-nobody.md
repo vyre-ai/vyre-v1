@@ -1,0 +1,1 @@
+- An automation no longer keeps a lasting yes for a receiver that the run fills in, however it is written (in a link, after an "&", or by a code step). It asks each time and the card shows who gets it.

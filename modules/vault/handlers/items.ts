@@ -7,10 +7,13 @@
 // Shared items other people own, space is every Shared item I can see; starred and following belong to spaces and come back empty here.
 // DECISION: a Mine item cannot be shared; to share it, move it into a Shared folder (that re-encrypts it under the filler). A subscription sign-in (kind ai_subscription) stays Mine for ever.
 // DECISION: Trash keeps the sealed row; restore brings it back whole. Deleting a folder, Space policy, export and import are other packets.
+import { ensureTable } from "./watch.ts";
+import { randomInt } from "node:crypto";
 import { agentStanding } from "../../../lib/agent-asker.ts";
 import { COMPANY_FOLDER, SEALED_FOLDER, isCompanyKey } from "../../../lib/company-keys.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
+import { followAddress, keyWouldTravel } from "./key-address.ts";
 import {
   ENC_MINE,
   ENC_MINE_SEALED,
@@ -54,6 +57,11 @@ import {
   rowsOf,
   str,
   strOrNull,
+  cleanHosts,
+  hostsOf,
+  cleanShape,
+  setShape,
+  shapeOf,
 } from "../projections.ts";
 import type { Json, Row, VaultCtx } from "../projections.ts";
 
@@ -369,6 +377,8 @@ export async function itemGet(ctx: VaultCtx, input: { itemId: string }) {
   const r = reachable(ctx, input.itemId, "use");
   const x = first(ctx.db.all(`SELECT * FROM vault_item_x WHERE "itemId" = ?`, str(r, "id")));
   const secrets = parseJson<Record<string, boolean>>(x?.["secrets"], {});
+  const level = levelOf(ctx, r),
+    person = ctx.principal.kind !== "agent";
   return {
     item: metaOut(ctx, r),
     fields: parseJson<string[]>(r["fieldKeys"], []).map((key) => ({
@@ -376,7 +386,19 @@ export async function itemGet(ctx: VaultCtx, input: { itemId: string }) {
       secret: secrets[key] !== false,
       hasValue: true,
     })),
+    may: {
+      reveal: atLeast(level, "view") && mayHaveValue(ctx, r),
+      change: person && atLeast(level, "edit"),
+      delete: person && atLeast(level, "manage"),
+    },
   };
+}
+
+/** The one rule for who gets a value back, once they may view the item: a person, and for someone else's shared item only with the Reveal vault values permission. Show and fill both ask here. */
+export function mayHaveValue(ctx: VaultCtx, r: Row): boolean {
+  if (ctx.principal.kind === "agent") return false;
+  if (str(r, "scope") !== "shared" || str(r, "owner") === ctx.principal.id) return true;
+  return ctx.authorize({ perm: "vault.reveal", level: "view" }, { type: "vault_item", id: str(r, "id") }).effect === "allow";
 }
 
 export async function itemReveal(ctx: VaultCtx, input: { itemId: string; fields?: string[]; reason?: string }) {
@@ -389,13 +411,7 @@ export async function itemReveal(ctx: VaultCtx, input: { itemId: string; fields?
     (!Array.isArray(input.fields) || input.fields.some((f) => typeof f !== "string" || !FIELD_KEY.test(f)))
   )
     bad(ctx, "Field keys are not valid.");
-  if (
-    str(r, "scope") === "shared" &&
-    str(r, "owner") !== ctx.principal.id &&
-    ctx.authorize({ perm: "vault.reveal", level: "view" }, { type: "vault_item", id: str(r, "id") }).effect !== "allow"
-  ) {
-    return denied(ctx, "Revealing a shared value needs the Reveal vault values permission.");
-  }
+  if (!mayHaveValue(ctx, r)) return denied(ctx, "Revealing a shared value needs the Reveal vault values permission.");
   const all = await openFields(ctx, r);
   const asked = input.fields ?? all.map((f) => f.key);
   const unknown = asked.filter((k) => !all.some((f) => f.key === k));
@@ -470,6 +486,32 @@ export async function itemUsage(ctx: VaultCtx, input: { itemId: string; since?: 
 }
 
 // ---- writes
+
+const LOWER = "abcdefghijkmnopqrstuvwxyz";
+const UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const DIGITS = "23456789";
+const SYMBOLS = "!@#$%^&*-_=+?";
+
+/**
+ * A password made here, from the system's random source: `length` characters, at least one of each kind asked for (lower case, upper case, digit, and a symbol when `symbols` is set), no look-alike characters
+ * (0 O 1 l I). The value is put in the item's sealed field and goes nowhere else: not in the answer, an event, a log or the history.
+ */
+function generated(ctx: VaultCtx, g: unknown): string {
+  const o = g !== null && typeof g === "object" && !Array.isArray(g) ? (g as Record<string, unknown>) : null;
+  const length = o?.["length"];
+  if (o === null || typeof length !== "number" || !Number.isInteger(length) || length < 12 || length > 128)
+    return bad(ctx, "generate takes a length from 12 to 128.");
+  if (o["symbols"] !== undefined && typeof o["symbols"] !== "boolean") bad(ctx, "symbols is true or false.");
+  const kinds = [LOWER, UPPER, DIGITS, ...(o["symbols"] === true ? [SYMBOLS] : [])];
+  const all = kinds.join("");
+  const out: string[] = kinds.map((k) => k[randomInt(k.length)] as string);
+  while (out.length < length) out.push(all[randomInt(all.length)] as string);
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [out[i], out[j]] = [out[j] as string, out[i] as string];
+  }
+  return out.join("");
+}
 
 function cleanFields(ctx: VaultCtx, raw: unknown, what: string): Field[] {
   if (!Array.isArray(raw)) return bad(ctx, `${what} is a list of fields.`);
@@ -547,6 +589,24 @@ async function companyFolder(ctx: VaultCtx, idem: string): Promise<string> {
   return id;
 }
 
+/**
+ * Where a key may go is a person's decision: an agent, even one acting for the owner, never sets it (a key that an injected instruction could point at its own host would be sent there). The names are checked
+ * and cleaned; a bad one is refused in plain words.
+ */
+function shapeInput(ctx: VaultCtx, paths: unknown, methods: unknown, places: unknown) {
+  if (ctx.principal.kind === "agent") return denied(ctx, "Only a person sets where a key may be used.");
+  const c = cleanShape(paths, methods, places);
+  if (!c.ok) return bad(ctx, c.why);
+  return c.shape;
+}
+
+function hostsInput(ctx: VaultCtx, given: unknown): string[] {
+  if (ctx.principal.kind === "agent") return denied(ctx, "Only a person sets where a key may be sent.");
+  const c = cleanHosts(given);
+  if (!c.ok) return bad(ctx, c.why);
+  return c.hosts;
+}
+
 export async function itemPut(
   ctx: VaultCtx,
   input: {
@@ -558,15 +618,34 @@ export async function itemPut(
     spaceOnly?: boolean;
     injectIntoDeployments?: boolean;
     rotateEveryDays?: number;
+    allowedHosts?: string[];
+    allowedPaths?: string[];
+    allowedMethods?: string[];
+    allowedPlaces?: string[];
+    /** Make the password here: a field `password` is set to a new value of this length and is never returned. */
+    generate?: { length: number; symbols?: boolean };
     idempotencyKey: string;
   },
 ) {
   ensure(ctx);
   keyOf(ctx, input);
+  const hosts = input.allowedHosts === undefined ? [] : hostsInput(ctx, input.allowedHosts);
+  const shape =
+    input.allowedPaths === undefined && input.allowedMethods === undefined && input.allowedPlaces === undefined
+      ? { paths: [], methods: [], places: [] }
+      : shapeInput(ctx, input.allowedPaths, input.allowedMethods, input.allowedPlaces);
   if (!isId("vfd", input.folderId)) bad(ctx, "Folder id is not valid.");
   const name = nameOf(ctx, input.name);
   if (!isKind(input.kind)) bad(ctx, "That kind is not known.");
-  const fields = cleanFields(ctx, input.fields, "fields");
+  // a password made here replaces any field of that name the caller listed, and is a secret field
+  const listed = cleanFields(ctx, input.fields, "fields");
+  const fields =
+    input.generate === undefined
+      ? listed
+      : [
+          ...listed.filter((f) => f.key !== "password"),
+          { key: "password", value: generated(ctx, input.generate), secret: true },
+        ];
   if (fields.length === 0) bad(ctx, "An item needs at least one field.");
   for (const [k, v] of [
     ["spaceOnly", input.spaceOnly],
@@ -634,6 +713,9 @@ export async function itemPut(
     now,
     JSON.stringify(Object.fromEntries(fields.map((f) => [f.key, f.secret]))),
   );
+  if (hosts.length > 0)
+    ctx.db.run(`INSERT INTO vault_item_hosts ("itemId", "hosts") VALUES (?, ?)`, id, JSON.stringify(hosts));
+  setShape(ctx, id, shape);
   record(ctx, id, "created");
   ctx.emit(
     "vault.item_created",
@@ -654,6 +736,10 @@ export async function itemUpdate(
     spaceOnly?: boolean;
     injectIntoDeployments?: boolean;
     rotateEveryDays?: number | null;
+    allowedHosts?: string[];
+    allowedPaths?: string[];
+    allowedMethods?: string[];
+    allowedPlaces?: string[];
     /** A sign-in saved again over an item no key can open: the new fields REPLACE the unreadable value under the current key (same item, handle, name and history). System use, not an input of the capability. */
     replaceUnopenable?: boolean;
     expectedUpdatedAt?: number;
@@ -694,6 +780,30 @@ export async function itemUpdate(
       settings.push(k);
     }
   }
+  let newShape: { paths: string[]; methods: string[]; places: string[] } | undefined;
+  if (input.allowedPaths !== undefined || input.allowedMethods !== undefined || input.allowedPlaces !== undefined) {
+    const have = shapeOf(ctx, str(r, "id"));
+    const next = shapeInput(
+      ctx,
+      input.allowedPaths ?? have.paths,
+      input.allowedMethods ?? have.methods,
+      input.allowedPlaces ?? have.places,
+    );
+    if (JSON.stringify(next) !== JSON.stringify(have)) {
+      newShape = next;
+      settings.push("allowedPaths");
+    }
+  }
+  let newHosts: string[] | undefined;
+  let websiteAdded = false;
+  if (input.allowedHosts !== undefined) {
+    newHosts = hostsInput(ctx, input.allowedHosts);
+    if (JSON.stringify(newHosts) !== JSON.stringify(hostsOf(ctx, str(r, "id")))) settings.push("allowedHosts");
+    else newHosts = undefined;
+    const known = hostsOf(ctx, str(r, "id"));
+    // the connect card is the one way without typing it: the person pressed Connect with the service's own addresses in front of them
+    websiteAdded = ctx.callerModule !== "vault-requests" && (newHosts ?? []).some((h) => !known.includes(h));
+  }
   if (input.rotateEveryDays !== undefined) {
     if (input.rotateEveryDays !== null && (!isInt(input.rotateEveryDays) || input.rotateEveryDays < 1))
       bad(ctx, "The rotation reminder is a whole number of days, or null to clear it.");
@@ -707,6 +817,12 @@ export async function itemUpdate(
       : list(input.fieldsRemove).map((k) =>
           typeof k === "string" && FIELD_KEY.test(k) ? k : bad(ctx, "Field keys are not valid."),
         );
+  // a newly allowed website is a new place for the key to go, so it asks for the key like a changed address does
+  if (websiteAdded && set.length === 0) {
+    const x = first(ctx.db.all(`SELECT "secrets" FROM vault_item_x WHERE "itemId" = ?`, str(r, "id")));
+    if (Object.values(parseJson<Record<string, boolean>>(x?.["secrets"], {})).includes(true))
+      bad(ctx, "Enter the key again too: a saved key is never sent to a new address.");
+  }
   const fieldsChanged: string[] = [];
   if (set.length || remove.length) {
     let have: Field[];
@@ -724,6 +840,9 @@ export async function itemUpdate(
     for (const f of set)
       next = next.some((n) => n.key === f.key) ? next.map((n) => (n.key === f.key ? f : n)) : [...next, f];
     if (next.length === 0) bad(ctx, "An item needs at least one field.");
+    const notRetyped = have.some((f) => f.secret === true && !set.some((g) => g.key === f.key));
+    if (keyWouldTravel(have, next, set, remove) || (websiteAdded && notRetyped))
+      bad(ctx, "Enter the key again too: a saved key is never sent to a new address.");
     const rev = sealedOf(ctx, str(r, "id")).rev + 1;
     const sealed = await sealFor(ctx, str(r, "id"), str(r, "scope"), str(r, "owner"), next, rev);
     // the awaits above let another change land: the same check again, in the same step as the write
@@ -742,6 +861,7 @@ export async function itemUpdate(
       str(r, "id"),
     );
     fieldsChanged.push(...new Set([...set.map((f) => f.key), ...remove]));
+    if (fieldsChanged.includes("address")) followAddress(ctx, str(r, "id"), next);
     for (const k of fieldsChanged)
       record(ctx, str(r, "id"), "edited", {
         field: k,
@@ -752,6 +872,16 @@ export async function itemUpdate(
       ctx.db.run(`UPDATE vault_item_x SET "lastRotatedAt" = ? WHERE "itemId" = ?`, ctx.now(), str(r, "id"));
   }
   if (!fieldsChanged.length && !settings.length) return { item: metaOut(ctx, r) };
+  if (newShape !== undefined) setShape(ctx, str(r, "id"), newShape);
+  if (newHosts !== undefined) {
+    ctx.db.run(`DELETE FROM vault_item_hosts WHERE "itemId" = ?`, str(r, "id"));
+    if (newHosts.length > 0)
+      ctx.db.run(
+        `INSERT INTO vault_item_hosts ("itemId", "hosts") VALUES (?, ?)`,
+        str(r, "id"),
+        JSON.stringify(newHosts),
+      );
+  }
   patchMeta(ctx, str(r, "id"), changed);
   if (settings.length) record(ctx, str(r, "id"), "edited", { detail: settings.join(", ") });
   // a sign-in saved again on an account that read "Sign in again" puts it back to working; the next turn proves it
@@ -780,7 +910,9 @@ export async function itemUpdate(
  */
 export async function itemRotateField(ctx: VaultCtx, input: { itemId: string; key: string; value: string }) {
   ensure(ctx);
-  const r = reachable(ctx, input.itemId, "use");
+  // only the connector's own refresh token is renewed with use alone; anything else replaces what everybody has, and that is a change
+  const housekeeping = ctx.callerModule === "connectors" && input.key === "refresh_token";
+  const r = reachable(ctx, input.itemId, housekeeping ? "use" : "edit");
   if (
     typeof input.key !== "string" ||
     !FIELD_KEY.test(input.key) ||
@@ -854,11 +986,18 @@ export async function itemMarkRotated(ctx: VaultCtx, input: { itemId: string }) 
   return { item: metaOut(ctx, liveItem(ctx, str(r, "id"))) };
 }
 
+/** An item that is deleted takes the paid runs the sweep watched for it (vault.watch_run). */
+function dropWatched(ctx: VaultCtx, itemId: string): void {
+  ensureTable(ctx);
+  ctx.db.run(`DELETE FROM vault_watched_run WHERE "itemId" = ?`, itemId);
+}
+
 export async function itemDelete(ctx: VaultCtx, input: { itemId: string }) {
   ensure(ctx);
   const r = reachable(ctx, input.itemId, "manage");
   patchMeta(ctx, str(r, "id"), { deleted_at: ctx.now() });
   ctx.db.run(`UPDATE vault_item_x SET "deletedBy" = ? WHERE "itemId" = ?`, ctx.principal.id, str(r, "id"));
+  dropWatched(ctx, str(r, "id"));
   record(ctx, str(r, "id"), "deleted");
   ctx.emit("vault.item_deleted", `vault_item/${str(r, "id")}`, { itemId: str(r, "id") }, { vis: "participants" });
   return { ok: true };
@@ -888,6 +1027,9 @@ export async function itemDiscardNew(ctx: VaultCtx, input: { itemId: string; req
   ctx.db.run(`DELETE FROM vault_secret WHERE "itemId" = ?`, id);
   ctx.db.run(`DELETE FROM vault_history WHERE "itemId" = ?`, id);
   ctx.db.run(`DELETE FROM vault_item_x WHERE "itemId" = ?`, id);
+  ctx.db.run(`DELETE FROM vault_item_hosts WHERE "itemId" = ?`, id);
+  ctx.db.run(`DELETE FROM vault_item_shape WHERE "itemId" = ?`, id);
+  dropWatched(ctx, id);
   ctx.db.run(`DELETE FROM vault_meta WHERE "id" = ?`, id);
   return { ok: true };
 }
@@ -931,12 +1073,9 @@ function shareTarget(
   return bad(ctx, "Share an item or a folder.");
 }
 
-export async function share(
-  ctx: VaultCtx,
-  input: { resource: ResourceIn; subject: Json; level: string; idempotencyKey: string; notify?: { message?: string } },
-) {
+/** What the Vault itself refuses about a share, also before anybody is asked for a yes (host askable.ts). */
+export function mayShare(ctx: VaultCtx, input: { resource: ResourceIn; subject: Json }) {
   ensure(ctx);
-  const key = keyOf(ctx, input);
   const t = shareTarget(ctx, input.resource, "manage");
   if (t.kind === "vault_item") {
     if (str(t.row, "scope") === "mine") refuse(ctx, "A Mine item is private. Move it to a Shared folder to share it.");
@@ -948,6 +1087,20 @@ export async function share(
     if (!atLeast(levelOn(ctx, "vault_folder", str(t.row, "id")), "manage") && str(t.row, "owner") !== ctx.principal.id)
       return denied(ctx, "Sharing a folder needs manage access.");
   }
+  return t;
+}
+
+export function mayUnshare(ctx: VaultCtx, input: { resource: ResourceIn }) {
+  ensure(ctx);
+  return shareTarget(ctx, input.resource, "manage");
+}
+
+export async function share(
+  ctx: VaultCtx,
+  input: { resource: ResourceIn; subject: Json; level: string; idempotencyKey: string; notify?: { message?: string } },
+) {
+  const key = keyOf(ctx, input);
+  const t = mayShare(ctx, input);
   await ctx.call("access.share", {
     resource: { type: t.kind, id: str(t.row, "id") },
     subject: input.subject,
@@ -963,8 +1116,7 @@ export async function share(
 }
 
 export async function unshare(ctx: VaultCtx, input: { resource: ResourceIn; subject: Json }) {
-  ensure(ctx);
-  const t = shareTarget(ctx, input.resource, "manage");
+  const t = mayUnshare(ctx, input);
   const out = obj(
     await ctx.call("access.unshare", { resource: { type: t.kind, id: str(t.row, "id") }, subject: input.subject }),
   );

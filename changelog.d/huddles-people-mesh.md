@@ -1,0 +1,1 @@
+People in a huddle connect straight to each other so they can hear each other, up to 4 people, with no media server. Offers and answers pass over the live connection every device already holds. A fifth person is told "Huddles hold up to 4 people for now."

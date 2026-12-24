@@ -1329,7 +1329,9 @@ export function cronWords(cron: string): string | null {
   const [mi, hr, dom, mon, dow] = f as [string, string, string, string, string];
   const num = (x: string): number | null => (/^\d+$/.test(x) ? Number(x) : null);
   if (mon !== "*") return null;
-  if (/^\*\/\d+$/.test(mi) && hr === "*" && dom === "*" && dow === "*") return `Every ${mi.slice(2)} minutes`;
+  // "every N minutes" only when N divides the hour: "*/45" runs at :00 and :45, not every 45 minutes
+  if (/^\*\/\d+$/.test(mi) && hr === "*" && dom === "*" && dow === "*")
+    return 60 % Number(mi.slice(2)) === 0 ? `Every ${mi.slice(2)} minutes` : null;
   const m = num(mi),
     h = hr === "*" ? null : num(hr);
   if (m === null) return null;
@@ -1339,7 +1341,7 @@ export function cronWords(cron: string): string | null {
   if (dom === "*" && dow === "*") return `Every day at ${clock(h, m)}`;
   const d = num(dow);
   if (dom === "*" && d !== null && d <= 7) return `Every ${DAYS[d]} at ${clock(h, m)}`;
-  if (dow === "*" && num(dom) !== null) return `On day ${dom} of each month at ${clock(h, m)}`;
+  if (dow === "*" && num(dom) !== null && Number(dom) <= 28) return `On day ${dom} of each month at ${clock(h, m)}`;
   return null;
 }
 

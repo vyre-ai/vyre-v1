@@ -1,0 +1,288 @@
+/*
+ * Vyre 2.0 shared tokens. Owned by lane s0-host. Every surface's CSS uses these names and nothing hard-coded.
+ * Taken from the prototype: prototypes/next-b/b-style.css (colours, shadows, fonts), bz-t7.css (edges), bz-u-notch.css,
+ * and the sizes the prototype repeats (counted across next-b/*.css) with the one form in prototypes/COMPONENTS.md.
+ * Light is `.v2`; dark is `.v2[data-theme=dark]`. Put class "v2" on the surface's host element.
+ *
+ * Colour                       light                 dark
+ *   --floor  the ground        #F7F7F8               #171717
+ *   --main   a window          #FFFFFF               #212121
+ *   --tile   a card            #FFFFFF               #212121
+ *   --raised a lifted piece    #FFFFFF               #2F2F2F
+ *   --strip  a side strip      #F7F7F8               #171717
+ *   --desk   the desk          #FBFBFB               #1C1C1C
+ *   --line   a hairline        8% black              8% white
+ *   --line2  an outline        12% black             13% white
+ *   --ink    text              #0D0D0D               #ECECEC
+ *   --ink2   second text       #5D5D5D               #B4B4B4
+ *   --ink3   grey text         #737373               #9A9A9A
+ *   --live --act --link        ink (#0D0D0D)         white / white / #ECECEC   (no accent colour: what can be pressed is ink)
+ *   --act-ink  text on --act   #FFFFFF               #171717
+ *   --sel    selected row      #ECECEC               #2F2F2F
+ *   --hover  hover wash        4% black              5% white
+ *   --track  a meter track     8% black              10% white
+ *   --amber --green --red      #B86E00 #1F8A3E #CF222E   #E2A33B #4CB86B #F0605A
+ *   --bubble --screen --screen2 --scrim --facebg   message bubble, screen pieces, scrim, face ground
+ *   --shadow --shadow2 --pop   card, raised and menu shadows
+ *   --ink4  faintest text      #A3A3A3               #6B6B6B
+ *   --field an input ground    #F2F2F2               #262626
+ *   --glass --glass-line --glass-sh  floating bar ground, edge, shadow
+ *   --amber-bg --amber-line --bar  amber wash, amber edge, bar ground
+ *   --edge --edge2             a window's edge (line and line2; in dark softer and firmer)
+ *   --vf-*  face ring and state colours
+ * Type    --font --mono; --fs-11 .. --fs-30 (the sizes the prototype uses); --lh 1.45
+ * Radius  --r-1 .. --r-pill (2 6 7 8 9 10 12 14 16 18 20 26)
+ * Space   --sp-1 .. --sp-8 (4 6 8 10 12 14 16 20 24 28 ...) and the frame sizes --col-read --col-list --head-h --comp-h
+ * Motion  --t-fast .15s, --t-base .2s, --t-slow .35s, --ease, --ease-out
+ */
+.v2 {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --floor: #f7f7f8;
+  --main: #ffffff;
+  --tile: #ffffff;
+  --raised: #ffffff;
+  --strip: #f7f7f8;
+  --desk: #fbfbfb;
+  --line: rgba(0, 0, 0, 0.08);
+  --line2: rgba(0, 0, 0, 0.12);
+  --ink: #0d0d0d;
+  --ink2: #5d5d5d;
+  --ink3: #737373;
+  /* small pictures of files: paper stays white in dark; only the ground behind it and the folder's mix follow the theme */
+  --paper: #ffffff;
+  --paper-ink: #16211e;
+  --paper-ink2: #7a7f7d;
+  --paper-head: #fafafa;
+  --paper-bar: #e3e6e5;
+  --paper-line: rgba(0, 0, 0, 0.07);
+  --paper-brand: #0f5c4d;
+  --paper-ground: #f1f1f2;
+  --folder-mix: #ffffff;
+  --live: #0d0d0d;
+  --act: #0d0d0d;
+  --act-ink: #ffffff;
+  --link: #0d0d0d;
+  --sel: #ececec;
+  --hover: rgba(0, 0, 0, 0.04);
+  --track: rgba(0, 0, 0, 0.08);
+  --amber: #b86e00;
+  --green: #1f8a3e;
+  --red: #cf222e;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 20px rgba(0, 0, 0, 0.05);
+  --shadow2: 0 2px 6px rgba(0, 0, 0, 0.06), 0 16px 40px rgba(0, 0, 0, 0.08);
+  --pop: 0 4px 12px rgba(0, 0, 0, 0.08), 0 24px 60px rgba(0, 0, 0, 0.14);
+  --facebg: none;
+  --bubble: #f2f2f3;
+  --screen: #ffffff;
+  --screen2: #f2f2f3;
+  --scrim: rgba(0, 0, 0, 0.25);
+  --edge: var(--line);
+  --edge2: var(--line2);
+  --ink4: #a3a3a3;
+  --field: #f2f2f2;
+  --glass: rgba(255, 255, 255, 0.78);
+  --glass-line: rgba(0, 0, 0, 0.12);
+  --glass-sh: 0 1px 2px rgba(0, 0, 0, 0.06), 0 12px 40px rgba(0, 0, 0, 0.14);
+  --amber-bg: rgba(184, 110, 0, 0.08);
+  --amber-line: #d98a12;
+  --bar: #ffffff;
+
+  --vf-ring: var(--tile);
+  --vf-live: var(--live);
+  --vf-amber: var(--amber);
+  --vf-green: var(--green);
+  --vf-red: var(--red);
+
+  --fs-11: 11px;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-15: 15px;
+  --fs-16: 16px;
+  --fs-17: 17px;
+  --fs-20: 20px;
+  --fs-22: 22px;
+  --fs-26: 26px;
+  --fs-28: 28px;
+  --fs-30: 30px;
+  --lh: 1.45;
+
+  --r-1: 1px;
+  --r-2: 2px;
+  --r-6: 6px;
+  --r-7: 7px;
+  --r-8: 8px;
+  --r-9: 9px;
+  --r-10: 10px;
+  --r-12: 12px;
+  --r-14: 14px;
+  --r-16: 16px;
+  --r-18: 18px;
+  --r-20: 20px;
+  --r-26: 26px;
+  --r-pill: 999px;
+
+  --sp-1: 4px;
+  --sp-2: 6px;
+  --sp-3: 8px;
+  --sp-4: 10px;
+  --sp-5: 12px;
+  --sp-6: 14px;
+  --sp-7: 16px;
+  --sp-8: 20px;
+  --sp-9: 24px;
+  --sp-10: 28px;
+  --col-read: 768px;
+  --col-list: 1120px;
+  --head-h: 44px;
+  --row-h: 48px;
+  --btn-h: 36px;
+  --comp-h: 52px;
+
+  --t-fast: 0.15s;
+  --t-base: 0.2s;
+  --t-slow: 0.35s;
+  --ease: ease;
+  --ease-out: cubic-bezier(0.3, 0.7, 0.2, 1);
+
+  font: 15px/1.45 var(--font);
+  color: var(--ink);
+  background: var(--floor);
+  -webkit-font-smoothing: antialiased;
+}
+
+.v2[data-theme="dark"] {
+  --paper-ground: #2b2b2b;
+  --folder-mix: #1b1b1b;
+  --floor: #171717;
+  --main: #212121;
+  --tile: #212121;
+  --raised: #2f2f2f;
+  --strip: #171717;
+  --desk: #1c1c1c;
+  --line: rgba(255, 255, 255, 0.08);
+  --line2: rgba(255, 255, 255, 0.13);
+  --ink: #ececec;
+  --ink2: #b4b4b4;
+  --ink3: #9a9a9a;
+  --live: #ffffff;
+  --act: #ffffff;
+  --act-ink: #171717;
+  --link: #ececec;
+  --sel: #2f2f2f;
+  --hover: rgba(255, 255, 255, 0.05);
+  --track: rgba(255, 255, 255, 0.1);
+  --amber: #e2a33b;
+  --green: #4cb86b;
+  --red: #f0605a;
+  --shadow: none;
+  --shadow2: 0 16px 48px rgba(0, 0, 0, 0.45);
+  --pop: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 24px 60px rgba(0, 0, 0, 0.6);
+  --facebg: #3a3a3a;
+  --bubble: #2f2f2f;
+  --screen: #2a2a2a;
+  --screen2: #333333;
+  --scrim: rgba(0, 0, 0, 0.5);
+  --edge: rgba(255, 255, 255, 0.06);
+  --edge2: rgba(255, 255, 255, 0.14);
+  --ink4: #6b6b6b;
+  --field: #262626;
+  --glass: rgba(44, 44, 47, 0.78);
+  --glass-line: rgba(255, 255, 255, 0.14);
+  --glass-sh: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 40px rgba(0, 0, 0, 0.5);
+  --amber-bg: rgba(232, 163, 61, 0.1);
+  --amber-line: #e8a33d;
+  --bar: #2a2a2d;
+}
+
+/* The prototype's base rules that every surface leans on, scoped so nothing leaks out of a surface. */
+/* Zero specificity on purpose: a surface's own class rule (.v2-x .primary) always wins over these resets. */
+:where(.v2, .v2 *, .v2 *::before, .v2 *::after) {
+  box-sizing: border-box;
+}
+:where(.v2) button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: inherit;
+  padding: 0;
+  margin: 0;
+}
+:where(.v2) input,
+:where(.v2) textarea {
+  font: inherit;
+  color: inherit;
+}
+:where(.v2) :focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+:where(.v2) svg.i {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+:where(.v2) .dim {
+  color: var(--ink3);
+}
+:where(.v2) .spin {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.6px solid var(--track);
+  border-top-color: var(--live);
+  animation: v2-spin 0.9s linear infinite;
+  display: inline-block;
+}
+@keyframes v2-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+:where(.v2) .amd {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+  flex: none;
+}
+:where(.v2) .meter {
+  display: inline-block;
+  width: 64px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--track);
+  overflow: hidden;
+  flex: none;
+  vertical-align: middle;
+}
+:where(.v2) .meter i {
+  display: block;
+  height: 100%;
+  background: var(--ink2);
+  border-radius: 2px;
+}
+:where(.v2) .meter.hi i {
+  background: var(--amber);
+}
+:where(.v2) .meter.full i {
+  background: var(--red);
+}
+@media (prefers-reduced-motion: reduce) {
+  .v2 * {
+    animation-duration: 0.001s !important;
+    transition-duration: 0.001s !important;
+  }
+}

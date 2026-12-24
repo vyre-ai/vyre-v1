@@ -110,8 +110,8 @@ test("the join AI screen says whether the Space AI key covers the person, and st
         stored={stored}
         ai={{ choice: "sub" }}
         home="none"
-        invitedBy="Imran Ibarra"
-        spaceAi={{ key: { set: false }, admin: "Imran Ibarra (owner)" }}
+        invitedBy="Ilian Ibarra"
+        spaceAi={{ key: { set: false }, admin: "Ilian Ibarra (owner)" }}
         onOpen={() => undefined}
         onClearSecret={() => undefined}
       />,
@@ -119,7 +119,7 @@ test("the join AI screen says whether the Space AI key covers the person, and st
   );
   assert.ok(
     none.includes("This Space has no AI key yet") &&
-      none.includes("Ask Imran Ibarra (owner) to add one in Console, or connect your own account."),
+      none.includes("Ask Ilian Ibarra (owner) to add one in Console, or connect your own account."),
     none,
   );
   assert.ok(none.includes("Connect later"));

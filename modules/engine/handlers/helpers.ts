@@ -54,6 +54,12 @@ export function holdOf(messages: readonly HoldMsg[]): string | undefined {
     ?.taskId;
 }
 
+const isHeld = (db: EngineCtx["db"], threadId: string): boolean =>
+  db.all(
+    "SELECT 1 FROM engine_thread_queue WHERE thread_id = ? AND state = 'queued' AND held_until IS NOT NULL LIMIT 1",
+    threadId,
+  ).length > 0;
+
 export async function helpersStatus(ctx: EngineCtx, input: { threadId: string }): Promise<{ helpers: HelperStatus[] }> {
   ensure(ctx.db);
   const listed = (await ctx.call("chat.helpers.list", { threadId: input.threadId })) as {
@@ -92,6 +98,11 @@ export async function helpersStatus(ctx: EngineCtx, input: { threadId: string })
                 : "working";
     // a person's line or a restart waits for the helper's next turn: it is working on that, not stopped or done
     let starting: string | undefined;
+    // it met a full AI plan and goes on by itself: still at work, not failed
+    if (state === "failed" && isHeld(ctx.db, h.threadId)) {
+      state = "working";
+      starting = "Waiting for the AI plan to be free";
+    }
     if ((state === "stopped" || state === "done" || state === "failed") && last) {
       try {
         const ms = ((await ctx.call("chat.messages.list", { threadId: h.threadId })) as { messages: WaitingMsg[] })

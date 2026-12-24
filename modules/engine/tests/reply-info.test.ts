@@ -5,14 +5,22 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { extraHandlers } from "../handlers/extra/index.ts";
 import { linkReply } from "../handlers/extra/reply-info.ts";
-import { codeOf, contractErrors, harness } from "../fixtures/harness.ts";
-import type { Harness } from "../fixtures/harness.ts";
+import { codeOf, contractErrors, asServer, harness as host } from "../fixtures/harness.ts";
+import { recordEgress } from "../egress-log.ts";
+import type { Harness, HarnessOptions } from "../fixtures/harness.ts";
 import type { EngineCtx } from "../projections.ts";
 import type { TurnInfo } from "../../../agent/src/turn-engine/types.ts";
 
 const H = extraHandlers;
 const T = "thr_portal";
 const MSG = "msg_reply1";
+/** Everybody here is in the chat, unless a test says who is not. */
+const harness = (o: HarnessOptions = {}): Harness => host({ threads: [{ threadId: T, agents: [] }], ...o });
+/** Somebody who is in the chat and does not manage AI spend. */
+const member = (h: Harness, id: string): EngineCtx => ({
+  ...harness({ raw: h.raw, principal: { kind: "person", id } }).ctx,
+  authorize: (a: { perm: string | null }) => ({ effect: a.perm === "ai.spend" ? "deny" : "allow" }),
+}) as unknown as EngineCtx;
 
 function ctxOf(h: Harness): EngineCtx {
   return {
@@ -58,7 +66,7 @@ async function recordTurn(
     asker: o.asker ?? "usr_dana",
     ...(o.model === "" ? {} : { model: o.model ?? "claude-sonnet-5-5" }),
   };
-  await H["engine.turn.record"](ctx, { ...base, phase: "started" });
+  await H["engine.turn.record"](asServer(ctx), { ...base, phase: "started" });
   h.advance(14_000);
   const done = {
     ...base,
@@ -74,7 +82,7 @@ async function recordTurn(
     [],
     "the runtime's record with its info is a valid input",
   );
-  await H["engine.turn.record"](ctx, done);
+  await H["engine.turn.record"](asServer(ctx), done);
   linkReply(h.db, { threadId: T, turnId, messageId: MSG }, h.ctx.now());
   return turnId;
 }
@@ -82,7 +90,7 @@ async function recordTurn(
 test("an API turn records its cost from the list price and its tokens, and the reply's Details show them", async () => {
   const h = harness();
   await recordTurn(h, apiInfo());
-  const out = H["engine.turn.of_message"](h.ctx, { threadId: T, messageId: MSG });
+  const out = await H["engine.turn.of_message"](h.ctx, { threadId: T, messageId: MSG });
   assert.deepEqual(contractErrors("engine.turn.of_message", "out", out), []);
   const { turn } = out;
   assert.equal(turn.model, "claude-sonnet-5-5");
@@ -96,20 +104,20 @@ test("an API turn records its cost from the list price and its tokens, and the r
     { in: 41_280, out: 1904, cacheRead: 30_000 },
     "cache writes and reasoning were not reported: absent, not 0",
   );
-  // 11,280 plain input at $2, 1,904 output at $10, 30,000 cache reads at $0.20 (per million)
+  // 11,280 plain input at $2, 1,904 output at $10, 30,000 cache reads at $0.10 (per million; Anthropic lists Sonnet 5.5 cache hits at 0.05 times input)
   assert.deepEqual(turn.cost, {
     source: "catalog",
-    micros: 22_560 + 19_040 + 6_000,
-    priceAsOf: "2026-10-06",
+    micros: 22_560 + 19_040 + 3_000,
+    priceAsOf: "2026-12-17",
     lines: [
       { kind: "input", tokens: 11_280, perMillion: 2, micros: 22_560 },
       { kind: "output", tokens: 1904, perMillion: 10, micros: 19_040 },
-      { kind: "cache_read", tokens: 30_000, perMillion: 0.2, micros: 6_000 },
+      { kind: "cache_read", tokens: 30_000, perMillion: 0.1, micros: 3_000 },
     ],
   });
   assert.equal(
     h.rows("SELECT cost_micros FROM engine_turns WHERE turn_id = 'trn_reply1'")[0]?.["cost_micros"],
-    47_600,
+    44_600,
     "the turn row carries the same cost, for spend",
   );
   assert.equal(turn.timing.firstTokenAt, 1_000_900);
@@ -133,7 +141,7 @@ test("a sign-in turn is in the plan: no dollar figure, whatever the engine print
     }),
     { model: "opus" },
   );
-  const { turn } = H["engine.turn.of_message"](h.ctx, { threadId: T, messageId: MSG });
+  const { turn } = await H["engine.turn.of_message"](h.ctx, { threadId: T, messageId: MSG });
   assert.deepEqual(turn.cost, { source: "subscription" });
   assert.equal(h.rows("SELECT cost_micros FROM engine_turns")[0]?.["cost_micros"], 0);
 });
@@ -147,7 +155,7 @@ test("an API key turn the provider priced itself shows that price; a model with 
       costUsd: 0.4213,
     }),
   );
-  assert.deepEqual(H["engine.turn.of_message"](h.ctx, { threadId: T, messageId: MSG }).turn.cost, {
+  assert.deepEqual((await H["engine.turn.of_message"](h.ctx, { threadId: T, messageId: MSG })).turn.cost, {
     source: "reported",
     micros: 421_300,
   });
@@ -160,7 +168,7 @@ test("an API key turn the provider priced itself shows that price; a model with 
     }),
     { model: "glm-5.3" },
   );
-  const t2 = H["engine.turn.of_message"](h2.ctx, { threadId: T, messageId: MSG }).turn;
+  const t2 = (await H["engine.turn.of_message"](h2.ctx, { threadId: T, messageId: MSG })).turn;
   assert.deepEqual(t2.cost, { source: "unknown" });
   assert.equal(t2.tokens.cacheWrite, undefined);
 });
@@ -168,8 +176,8 @@ test("an API key turn the provider priced itself shows that price; a model with 
 test("another member of a shared chat sees the model, agent, asker, where and tokens, but not the account, the cost or the tool arguments", async () => {
   const h = harness();
   await recordTurn(h, apiInfo());
-  const omar = harness({ raw: h.raw, principal: { kind: "person", id: "usr_omar" }, manager: false });
-  const seen = H["engine.turn.of_message"](omar.ctx, { threadId: T, messageId: MSG });
+  const omar = member(h, "usr_omar");
+  const seen = await H["engine.turn.of_message"](omar, { threadId: T, messageId: MSG });
   assert.deepEqual(
     contractErrors("engine.turn.of_message", "out", seen),
     [],
@@ -191,18 +199,18 @@ test("another member of a shared chat sees the model, agent, asker, where and to
   assert.deepEqual(turn.files, { read: [], written: [] });
   assert.equal(turn.tokens.in, 41_280);
   // the asker sees it all without being a manager
-  const dana = harness({ raw: h.raw, principal: { kind: "person", id: "usr_dana" }, manager: false });
-  assert.equal(H["engine.turn.of_message"](dana.ctx, { threadId: T, messageId: MSG }).turn.private, false);
+  const dana = member(h, "usr_dana");
+  assert.equal((await H["engine.turn.of_message"](dana, { threadId: T, messageId: MSG })).turn.private, false);
 });
 
 test("a reply with no recorded turn is not found; an older turn with only its row is partial", async () => {
   const h = harness();
-  assert.throws(
-    () => H["engine.turn.of_message"](h.ctx, { threadId: T, messageId: "msg_nope" }),
+  await assert.rejects(
+    async () => H["engine.turn.of_message"](h.ctx, { threadId: T, messageId: "msg_nope" }),
     (e) => codeOf(e) === "validation.not_found",
   );
   const ctx = ctxOf(h);
-  await H["engine.turn.record"](ctx, {
+  await H["engine.turn.record"](asServer(ctx), {
     threadId: T,
     turnId: "trn_old1",
     agentId: "agt_mira",
@@ -213,7 +221,7 @@ test("a reply with no recorded turn is not found; an older turn with only its ro
     tokensOut: 2,
   });
   linkReply(h.db, { threadId: T, turnId: "trn_old1", messageId: "msg_old1" }, 1);
-  const old = H["engine.turn.of_message"](h.ctx, { threadId: T, messageId: "msg_old1" });
+  const old = await H["engine.turn.of_message"](h.ctx, { threadId: T, messageId: "msg_old1" });
   assert.deepEqual(contractErrors("engine.turn.of_message", "out", old), []);
   const { turn } = old;
   assert.equal(turn.partial, true);
@@ -229,7 +237,7 @@ test("engine.turn.get: the in-process engine's tool steps and account switches s
       switches: [{ at: 1_000_100, from: "#Dana_Claude", to: "#Team_Anthropic", why: "provider.rate_limited" }],
     }),
   );
-  const { what } = H["engine.turn.get"](h.ctx, { turnId: "trn_reply1" });
+  const { what } = await H["engine.turn.get"](h.ctx, { turnId: "trn_reply1" });
   assert.deepEqual(
     what.steps.map((s) => [s.kind, s.title, s.ok]),
     [
@@ -241,13 +249,13 @@ test("engine.turn.get: the in-process engine's tool steps and account switches s
   );
   assert.deepEqual(what.fallbacks, [{ kind: "backup_key", to: "#Team_Anthropic", at: 1_000_100 }]);
   const outsider = harness({ raw: h.raw, principal: { kind: "person", id: "usr_eve" }, manager: false });
-  assert.throws(
+  await assert.rejects(
     () => H["engine.turn.get"](outsider.ctx, { turnId: "trn_reply1" }),
     (e) => codeOf(e) === "validation.not_found",
   );
   const asker = harness({ raw: h.raw, principal: { kind: "person", id: "usr_dana" }, manager: false });
   assert.equal(
-    H["engine.turn.get"](asker.ctx, { turnId: "trn_reply1" }).what.turn.turnId,
+    (await H["engine.turn.get"](asker.ctx, { turnId: "trn_reply1" })).what.turn.turnId,
     "trn_reply1",
     "the asker always sees their own turn",
   );
@@ -260,19 +268,22 @@ test("who paid and why is stored with the turn and read back synchronously: Chat
   });
   const h = harness();
   await recordTurn(h, own, { turnId: "trn_off" });
-  const off = H["engine.turn.get"](h.ctx, { turnId: "trn_off" });
+  const off = await H["engine.turn.get"](h.ctx, { turnId: "trn_off" });
   assert.deepEqual(contractErrors("engine.turn.get", "out", off), []);
   assert.equal(off.what.paid, "The asker's own key");
-  assert.equal(H["engine.turn.of_message"](h.ctx, { threadId: T, messageId: MSG }).turn.paid, "The asker's own key");
+  assert.equal(
+    (await H["engine.turn.of_message"](h.ctx, { threadId: T, messageId: MSG })).turn.paid,
+    "The asker's own key",
+  );
   const h2 = harness();
   await recordTurn(h2, apiInfo({ paid: "The agent's Chat key" }), { turnId: "trn_on" });
-  const on = H["engine.turn.get"](h2.ctx, { turnId: "trn_on" });
+  const on = await H["engine.turn.get"](h2.ctx, { turnId: "trn_on" });
   assert.equal(on.what.paid, "The agent's Chat key");
   assert.deepEqual(
     contractErrors(
       "engine.turn.of_message",
       "out",
-      H["engine.turn.of_message"](h2.ctx, { threadId: T, messageId: MSG }),
+      await H["engine.turn.of_message"](h2.ctx, { threadId: T, messageId: MSG }),
     ),
     [],
   );
@@ -283,20 +294,20 @@ test("who paid and why is stored with the turn and read back synchronously: Chat
       throw new Error(`the stored line must not ask ${cap}`);
     },
   };
-  assert.equal(H["engine.turn.get"](later as never, { turnId: "trn_on" }).what.paid, "The agent's Chat key");
+  assert.equal((await H["engine.turn.get"](later as never, { turnId: "trn_on" })).what.paid, "The agent's Chat key");
   // a turn recorded before this was kept has no line
   const h3 = harness();
   await recordTurn(h3, apiInfo(), { turnId: "trn_old" });
-  assert.equal(H["engine.turn.get"](h3.ctx, { turnId: "trn_old" }).what.paid, undefined);
+  assert.equal((await H["engine.turn.get"](h3.ctx, { turnId: "trn_old" })).what.paid, undefined);
   // the account is the asker's and the managers' only, so is the reason
-  const other = harness({ raw: h2.raw, principal: { kind: "person", id: "usr_eve" }, manager: false });
-  assert.equal(H["engine.turn.of_message"](other.ctx, { threadId: T, messageId: MSG }).turn.paid, undefined);
+  const other = member(h2, "usr_eve");
+  assert.equal((await H["engine.turn.of_message"](other, { threadId: T, messageId: MSG })).turn.paid, undefined);
 });
 
 test("an API account whose provider gives no price is estimated from the model's list price, and marked so", async () => {
   const { costOf } = await import("../turn-cost.ts");
   const est = costOf({
-    model: "claude-sonnet-5-5",
+    model: "anthropic/claude-sonnet-5-5",
     driver: "opencode_go",
     provider: "opencode_go",
     accountKind: "api_key",
@@ -375,7 +386,7 @@ test("a manager of AI spend who is not the asker sees the account and cost but n
   const h = harness();
   await recordTurn(h, apiInfo());
   const boss = harness({ raw: h.raw, principal: { kind: "person", id: "usr_boss" }, manager: true });
-  const { turn } = H["engine.turn.of_message"](boss.ctx, { threadId: T, messageId: MSG });
+  const { turn } = await H["engine.turn.of_message"](boss.ctx, { threadId: T, messageId: MSG });
   assert.equal(turn.accountRef, "#Team_Anthropic", "the managers of AI spend still see the account");
   assert.deepEqual(
     turn.tools.map((x) => x.args),
@@ -384,22 +395,67 @@ test("a manager of AI spend who is not the asker sees the account and cost but n
   );
   assert.deepEqual(turn.files, { read: [], written: [] });
   // engine.turn.get: a member who is neither the asker nor a manager is not told the key, who paid, where the engine went or where it switched
-  const omar = harness({ raw: h.raw, principal: { kind: "person", id: "usr_omar" }, manager: false });
+  const omar = harness({
+    raw: h.raw,
+    principal: { kind: "person", id: "usr_omar" },
+    manager: false,
+    threads: [{ threadId: T, agents: [] }],
+  });
   const dana = harness({ raw: h.raw, principal: { kind: "person", id: "usr_dana" }, manager: false });
   // omar may open the chat (view on the thread) but is no manager of AI spend
   const member = {
     ...omar.ctx,
     authorize: (a: { perm: string | null }) => ({ effect: a.perm === "ai.spend" ? "deny" : "allow" }),
   } as unknown as EngineCtx;
-  const other = H["engine.turn.get"](member, { turnId: "trn_reply1" });
+  const other = await H["engine.turn.get"](member, { turnId: "trn_reply1" });
   assert.equal(other.what.keyUsed, undefined);
   assert.equal(other.what.paid, undefined);
   assert.equal(other.what.reached, undefined);
   assert.equal((other.what.turn as { accountRef?: unknown }).accountRef, undefined);
-  const own = H["engine.turn.get"](dana.ctx, { turnId: "trn_reply1" });
+  const own = await H["engine.turn.get"](dana.ctx, { turnId: "trn_reply1" });
   assert.equal(
     own.what.keyUsed !== undefined || (own.what.turn as { accountRef?: unknown }).accountRef !== undefined,
     true,
     "the asker is told which key paid",
+  );
+});
+
+test("a manager of AI spend who is not in the chat sees who ran, who paid and what it cost, and nothing of the work itself", async () => {
+  const h = harness();
+  await recordTurn(h, apiInfo({ paid: "The agent's Chat key" }));
+  const during = () => h.ctx.now() - 1_000;
+  const went = (host: string, verdict: "allow" | "deny") =>
+    recordEgress(
+      h.ctx.db,
+      async () => ({}),
+      { person: "usr_dana", threadId: T },
+      { verdict, host, port: 443, reason: verdict === "allow" ? "ok" : "not_listed" },
+      during,
+    );
+  went("github.com", "allow");
+  went("pastebin.com", "deny");
+  const read = async (threads: { threadId: string; agents: never[] }[]) => {
+    const eve = harness({ raw: h.raw, principal: { kind: "person", id: "usr_eve" }, threads });
+    return (await H["engine.turn.get"](eve.ctx, { turnId: "trn_reply1" })).what;
+  };
+  const inside = await read([{ threadId: T, agents: [] }]);
+  assert.equal(inside.steps.length > 0, true, "there is work to hide");
+  assert.deepEqual(inside.reached, ["github.com"], "there is a site to hide");
+  assert.equal(inside.denials.length, 1, "there is a refusal to hide");
+  const outside = await read([]);
+  assert.deepEqual([outside.steps, outside.denials, outside.reached], [[], [], undefined]);
+  assert.equal(outside.paid, "The agent's Chat key");
+  assert.equal(outside.turn.turnId, "trn_reply1");
+});
+
+test("a job of the Space itself still learns whether an agent is at work in a chat; a member outside the chat learns nothing", async () => {
+  const h = harness();
+  await recordTurn(h, apiInfo());
+  const as = (principal: { kind: "service" | "person"; id: string }) => harness({ raw: h.raw, principal, threads: [] });
+  const list = await H["engine.turns.list"](as({ kind: "service", id: "svc_host" }).ctx, { threadId: T });
+  assert.equal(list.turns.length, 1, "folding a reply thread asks this, and a wrong answer keeps it open for ever");
+  await assert.rejects(
+    async () => H["engine.turns.list"]({ ...as({ kind: "person", id: "usr_eve" }).ctx, origin: "user" }, { threadId: T }), // her own call, not one the engine makes for her
+    (e) => codeOf(e) === "validation.not_found",
   );
 });

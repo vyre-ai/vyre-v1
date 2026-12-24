@@ -858,10 +858,10 @@ test("a folder line carries the folder's Modified time and who made it, as a fil
     git: false,
     reviewChanges: false,
     updatedAt: 1_700_000_000_000,
-    createdBy: "usr_imran",
+    createdBy: "usr_ilian",
   } as never);
   assert.equal(line.updatedAt, 1_700_000_000_000);
-  assert.equal(line.updatedBy, "usr_imran");
+  assert.equal(line.updatedBy, "usr_ilian");
   const bare = folderLine({
     folderId: "fld_2",
     name: "Agents",

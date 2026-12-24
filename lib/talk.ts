@@ -49,6 +49,13 @@ export interface TalkProvider {
   /** The text frame that asks the provider for what it still holds, then to close. */
   closing: string;
   read(message: string): TalkHeard;
+  /** Speaking: text in, 16 kHz mono 16-bit audio out, by one plain request. Only a provider that can speak has it (ElevenLabs). The key is put in one header and dropped. */
+  speech?: {
+    defaultModel: string;
+    request(apiKey: string, o: { voiceId: string; text: string; model: string }): { url: string; method: string; headers: Record<string, string>; body: string };
+    /** What a status means: the audio is good, or why it is not (the same reasons as a grant). */
+    readSpeech(status: number): { ok: true } | { ok: false; why: GrantFailure };
+  };
 }
 
 const DEEPGRAM: TalkProvider = {
@@ -221,6 +228,24 @@ const ELEVENLABS: TalkProvider = {
     if ((kind === "partial_transcript" || kind === "committed_transcript") && typeof j.text === "string")
       return { kind: "words", text: j.text, final: kind === "committed_transcript" };
     return null;
+  },
+  // DECISION: ElevenLabs text to speech, one request per sentence, raw pcm_16000 back (lib/speech.ts). Flash v2.5 is the model ElevenLabs names for low latency. The key needs Text to Speech access
+  // (the key the Space keeps for Scribe works when it was made with that scope too).
+  speech: {
+    defaultModel: "eleven_flash_v2_5",
+    request: (apiKey, { voiceId, text, model }) => ({
+      url: `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=pcm_16000`,
+      method: "POST",
+      headers: { "xi-api-key": apiKey, "content-type": "application/json", accept: "audio/pcm" },
+      body: JSON.stringify({ text, model_id: model }),
+    }),
+    readSpeech(status) {
+      if (status === 401) return { ok: false, why: "key" };
+      if (status === 403) return { ok: false, why: "role" };
+      if (status === 429) return { ok: false, why: "busy" };
+      if (status < 200 || status >= 300) return { ok: false, why: "down" };
+      return { ok: true };
+    },
   },
 };
 

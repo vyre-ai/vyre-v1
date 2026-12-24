@@ -14,6 +14,7 @@
 //   chat.ask       chat.start (first message) or chat.post (later ones), the page as a web_page block and the selection as a quote; the reply streams back as chat.delta pushes
 //   chat.search    chat.search (words) or chat.recent (empty search), one row per chat
 //   chat.thread    threads.get and chat.messages.list
+//   goal.brief     goals.get and engine.spend.by_project as this person: one goal for the panel's Overview (not found when this person cannot open it)
 //   records.match  search.query for the email addresses and phone numbers on the page, then search.related for the record's chats
 //   app.open       answered "not_available" here: the desktop app opens places itself; the extension then opens the web app
 
@@ -41,6 +42,12 @@ export const CHROME_CAPABILITIES = Object.freeze([
   "automations.watches.check",
   "automations.watches.report",
 ]);
+
+/**
+ * Two more the extension may call, but only over its own Space socket (lib/chrome-socket.ts decideOwn): approve (tasks.act) or refuse (gate.deny) a send its OWN Chrome holds. Not part of the list above:
+ * through the desktop app's native host they are refused like any other capability off the list.
+ */
+export const CHROME_OWN_DECISIONS = Object.freeze(["tasks.act", "gate.deny"]);
 
 /** Capabilities whose gateway route takes an idempotency key (generated/routes.ts "key"); a test holds this list to the route table. */
 export const KEYED = Object.freeze([
@@ -367,6 +374,87 @@ export function createChromeApp(deps: ChromeAppDeps) {
     return map;
   }
 
+  /**
+   * goal.brief: one goal as this person sees it, for the panel's Overview: goals.get and the project's real money (engine.spend.by_project), both read as this person through the gateway with the
+   * session of this socket. Read only. A goal this person cannot open is "not found", the same words as a goal that does not exist. A thread's name is shown only where this person can read the thread:
+   * the money of the others is one row, "Other", with its total and nothing else.
+   */
+  async function goalBrief(input: Record<string, unknown>) {
+    const goalId = str(input["goalId"], 80);
+    const nothing = (): never => {
+      throw new AppError("not_found", "That goal does not exist.");
+    };
+    type Rec = Record<string, unknown>;
+    const rec = (v: unknown): Rec => (isObject(v) ? (v as Rec) : {});
+    const list = (v: unknown): Rec[] => (Array.isArray(v) ? v.map(rec) : []);
+    const who = (w: unknown): { kind: string; id: string } | undefined => (isObject(w) ? { kind: String(w["kind"]), id: String(w["id"]) } : undefined);
+    if (!/^gol_[a-z0-9]+$/.test(goalId)) nothing();
+    let got: Rec;
+    try {
+      got = rec(await call("goals.get", { goalId }));
+    } catch (e) {
+      const code = String((e as { code?: unknown }).code ?? "");
+      if (code === "validation.not_found" || code === "not_found" || code.startsWith("permission.")) return nothing();
+      throw e;
+    }
+    if (!isObject(got["goal"])) return nothing();
+    const goal = rec(got["goal"]);
+    let spend: { totalMicros: number; byTool: unknown[]; byDay: unknown[]; byThread: unknown[] } | undefined;
+    if (typeof goal["projectId"] === "string") {
+      const money = await call("engine.spend.by_project", { projectId: goal["projectId"] }).catch(() => null);
+      if (isObject(money)) {
+        const rows = list(money["byThread"]).slice(0, 30);
+        const named: Array<{ threadId: string; name: string; micros: number }> = [];
+        let other = Number(money["otherMicros"]) || 0; // money the project spent that no thread holds, so the rows add up to the total
+        for (const r of rows) {
+          const t = rec(await call("threads.get", { threadId: String(r["threadId"]) }).catch(() => null));
+          const title = rec(t["thread"])["title"] ?? t["title"];
+          if (typeof title === "string" && title !== "") named.push({ threadId: String(r["threadId"]), name: str(title, 120), micros: Number(r["micros"]) || 0 });
+          else other += Number(r["micros"]) || 0;
+        }
+        if (other > 0) named.push({ threadId: "other", name: "Other", micros: other });
+        spend = {
+          totalMicros: Number(money["totalMicros"]) || 0,
+          byTool: list(money["byTool"]).slice(0, 30).map((r) => ({ tool: str(r["tool"], 80), micros: Number(r["micros"]) || 0 })),
+          byDay: list(money["byDay"]).slice(0, 60).map((r) => ({ day: str(r["day"], 20), micros: Number(r["micros"]) || 0 })),
+          byThread: named,
+        };
+      }
+    }
+    const agents = await agentsById();
+    const mine = await me();
+    const helpers = list(goal["helpers"]).map(who).filter((h) => h !== undefined);
+    const names: Record<string, string> = { [String(goal["owner"])]: String(goal["owner"]) === mine ? "You" : "Someone" };
+    for (const id of [goal["leadAgentId"], ...helpers.map((h) => h!.id)]) if (typeof id === "string") names[id] = agents.get(id)?.name ?? "Agent";
+    return {
+      goal: {
+        id: goalId,
+        title: str(goal["title"], 200),
+        finish: goal["finish"],
+        deadline: goal["deadline"],
+        owner: goal["owner"],
+        leadAgentId: goal["leadAgentId"],
+        helpers,
+        budget: { spendMicros: rec(goal["budget"])["spendMicros"] },
+        rhythm: goal["rhythm"],
+        zone: goal["zone"],
+        permissions: list(goal["permissions"]).map((p) => ({ label: str(p["label"], 200) })),
+        status: goal["status"],
+        statusReason: goal["statusReason"],
+        progress: goal["progress"],
+        spentMicros: goal["spentMicros"],
+        createdAt: goal["createdAt"],
+        projectId: goal["projectId"],
+        threadId: goal["threadId"],
+      },
+      tasks: list(got["tasks"]).slice(0, 40).map((t) => ({ taskId: t["taskId"], title: str(t["title"], 200), state: t["state"], blocked: t["blocked"] === true, assigned: who(t["assigned"]) })),
+      waiting: list(got["waiting"]).slice(0, 20).map((w) => ({ taskId: w["taskId"], kind: w["kind"], title: str(w["title"], 300), assigned: who(w["assigned"]), since: w["since"] })),
+      activity: list(got["activity"]).slice(0, 10).map((a) => ({ at: a["at"], kind: a["kind"], text: str(a["text"], 400), by: a["by"] })),
+      ...(spend ? { spend } : {}),
+      names,
+    };
+  }
+
   async function chatThread(input: Record<string, unknown>) {
     const threadId = str(input["threadId"], 80);
     const [t, list, agents] = await Promise.all([
@@ -572,6 +660,8 @@ export function createChromeApp(deps: ChromeAppDeps) {
           return chatSearch(input);
         case "chat.thread":
           return chatThread(input);
+        case "goal.brief":
+          return goalBrief(input);
         case "records.match":
           return recordsMatch(input);
         case "login.check": {

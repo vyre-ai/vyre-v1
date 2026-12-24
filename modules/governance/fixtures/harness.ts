@@ -6,6 +6,7 @@ import { fail } from "../../../host/src/routes/errors.ts";
 import type { HostError } from "../../../host/src/routes/errors.ts";
 import { validate } from "../../../packages/contracts/src/jsonschema.ts";
 import type { GovCtx } from "../projections.ts";
+import { onHoldAmong } from "../handlers/on-hold.ts";
 import { memoryDb } from "./memory-db.ts";
 
 export const NOW = 1_760_000_000_000;
@@ -371,6 +372,16 @@ export function harness() {
     async call(cap, input) {
       const body = (input ?? {}) as Record<string, unknown>;
       called.push({ cap, input: body });
+      // files and records say themselves whether one of theirs is held, and ask governance (their holds.ts, purge.ts)
+      if (cap === "host.hook.call.files.held" || cap === "host.hook.call.records.held") {
+        const i = body["input"] as Rec;
+        const f = world.files.get(String(i["fileId"]));
+        const r = world.records.get(String(i["recordId"]));
+        const under = f ? [f.ownerId] : [];
+        for (let at: string | null | undefined = f?.folderId; at; at = world.folders.get(at)) under.push(at);
+        const items = f ? [{ id: f.fileId, under }] : r ? [{ id: r.id }] : [];
+        return { held: (r?.holds ?? 0) > 0 || onHoldAmong(ctx as never, { items }).held.length > 0 };
+      }
       const d = registry.capabilities.filter((c) => c.name === cap).sort((a, b) => b.v - a.v)[0];
       if (!d) throw err("validation.unknown_capability", `${cap} is not in the registry`); // what the invoke pipeline answers for a capability the contract does not have
       const misfit = validate(d.input, body, "", registry.$defs);

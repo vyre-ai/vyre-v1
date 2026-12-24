@@ -157,6 +157,7 @@ export function fakeHost(scripts: Record<string, RunScript> = {}) {
           rows: a.rows,
           folders: a.folders,
           ...(a.place === undefined ? {} : { place: a.place }),
+          ...(a.clean ? { clean: true } : {}),
         },
       });
       if (failOpen) throw new Error("agentd did not answer");
@@ -184,7 +185,14 @@ export function fakeHost(scripts: Record<string, RunScript> = {}) {
       calls.push({
         op: "run",
         terminalId: id,
-        args: { command: r.command, env: r.env, cwd: r.cwd, timeoutMs: r.timeoutMs },
+        args: {
+          command: r.command,
+          env: r.env,
+          cwd: r.cwd,
+          timeoutMs: r.timeoutMs,
+          ...(r.edge ? { edge: r.edge } : {}),
+          ...(r.clean ? { clean: true } : {}),
+        },
       });
       if (failRun) throw failRun;
       states.set(id, "running");
@@ -265,6 +273,9 @@ export type FakeHost = ReturnType<typeof fakeHost>;
 /** A Vault that answers a fixed table of handle to value, for any asker. */
 export function fakeValues(table: Record<string, string>, deny: ReadonlySet<string> = new Set()): ValueSource {
   return {
+    async exists(handle) {
+      return { exists: table[handle] !== undefined && !deny.has(handle), allowsHosts: false };
+    },
     async lookup(handle): Promise<Lookup> {
       if (deny.has(handle)) return { kind: "denied", reason: "no_access" };
       const v = table[handle];

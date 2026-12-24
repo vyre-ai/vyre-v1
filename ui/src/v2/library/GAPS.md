@@ -1,0 +1,25 @@
+# Gaps: what the Library cannot answer from the product yet
+
+`live.ts` answers the `library.items.<kind>` lists (files from `files.recent`, tables from `schema.types.list`, loops from `automations.list`, calls from `meetings.list`, documents from `documents.templates.list`, loop templates from `automations.templates.list`), `library.files.total`, `library.places`, `library.conns` (the services something is connected to, `connections.list`) and `library.touched` (recent files, one group), and the action `library.use-template` (`automations.templates.use`). Tables and files opened in place are the data surface and use its own `data.*` answers. Everything below is empty (nothing invented) or returns `{ ok: false }` until the named module owns it. Ten gaps.
+
+| # | Query or action | What is missing | Shape needed | Owner |
+|---|---|---|---|---|
+| 1 | `library.touched` | What the team touched today across every kind, grouped by goal. `files.recent` knows files only and no capability says which goal a thing belongs to | `search.recent.list` or a new `library.recent { since } -> Array<{ goalId, goalName, kind, id, name, what, actorId, at }>` | search, goals |
+| 2 | `library.items.<kind>` apps built | Apps the agents built (a site or a form is an app). `sites.*` lists sites; no one list says "built by Mira for goal X" | `apps.list -> Array<{ id, name, for, builtBy, at }>` | sites, run (s6) |
+| 3 | `library.items.<kind>` apps learned and keys | The learned apps ("By API, 14 tools") and the keys and logins the Vault holds. The Vault lists names only to its own surface | `connectors.list` entries gain `{ learnedBy, via, toolCount, lastUsedAt }`; `vault.items.list -> Array<{ id, name, kind, ownerId, at }>` (names only, never a value) | connectors, vault |
+| 4 | `library.items.<kind>` skills, `library.counts.skills` | The skills agents follow, who learned each, how often used, and whether it is shared with the Space. `agents.builtin_skills.list` lists the built-in ones only | `agents.skills.list -> Array<{ id, name, learnedBy, learnedAt, uses, shared }>` | agents |
+| 5 | `library.share-skill` | Share one skill with the whole Space, and take it back | `agents.skills.share { id, on }` | agents |
+| 6 | `library.items.<kind>` mail | Mail in the search results: subject, sender, body words. `mail.message.search` exists but wants a query, and the Library searches a loaded list in memory | `search.query { text, kinds } -> Hit[]` with the reason ("tidewater in the sender") | search |
+| 7 | `library.items.<kind>` sessions, `library.import-sessions` | Sessions brought in from Claude Code and Codex, grouped by folder, and bringing in more. `import.list` is contact imports, not sessions | `sessions.import.list -> Array<{ folder, fromClaudeCode, fromCodex, at }>`, `sessions.import.run { source }` | import |
+| 8 | `library.items.<kind>` email designs, loop templates numbers | Email designs with who made them and when; for a loop template the number of runs and failures and when it last ran. `automations.templates.list` has the title and summary only | `email_builder.designs.list`; `automations.templates.list` entries gain `{ runs, failures, lastRunAt, exact }` | email-builder-api, automations |
+| 9 | `library.fill` | Fill a document template from a record, then wait for the owner's OK. `documents.templates.list` lists templates; no capability fills one | `documents.fill { fileId, type, recordId } -> { draftFileId }` and `library.records` from `records.query` on a type | documents, records |
+| 10 | Search | The search is a client-side match over the loaded index (name, sender, details, words; time words; closest names). A real index needs to say why a thing matched, inside a file's text too | `search.query` as in gap 6 | search |
+
+## Not a gap, noted
+
+- Faces: the Library asks the host for `VyFaces` (person and agent faces) and falls back to a letter mark and an empty agent face. Same ask as the data surface: `ctx.face(id, size, state)` from the shell (s0-host).
+- Colours: the stylesheet keeps the prototype's own palette on its root until `ui/src/v2/tokens.css` lands; then the first block of `library.css` is replaced by the shared tokens.
+- Live updates: the Library reads once when it mounts. A `watch` on `library.items.<kind>` is the next step, once the index is one capability.
+- Kinds drawn by other surfaces (loops, apps, learned, keys and logins): the prototype mounted the sibling modules in place. Here they are plain lists with the same rows, and a press opens the owner's surface through `onOpen`. Files and tables are mounted in place, from the data surface.
+- The sentence says "Skills" and "Connectors" as numbers that open the Learn surface (`know`, tab skills and tab connectors). The in-place skills list exists (`kind=skills`) and is reachable by token only, as in the prototype.
+- SurfaceTarget (ui/src/v2/surface.ts) has no start field. The Library sends {kind, id, start} for the Email designs, Skills and Connectors numbers, as the prototype does; s0-host should add start?: string[].

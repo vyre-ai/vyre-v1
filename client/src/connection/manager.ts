@@ -387,7 +387,7 @@ export function createConnection(o: ConnectionOpts): Connection {
   function lost(ep: Endpoint, why: string, mark = true): void {
     if (!current || current.ep !== ep) return;
     // a link that died young and moved nothing is a flap (it was behind or not: a link that is cut every ten seconds is not "fine" because it had nothing to say)
-    // A link that was cut within the flap window with the cursor where it was is "short". It counts as a young death (the Meier loop: cut about nine seconds after it opened, again and again, saying nothing) only
+    // A link that was cut within the flap window with the cursor where it was is "short". It counts as a young death (the Larkin loop: cut about nine seconds after it opened, again and again, saying nothing) only
     // when nothing explains it: it carried no event or change tick after hello_ok, AND the close came with no reason (a cut or a dropped connection, not the server choosing to close it). A close the server
     // gave a reason for (another page of the device took the socket, "replaced by a newer connection from this device", the session ended) is the server's own act and ordinary: redialed at once.
     const short = o.cursor.get() === cursorAtAdopt && clock.now() - adoptedAt < FLAP_MS;
@@ -401,7 +401,9 @@ export function createConnection(o: ConnectionOpts): Connection {
     drop();
     if (!wantOn) return;
     set("reconnecting");
-    if (mark && !flapped) {
+    // too many tabs: redialing at once would only push the next oldest off, without end
+    const crowded = why === "too many open tabs";
+    if (mark && !flapped && !crowded) {
       void connect();
       return;
     }
@@ -410,7 +412,7 @@ export function createConnection(o: ConnectionOpts): Connection {
     attempts++;
     cancelRetry?.();
     const base = flapped ? (o.flapBackoffMs ?? BACKOFF_BASE_MS) : BACKOFF_BASE_MS;
-    cancelRetry = clock.after(Math.min(BACKOFF_CAP_MS, base * 2 ** (attempts - 1)), () => {
+    cancelRetry = clock.after(crowded ? BACKOFF_CAP_MS : Math.min(BACKOFF_CAP_MS, base * 2 ** (attempts - 1)), () => {
       cancelRetry = null;
       void connect();
     });

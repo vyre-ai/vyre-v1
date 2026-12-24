@@ -147,6 +147,11 @@ test("a call too large for one exec argument is refused before it is sent", asyn
 
 test("the tools run through the handlers on the Docker host: wake, a tool, and a refusal told as the error it is", async () => {
   const answers: Record<string, (args: Record<string, unknown>) => Exec> = {
+    chrome_judge: () => ({
+      exitCode: 0,
+      stdout: JSON.stringify({ judged: true, act: "none", kind: "none", why: "", cantTell: false, origin: "https://example.com", path: "/", stable: "" }),
+      stderr: "",
+    }),
     chrome_state: () => ({
       exitCode: 0,
       stdout: '{"url":"https://example.com/","title":"T","loading":false}',
@@ -178,6 +183,6 @@ test("the tools run through the handlers on the Docker host: wake, a tool, and a
     () => tool["computers.screen.key"]!(h.ctx, { computerId: id, combo: "F5" }),
     (err) => codeOf(err) === "validation.not_found",
   );
-  assert.equal(e.seen.filter((s) => s.cmd[1] === "tool").length, 3);
+  assert.equal(e.seen.filter((s) => s.cmd[1] === "tool").length, 5, "state, the click judged and the click refused, the key and the question of which program it is aimed at");
   bindHost(null);
 });

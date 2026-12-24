@@ -82,6 +82,10 @@ export const ERROR_WORDS: Readonly<Record<string, Words>> = {
   },
   "permission.on_hold": { what: "A hold stops this change.", next: "Ask an admin to lift the hold." },
   "permission.suspended": { what: "This account is suspended.", next: "Ask an admin." },
+  "permission.license_required": {
+    what: "This Space has no active Vyre license, so this is paused. Your work is safe and you can still read and export it.",
+    next: "Ask an admin to sort out the license in Settings, under General.",
+  },
   "permission.provider_label": {
     what: "That is restricted and cannot be sent to this AI service.",
     next: "Pick another model, or remove the restricted part.",
@@ -90,6 +94,10 @@ export const ERROR_WORDS: Readonly<Record<string, Words>> = {
   "permission.plan_mode": {
     what: "You are in plan mode, so nothing changes yet.",
     next: "Approve the plan to make the change.",
+  },
+  "permission.never_ask": {
+    what: "The agent may not do this by itself, so it was not done.",
+    next: "Do it yourself, or set the chat to Auto and ask again.",
   },
   "permission.not_found": {
     what: "We could not find that, or you cannot see it.",

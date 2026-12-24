@@ -13,16 +13,17 @@ const OTHER = { kind: "agent" as const, id: "agt_other" };
 let keys = 0;
 const idem = (): string => `idem_signin_${++keys}`;
 
-function setup() {
+function setup(owner = { id: "usr_dana" }) {
   reset();
   const hn = harness();
   bindHost(fakeHost({}).host);
   const calls: Array<{ cap: string; input: Record<string, unknown> }> = [];
-  const asAgent = (who: typeof OWN) => {
-    const ctx = hn.as(who, "usr_dana", "run_1");
+  const asAgent = (who: typeof OWN, actingFor = "usr_dana") => {
+    const ctx = hn.as(who, actingFor, "run_1");
     return {
       ...ctx,
       call: async (cap: string, input: unknown) => {
+        if (cap === "agents.get") return { agent: { ownerId: owner.id, kind: "agent" } };
         calls.push({ cap, input: input as Record<string, unknown> });
         return { blockId: "blk_1", messageId: "msg_1" };
       },
@@ -91,4 +92,16 @@ test("a person does not ask, another agent's terminal is refused (its tab is not
     "validation.bad_input",
   );
   assert.equal(calls.length, 0, "no card for any of them");
+});
+
+test("an agent asks only the person it works for: a terminal in someone else's space, or in the agent's own while it works for another person, makes no card", async () => {
+  const { hn, calls, asAgent } = setup();
+  const t = (await h["terminal.open"]!(hn.ctx, { host: "agent_computer", agentId: OWN.id, idempotencyKey: idem() }))
+    .terminal;
+  const input = { threadId: "thr_1", terminalId: t.terminalId, why: "Sign in" };
+  // Dana owns the agent and the terminal; the turn works for Bea, who can not enter it
+  assert.equal(await code(() => ask(asAgent(OWN, "usr_bea"), input)), "permission.role_lacks_permission");
+  assert.equal(calls.length, 0);
+  await ask(asAgent(OWN), input);
+  assert.equal(calls.length, 1, "for Dana it does");
 });

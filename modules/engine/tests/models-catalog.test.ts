@@ -1,7 +1,7 @@
 // engine.models_catalog (for helpers that pick models across accounts): every account the asker can use with its models, what each can do, a cost tier, and availability from the probe.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { abilities, costTier, modelsCatalog } from "../handlers/extra/models.ts";
+import { abilities, costTier, modelsCatalog, seesPictures } from "../handlers/extra/models.ts";
 import { markConfirmed, markUnavailable, resetProbes } from "../model-health.ts";
 import { saveTested, bindModelLister, resetLiveModels } from "../live-models.ts";
 import { bindCompleter } from "../runtime.ts";
@@ -147,4 +147,13 @@ test("while the probe runs, a model not yet confirmed reads checking; a CLI sign
     resetProbes();
     resetLiveModels();
   }
+});
+
+test("seesPictures: the catalog answers for the families it names, and a model it does not know is left to answer for itself", () => {
+  assert.equal(seesPictures("claude-sonnet-5-5", "anthropic"), true);
+  assert.equal(seesPictures("gpt-5", "openai"), true);
+  assert.equal(seesPictures("text-embedding-4", "openai"), false);
+  assert.equal(seesPictures("claude-haiku-3-20240307", "anthropic"), false);
+  assert.equal(seesPictures("deepseek/deepseek-r1", "openrouter"), undefined);
+  assert.equal(seesPictures("m-1", "custom"), undefined);
 });

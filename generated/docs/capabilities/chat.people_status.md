@@ -74,7 +74,7 @@ type Out = {
     "people": [
       {
         "awayUntil": 1760000000000,
-        "handle": "aliza-3c6",
+        "handle": "alina-3c6",
         "hours": "Mon to Fri, 09:00 to 17:00",
         "inHours": true,
         "lastSeenAt": 1760000000000,

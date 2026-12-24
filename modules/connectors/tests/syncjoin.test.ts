@@ -19,8 +19,8 @@ const two = () =>
 
 test("joinTitle: two pointers, one empty, both empty", () => {
   const parts = ["/first", "/last"];
-  assert.equal(joinTitle({ "/first": "Imran", "/last": "Ibarra" }, parts), "Imran Ibarra");
-  assert.equal(joinTitle({ "/first": " Imran ", "/last": "" }, parts), "Imran");
+  assert.equal(joinTitle({ "/first": "Ilian", "/last": "Ibarra" }, parts), "Ilian Ibarra");
+  assert.equal(joinTitle({ "/first": " Ilian ", "/last": "" }, parts), "Ilian");
   assert.equal(joinTitle({ "/first": null, "/last": "Ibarra" }, parts), "Ibarra");
   assert.equal(joinTitle({ "/first": "", "/last": null }, parts), null);
   assert.equal(joinTitle({}, parts), null);

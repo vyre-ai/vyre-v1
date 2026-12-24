@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import {
   cleanMessage,
   cleanText,
+  decodeEntities,
   decodePart,
   htmlToText,
   previewOf,
@@ -26,7 +27,7 @@ test("Gmail: the 'On … wrote:' history folds away, even when Gmail wraps it ov
   const c = cleanText(fx("gmail-reply.txt"), "Maya Chen");
   assert.equal(
     c.body,
-    "Hi Josh,\n\nAdding Imran, who set up Claude in Chrome for our own Clio Grow intake. Imran, Josh wants the same setup for his intake team, and a follow-up after each consult.",
+    "Hi Josh,\n\nAdding Ilian, who set up Claude in Chrome for our own Clio Grow intake. Ilian, Josh wants the same setup for his intake team, and a follow-up after each consult.",
   );
   assert.match(c.quoted, /^On Tue, Oct 20, 2026 at 4:12 PM Josh Cohen/);
   assert.match(c.quoted, /re-types every web lead by hand/);
@@ -35,11 +36,11 @@ test("Gmail: the 'On … wrote:' history folds away, even when Gmail wraps it ov
 
 test("Outlook: the From/Sent header block starts the history; the name block and the confidentiality notice are the signature", () => {
   const c = cleanText(fx("outlook-reply.txt"), "Josh Cohen");
-  assert.match(c.body, /^Hi Imran,\n\nQuick one before Wednesday\./);
+  assert.match(c.body, /^Hi Ilian,\n\nQuick one before Wednesday\./);
   assert.match(c.body, /we will call on day three\. Could the same setup draft that email for Rachel to send\?$/);
   assert.match(c.signature, /^Josh Cohen\nManaging Partner/);
   assert.match(c.signature, /CONFIDENTIALITY NOTICE/);
-  assert.match(c.quoted, /^From: Imran Ibarra/);
+  assert.match(c.quoted, /^From: Ilian Ibarra/);
   assert.ok(!c.body.includes("From:"));
 });
 
@@ -47,7 +48,7 @@ test("Outlook: '-----Original Message-----' starts the history", () => {
   const c = cleanText(fx("outlook-original.txt"), "Josh Cohen");
   assert.equal(
     c.body,
-    "Thanks Andrea. I am in and the team is set up.\n\nImran, can you connect it to Clio Grow when we meet Wednesday?",
+    "Thanks Andrea. I am in and the team is set up.\n\nIlian, can you connect it to Clio Grow when we meet Wednesday?",
   );
   assert.match(c.quoted, /^-----Original Message-----\nFrom: Andrea Volkov/);
 });
@@ -81,10 +82,10 @@ test("a forwarded message is the content and is not folded", () => {
 test("Gmail HTML: gmail_signature and gmail_quote come out of the body", () => {
   const h = sanitizeHtml(fx("gmail-html.html"));
   assert.match(h.text, /^Hi Josh,\n+Tuesday at 10:00 works\. I sent the invite\.\n+--$/);
-  assert.equal(h.signature, "Imran Ibarra\nNorthwind | +1 415 555 0132");
+  assert.equal(h.signature, "Ilian Ibarra\nNorthwind | +1 415 555 0132");
   assert.match(h.quoted, /On Mon, Oct 26, 2026 at 9:02 AM Josh Cohen <josh@cohenshah.example> wrote:/);
   assert.match(h.quoted, /Can we meet Tuesday morning\?/);
-  const m = cleanMessage({ html: fx("gmail-html.html") }, "Imran Ibarra");
+  const m = cleanMessage({ html: fx("gmail-html.html") }, "Ilian Ibarra");
   assert.equal(m.body, "Hi Josh,\n\nTuesday at 10:00 works. I sent the invite.");
 });
 
@@ -92,7 +93,7 @@ test("Outlook HTML: the Signature block and everything from divRplyFwdMsg on are
   const h = sanitizeHtml(fx("outlook-html.html"));
   assert.equal(h.text, "Thanks, I will put in the card for the Clio seat today. Wednesday at 2 works for us.");
   assert.match(h.signature, /^Josh Cohen\nManaging Partner \| Cohen & Shah Law$/);
-  assert.match(h.quoted, /From: Imran Ibarra <imran@northwind\.example>/);
+  assert.match(h.quoted, /From: Ilian Ibarra <ilian@northwind\.example>/);
   assert.match(h.quoted, /Happy to\. The short version/);
   assert.ok(!h.html.includes("style"));
 });
@@ -149,7 +150,7 @@ test("HTML to text keeps every word, with line breaks for blocks", () => {
     htmlToText("<p>Hi&nbsp;Josh,</p><p>Line one<br>Line two</p><ul><li>a</li><li>b</li></ul>"),
     "Hi Josh,\n\nLine one\nLine two\n\n- a\n- b",
   );
-  assert.equal(htmlToText("<style>x{}</style><script>bad()</script>Caf&eacute; &#233; &#xE9;"), "Caf&eacute; é é");
+  assert.equal(htmlToText("<style>x{}</style><script>bad()</script>Caf&eacute; &#233; &#xE9;"), "Café é é");
 });
 
 test("Gmail reaction: known by its JSON part (as the x-vyre-reaction header) or by its text", () => {
@@ -160,7 +161,7 @@ test("Gmail reaction: known by its JSON part (as the x-vyre-reaction header) or 
   assert.ok(part);
   assert.equal(reactionEmoji(Buffer.from(part.body.data, "base64url").toString("utf8")), "❤️");
   const text = Buffer.from(msg.payload.parts[0]?.body.data ?? "", "base64url").toString("utf8");
-  assert.deepEqual(reactionOf({ text }), { emoji: "❤️", name: "Imran Ibarra" });
+  assert.deepEqual(reactionOf({ text }), { emoji: "❤️", name: "Ilian Ibarra" });
   assert.deepEqual(reactionOf({ text: "", headers: { "x-vyre-reaction": "👍" } }), { emoji: "👍" });
   assert.equal(reactionOf({ text: "Thanks, I reacted to the news via phone." }), null);
   assert.equal(reactionEmoji("not json"), null);
@@ -203,4 +204,9 @@ test("parts decode by charset and transfer encoding", () => {
     decodePart(Buffer.from("plain", "utf8").toString("base64url"), { base64url: true, charset: "x-unknown-charset" }),
     "plain",
   );
+});
+
+test("accented letters and money signs read as themselves, capitals too", () => {
+  assert.equal(decodeEntities("Caf&eacute; &Eacute;mile &uuml;ber &ccedil;a &euro;5 &amp; &pound;3 &nosuch;"), "Café Émile über ça €5 & £3 &nosuch;");
+  assert.equal(htmlToText(sanitizeHtml("<p>Caf&eacute;</p>").html), "Café");
 });

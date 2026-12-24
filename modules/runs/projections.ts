@@ -1,6 +1,8 @@
 // Runs projections (ARCH 4.7, 7.7). The Run row (runs_items), its durable step log (runs_steps), waits, facts the row has no column for (runs_extra)
 // and the read queries behind runs.list, runs.get, runs.steps, runs.count and runs.status.
 // Durable tables: generated/modules/runs/schema.sql plus migrations/0001_runs_engine.sql. Every statement names only runs_* tables (ctx.db refuses anything else, ARCH B2).
+import { askChats, chatShut, threadShut, type RunChats } from "./chat-door.ts";
+import type { RunEvents } from "./event-waits.ts";
 import { mirrorRun, mirrorWake } from "./node-flow.ts";
 import { agentStanding } from "../../lib/agent-asker.ts";
 import { isTrustedService } from "../../lib/trust.ts";
@@ -56,6 +58,8 @@ export const DEFAULT_WAIT_MS = 30 * 86_400_000;
 export interface Db {
   all(sql: string, ...args: unknown[]): unknown[];
   run(sql: string, ...args: unknown[]): { changes: number };
+  /** all of it or nothing; there where the database has transactions (host/src/ctx/db.ts) */
+  batch?<T>(fn: () => T): T;
 }
 export interface EmitOpts {
   idempotencyKey?: string;
@@ -69,6 +73,8 @@ export interface RunsCtx {
   trace: { traceId: string };
   /** 0 for a call from the gateway, above 0 for a call another capability made (P-SEC_10) */
   depth?: number;
+  /** the module whose capability made this call; the kernel sets it, only when depth is above 0 */
+  callerModule?: string | undefined;
   device?: string;
   run?: string;
   thread?: string;
@@ -80,6 +86,11 @@ export interface RunsCtx {
     action: { perm: string | null; level: string },
     resource: { type: string; id: string | null },
   ): { effect: string };
+  /** the host half of the question "may this caller open the chat this run is about" (chat-door.ts) */
+  runChats?: RunChats;
+  /** the event log, as whoever waits may read it (event-waits.ts) */
+  runEvents?: RunEvents;
+  chatsAsked?: Map<string, boolean>;
 }
 
 export interface Run {
@@ -144,6 +155,12 @@ export interface WaitRow {
   untilAt?: number;
   taskId?: string;
   label?: string;
+  /** What the agent left for itself with the wait; handed back with the result. */
+  note?: string;
+  /** How far in the event log this wait has read. */
+  cursor?: number;
+  /** The chat the agent was in when it began to wait: it starts again there. A person's own wait has none. */
+  wakeThread?: string;
   createdAt: number;
 }
 
@@ -483,11 +500,17 @@ export function readWait(db: Db, runId: string): WaitRow | undefined {
   if (task !== undefined) w.taskId = task;
   const label = str(r.label);
   if (label !== undefined) w.label = label;
+  const note = str(r.note);
+  if (note !== undefined) w.note = note;
+  const cursor = num(r.event_cursor);
+  if (cursor !== undefined) w.cursor = cursor;
+  const wakeThread = str(r.wake_thread);
+  if (wakeThread !== undefined) w.wakeThread = wakeThread;
   return w;
 }
 export function saveWait(db: Db, w: WaitRow): void {
   db.run(
-    "INSERT OR REPLACE INTO runs_waits (run_id, reason, on_json, cancel_on, until_at, task_id, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT OR REPLACE INTO runs_waits (run_id, reason, on_json, cancel_on, until_at, task_id, label, note, event_cursor, wake_thread, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     w.runId,
     w.reason,
     w.on === undefined ? null : js(w.on),
@@ -495,6 +518,9 @@ export function saveWait(db: Db, w: WaitRow): void {
     nul(w.untilAt),
     nul(w.taskId),
     nul(w.label),
+    nul(w.note),
+    nul(w.cursor),
+    nul(w.wakeThread),
     w.createdAt,
   );
   mirrorWake(db, w);
@@ -534,7 +560,45 @@ export function canSee(
 ): boolean {
   if (foldedFor(ctx, r as Pick<Run, "id" | "owner" | "startedBy" | "kind" | "subject">)) return false;
   if (mayManage(ctx, r) || (r.startedBy === ctx.principal.id && ownStanding(ctx, r))) return true;
-  return !!ctx.authorize && ctx.authorize({ perm: null, level: "view" }, { type: "run", id: r.id }).effect === "allow";
+  return mayView(ctx, r.id);
+}
+/** Is it a person the chats are asked about: the caller, or the person an agent works for? */
+const judgedAsPerson = (ctx: RunsCtx): boolean =>
+  ctx.principal.kind === "person" || (ctx.actingFor?.startsWith("usr_") ?? false);
+type Work = Pick<Run, "id" | "owner" | "startedBy"> & { threadId?: string | undefined; origin?: unknown };
+const mirrorsRun = (n: Work): boolean => (n.origin as { mirror?: string } | undefined)?.mirror === "run";
+/** The server, whose work it is, and who started it. */
+const ownWork = (ctx: RunsCtx, n: Pick<Run, "owner" | "startedBy">): boolean =>
+  isService(ctx) || isOwner(ctx, n) || (n.startedBy === ctx.principal.id && ownStanding(ctx, n));
+/**
+ * Is this work in a chat that keeps the caller out? Then nothing of it is shown, to people who manage runs and to the person whose work it is either: they get one short line and Stop (private-work.ts). An agent that works for nobody goes on with its own work. The one rule for a watcher's run and for an
+ * agent's work. Work is judged with the run at the top of its tree. A Run is judged by the chat it is filed under, never by the chat it opens for itself.
+ */
+export function workShut(ctx: RunsCtx, n: Work, root: Work = n): boolean {
+  if (!judgedAsPerson(ctx) && (ownWork(ctx, n) || ownWork(ctx, root))) return false;
+  return [n, root].some(
+    (x) => chatShut(ctx, x.id) || (!mirrorsRun(x) && x.threadId !== undefined && threadShut(ctx, x.threadId)),
+  );
+}
+/**
+ * Who sees all of a tree of work, judged by the run at its top. The work of an agent in a chat (a reply, a helper, a command) is no Run anybody shares: the general rights say yes to the whole Space for it, so only its
+ * owner, who started it and who manages runs see all of it. A node that mirrors a Run follows that Run. Asked about one node of the tree (n), that node's own chat must let them in too.
+ */
+export function seesWork(
+  ctx: RunsCtx,
+  root: Pick<Run, "id" | "owner" | "startedBy"> & { kind: string; threadId?: string | undefined; origin?: unknown },
+  n: Work = root,
+): boolean {
+  const { id, owner, startedBy } = root;
+  if (workShut(ctx, n, root)) return false;
+  if (mirrorsRun(root) || root.threadId === undefined)
+    return canSee(ctx, findRun(ctx.db, id) ?? ({ id, owner, startedBy } as Run));
+  return mayManage(ctx, root) || (startedBy === ctx.principal.id && ownStanding(ctx, root));
+}
+/** View on the Run at the door, and a yes from the chat it is about when it is about one. */
+function mayView(ctx: RunsCtx, id: string): boolean {
+  if (chatShut(ctx, id)) return false;
+  return !!ctx.authorize && ctx.authorize({ perm: null, level: "view" }, { type: "run", id }).effect === "allow";
 }
 export function seeRun(ctx: RunsCtx, id: string): Run {
   const r = getRun(ctx, id);
@@ -598,20 +662,31 @@ function sqlFilter(f: Pick<ListFilter, "kinds" | "statuses" | "since">): { where
   return { where: parts.join(" AND "), args };
 }
 
+/** Every Run that still goes on, newest first. */
+export const allActiveRuns = (db: Db): Run[] => {
+  const { where, args } = sqlFilter({ statuses: ACTIVE });
+  return (db.all(`SELECT * FROM runs_items WHERE ${where} ORDER BY started_at DESC, id DESC`, ...args) as Raw[]).map(
+    rowToRun,
+  );
+};
 /** Runs the caller may see, newest first. mine = owned by me; owner = one person's (Manage holders); subject = on one object; all = Manage holders and the Console. */
-/** A person's own agent work (a routine, or a run of an agent) is private to them: an admin who manages runs is told how many, never which. Shared with the caller on purpose, it shows. */
+/** A person's own agent work (a routine, or a run of an agent) is private to them: an admin who manages runs is told how many, never which. So is any run in a private chat they are not in. Shared with the caller on purpose, it shows. */
 export function foldedFor(
   ctx: RunsCtx,
   r: Pick<Run, "id" | "owner" | "startedBy"> & Partial<Pick<Run, "kind" | "subject">>,
 ): boolean {
-  if (isService(ctx) || isOwner(ctx, r) || (r.startedBy === ctx.principal.id && ownStanding(ctx, r))) return false;
+  const shut = chatShut(ctx, r.id);
+  if (shut && judgedAsPerson(ctx)) return true;
+  if (ownWork(ctx, r)) return false;
+  if (shut) return true;
   if (r.kind !== "routine" && r.subject?.type !== "agent") return false;
-  return !(
-    !!ctx.authorize && ctx.authorize({ perm: null, level: "view" }, { type: "run", id: r.id }).effect === "allow"
-  );
+  return !mayView(ctx, r.id);
 }
 /** How many runs of each person's own agents are folded out of the caller's lists. */
-export function foldedCounts(ctx: RunsCtx, statuses?: readonly string[]): { person: string; runs: number }[] {
+export async function foldedCounts(
+  ctx: RunsCtx,
+  statuses?: readonly string[],
+): Promise<{ person: string; runs: number }[]> {
   if (!isService(ctx) && !holdsAll(ctx))
     raise(ctx, "permission.role_lacks_permission", "Only people who manage runs can see this.", {
       reason: "manage_required",
@@ -620,23 +695,31 @@ export function foldedCounts(ctx: RunsCtx, statuses?: readonly string[]): { pers
   const rows = (
     ctx.db.all(`SELECT * FROM runs_items WHERE ${where} ORDER BY started_at DESC, id DESC`, ...args) as Raw[]
   ).map(rowToRun);
+  await askAbout(ctx, rows);
   const by = new Map<string, number>();
   for (const r of rows) if (foldedFor(ctx, r)) by.set(r.owner, (by.get(r.owner) ?? 0) + 1);
   return [...by].map(([person, runs]) => ({ person, runs })).sort((a, b) => b.runs - a.runs);
 }
-export function listRuns(ctx: RunsCtx, f: ListFilter): Run[] {
+/** Ask the chats these runs are about, before a list judges them one by one. */
+const askAbout = (ctx: RunsCtx, rows: readonly Run[]): Promise<void> =>
+  askChats(
+    ctx,
+    rows.map((r) => r.id),
+  );
+export async function listRuns(ctx: RunsCtx, f: ListFilter): Promise<Run[]> {
   const { where, args } = sqlFilter(f);
   const rows = (
     ctx.db.all(`SELECT * FROM runs_items WHERE ${where} ORDER BY started_at DESC, id DESC`, ...args) as Raw[]
   ).map(rowToRun);
   const me = (id: string): boolean =>
     (id === ctx.principal.id && agentStanding(ctx, () => false)) || id === ctx.actingFor;
+  await askAbout(ctx, f.scope === "mine" ? rows.filter((r) => me(r.owner)) : rows);
   switch (f.scope) {
     case "mine":
-      return rows.filter((r) => me(r.owner));
+      return rows.filter((r) => me(r.owner) && !foldedFor(ctx, r));
     case "owner": {
       const target = f.ownerId ?? ctx.principal.id;
-      return rows.filter((r) => r.owner === target && (me(target) || (mayManage(ctx, r) && !foldedFor(ctx, r))));
+      return rows.filter((r) => r.owner === target && !foldedFor(ctx, r) && (me(target) || mayManage(ctx, r)));
     }
     case "subject": {
       const s = f.subject;
@@ -652,7 +735,7 @@ export function listRuns(ctx: RunsCtx, f: ListFilter): Run[] {
     }
   }
 }
-function holdsAll(ctx: RunsCtx): boolean {
+export function holdsAll(ctx: RunsCtx): boolean {
   // asked of the Space, the way every "manages all of these" check is: a Run type has no owner and no type-wide grant, so asking about "any run" refused even the Space's owner on a Space with no runs yet
   return (
     !!ctx.authorize &&
@@ -660,8 +743,8 @@ function holdsAll(ctx: RunsCtx): boolean {
   );
 }
 /** Counts for badges. mine = owned by me; all needs Manage. */
-export function countRuns(ctx: RunsCtx, scope: "mine" | "all", statuses?: readonly string[]): number {
-  return listRuns(ctx, { scope, statuses }).length;
+export async function countRuns(ctx: RunsCtx, scope: "mine" | "all", statuses?: readonly string[]): Promise<number> {
+  return (await listRuns(ctx, { scope, statuses })).length;
 }
 export interface Health {
   state: "healthy" | "degraded" | "down";

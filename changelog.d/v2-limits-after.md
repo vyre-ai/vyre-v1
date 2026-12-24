@@ -1,0 +1,4 @@
+- In Never ask, an agent that fills in a chat message of its person's own automation is no longer asked once more. In somebody else's automation it still waits.
+- An agent that would hide a person's request behind other work through a project link, or change an open question, hears no at once. Before, a person could get a question whose yes failed.
+- The question about taking a request off somebody's list says whose request it is.
+- A chat message that an agent filled in through an automation now says so under the text: which agent, and for whom. The activity log names the agent too.

@@ -11,9 +11,20 @@ import { ChatRightPane } from "../../../apps/app/src/places/chats/rightpane/Chat
 import { createSample as createPaneSample } from "../../../apps/app/src/places/chats/rightpane/sample.ts";
 import { HelperChat } from "../../../apps/app/src/places/chats/helper/HelperChat.tsx";
 import { createSample as createHelperSample } from "../../../apps/app/src/places/chats/helper/sample.ts";
+import { HooksPage } from "../../../apps/app/src/console/pages/Hooks.tsx";
+import { ConsoleDataProvider } from "../../../apps/app/src/console/shell/data.tsx";
+import { createSampleConsole } from "../../../apps/app/src/console/shell/sample.ts";
+import type { ConsoleData } from "../../../apps/app/src/console/shell/data.tsx";
 import type { Message } from "../../../apps/app/src/places/chats/conversation/model.ts";
 
 export const title = "Hooks";
+
+/** The three ways a rule reads: made on a line that named everyone, made before that, and one that was too wide and no longer counts. */
+const RULES = [
+  { id: "alw_1", what: "sending an email to sara@acme.example", by: "usr_a", createdAt: 1 },
+  { id: "alw_2", what: "sending an email to dana@fox.example", by: "usr_a", createdAt: 1, review: "check" },
+  { id: "alw_3", what: "running a command", by: "usr_a", createdAt: 1, review: "off" },
+];
 
 interface RootLike {
   setAttribute(name: string, value: string): void;
@@ -48,7 +59,7 @@ function Page({ view, skin }: { view: string; skin: string }): ReactNode {
       },
     };
     return createThemeController({
-      personId: "imran",
+      personId: "ilian",
       spaceId: "nw",
       spaceSkin: { nw: skin },
       prefersDark: skin === "graphite",
@@ -118,6 +129,7 @@ function Page({ view, skin }: { view: string; skin: string }): ReactNode {
       quiet("msg_hook3", "A hook stopped this: the address isn't in Contacts", "blocked", {
         reason: "the address isn't in Contacts",
         tool: "mail_send",
+        subject: "sending an email to orders@harborsupply.example",
         ...(view === "answered" ? { resolved: "denied" } : {}),
         agentId: "agt_intake",
         next: [
@@ -152,13 +164,67 @@ function Page({ view, skin }: { view: string; skin: string }): ReactNode {
     return { ...s.data, call, nav: { ...s.data.nav, openHooks: () => undefined } };
   }, []);
   const pane = useMemo(() => createPaneSample("northwind", { hooks: true, admin: false }), []);
+  const rules = useMemo(() => {
+    const s = createPaneSample("northwind", { hooks: true, admin: true });
+    const chat = (s.replica.rows("hooks") as unknown as Array<{ id: string }>).find((h) => h.id === "hok_chat")!;
+    s.replica.put("hooks", [{ ...chat, allowed: RULES }] as never);
+    return s;
+  }, []);
+  const consoleData = useMemo((): ConsoleData => {
+    const base = createSampleConsole().data;
+    const hook = {
+      id: "hok_space",
+      scope: "space",
+      event: "tool.before",
+      kind: "check",
+      matcher: "",
+      line: "Before anything leaves Vyre, check the address is in Contacts",
+      paused: false,
+      madeBy: "usr_a",
+      madeByKind: "admin",
+      helpers: false,
+      timeoutSec: 10,
+      createdAt: 1,
+      updatedAt: 1,
+      spec: { instruction: "Is the address in Contacts?" },
+      mine: false,
+      canChange: true,
+      allowed: RULES,
+    };
+    const answer = (cap: string): unknown =>
+      cap === "hooks.list"
+        ? { hooks: [hook], agentHooks: true }
+        : cap === "hooks.policy.get"
+          ? { agentHooks: true }
+          : cap === "hooks.runs.list"
+            ? { runs: [] }
+            : { agents: [] };
+    const seen = new Map<string, unknown>();
+    const capQuery = (cap: string): unknown => {
+      if (!seen.has(cap)) seen.set(cap, { status: "ready", data: answer(cap) });
+      return { subscribe: () => () => undefined, getSnapshot: () => seen.get(cap) };
+    };
+    return {
+      ...base,
+      call: (async (cap: string) => answer(cap)) as never,
+      screens: { ...base.screens, capQuery } as never,
+    };
+  }, []);
   const helper = useMemo(() => createHelperSample("done", { hooks: true }), []);
-  if (view === "tab")
+  if (view === "console")
+    return (
+      <View testID="hooks-mount" style={{ flex: 1, padding: 24, backgroundColor: "var(--win)" as string }}>
+        <ConsoleDataProvider value={consoleData}>
+          <HooksPage />
+        </ConsoleDataProvider>
+      </View>
+    );
+  if (view === "tab" || view === "rules")
     return (
       <View testID="hooks-mount" style={{ flex: 1, flexDirection: "row" }}>
         <View style={{ flex: 1 }} />
         <ChatRightPane
-          data={pane.data}
+          data={(view === "rules" ? rules : pane).data}
           open
           onToggle={() => undefined}
           tab="hooks"

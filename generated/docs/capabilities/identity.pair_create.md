@@ -11,7 +11,7 @@ A signed-in device makes a short pair code for another device, the extension or 
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | sensitive |

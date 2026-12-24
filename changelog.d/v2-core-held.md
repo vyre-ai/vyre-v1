@@ -1,0 +1,1 @@
+- What a person is asked to say yes to can no longer be changed by an app or an agent while it waits. Only the person can change it, by hand.

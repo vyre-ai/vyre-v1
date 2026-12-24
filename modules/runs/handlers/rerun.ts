@@ -4,7 +4,8 @@
 //   compare        the first and every re-run side by side: brief, result, cost, time
 import { raise } from "../projections.ts";
 import type { RunsCtx } from "../projections.ts";
-import { canSee, mayManage } from "../projections.ts";
+import { askChats, threadShut } from "../chat-door.ts";
+import { mayManage, seesWork } from "../projections.ts";
 import { findNode, getNode, isTerminal, nodesOfThread, rearmDependents, startNode } from "../node.ts";
 import type { Node } from "../node.ts";
 
@@ -38,7 +39,7 @@ const cut = (s: string, n = MAX_TEXT): string => (s.length > n ? `${s.slice(0, n
 function fullNode(ctx: RunsCtx, id: string, manage: boolean): Node {
   const n = getNode(ctx, id);
   const root = n.id === n.rootRun ? n : (findNode(ctx.db, n.rootRun) ?? n);
-  if (!canSee(ctx, { id: root.id, owner: root.owner, startedBy: root.startedBy }))
+  if (!seesWork(ctx, root, n))
     raise(ctx, "permission.not_found", "That run is not available.");
   if (manage && !mayManage(ctx, { id: n.id, owner: n.owner }))
     raise(ctx, "permission.role_lacks_permission", "Only the owner or someone who manages runs can do that.", {
@@ -80,13 +81,15 @@ async function briefOf(ctx: RunsCtx, n: Node): Promise<Brief | undefined> {
 const textOf = (b: Brief): string => [b.goal, b.instructions].filter((x) => x && x.trim() !== "").join("\n\n");
 
 /**
- * The limits the work's tools had. The engine records them when a helper begins; when it could not read them it records `toolsUnknown` instead of nothing (nothing means "no limits"), and what is made of the work
- * must not start without limits it never checked: they are read again now, as the person who asks, and when they still cannot be read the save or the re-run is refused.
+ * The limits the work's tools had. The engine records them when an agent's work begins; when it could not read them it records `toolsUnknown`, and what is made of the work must not start without limits it never
+ * checked: they are read again now, as the person who asks, and when they still cannot be read the save or the re-run is refused. A reply with nothing written down is read now too: replies made before this was
+ * recorded have nothing, whatever their agent's limits were.
  */
 async function knownLimits(ctx: RunsCtx, n: Node): Promise<Record<string, unknown> | undefined> {
   const policy = n.policy as Record<string, unknown> | undefined;
-  if (policy?.["toolsUnknown"] !== true) return policy;
-  const { toolsUnknown: _u, ...rest } = policy;
+  const neverWritten = policy === undefined && n.kind !== "helper" && n.whoKind === "agent";
+  if (policy?.["toolsUnknown"] !== true && !neverWritten) return policy;
+  const { toolsUnknown: _u, ...rest } = policy ?? {};
   const refuse = (): never =>
     raise(
       ctx,
@@ -149,14 +152,15 @@ export async function saveAsAgent(ctx: RunsCtx, input: In): Promise<unknown> {
     ...(n.model ? { model: n.model } : {}),
     instructions: wantText,
     idempotencyKey: `save:${n.id}:${seq}`,
-    ...(carried ? { tools: carried } : {}),
+    ...(carried ? { tools: carried, copiedTools: true } : {}),
     ...(input.sharing ? { sharing: input.sharing } : {}),
-  })) as { agent?: unknown } | undefined;
+  })) as { agent?: unknown; leftOut?: string[] } | undefined;
   if (!made?.agent) raise(ctx, "internal.unexpected", "The agent was not made.");
   return {
     agent: made.agent,
     runId: n.id,
     toolsCarried: tools === undefined ? "default" : mayCarry ? "kept" : "narrowed",
+    ...(made.leftOut ? { leftOut: made.leftOut } : {}),
   };
 }
 
@@ -209,6 +213,10 @@ export async function rerun(ctx: RunsCtx, input: In): Promise<unknown> {
     o.reruns = [...list, entry].slice(-20);
     return entry;
   });
+  if (mine.threadId !== undefined && (await shutTry(ctx, mine.threadId)))
+    raise(ctx, "validation.precondition_failed", "That was started again already. Change the brief to start another.", {
+      reason: "already_started",
+    });
   if (mine.threadId !== undefined) return { threadId: mine.threadId, rerunOf: n.id };
   const parent = n.parentRun === undefined ? undefined : findNode(ctx.db, n.parentRun);
   const parentThread = parent?.threadId;
@@ -316,6 +324,12 @@ async function sideOf(ctx: RunsCtx, n: Node): Promise<Side> {
   };
 }
 
+/** Is this try, or the chat it is to run in, closed to the caller? */
+async function shutTry(ctx: RunsCtx, threadId: string, m = nodesOfThread(ctx.db, threadId, false, 1)[0]): Promise<boolean> {
+  const root = m && (findNode(ctx.db, m.rootRun) ?? m);
+  await askChats(ctx, m && root ? [m.id, root.id] : [], root?.threadId === undefined ? [threadId] : [threadId, root.threadId]);
+  return threadShut(ctx, threadId) || (m !== undefined && root !== undefined && !seesWork(ctx, root, m));
+}
 /** The first and everything started again from it, side by side. A re-run that has not begun its first turn yet shows as starting. */
 export async function compare(ctx: RunsCtx, input: In): Promise<unknown> {
   const n = fullNode(ctx, input.runId, true);
@@ -325,6 +339,8 @@ export async function compare(ctx: RunsCtx, input: In): Promise<unknown> {
   const sides: Side[] = [await sideOf(ctx, n)];
   for (const r of reruns) {
     const m = nodesOfThread(ctx.db, r.threadId, false, 1)[0];
+    // a try in a chat that keeps them out is left out: its address is not theirs either
+    if (await shutTry(ctx, r.threadId, m)) continue;
     sides.push(m ? await sideOf(ctx, m) : { threadId: r.threadId, status: "queued", usdMicros: 0, tokens: 0 });
   }
   return { sides };

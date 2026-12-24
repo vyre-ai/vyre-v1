@@ -4,7 +4,7 @@ Lane L5. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (60)
+## Capabilities (61)
 
 - [mail.address.add](../capabilities/mail.address.add.md): Make an address on a Space domain. With an inbox it is an alias that delivers there; without one a shared inbox is made for it. Who may send as it is a share on the inbox (access.share)
 - [mail.address.list](../capabilities/mail.address.list.md): Every address on the Space's domains: inbox addresses and aliases, with the inbox each lands in
@@ -22,7 +22,7 @@ Requires: nothing.
 - [mail.domain.list](../capabilities/mail.domain.list.md): List sending domains with SPF, DKIM and DMARC state
 - [mail.domain.remove](../capabilities/mail.domain.remove.md): Remove a sending domain
 - [mail.domain.set_default](../capabilities/mail.domain.set_default.md): Make a verified domain the default sender for Space sending
-- [mail.draft](../capabilities/mail.draft.md): Create or update a draft (an agent's waits for a person)
+- [mail.draft](../capabilities/mail.draft.md): Write or change a draft (agent's wait)
 - [mail.drafts.discard](../capabilities/mail.drafts.discard.md): Discard a draft
 - [mail.drafts.list](../capabilities/mail.drafts.list.md): List drafts for a mailbox or contact
 - [mail.health](../capabilities/mail.health.md): Mail sync health: age of the last successful sync per mailbox (worst state wins)
@@ -46,8 +46,9 @@ Requires: nothing.
 - [mail.route.list](../capabilities/mail.route.list.md): List inbound routes (address on a Space domain to a mailbox)
 - [mail.route.remove](../capabilities/mail.route.remove.md): Remove an inbound route
 - [mail.route.set](../capabilities/mail.route.set.md): Route an address on a Space domain (MX on the Space domain) to a mailbox through /hooks/mail
-- [mail.send](../capabilities/mail.send.md): Send an email (suppression, limits and the Gate apply)
+- [mail.send](../capabilities/mail.send.md): Send an email (limits, Gate apply)
 - [mail.send_as](../capabilities/mail.send_as.md): Send through a member's own Gmail, Graph or IMAP mailbox (replies go out from the inbox the thread came in on)
+- [mail.send_cancel](../capabilities/mail.send_cancel.md): Undo a send that is still waiting
 - [mail.send_preview](../capabilities/mail.send_preview.md): Dry run of a send: who would be reached and who is suppressed, without sending
 - [mail.setup.status](../capabilities/mail.setup.status.md): The Space's email setup in one read: how it sends, what is missing and the next step
 - [mail.setup.test_send](../capabilities/mail.setup.test_send.md): Send one short test email to an address you type, from an address on the default verified domain. It goes through mail.send, so limits, suppression and the Gate apply
@@ -67,7 +68,7 @@ Requires: nothing.
 - [mail.thread.get](../capabilities/mail.thread.get.md): Read one email thread whole, oldest first, with your role in it
 - [mail.unsubscribe](../capabilities/mail.unsubscribe.md): Inbound: a person pressed the unsubscribe link in an email; writes the Suppression list
 
-## Events (25)
+## Events (26)
 
 - [inbound_route.removed](../events/inbound_route.removed.md): An inbound route was removed
 - [inbound_route.saved](../events/inbound_route.saved.md): An inbound route was set
@@ -89,6 +90,7 @@ Requires: nothing.
 - [message.delivered](../events/message.delivered.md): The provider reports delivery
 - [message.failed](../events/message.failed.md): A send failed before reaching the provider
 - [message.opened](../events/message.opened.md): A recipient opened an email
+- [message.send_cancelled](../events/message.send_cancelled.md): A person undid a send that was still waiting
 - [message.sent](../events/message.sent.md): A message left the Space (email or text)
 - [message.suppressed](../events/message.suppressed.md): A send was refused for a suppressed address or missing consent
 - [sending_domain.added](../events/sending_domain.added.md): A sending domain was added

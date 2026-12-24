@@ -72,6 +72,31 @@ type Out = {
       };
       projectId?: string;
       updatedAt: number;
+      team?: Array<{
+          kind: "person" | "agent" | "group" | "role";
+          id: string;
+        }>;
+      trend?: Array<{
+          at: number;
+          value: number;
+          entered?: {
+            kind: "person" | "agent" | "group" | "role";
+            id: string;
+          };
+        }>;
+      pace?: "on_pace" | "behind";
+      state?: string;
+      now?: string;
+      question?: {
+        taskId: string;
+        text: string;
+        assigned?: {
+          kind: "person" | "agent" | "group" | "role";
+          id: string;
+        };
+        since: number;
+      };
+      spentMicros?: number;
     }>;
 };
 ```
@@ -113,7 +138,9 @@ type Out = {
         "id": "gol_a1b2c3",
         "leadAgentId": "agt_a1b2c3",
         "nextCheckinAt": 1760000000000,
+        "now": "example",
         "owner": "usr_a1b2c3",
+        "pace": "on_pace",
         "progress": {
           "error": "example",
           "items": 1,
@@ -127,10 +154,37 @@ type Out = {
           "value": 1
         },
         "projectId": "prj_a1b2c3",
+        "question": {
+          "assigned": {
+            "id": "agt_a1b2c3",
+            "kind": "person"
+          },
+          "since": 1760000000000,
+          "taskId": "tsk_a1b2c3",
+          "text": "example"
+        },
+        "spentMicros": 1,
+        "state": "On pace",
         "status": "draft",
         "statusReason": "example",
+        "team": [
+          {
+            "id": "agt_a1b2c3",
+            "kind": "person"
+          }
+        ],
         "threadId": "thr_a1b2c3",
         "title": "example",
+        "trend": [
+          {
+            "at": 1760000000000,
+            "entered": {
+              "id": "agt_a1b2c3",
+              "kind": "person"
+            },
+            "value": 1
+          }
+        ],
         "updatedAt": 1760000000000
       }
     ]

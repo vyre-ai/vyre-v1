@@ -1,5 +1,6 @@
 // Console > Agents > Skills and plugins > Installed for the Space (owner, 4 Nov 2026; prototype pgSkills): one row for everything installed from a link, with its kind, who installed it, the source and commit,
 // who it is for, Update when a newer commit exists and Remove. Every control calls install.*: list, check_update, from_link (the preview), apply (only after the preview) and remove.
+import { unnamed } from "../../places/chats/names.ts";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
@@ -123,7 +124,7 @@ export const reaches = (p: Plan): string[] => [...p.needs.domains, ...p.needs.va
 
 export function InstalledForSpace({
   call,
-  nameOf = (id) => id,
+  nameOf = unnamed,
   onAddSkill,
 }: {
   call: Call;

@@ -5,6 +5,9 @@ import type { CapMap, HandlerCtx } from '../../types.ts';
 export type Handler<C extends keyof CapMap, X extends HandlerCtx = HandlerCtx> = (ctx: X, input: CapMap[C]['in']) => Promise<CapMap[C]['out']>;
 
 export type Handlers<X extends HandlerCtx = HandlerCtx> = {
+  "license.activate": Handler<"license.activate", X>;
+  "license.install": Handler<"license.install", X>;
+  "license.status": Handler<"license.status", X>;
   "settings.contact.status": Handler<"settings.contact.status", X>;
   "settings.contact.verify_confirm": Handler<"settings.contact.verify_confirm", X>;
   "settings.contact.verify_start": Handler<"settings.contact.verify_start", X>;

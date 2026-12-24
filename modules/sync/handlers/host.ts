@@ -1,5 +1,6 @@
 // What the host gives the sync module at boot (ruling 31/32 seam `configureSync`) and the handlers that need it: the push ports over the sync store, hello, status, health, endpoints, entities,
 // devices.lag and the document capabilities. The store is the Space's one record store (the sync.changes projection is declared on it before it opens), so rows the records module writes are in the feed.
+import type { LiveHub } from "../../../sync/src/live/hub.ts";
 import type { AccessSnapshot } from "../../../kernel/src/authorize/snapshot.ts";
 import type { InlineProjection, ProjectionHost, Tx } from "../../../kernel/src/store/projection.ts";
 import type { Store } from "../../../kernel/src/store/types.ts";

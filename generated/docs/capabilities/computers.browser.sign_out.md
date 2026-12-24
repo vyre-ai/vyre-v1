@@ -1,6 +1,6 @@
 # computers.browser.sign_out
 
-Sign an agent's browser out of a site: its cookies and storage for that site are cleared. The owner and admins only
+Sign an agent's browser out of a site: its cookies and storage for that site are cleared. Its owner only
 
 | | |
 |---|---|

@@ -1,0 +1,240 @@
+// The data surface on real capabilities, as the shared live provider reads them: each name of queries.ts mapped to one capability (schema.*, records.*, mounts.*).
+// A name with no map (data.today, data.held, data.edits and the actions below) is answered empty by the provider and listed in GAPS.md; the surface never shows the sample for it.
+import { whoName } from "../../../../lib/who.ts";
+import type { LiveMaps } from "../provider/types.ts";
+import { signMaps } from "../sign/calls.ts";
+import type { Cell, ColDef, ListItem, MountRow, Row, Source, SourceIn, TableDef } from "./queries.ts";
+
+interface FieldDef {
+  key: string;
+  type: string;
+  title: string;
+}
+interface TypeDetail {
+  key: string;
+  title: string;
+  plural: string;
+  titleField: string;
+  syncedFrom?: string;
+  fields: FieldDef[];
+}
+interface TypeSummary {
+  key: string;
+  plural: string;
+  syncedFrom?: string;
+  rowCount: number;
+}
+interface RecordRow {
+  id: string;
+  fields: Record<string, Cell>;
+}
+interface MountIn {
+  name: string;
+  provider: string;
+  ref?: string;
+  state: string;
+  readOnly: boolean;
+}
+interface ValueSource {
+  kind: "agent" | "person" | "form" | "automation" | "sync" | "import";
+  actor: string;
+  at: number;
+}
+
+const NUM = /^(num|int|float|decimal|money|currency|rating|count)/i;
+const DATE = /^(date|datetime|time|timestamp)/i;
+const CHOICE = /^(select|enum|choice|status|stage|person|user|owner)/i;
+
+const colOf = (f: FieldDef, first: boolean): ColDef => {
+  const c: ColDef = { k: f.key, t: f.title, w: first ? "minmax(150px,1.7fr)" : "96px", source: "typed" };
+  if (NUM.test(f.type)) {
+    c.num = 1;
+    c.ty = "num";
+    if (/money|currency/i.test(f.type)) c.money = 1;
+  } else if (DATE.test(f.type)) {
+    c.date = "abs";
+    c.ty = "ahead";
+    c.r = 1;
+  } else if (CHOICE.test(f.type)) c.ty = "enum";
+  return c;
+};
+
+const stateWords: Record<string, string> = { idle: "Current", syncing: "Reading it now", paused: "Paused", failing: "Not answering", device_offline: "The computer is off" };
+
+function defOf(raw: unknown, input: unknown): TableDef | null {
+  const d = (raw as { types: TypeDetail[] }).types[0];
+  if (!d) return null;
+  const id = (input as { id: string }).id;
+  // the first eight, and every column a person added here
+  const cols = d.fields.filter((f, i) => i < 8 || f.key.startsWith("added_")).map((f, i) => colOf(f, f.key === d.titleField || i === 0));
+  const lead = cols.find((c) => c.k === d.titleField) ?? cols[0];
+  if (!lead) return null;
+  return {
+    id,
+    name: d.plural,
+    where: d.syncedFrom ?? "this Space",
+    src: d.title,
+    note: d.syncedFrom ?? "Vyre",
+    rows: 0, // the row count comes with data.table.rows
+    users: [],
+    fresh: "Current",
+    saved: "Saved",
+    own: d.syncedFrom ? 0 : 1,
+    cols: [lead, ...cols.filter((c) => c !== lead)],
+    sort: [lead.k, 1],
+    tot: ["count", lead.k],
+    noun: d.plural.toLowerCase(),
+    one: d.title.toLowerCase(),
+    hint: "Say what to show, like “Stage is Replied”.",
+    demo: { f: [], g: "" },
+    newPh: `New ${d.title.toLowerCase()}`,
+  };
+}
+
+const HOW: Record<ValueSource["kind"], { kind: Source["kind"]; words: string; outside?: boolean }> = {
+  person: { kind: "typed", words: "Typed" },
+  agent: { kind: "moved", words: "Written by an agent" },
+  automation: { kind: "moved", words: "Moved by a loop" },
+  sync: { kind: "read", words: "Read from the source" },
+  import: { kind: "read", words: "Brought in by an import" },
+  form: { kind: "outside", words: "Sent in through a form", outside: true },
+};
+
+function sourceOf(raw: unknown, input: unknown): Source {
+  const s = input as SourceIn;
+  const v = (raw as { source: ValueSource }).source;
+  const how = HOW[v.kind];
+  return {
+    kind: how.kind,
+    lines: [`${how.words}, by ${whoName(v.actor)}.`],
+    ...(how.outside ? { outside: true } : {}),
+    history: { kind: "ledger", id: `hist-${s.table}-${String(s.row["id"] ?? "")}-${s.key}` },
+  };
+}
+
+const part = (cap: string, key: string, input: (i: Record<string, unknown>) => Record<string, unknown>) => ({
+  cap,
+  input: (i: unknown) => input(i as Record<string, unknown>),
+  out: (raw: unknown) => (raw as Record<string, unknown>)[key],
+});
+const onRecord = (i: Record<string, unknown>): Record<string, unknown> => ({ type: i["type"], recordId: i["recordId"] });
+
+/** The one key, when the page asks for what comes after it. */
+const pick = (i: unknown, key: string): Record<string, unknown> => {
+  const v = (i as Record<string, unknown>)[key];
+  return v === undefined ? {} : { [key]: v };
+};
+
+/** What a row page reads, one part to a capability, each asked as the person looking. */
+const rowMaps: LiveMaps["get"] = {
+  "data.row.record": part("records.get", "record", onRecord),
+  "data.row.type": {
+    cap: "schema.describe",
+    input: (i) => ({ type: (i as { id: string }).id }),
+    out: (raw) => (raw as { types: unknown[] }).types[0] ?? null,
+  },
+  "data.row.people": part("members.list", "people", () => ({})),
+  "data.row.agents": {
+    cap: "agents.list",
+    input: () => ({}),
+    out: (raw) => (raw as { agents: { agentId: string; name: string }[] }).agents.map((a) => ({ id: a.agentId, name: a.name })),
+  },
+  "data.row.activity": { cap: "records.activity", input: (i) => ({ ...onRecord(i as Record<string, unknown>), limit: 200, ...pick(i, "before") }), out: (raw) => raw },
+  "data.row.source": part("records.value_source", "source", (i) => ({ ...onRecord(i), field: i["field"] })),
+  "data.row.threads": { cap: "threads.list", input: (i) => ({ recordId: (i as Record<string, unknown>)["recordId"], limit: 100, ...pick(i, "cursor") }), out: (raw) => raw },
+  "data.row.tasks": { cap: "tasks.list", input: (i) => ({ scope: "record", recordId: (i as Record<string, unknown>)["recordId"], states: ["todo", "doing", "in_review", "awaiting_approval"], limit: 100, ...pick(i, "cursor") }), out: (raw) => raw },
+  "data.row.comments": part("records.comments.list", "comments", (i) => ({ ...onRecord(i), includeResolved: true })),
+  "data.row.mail": { cap: "inbox.thread", input: (i) => ({ contactId: (i as Record<string, unknown>)["recordId"], limit: 100, ...pick(i, "cursor") }), out: (raw) => raw },
+  "data.row.sent": { cap: "mail.delivery.trail", input: (i) => i as Record<string, unknown>, out: (raw) => raw },
+  // looks for the folder and never makes one: opening a page changes nothing
+  "data.row.folder": { cap: "projects.files_folder", input: (i) => ({ ...onRecord(i as Record<string, unknown>), create: false }), out: (raw) => ({ id: (raw as { folderId: string | null }).folderId }) },
+  "data.row.files": {
+    cap: "files.list",
+    input: (i) => ({ folder: (i as { folder: string }).folder, sort: "updated", dir: "desc", limit: 200 }),
+    out: (raw) => {
+      const page = raw as { files: { fileId: string; name: string }[]; next?: string | null };
+      return { files: page.files.map((f) => ({ id: f.fileId, name: f.name })), more: Boolean(page.next) };
+    },
+  },
+  "data.row.db": { cap: "mounts.database_rows", input: (i) => i as Record<string, unknown>, out: (raw) => raw },
+};
+
+export const maps: LiveMaps = {
+  get: {
+    ...rowMaps,
+    ...signMaps.get,
+    "data.list": {
+      cap: "schema.types.list",
+      input: () => ({ section: "space" }),
+      out: (raw): ListItem[] =>
+        (raw as { types: TypeSummary[] }).types.map((t) => ({
+          id: t.key,
+          name: t.plural,
+          where: t.syncedFrom ?? "This Space",
+          rows: t.rowCount.toLocaleString("en-US"),
+          users: [],
+          st: "Current",
+        })),
+    },
+    "data.table.def": { cap: "schema.describe", input: (i) => ({ type: (i as { id: string }).id }), out: defOf },
+    "data.table.rows": {
+      cap: "records.query",
+      input: (i) => ({ type: (i as { id: string }).id, limit: 500 }),
+      out: (raw) => {
+        const page = raw as { rows: RecordRow[]; total?: number };
+        const rows: Row[] = page.rows.map((r) => ({ ...r.fields, id: r.id }));
+        return { rows, total: page.total ?? rows.length };
+      },
+    },
+    "data.mounts": {
+      cap: "mounts.list",
+      input: () => ({}),
+      out: (raw): MountRow[] =>
+        (raw as { mounts: MountIn[] }).mounts.map((m) => ({
+          name: m.name,
+          what: [m.provider, m.ref].filter(Boolean).join(", "),
+          st: (stateWords[m.state] ?? m.state) + (m.readOnly ? ", read only" : ""),
+        })),
+    },
+    // A first answer from the record's own value source: who or what wrote it. Where an app read it from, a formula and outside text beyond a form are gaps.
+    "data.source": {
+      cap: "records.value_source",
+      input: (i) => {
+        const s = i as SourceIn;
+        return { type: s.table, recordId: String(s.row["id"] ?? ""), field: s.key };
+      },
+      out: sourceOf,
+    },
+  },
+  act: {
+    ...signMaps.act,
+    "data.row.write": { cap: "records.comments.add", input: (i) => i as Record<string, unknown>, out: () => ({ ok: true }) },
+    "data.edit-cells": {
+      cap: "records.update_many",
+      input: (i) => {
+        const a = i as { id: string; cells: Array<{ rowId?: string; key: string; value: Cell }> };
+        const byRow = new Map<string, Record<string, Cell>>();
+        for (const c of a.cells) if (c.rowId) byRow.set(c.rowId, { ...(byRow.get(c.rowId) ?? {}), [c.key]: c.value });
+        return { type: a.id, items: [...byRow].map(([recordId, patch]) => ({ recordId, patch })) };
+      },
+      out: () => ({ ok: true }),
+    },
+    "data.add-row": {
+      cap: "records.create",
+      input: (i) => {
+        const a = i as { id: string; name: string; key?: string };
+        return { type: a.id, fields: { [a.key ?? "name"]: a.name } };
+      },
+      out: (raw) => ({ ok: true, id: (raw as { record: { id: string } }).record.id }),
+    },
+    "data.add-column": {
+      cap: "schema.apply",
+      input: (i) => {
+        const a = i as { id: string; key: string; name?: string };
+        // a column worked out from a sentence has no name, and the server refuses it: there is no capability for it yet (GAPS.md, 6)
+        return { ops: [{ op: "field.add", type: a.id, field: a.key, def: { type: "text", title: a.name } }] };
+      },
+      out: () => ({ ok: true }),
+    },
+  },
+};

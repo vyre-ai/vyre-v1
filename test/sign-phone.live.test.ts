@@ -17,20 +17,20 @@ test("sign on a phone: send from the phone, the link alone is enough to sign by 
     await page.getByText("Send for signature…").first().click();
     await page.getByTestId("sign-sheet").waitFor({ timeout: 10_000 });
     await shot(page, s.shotsDir, "send-sheet-empty-light-phone");
-    await page.getByTestId("sign-name-0").fill("Imran Ibarra");
-    await page.getByTestId("sign-email-0").fill("imran@northwind.example");
+    await page.getByTestId("sign-name-0").fill("Ilian Ibarra");
+    await page.getByTestId("sign-email-0").fill("ilian@northwind.example");
     await page.getByTestId("sign-add").click();
     await page.getByTestId("sign-name-1").fill("Andrea Lindahl");
     await page.getByTestId("sign-message").fill("Please sign before Friday.");
     await shot(page, s.shotsDir, "send-sheet-filled-light-phone");
     await page.getByTestId("sign-send").click();
     await page.getByTestId("sign-sheet-sent").waitFor({ timeout: 30_000 });
-    const path = await linkOf(page, "Imran");
+    const path = await linkOf(page, "Ilian");
     const andreaPath = await linkOf(page, "Andrea");
     assert.match(path, /^\/p\/sign\/[A-Za-z0-9_-]{43}\/$/);
     await shot(page, s.shotsDir, "send-sheet-sent-light-phone");
     await page.getByTestId("sign-done").click();
-    await page.getByText("Waiting for Imran and Andrea").first().waitFor({ timeout: 20_000 });
+    await page.getByText("Waiting for Ilian and Andrea").first().waitFor({ timeout: 20_000 });
     await shot(page, s.shotsDir, "file-waiting-light-phone");
 
     const me = await s.signer(PHONE, "light");
@@ -54,7 +54,7 @@ test("sign on a phone: send from the phone, the link alone is enough to sign by 
     await me.page.keyboard.press("Tab");
     assert.equal(await me.page.evaluate("document.activeElement && document.activeElement.id"), "signbtn");
     await me.page.keyboard.press("Enter");
-    await me.page.getByText("Thank you, Imran").waitFor({ timeout: 30_000 });
+    await me.page.getByText("Thank you, Ilian").waitFor({ timeout: 30_000 });
     // not the last signer: a calm done state that says the copy waits for the others, and a way to look again
     await me.page.getByText(/as soon as everyone has signed/).waitFor({ timeout: 15_000 });
     await me.page.getByText("Check for the signed copy").click();

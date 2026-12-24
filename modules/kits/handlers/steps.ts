@@ -9,6 +9,8 @@ import type { ErrorCode } from "../../../packages/contracts/src/types.ts";
 import { fail as hostFail } from "../../../host/src/routes/errors.ts";
 
 export const FILE_STEP_CAP = "file.put";
+/** The capabilities one file step calls, as the install sheet lists them. */
+export const FILE_STEP_CALLS = ["files.resolve", "files.folder.create", "files.create"] as const;
 export const MAX_FILE_BYTES = 200_000;
 const MAX_SEGMENTS = 8;
 const MAX_NAME = 120;
@@ -18,9 +20,14 @@ export interface FileStepInput {
   content: string;
 }
 
+/** What the step needs: an install gives its own ctx, the publish runner a fixture Space. */
+export type StepCtx = Pick<Ctx, "call" | "trace">;
+// the path is the Kit author's choice, so each call is made with the installer's own standing, never as this module's code
+const asInstaller = { asCaller: true } as const;
+
 export const isFileStep = (step: { cap: string }): boolean => step.cap === FILE_STEP_CAP;
 
-function fail(ctx: Ctx, code: ErrorCode, message: string, details?: Record<string, unknown>): never {
+function fail(ctx: StepCtx, code: ErrorCode, message: string, details?: Record<string, unknown>): never {
   throw hostFail(code, ctx.trace.traceId, { message, ...(details ? { details } : {}) });
 }
 
@@ -51,9 +58,9 @@ export function checkFileStep(
 
 const codeOf = (e: unknown): string => String((e as { error?: { code?: unknown } } | null)?.error?.code ?? "");
 
-async function resolveId(ctx: Ctx, path: string, kind: "file" | "folder"): Promise<string | null> {
+async function resolveId(ctx: StepCtx, path: string, kind: "file" | "folder"): Promise<string | null> {
   try {
-    const r = (await ctx.call("files.resolve", { path })) as { kind?: string; fileId?: string; folderId?: string };
+    const r = (await ctx.call("files.resolve", { path }, asInstaller)) as { kind?: string; fileId?: string; folderId?: string };
     if (r.kind !== kind)
       fail(ctx, "validation.precondition_failed", `${path} is a ${r.kind ?? "different kind of item"}, not a ${kind}.`);
     const id = kind === "file" ? r.fileId : r.folderId;
@@ -65,7 +72,7 @@ async function resolveId(ctx: Ctx, path: string, kind: "file" | "folder"): Promi
 }
 
 /** Puts the file. Returns its id and whether this call made it. */
-export async function runFileStep(ctx: Ctx, input: unknown): Promise<{ fileId: string; created: boolean }> {
+export async function runFileStep(ctx: StepCtx, input: unknown): Promise<{ fileId: string; created: boolean }> {
   const checked = checkFileStep(input);
   if (checked.segments === null) fail(ctx, "validation.bad_input", checked.problem);
   const { segments } = checked;
@@ -92,7 +99,7 @@ export async function runFileStep(ctx: Ctx, input: unknown): Promise<{ fileId: s
           parentId: parent,
           name: segments[i],
           idempotencyKey: `kit-folder:${at}`,
-        })) as { folder?: { folderId?: string } };
+        }, asInstaller)) as { folder?: { folderId?: string } };
         id = made.folder?.folderId ?? null;
       } catch (e) {
         if (codeOf(e) !== "validation.duplicate") throw e;
@@ -110,7 +117,7 @@ export async function runFileStep(ctx: Ctx, input: unknown): Promise<{ fileId: s
       name,
       content: { text: content },
       idempotencyKey: `kit-file:${path}`,
-    })) as { file?: { fileId?: string } };
+    }, asInstaller)) as { file?: { fileId?: string } };
     if (typeof made.file?.fileId === "string") return { fileId: made.file.fileId, created: true };
   } catch (e) {
     if (codeOf(e) !== "validation.duplicate") throw e;

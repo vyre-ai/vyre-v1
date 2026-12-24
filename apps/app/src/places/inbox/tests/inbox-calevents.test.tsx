@@ -139,7 +139,7 @@ test("a click on an event opens it in the pane: when, how it repeats, calendar, 
   assert.equal(textOf(find(root, "event-title")), "Lease call with Elena");
   assert.match(textOf(find(root, "event-when")), /^Fri, Oct 24 · 11:00 to 11:45 AM/);
   assert.equal(textOf(find(root, "event-calendar")), "Work Google");
-  assert.match(textOf(find(root, "event-organiser")), /Organised by\s+Maya Chen/);
+  assert.match(textOf(find(root, "event-organiser")), /Organized by\s+Maya Chen/);
   assert.match(textOf(find(root, "event-guests")), /Elena Rivera.*Not answered/s);
   assert.match(textOf(find(root, "event-guests")), /1 going, 1 not answered/);
   await press(find(root, "event-join"));

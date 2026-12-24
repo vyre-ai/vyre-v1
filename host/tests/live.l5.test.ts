@@ -66,20 +66,7 @@ const CALLS: [string, [string, unknown], [string, unknown] | null][] = [
   ],
   ["github", ["/v1/github/health", {}], ["/v1/github/app/create_manifest", { org: "acme" }]],
   ["google", ["/v1/google/health", {}], ["/v1/google/dwd/disable", {}]],
-  [
-    "inbox",
-    ["/v1/inbox/counts", {}],
-    [
-      "/v1/inbox/link_message",
-      {
-        channel: "email",
-        ref: { kind: "mail_message", id: "msg_1" },
-        address: "a@example.com",
-        direction: "in",
-        at: AT,
-      },
-    ],
-  ],
+  ["inbox", ["/v1/inbox/counts", {}], null],
   [
     "mail",
     ["/v1/mail/mailbox/list", {}],
@@ -198,6 +185,16 @@ test("l5 live: a booted daemon has no L5 module not set up, and a read and a wri
       }
     }
     assert.deepEqual(failures, [], "every read and write answers through the live handler");
+    // a message is put in by what receives it: the owner who types one in is told so
+    const typed = await post(OWNER, "/v1/inbox/link_message", {
+      channel: "email",
+      ref: { kind: "mail_message", id: "msg_1" },
+      address: "a@example.com",
+      direction: "in",
+      at: AT,
+    });
+    assert.equal(typed.status, 403);
+    assert.match(await typed.text(), /A message arrives by itself/);
 
     // an account the Space has not set up refuses cleanly: a 4xx with a provider or precondition code, never a crash
     for (const [p, body] of [

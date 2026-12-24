@@ -9,6 +9,8 @@ import { applyScoped, handlers as loaderHandlers, openSchema } from "../impl.ts"
 import { convertValue, parseCsv } from "../handlers/apply.ts";
 import { COMPANY, PERSON } from "../fixtures/seed.ts";
 import type { SchemaOp } from "../handlers/index.ts";
+import { purgeAllExpired } from "../handlers/purge.ts";
+import type { HoldItem } from "../../../packages/contracts/src/legal-hold.ts";
 
 const NOW = 1_800_000_000_000;
 const DAY = 86_400_000;
@@ -25,15 +27,19 @@ function kit(actor = "usr_dana") {
     readFile: async (id) => (id === "fil_csv" ? "a,b\n1,2\n" : ""),
   });
   const seen: { name: string; subject: string; payload: Record<string, unknown> }[] = [];
+  const held = new Set<string>(); // what governance keeps on legal hold
   const mk = (who: string) => ({
     trace: { traceId: "0123456789abcdef0123456789abcdef" },
     emit: (name: string, subject: string, payload: Record<string, unknown>) => {
       seen.push({ name, subject, payload });
     },
     actor: who,
-    call: async () => ({ outside: true }),
-  }); // the type's Share sheet has turned links outside the Space on
-  return { s, h: s.handlers, ctx: mk(actor), as: mk, seen, clock };
+    call: async (cap: string, input: unknown) =>
+      cap === "host.hook.call.governance.on_hold"
+        ? { held: (input as { input: { items: HoldItem[] } }).input.items.filter((i) => [i.id, ...(i.under ?? [])].some((x) => held.has(x))).map((i) => i.id), overridden: false }
+        : { outside: true }, // the type's Share sheet has turned links outside the Space on
+  });
+  return { s, h: s.handlers, ctx: mk(actor), as: mk, seen, clock, held };
 }
 type Kit = ReturnType<typeof kit>;
 
@@ -353,6 +359,47 @@ test("a record on hold stops a drop and nothing changes", async () => {
   );
   assert.equal((await k.s.store.get("acme_person", p))?.data.age, "5");
   assert.ok((await k.h["schema.types.get"](k.ctx, { type: "acme_person" })).type.fields.some((f) => f.key === "age"));
+});
+
+test("a legal hold on a record, in Trash too, or on the person who made it stops a drop of its field or type", async () => {
+  const k = kit();
+  await base(k);
+  const p = await person(k, { age: "5" });
+  const binned = await person(k, { age: "6" });
+  await k.s.store.remove("acme_person", binned, 1);
+  k.s.tx.exec(
+    "CREATE TABLE IF NOT EXISTS records_row_meta (type TEXT NOT NULL, id TEXT NOT NULL, owner TEXT, label INTEGER NOT NULL DEFAULT 0, holds INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (type, id))",
+  );
+  k.s.tx.run("INSERT INTO records_row_meta (type, id, owner) VALUES (?, ?, ?)", "acme_person", p, "usr_maker");
+  for (const on of [p, binned, "usr_maker"]) {
+    k.held.clear();
+    k.held.add(on);
+    for (const op of [{ op: "field.drop", type: "acme_person", field: "age" }, { op: "type.drop", type: "acme_person" }] as SchemaOp[])
+      await assert.rejects(
+        k.h["schema.apply"](k.ctx, { ops: [op], confirm: ["field.drop:acme_person.age", "type.drop:acme_person"] }),
+        code("permission.on_hold"),
+        `${op.op}, hold on ${on}`,
+      );
+  }
+  assert.equal((await k.s.store.get("acme_person", p))?.data.age, "5");
+});
+
+test("a hold placed after a drop keeps its values past the 30 days, and the drops after it are still cleaned up", async () => {
+  const k = kit();
+  await base(k);
+  const p = await person(k, { age: "5" });
+  await k.h["schema.apply"](k.ctx, { ops: [{ op: "field.drop", type: "acme_person", field: "age" }], confirm: ["field.drop:acme_person.age"] });
+  const other = { ...COMPANY, type: "acme_other", def: { ...(COMPANY as { def: Record<string, unknown> }).def } } as SchemaOp;
+  await k.h["schema.apply"](k.ctx, { ops: [other] });
+  await k.h["schema.apply"](k.ctx, { ops: [{ op: "type.drop", type: "acme_other" }], confirm: ["type.drop:acme_other"] });
+  k.held.add(p);
+  k.clock.t += 31 * DAY;
+  const left = () => (k.s.tx.all("SELECT type FROM sc_trash") as { type: string }[]).map((t) => t.type);
+  assert.equal(await purgeAllExpired(k.s.deps, k.ctx), 1, "the one nobody holds");
+  assert.deepEqual(left(), ["acme_person"]);
+  k.held.clear();
+  assert.equal(await purgeAllExpired(k.s.deps, k.ctx), 1, "released, it goes");
+  assert.deepEqual(left(), []);
 });
 
 test("labels per type and per field are checked, stored, and announced", async () => {

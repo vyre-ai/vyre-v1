@@ -36,6 +36,17 @@ export interface Template {
   hit: boolean;
 }
 
+/** Renames a finished temp file into place. Windows refuses when another runner put the same file there first and has it open: theirs is the same template. */
+export function placeTemplate(tmp: string, file: string): void {
+  try {
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    const taken = code === "EPERM" || code === "EACCES" || code === "EEXIST";
+    if (!taken || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) throw e;
+  }
+}
+
 /** The template file for `key`, built by `build(tmpPath)` when missing. */
 export function ensureTemplate(dir: string, name: string, key: string, build: (file: string) => void): Template {
   const file = path.join(dir, `${name}-${key}.db`);
@@ -43,7 +54,7 @@ export function ensureTemplate(dir: string, name: string, key: string, build: (f
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
   try {
     build(tmp);
-    fs.renameSync(tmp, file);
+    placeTemplate(tmp, file);
   } finally {
     fs.rmSync(tmp, { force: true });
     fs.rmSync(`${tmp}-wal`, { force: true });

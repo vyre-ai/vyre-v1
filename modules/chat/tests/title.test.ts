@@ -57,6 +57,7 @@ test("rule 4: the first real request names the chat in 2 to 5 words, on the chea
   const used = completed[0]!;
   assert.equal(used["model"], "google/gemini-flash-lite");
   assert.equal(used["accountRef"], "#Dana_OpenRouter");
+  assert.deepEqual(used["chats"], [id]);
 });
 
 test("a greeting makes no title; the first real request after it does; the model never sees the greeting", async () => {

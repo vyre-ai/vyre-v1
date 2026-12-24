@@ -48,6 +48,7 @@ type Out = {
       syncedFrom?: string;
       scope?: string;
       rowCount: number;
+      trashed?: number;
       fieldCount: number;
     }>;
   next?: string;
@@ -89,7 +90,8 @@ type Out = {
         "scope": "example",
         "syncedFrom": "example",
         "system": true,
-        "title": "example"
+        "title": "example",
+        "trashed": 1
       }
     ]
   }

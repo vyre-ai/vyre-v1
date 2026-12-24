@@ -1,9 +1,10 @@
 // Access checker, policies, labels, outside actors. access.check is authorize with the plain-words trace on.
 import { isOwnerRole } from "../../../kernel/src/authorize/snapshot.ts";
+import { isSystemCall } from "../../../lib/trust.ts";
 import { authorize } from "../../../kernel/src/authorize/index.ts";
 import type { Level, Req } from "../../../kernel/src/authorize/index.ts";
 import type { AccessCtx, ActorRec, Label, PKind, PolicyKind, PolicyRec, Ref, ResourceRef } from "../projections.ts";
-import { changed, decisionSnapshot, kindFor, LABELS, nid, page, pkey, raise, storeOf } from "../projections.ts";
+import { changed, decisionSnapshot, kindFor, labelRank, LABELS, nid, page, pkey, raise, storeOf } from "../projections.ts";
 import { putPrincipal, rolesAssign } from "./roles.ts";
 
 const DESTRUCTIVE = new Set(["records.delete", "files.delete", "members.remove"]);
@@ -42,17 +43,72 @@ export function toReq(ctx: AccessCtx, input: CheckIn): Req {
   return req;
 }
 
+/** The kinds of resource that are a chat: grants are role wide, and only the chat module knows who is in one. */
+const CHAT_KINDS = new Map<string, "thread" | "channel">([
+  ["thread", "thread"],
+  ["chat", "thread"],
+  ["channel", "channel"],
+]);
+
+/** The chat's own answer for this principal, for a resource that is a chat; true for anything else. With no chat to ask it is a no. */
+export async function chatSaysYes(ctx: AccessCtx, input: CheckIn): Promise<boolean> {
+  const type = CHAT_KINDS.get(input.resource.type);
+  if (type === undefined) return true;
+  if (!ctx.chatLetsIn) return false;
+  // what somebody is comes from the store, never from what the caller calls them. An agent only passes authorize with the person it acts for, and that person's place in the chat is what counts for it
+  const { principals } = storeOf(ctx);
+  const ids = new Set([input.principal.id, ...(input.actingFor ? [input.actingFor.id] : [])]);
+  const asked = [...ids].filter((id) => principals.get(id)?.kind !== "agent");
+  if (asked.length === 0) return false;
+  for (const id of asked) {
+    const kind = principals.get(id)?.kind === "service" || id.startsWith("svc_") ? "service" : "person";
+    if (!(await ctx.chatLetsIn({ kind, id }, { type, id: input.resource.id }))) return false;
+  }
+  return true;
+}
+
 export async function check(ctx: AccessCtx, input: CheckIn) {
   const store = storeOf(ctx);
   const d = authorize(decisionSnapshot(store), toReq(ctx, input));
+  const steps = d.steps.map((s) => ({ ok: s.ok, text: s.text }));
+  const kept = d.effect !== "deny" && !(await chatSaysYes(ctx, input));
+  if (kept)
+    steps.push({
+      ok: false,
+      text: `${store.principals.get(input.principal.id)?.name ?? "This person"} is not in this chat`,
+    });
   return {
     decision: {
-      effect: d.effect,
-      reason: d.reason,
-      steps: d.steps.map((s) => ({ ok: s.ok, text: s.text })),
+      effect: kept ? ("deny" as const) : d.effect,
+      reason: kept ? ("no_grant" as const) : d.reason,
+      steps,
       decisionId: d.decisionId,
     },
   };
+}
+
+/**
+ * May a link that hands this to somebody outside the company still work? The portal asks when a client link is made and again each time it is opened. Three things, all as they are now:
+ * whoever made the link still sees it, neither it nor any folder above it is Confidential or Restricted, and the public link setting lets that person make links. Server only.
+ */
+export async function clientLink(ctx: AccessCtx, input: { madeBy: string; actingFor?: string; target: ResourceRef }) {
+  if (!isSystemCall(ctx as AccessCtx & { depth?: number; forwarded?: boolean }))
+    raise(ctx.trace.traceId, "validation.not_found", "no such resource");
+  const store = storeOf(ctx);
+  const snap = store.snapshot();
+  const info = snap.info(input.madeBy);
+  if (!info) return { ok: false, why: "sees" as const };
+  // the label first: somebody below it would otherwise be told they can not see it, which is the smaller part of why
+  if (snap.effectiveLabel(input.target.id) > labelRank("internal")) return { ok: false, why: "label" as const };
+  const req: Req = { principal: input.madeBy, action: { perm: null, level: "view" }, resource: input.target, now: ctx.now() };
+  if (input.actingFor !== undefined) req.actingFor = input.actingFor;
+  const row = store.resourceRow(input.target.id);
+  if (row) req.row = row;
+  if (authorize(decisionSnapshot(store), req).effect === "deny") return { ok: false, why: "sees" as const };
+  const policy = store.policies.get(pkey("sharing.public_links", "space"))?.value;
+  if (policy === "off" || ((policy === "admins" || policy === undefined) && !info.perms.has("access.manage")))
+    return { ok: false, why: "setting" as const };
+  return { ok: true };
 }
 
 /** The label rule of a chat turn, asked of a list of resources for the caller: which may not go to this provider. The caller is who the call acts for, so what they cannot see is not told apart from what is allowed. */

@@ -11,7 +11,7 @@ Share a meeting and its close-out with a project or channel (everyone who can re
 | Grant level | edit |
 | Risk | medium |
 | Resource | record (/meetingId) |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

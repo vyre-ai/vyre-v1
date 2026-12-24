@@ -11,7 +11,7 @@ Remove a project role and revoke its grants by source
 | Grant level | manage |
 | Risk | medium |
 | Resource | project (/projectId) |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |
@@ -35,6 +35,12 @@ type In = {
 ```ts
 type Out = {
   removed: boolean;
+  stillIn?: Array<{
+      threadId: string;
+      title?: string;
+      ownerId?: string;
+      youMayRemove: boolean;
+    }>;
 };
 ```
 
@@ -56,7 +62,15 @@ type Out = {
     "projectId": "prj_a1b2c3"
   },
   "output": {
-    "removed": true
+    "removed": true,
+    "stillIn": [
+      {
+        "ownerId": "usr_a1b2c3",
+        "threadId": "thr_a1b2c3",
+        "title": "example",
+        "youMayRemove": true
+      }
+    ]
   }
 }
 ```

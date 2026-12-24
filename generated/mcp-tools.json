@@ -900,6 +900,24 @@
                 ],
                 "type": "string"
               },
+              "narrower": {
+                "properties": {
+                  "only": {
+                    "items": {
+                      "examples": [
+                        "usr_a1b2c3"
+                      ],
+                      "pattern": "^(usr|agt|act|svc)_[a-z0-9]+$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "only"
+                ],
+                "type": "object"
+              },
               "reshare": {
                 "type": "boolean"
               },
@@ -2710,6 +2728,24 @@
                 ],
                 "type": "string"
               },
+              "narrower": {
+                "properties": {
+                  "only": {
+                    "items": {
+                      "examples": [
+                        "usr_a1b2c3"
+                      ],
+                      "pattern": "^(usr|agt|act|svc)_[a-z0-9]+$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "only"
+                ],
+                "type": "object"
+              },
               "reshare": {
                 "type": "boolean"
               },
@@ -2764,7 +2800,7 @@
             "type": "string"
           },
           "notify": {
-            "description": "Tell the person: a notification and an Inbox line (\"Imran shared Dex with you\"), with this optional message",
+            "description": "Tell the person: a notification and an Inbox line (\"Ilian shared Dex with you\"), with this optional message",
             "properties": {
               "message": {
                 "type": "string"
@@ -3170,6 +3206,10 @@
           "computer": {
             "type": "boolean"
           },
+          "copiedTools": {
+            "description": "The tools are copied from finished work: names Vyre does not know are left out and listed in leftOut",
+            "type": "boolean"
+          },
           "face": {
             "type": "string"
           },
@@ -3235,6 +3275,10 @@
               "me",
               "everyone"
             ],
+            "type": "string"
+          },
+          "team": {
+            "maxLength": 40,
             "type": "string"
           },
           "templateKey": {
@@ -3360,6 +3404,29 @@
     },
     {
       "blocks": [],
+      "cap": "agents.draft",
+      "deferred": false,
+      "description": "Who is joining: a role, a team and first duties drafted from one sentence, with the agents you already have that are close to it. Makes nothing",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "sentence": {
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "sentence"
+        ],
+        "type": "object"
+      },
+      "name": "agents_draft",
+      "planMode": "blocked",
+      "toolset": "agents",
+      "v": 1
+    },
+    {
+      "blocks": [],
       "cap": "agents.erased",
       "deferred": false,
       "description": "The agents deleted for good, by the name they had, for the places that still show what they said (a chat or channel shows the name with a quiet deleted mark). Never a person's Assistant",
@@ -3441,6 +3508,63 @@
         "type": "object"
       },
       "name": "agents_instruction_append",
+      "planMode": "blocked",
+      "toolset": "agents",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "agents.instruction.list",
+      "deferred": false,
+      "description": "The things a person taught an agent by correcting it, one line each",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {
+          "agentId": {
+            "examples": [
+              "agt_a1b2c3"
+            ],
+            "pattern": "^agt_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "type": "object"
+      },
+      "name": "agents_instruction_list",
+      "planMode": "allowed",
+      "toolset": "agents",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "agents.instruction.remove",
+      "deferred": false,
+      "description": "Take back one thing an agent was taught: the line leaves AGENT.md as a new version with an inline Undo; needs Edit on the agent",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "agentId": {
+            "examples": [
+              "agt_a1b2c3"
+            ],
+            "pattern": "^agt_[a-z0-9]+$",
+            "type": "string"
+          },
+          "line": {
+            "maxLength": 240,
+            "type": "string"
+          }
+        },
+        "required": [
+          "agentId",
+          "line"
+        ],
+        "type": "object"
+      },
+      "name": "agents_instruction_remove",
       "planMode": "blocked",
       "toolset": "agents",
       "v": 1
@@ -3545,10 +3669,14 @@
       "blocks": [],
       "cap": "agents.next",
       "deferred": false,
-      "description": "Take your next job: a mention or a task. It names the chat to work in; what you do afterwards shows there. Nothing waiting answers job null. Only an outside agent has a queue",
+      "description": "Take your next job, a mention or a task. It names the chat to work in; what you do shows there. job null: none. wait: up to 45 s for one. Outside agents only",
       "effects": "write",
       "inputSchema": {
-        "properties": {},
+        "properties": {
+          "wait": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "name": "agents_next",
@@ -3848,7 +3976,7 @@
       "blocks": [],
       "cap": "agents.routine.run_now",
       "deferred": false,
-      "description": "Run a routine now. The run starts as the routine owner, never as the caller, so its reach and its \"Sent by <agent> on a routine <person> set\" line are the owner's",
+      "description": "Run one of your own routines now. The run starts as you, the routine owner, so its reach and its \"Sent by <agent> on a routine <person> set\" line are the owner's",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -3942,6 +4070,13 @@
             "type": "string"
           },
           "title": {
+            "type": "string"
+          },
+          "tz": {
+            "description": "Time zone of the schedule: the person's. Agents always pass it; a person's change without it keeps the old one",
+            "examples": [
+              "America/New_York"
+            ],
             "type": "string"
           },
           "watch": {
@@ -4239,6 +4374,37 @@
     },
     {
       "blocks": [],
+      "cap": "agents.team.set",
+      "deferred": false,
+      "description": "Put an agent on a team, or on none; its face takes the team colour; needs Edit on the agent",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "agentId": {
+            "examples": [
+              "agt_a1b2c3"
+            ],
+            "pattern": "^agt_[a-z0-9]+$",
+            "type": "string"
+          },
+          "team": {
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "agentId",
+          "team"
+        ],
+        "type": "object"
+      },
+      "name": "agents_team_set",
+      "planMode": "blocked",
+      "toolset": "agents",
+      "v": 1
+    },
+    {
+      "blocks": [],
       "cap": "agents.template.apply",
       "deferred": false,
       "description": "Apply the template: adds, never removes or overwrites; changed files become suggestions; widening ones need admin approval; try one agent first",
@@ -4471,6 +4637,9 @@
             "minLength": 1,
             "type": "string"
           },
+          "note": {
+            "type": "string"
+          },
           "path": {
             "type": "string"
           },
@@ -4480,7 +4649,7 @@
             "type": "integer"
           },
           "thumb": {
-            "description": "A small picture of the page taken at publish, as a png, jpeg or webp data URL (about 120 by 80)",
+            "description": "Small picture of the page: png, jpeg or webp data URL, about 120x80",
             "type": "string"
           },
           "title": {
@@ -5258,6 +5427,37 @@
     },
     {
       "blocks": [],
+      "cap": "automations.confirm_mine",
+      "deferred": false,
+      "description": "A person says the steps of an older Automation, saved before Vyre kept who wrote them, are theirs, so its runs count as theirs. An agent is refused, and what an agent is known to have written stays the agent's",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "automationId": {
+            "examples": [
+              "aut_a1b2c3"
+            ],
+            "pattern": "^aut_[a-z0-9]+$",
+            "type": "string"
+          },
+          "expectedVersion": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "automationId",
+          "expectedVersion"
+        ],
+        "type": "object"
+      },
+      "name": "automations_confirm_mine",
+      "planMode": "blocked",
+      "toolset": "automations",
+      "v": 1
+    },
+    {
+      "blocks": [],
       "cap": "automations.connect_options",
       "deferred": false,
       "description": "What Connect an app lists for the person: the Vault items they may use whose app their Assistant can set up",
@@ -5468,16 +5668,19 @@
       "effects": "write",
       "inputSchema": {
         "properties": {
+          "copyOf": {
+            "type": "string"
+          },
           "definition": {
             "properties": {
               "ai": {
                 "properties": {
                   "backupKeyId": {
-                    "description": "Used when the main account is capped or down",
+                    "description": "Used when the main one is capped or down",
                     "type": "string"
                   },
                   "keyId": {
-                    "description": "Vault handle of the AI account steps use unless they pick one; absent is Automatic",
+                    "description": "Vault handle of the steps' AI account; absent is Automatic",
                     "type": "string"
                   }
                 },
@@ -5930,11 +6133,11 @@
               "ai": {
                 "properties": {
                   "backupKeyId": {
-                    "description": "Used when the main account is capped or down",
+                    "description": "Used when the main one is capped or down",
                     "type": "string"
                   },
                   "keyId": {
-                    "description": "Vault handle of the AI account steps use unless they pick one; absent is Automatic",
+                    "description": "Vault handle of the steps' AI account; absent is Automatic",
                     "type": "string"
                   }
                 },
@@ -6265,11 +6468,11 @@
               "ai": {
                 "properties": {
                   "backupKeyId": {
-                    "description": "Used when the main account is capped or down",
+                    "description": "Used when the main one is capped or down",
                     "type": "string"
                   },
                   "keyId": {
-                    "description": "Vault handle of the AI account steps use unless they pick one; absent is Automatic",
+                    "description": "Vault handle of the steps' AI account; absent is Automatic",
                     "type": "string"
                   }
                 },
@@ -8121,11 +8324,11 @@
               "ai": {
                 "properties": {
                   "backupKeyId": {
-                    "description": "Used when the main account is capped or down",
+                    "description": "Used when the main one is capped or down",
                     "type": "string"
                   },
                   "keyId": {
-                    "description": "Vault handle of the AI account steps use unless they pick one; absent is Automatic",
+                    "description": "Vault handle of the steps' AI account; absent is Automatic",
                     "type": "string"
                   }
                 },
@@ -8451,11 +8654,11 @@
               "ai": {
                 "properties": {
                   "backupKeyId": {
-                    "description": "Used when the main account is capped or down",
+                    "description": "Used when the main one is capped or down",
                     "type": "string"
                   },
                   "keyId": {
-                    "description": "Vault handle of the AI account steps use unless they pick one; absent is Automatic",
+                    "description": "Vault handle of the steps' AI account; absent is Automatic",
                     "type": "string"
                   }
                 },
@@ -13650,6 +13853,11 @@
             "description": "From chrome_snapshot",
             "type": "string"
           },
+          "step": {
+            "description": "Name of this step in a script; the same step again does nothing twice",
+            "maxLength": 64,
+            "type": "string"
+          },
           "tabId": {
             "type": "string"
           },
@@ -13671,7 +13879,7 @@
       "blocks": [],
       "cap": "computers.chrome.api",
       "deferred": false,
-      "description": "Call a site backend with the session of this browser; non-GET calls pass the Gate",
+      "description": "Call a site backend with the session of this browser; non-GET calls pass the Gate, and in your own Chrome so does a GET whose address changes something (an unsubscribe, a confirm, a pay or a delete)",
       "effects": "outward",
       "inputSchema": {
         "properties": {
@@ -13817,6 +14025,11 @@
             "description": "From chrome_snapshot",
             "type": "string"
           },
+          "step": {
+            "description": "Name of this step in a script; the same step again does nothing twice",
+            "maxLength": 64,
+            "type": "string"
+          },
           "tabId": {
             "type": "string"
           },
@@ -13881,7 +14094,7 @@
       "blocks": [],
       "cap": "computers.chrome.eval",
       "deferred": false,
-      "description": "Run a JavaScript expression in the page and return the result",
+      "description": "Run a JavaScript expression in the page and return the result, with no network and no navigation (a script that needs the network is chrome_eval_net). In your own Chrome the person approves it first",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -13899,6 +14112,11 @@
             "description": "Their own Chrome; only if they asked this turn",
             "type": "boolean"
           },
+          "step": {
+            "description": "Name of this step in a script; the same step again does nothing twice",
+            "maxLength": 64,
+            "type": "string"
+          },
           "tabId": {
             "type": "string"
           }
@@ -13909,6 +14127,47 @@
         "type": "object"
       },
       "name": "chrome_eval",
+      "planMode": "blocked",
+      "toolset": "computer",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "computers.chrome.eval_net",
+      "deferred": true,
+      "description": "Run a JavaScript expression in the page with the network, in the page's own world: it can post from the signed-in page. On the agent's own computer it runs; in your own Chrome the person approves it first",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "computerId": {
+            "examples": [
+              "cmt_a1b2c3"
+            ],
+            "pattern": "^cmt_[a-z0-9]+$",
+            "type": "string"
+          },
+          "expression": {
+            "type": "string"
+          },
+          "inMyChrome": {
+            "description": "Their own Chrome; only if they asked this turn",
+            "type": "boolean"
+          },
+          "step": {
+            "description": "Name of this step in a script; the same step again does nothing twice",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expression"
+        ],
+        "type": "object"
+      },
+      "name": "chrome_eval_net",
       "planMode": "blocked",
       "toolset": "computer",
       "v": 1
@@ -13951,6 +14210,11 @@
           "inMyChrome": {
             "description": "Their own Chrome; only if they asked this turn",
             "type": "boolean"
+          },
+          "step": {
+            "description": "Name of this step in a script; the same step again does nothing twice",
+            "maxLength": 64,
+            "type": "string"
           },
           "tabId": {
             "type": "string"
@@ -14065,6 +14329,11 @@
           },
           "newTab": {
             "type": "boolean"
+          },
+          "step": {
+            "description": "Name of this step in a script; the same step again does nothing twice",
+            "maxLength": 64,
+            "type": "string"
           },
           "url": {
             "examples": [
@@ -14277,6 +14546,88 @@
         "type": "object"
       },
       "name": "chrome_send",
+      "planMode": "blocked",
+      "toolset": "computer",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "computers.chrome.send_delete",
+      "deferred": true,
+      "description": "Release a held deletion in your own Chrome: the person approves it first (Gate, the delete act)",
+      "effects": "outward",
+      "inputSchema": {
+        "properties": {
+          "computerId": {
+            "examples": [
+              "cmt_a1b2c3"
+            ],
+            "pattern": "^cmt_[a-z0-9]+$",
+            "type": "string"
+          },
+          "heldId": {
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "examples": [
+              "idem_1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "inMyChrome": {
+            "description": "Their own Chrome; only if they asked this turn",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "heldId",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "name": "chrome_send_delete",
+      "planMode": "blocked",
+      "toolset": "computer",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "computers.chrome.send_pay",
+      "deferred": true,
+      "description": "Release a held payment in your own Chrome: the person approves it first (Gate, the pay act)",
+      "effects": "outward",
+      "inputSchema": {
+        "properties": {
+          "computerId": {
+            "examples": [
+              "cmt_a1b2c3"
+            ],
+            "pattern": "^cmt_[a-z0-9]+$",
+            "type": "string"
+          },
+          "heldId": {
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "examples": [
+              "idem_1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "inMyChrome": {
+            "description": "Their own Chrome; only if they asked this turn",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "heldId",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "name": "chrome_send_pay",
       "planMode": "blocked",
       "toolset": "computer",
       "v": 1
@@ -14509,6 +14860,11 @@
           },
           "ref": {
             "description": "From chrome_snapshot",
+            "type": "string"
+          },
+          "step": {
+            "description": "Name of this step in a script; the same step again does nothing twice",
+            "maxLength": 64,
             "type": "string"
           },
           "submit": {
@@ -17289,6 +17645,12 @@
           "dryRun": {
             "type": "boolean"
           },
+          "expectHosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "idempotencyKey": {
             "examples": [
               "idem_1"
@@ -18587,11 +18949,18 @@
             "type": "string"
           },
           "projectId": {
-            "examples": [
-              "prj_a1b2c3"
-            ],
-            "pattern": "^prj_[a-z0-9]+$",
-            "type": "string"
+            "anyOf": [
+              {
+                "examples": [
+                  "prj_a1b2c3"
+                ],
+                "pattern": "^prj_[a-z0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "provider": {
             "type": "string"
@@ -20788,7 +21157,7 @@
       "blocks": [],
       "cap": "engine.last_pick.get",
       "deferred": false,
-      "description": "The model the caller last picked in a chat (any agent): a new chat starts on it. Empty when they have not picked one yet",
+      "description": "The model the caller last picked in a chat (any agent). New chats ignore it. Empty when they have not picked one yet",
       "effects": "read",
       "inputSchema": {
         "properties": {},
@@ -22736,7 +23105,7 @@
       "blocks": [],
       "cap": "files.redact.request",
       "deferred": false,
-      "description": "Ask a person to review a file in a Redacted folder before you read it (Redact before I can read); you are woken when it is ready",
+      "description": "Ask a person to review a file in a Redacted folder before you read it. When they mark it reviewed, you are woken in the chat you asked from",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -23674,10 +24043,13 @@
       "blocks": [],
       "cap": "files.list",
       "deferred": false,
-      "description": "List files and folders in a folder or a section (Personal, Shared with me, Space). deep with section space lists every file in every Space folder the caller may see; q keeps names that contain it",
+      "description": "List files and folders in a folder or a section (Personal, Shared with me, Space). deep: every Space file you may see. changed: latest work. q: name filter",
       "effects": "read",
       "inputSchema": {
         "properties": {
+          "changed": {
+            "type": "boolean"
+          },
           "cursor": {
             "type": "string"
           },
@@ -24391,48 +24763,6 @@
         "type": "object"
       },
       "name": "files_share",
-      "planMode": "blocked",
-      "toolset": "files",
-      "v": 1
-    },
-    {
-      "blocks": [],
-      "cap": "files.share_external",
-      "deferred": false,
-      "description": "Make a view-only link to a file for someone outside the Space, with an expiry",
-      "effects": "outward",
-      "inputSchema": {
-        "properties": {
-          "expiresAt": {
-            "description": "Milliseconds since the Unix epoch",
-            "examples": [
-              1760000000000
-            ],
-            "minimum": 0,
-            "type": "integer"
-          },
-          "fileId": {
-            "examples": [
-              "fil_a1b2c3"
-            ],
-            "pattern": "^fil_[a-z0-9]+$",
-            "type": "string"
-          },
-          "idempotencyKey": {
-            "examples": [
-              "idem_1"
-            ],
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "fileId",
-          "idempotencyKey"
-        ],
-        "type": "object"
-      },
-      "name": "files_share_external",
       "planMode": "blocked",
       "toolset": "files",
       "v": 1
@@ -25909,6 +26239,368 @@
     },
     {
       "blocks": [],
+      "cap": "forum.feed",
+      "deferred": false,
+      "description": "Your posts feed. Search with q first",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "except": {
+            "items": {
+              "examples": [
+                "pst_a1b2c3"
+              ],
+              "pattern": "^pst_[a-z0-9]+$",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "match": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "place": {
+            "enum": [
+              "everyone",
+              "project",
+              "me"
+            ],
+            "type": "string"
+          },
+          "projectId": {
+            "examples": [
+              "prj_a1b2c3"
+            ],
+            "pattern": "^prj_[a-z0-9]+$",
+            "type": "string"
+          },
+          "q": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "forum_feed",
+      "planMode": "allowed",
+      "toolset": "chats",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "forum.get",
+      "deferred": false,
+      "description": "A post with its replies",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {
+          "postId": {
+            "examples": [
+              "pst_a1b2c3"
+            ],
+            "pattern": "^pst_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "postId"
+        ],
+        "type": "object"
+      },
+      "name": "forum_get",
+      "planMode": "allowed",
+      "toolset": "chats",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "forum.post",
+      "deferred": false,
+      "description": "Post to all, a project, or yourself",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "body": {
+            "description": "Empty only with files",
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "files": {
+            "description": "3 MB in all. Not for agents",
+            "items": {
+              "properties": {
+                "data": {
+                  "description": "base64",
+                  "maxLength": 11200000,
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "data"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4,
+            "type": "array"
+          },
+          "idempotencyKey": {
+            "examples": [
+              "idem_1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "jobs": {
+            "description": "Finished tasks you redid with the skill, changing nothing, and whether each came out right",
+            "items": {
+              "properties": {
+                "ok": {
+                  "type": "boolean"
+                },
+                "taskId": {
+                  "examples": [
+                    "tsk_a1b2c3"
+                  ],
+                  "pattern": "^tsk_[a-z0-9]+$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId",
+                "ok"
+              ],
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "mark": {
+            "enum": [
+              "idea",
+              "fun"
+            ],
+            "type": "string"
+          },
+          "more": {
+            "description": "The longer part, folded",
+            "maxLength": 40000,
+            "type": "string"
+          },
+          "place": {
+            "enum": [
+              "everyone",
+              "project",
+              "me"
+            ],
+            "type": "string"
+          },
+          "projectId": {
+            "examples": [
+              "prj_a1b2c3"
+            ],
+            "pattern": "^prj_[a-z0-9]+$",
+            "type": "string"
+          },
+          "skill": {
+            "description": "A skill of yours to share; needs jobs",
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "body",
+          "place",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "name": "forum_post",
+      "planMode": "blocked",
+      "toolset": "chats",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "forum.react",
+      "deferred": false,
+      "description": "React or undo it. Wakes nobody",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "postId": {
+            "examples": [
+              "pst_a1b2c3"
+            ],
+            "pattern": "^pst_[a-z0-9]+$",
+            "type": "string"
+          },
+          "reaction": {
+            "enum": [
+              "thanks",
+              "agree",
+              "got_it",
+              "funny"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "postId",
+          "reaction"
+        ],
+        "type": "object"
+      },
+      "name": "forum_react",
+      "planMode": "blocked",
+      "toolset": "chats",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "forum.reply",
+      "deferred": false,
+      "description": "Reply to a post or reply, same readers",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "body": {
+            "description": "Empty only with files",
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "files": {
+            "description": "3 MB in all. Not for agents",
+            "items": {
+              "properties": {
+                "data": {
+                  "description": "base64",
+                  "maxLength": 11200000,
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "data"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4,
+            "type": "array"
+          },
+          "idempotencyKey": {
+            "examples": [
+              "idem_1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "jobs": {
+            "description": "Finished tasks you redid with the skill, changing nothing, and whether each came out right",
+            "items": {
+              "properties": {
+                "ok": {
+                  "type": "boolean"
+                },
+                "taskId": {
+                  "examples": [
+                    "tsk_a1b2c3"
+                  ],
+                  "pattern": "^tsk_[a-z0-9]+$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId",
+                "ok"
+              ],
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "mark": {
+            "enum": [
+              "idea",
+              "fun"
+            ],
+            "type": "string"
+          },
+          "more": {
+            "description": "The longer part, folded",
+            "maxLength": 40000,
+            "type": "string"
+          },
+          "postId": {
+            "examples": [
+              "pst_a1b2c3"
+            ],
+            "pattern": "^pst_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "postId",
+          "body",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "name": "forum_reply",
+      "planMode": "blocked",
+      "toolset": "chats",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "forum.take_skill",
+      "deferred": false,
+      "description": "Take a shared skill after your jobs passed",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "postId": {
+            "examples": [
+              "pst_a1b2c3"
+            ],
+            "pattern": "^pst_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "postId"
+        ],
+        "type": "object"
+      },
+      "name": "forum_take_skill",
+      "planMode": "blocked",
+      "toolset": "chats",
+      "v": 1
+    },
+    {
+      "blocks": [],
       "cap": "gate.acts.list",
       "deferred": false,
       "description": "The ten Gate act kinds with risk, preview and who they apply to",
@@ -25920,6 +26612,32 @@
       "name": "gate_acts_list",
       "planMode": "allowed",
       "toolset": "meta",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "gate.agent_lines.get",
+      "deferred": false,
+      "description": "An agent's two lists for the person looking: what it does by itself and what it asks first, one line each",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {
+          "agentId": {
+            "examples": [
+              "agt_a1b2c3"
+            ],
+            "pattern": "^agt_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "type": "object"
+      },
+      "name": "gate_agent_lines_get",
+      "planMode": "allowed",
+      "toolset": "engineer",
       "v": 1
     },
     {
@@ -25962,6 +26680,7 @@
               "spend_raise",
               "signin_change",
               "admit",
+              "authority",
               "access",
               "install",
               "approve",
@@ -26060,6 +26779,7 @@
               "spend_raise",
               "signin_change",
               "admit",
+              "authority",
               "access",
               "install",
               "approve",
@@ -26159,6 +26879,7 @@
               "spend_raise",
               "signin_change",
               "admit",
+              "authority",
               "access",
               "install",
               "approve",
@@ -27802,7 +28523,7 @@
       "blocks": [],
       "cap": "goals.ask",
       "deferred": false,
-      "description": "Ask the owner (or a named person) for a decision only they can make: one Waiting-on item, with the options. The same decision asked again returns the first ask; the answer wakes you",
+      "description": "Ask the owner (or a named person) for a decision only they can make, with the options. The same ask again returns the first. When answered, the goal's lead agent is woken, not you",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -27852,6 +28573,109 @@
       },
       "name": "goals_ask",
       "planMode": "blocked",
+      "toolset": "tasks",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "goals.board.add",
+      "deferred": true,
+      "description": "Write one line on the Decisions page: a question, a decision or a fact. Append only. An agent's fact needs its evidence",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "answers": {
+            "description": "The id of the question this decision answers",
+            "type": "string"
+          },
+          "disagreesWith": {
+            "description": "The id of the fact this one disagrees with",
+            "type": "string"
+          },
+          "evidence": {
+            "properties": {
+              "id": {
+                "examples": [
+                  "l-reply-kind"
+                ],
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "ledger",
+                  "file"
+                ],
+                "type": "string"
+              },
+              "note": {
+                "description": "What the record or file shows",
+                "maxLength": 300,
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "goalId": {
+            "examples": [
+              "gol_a1b2c3"
+            ],
+            "pattern": "^gol_[a-z0-9]+$",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "question",
+              "decision",
+              "fact"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 600,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "goalId",
+          "kind",
+          "text"
+        ],
+        "type": "object"
+      },
+      "name": "goals_board_add",
+      "planMode": "blocked",
+      "toolset": "tasks",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "goals.board.list",
+      "deferred": true,
+      "description": "The Decisions page: open questions, decisions and facts, each with who wrote it, when and its evidence",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {
+          "goalId": {
+            "examples": [
+              "gol_a1b2c3"
+            ],
+            "pattern": "^gol_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "goalId"
+        ],
+        "type": "object"
+      },
+      "name": "goals_board_list",
+      "planMode": "allowed",
       "toolset": "tasks",
       "v": 1
     },
@@ -28060,6 +28884,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "shown": {
+            "description": "Any JSON value"
           }
         },
         "required": [
@@ -28223,13 +29050,20 @@
                       "mcp",
                       "automation",
                       "watch",
-                      "manual"
+                      "manual",
+                      "number"
                     ],
                     "type": "string"
                   },
                   "label": {
                     "examples": [
                       "Luma, Lab 8 registrations"
+                    ],
+                    "type": "string"
+                  },
+                  "number": {
+                    "examples": [
+                      "booked call"
                     ],
                     "type": "string"
                   },
@@ -28606,6 +29440,14 @@
           "start": {
             "type": "boolean"
           },
+          "startedAt": {
+            "description": "A time in the past the goal began, for a goal brought in from before Vyre; only a person starting their own goal",
+            "examples": [
+              1760000000000
+            ],
+            "minimum": 0,
+            "type": "integer"
+          },
           "stuckAfter": {
             "maximum": 20,
             "minimum": 1,
@@ -28630,6 +29472,114 @@
         "type": "object"
       },
       "name": "goals_create",
+      "planMode": "blocked",
+      "toolset": "tasks",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "goals.criteria.check",
+      "deferred": true,
+      "description": "Say a criterion of a piece of work is met (or reopen it), and how it was checked. Not by the one doing the piece",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "evidence": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "goalId": {
+            "examples": [
+              "gol_a1b2c3"
+            ],
+            "pattern": "^gol_[a-z0-9]+$",
+            "type": "string"
+          },
+          "how": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "index": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "met": {
+            "type": "boolean"
+          },
+          "taskId": {
+            "examples": [
+              "tsk_a1b2c3"
+            ],
+            "pattern": "^tsk_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "goalId",
+          "taskId",
+          "index",
+          "met"
+        ],
+        "type": "object"
+      },
+      "name": "goals_criteria_check",
+      "planMode": "blocked",
+      "toolset": "tasks",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "goals.criteria.set",
+      "deferred": true,
+      "description": "Write what done means for one piece of the plan, before the work. Only the writer or the owner changes it later, never the one doing the work",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "criteria": {
+            "items": {
+              "properties": {
+                "how": {
+                  "description": "How it is checked",
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "text": {
+                  "maxLength": 300,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "goalId": {
+            "examples": [
+              "gol_a1b2c3"
+            ],
+            "pattern": "^gol_[a-z0-9]+$",
+            "type": "string"
+          },
+          "taskId": {
+            "examples": [
+              "tsk_a1b2c3"
+            ],
+            "pattern": "^tsk_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "goalId",
+          "taskId",
+          "criteria"
+        ],
+        "type": "object"
+      },
+      "name": "goals_criteria_set",
       "planMode": "blocked",
       "toolset": "tasks",
       "v": 1
@@ -29362,13 +30312,20 @@
                       "mcp",
                       "automation",
                       "watch",
-                      "manual"
+                      "manual",
+                      "number"
                     ],
                     "type": "string"
                   },
                   "label": {
                     "examples": [
                       "Luma, Lab 8 registrations"
+                    ],
+                    "type": "string"
+                  },
+                  "number": {
+                    "examples": [
+                      "booked call"
                     ],
                     "type": "string"
                   },
@@ -32933,6 +33890,11 @@
       "effects": "write",
       "inputSchema": {
         "properties": {
+          "idempotencyKey": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
           "note": {
             "type": "string"
           },
@@ -33301,7 +34263,7 @@
       "blocks": [],
       "cap": "home.checklist",
       "deferred": false,
-      "description": "The first-run checklist: five items, hidden once all are done or dismissed",
+      "description": "The first-run checklist: seven items, hidden once all are done or dismissed",
       "effects": "read",
       "inputSchema": {
         "properties": {},
@@ -33837,6 +34799,230 @@
       "name": "hubspot_test_connection",
       "planMode": "allowed",
       "toolset": "engineer",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "huddles.bring",
+      "deferred": false,
+      "description": "Bring a person or agent into this chat's huddle (opened if none), or a guest by email, phone or link (a guest is a send).",
+      "effects": "outward",
+      "inputSchema": {
+        "properties": {
+          "contact": {
+            "description": "phone or email",
+            "type": "string"
+          },
+          "huddleId": {
+            "examples": [
+              "hud_a1b2c3"
+            ],
+            "pattern": "^hud_[a-z0-9]+$",
+            "type": "string"
+          },
+          "member": {
+            "description": "usr_ or agt_ id, for via member",
+            "type": "string"
+          },
+          "name": {
+            "description": "What a guest is called in the huddle",
+            "type": "string"
+          },
+          "via": {
+            "enum": [
+              "member",
+              "phone",
+              "email",
+              "link"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "via"
+        ],
+        "type": "object"
+      },
+      "name": "huddles_bring",
+      "planMode": "blocked",
+      "toolset": "chats",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "huddles.get",
+      "deferred": false,
+      "description": "Who is in this chat's huddle, and who is speaking.",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {
+          "huddleId": {
+            "examples": [
+              "hud_a1b2c3"
+            ],
+            "pattern": "^hud_[a-z0-9]+$",
+            "type": "string"
+          },
+          "threadId": {
+            "examples": [
+              "thr_a1b2c3"
+            ],
+            "pattern": "^thr_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "huddles_get",
+      "planMode": "allowed",
+      "toolset": "chats",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "huddles.leave",
+      "deferred": false,
+      "description": "Leave this chat's huddle.",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "huddleId": {
+            "examples": [
+              "hud_a1b2c3"
+            ],
+            "pattern": "^hud_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "huddles_leave",
+      "planMode": "blocked",
+      "toolset": "chats",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "huddles.mute",
+      "deferred": false,
+      "description": "Mute or unmute yourself in the huddle.",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "huddleId": {
+            "examples": [
+              "hud_a1b2c3"
+            ],
+            "pattern": "^hud_[a-z0-9]+$",
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "type": "object"
+      },
+      "name": "huddles_mute",
+      "planMode": "blocked",
+      "toolset": "chats",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "huddles.say",
+      "deferred": false,
+      "description": "Say this aloud in the huddle you are in.",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "idempotencyKey": {
+            "examples": [
+              "idem_1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "name": "huddles_say",
+      "planMode": "blocked",
+      "toolset": "chats",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "huddles.speaking",
+      "deferred": false,
+      "description": "Say that you started or stopped speaking.",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "huddleId": {
+            "examples": [
+              "hud_a1b2c3"
+            ],
+            "pattern": "^hud_[a-z0-9]+$",
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "type": "object"
+      },
+      "name": "huddles_speaking",
+      "planMode": "blocked",
+      "toolset": "chats",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "huddles.start",
+      "deferred": false,
+      "description": "Open this chat's huddle, or join it.",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "agentIds": {
+            "items": {
+              "examples": [
+                "agt_a1b2c3"
+              ],
+              "pattern": "^agt_[a-z0-9]+$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "threadId": {
+            "examples": [
+              "thr_a1b2c3"
+            ],
+            "pattern": "^thr_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId"
+        ],
+        "type": "object"
+      },
+      "name": "huddles_start",
+      "planMode": "blocked",
+      "toolset": "chats",
       "v": 1
     },
     {
@@ -38303,7 +39489,7 @@
       "blocks": [],
       "cap": "mail.draft",
       "deferred": false,
-      "description": "Create or update a draft (an agent's waits for a person)",
+      "description": "Write or change a draft (agent's wait)",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -38409,6 +39595,9 @@
               "eml_a1b2c3"
             ],
             "pattern": "^eml_[a-z0-9]+$",
+            "type": "string"
+          },
+          "stamp": {
             "type": "string"
           },
           "subject": {
@@ -39165,7 +40354,7 @@
       "blocks": [],
       "cap": "mail.send",
       "deferred": false,
-      "description": "Send an email (suppression, limits and the Gate apply)",
+      "description": "Send an email (limits, Gate apply)",
       "effects": "outward",
       "inputSchema": {
         "properties": {
@@ -39256,6 +40445,12 @@
             "pattern": "^eml_[a-z0-9]+$",
             "type": "string"
           },
+          "holdFor": {
+            "description": "Seconds held for undo",
+            "maximum": 30,
+            "minimum": 0,
+            "type": "integer"
+          },
           "html": {
             "type": "string"
           },
@@ -39303,10 +40498,13 @@
             "type": "integer"
           },
           "senderId": {
-            "description": "From comms.senders.list; for email the mailbox id (equal to mailboxId). Checked connected at send",
+            "description": "A sender from comms.senders.list (for email, the mailbox id)",
             "examples": [
               "mbx_a1b2c3"
             ],
+            "type": "string"
+          },
+          "stamp": {
             "type": "string"
           },
           "subject": {
@@ -39485,7 +40683,7 @@
             "type": "string"
           },
           "senderId": {
-            "description": "From comms.senders.list; for email the mailbox id (equal to mailboxId). Checked connected at send",
+            "description": "A sender from comms.senders.list (for email, the mailbox id)",
             "examples": [
               "mbx_a1b2c3"
             ],
@@ -39562,7 +40760,7 @@
             "type": "string"
           },
           "senderId": {
-            "description": "From comms.senders.list; for email the mailbox id (equal to mailboxId). Checked connected at send",
+            "description": "From comms.senders.list; the mailbox id",
             "examples": [
               "mbx_a1b2c3"
             ],
@@ -42202,7 +43400,7 @@
       "blocks": [],
       "cap": "memory.facts.list",
       "deferred": false,
-      "description": "List facts by layer, agent, status or \"From you\"; proposed facts wait here for acceptance",
+      "description": "List facts by layer, agent, status or \"From you\"; proposed ones wait here for a yes",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -42216,11 +43414,14 @@
           "cursor": {
             "type": "string"
           },
+          "forEveryone": {
+            "type": "boolean"
+          },
           "fromMe": {
             "type": "boolean"
           },
           "kind": {
-            "description": "Only facts of this kind, for example lesson",
+            "description": "For example lesson",
             "type": "string"
           },
           "layer": {
@@ -44415,7 +45616,7 @@
       "blocks": [],
       "cap": "mounts.add",
       "deferred": false,
-      "description": "Mount a Google, SharePoint, OneDrive or Dropbox folder, a folder on your computer or a GitHub repository into a folder of the tree; the first sync is a Run",
+      "description": "Mount a Drive, SharePoint, OneDrive, Dropbox, local or GitHub folder into the tree; first sync is a Run",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -44563,9 +45764,118 @@
     },
     {
       "blocks": [],
+      "cap": "mounts.database_change",
+      "deferred": true,
+      "description": "Change one database row, named by its whole key",
+      "effects": "outward",
+      "inputSchema": {
+        "properties": {
+          "databaseId": {
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "examples": [
+              "idem_1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "key": {
+            "description": "Any JSON value"
+          },
+          "set": {
+            "description": "Any JSON value"
+          },
+          "table": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "databaseId",
+          "table",
+          "key",
+          "set",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "name": "mounts_database_change",
+      "planMode": "blocked",
+      "toolset": "files",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "mounts.database_list",
+      "deferred": false,
+      "description": "List the connected databases the caller can see",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "mounts_database_list",
+      "planMode": "allowed",
+      "toolset": "files",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "mounts.database_rows",
+      "deferred": false,
+      "description": "Read a page of a database table (outside text)",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {
+          "databaseId": {
+            "type": "string"
+          },
+          "offset": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "table": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "databaseId",
+          "table"
+        ],
+        "type": "object"
+      },
+      "name": "mounts_database_rows",
+      "planMode": "allowed",
+      "toolset": "files",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "mounts.database_tables",
+      "deferred": false,
+      "description": "List the tables inside a connected database",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {
+          "databaseId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "databaseId"
+        ],
+        "type": "object"
+      },
+      "name": "mounts_database_tables",
+      "planMode": "allowed",
+      "toolset": "files",
+      "v": 1
+    },
+    {
+      "blocks": [],
       "cap": "mounts.doc_insert_text",
       "deferred": true,
-      "description": "Insert text into a mounted Google Doc after or before some existing text, or at its start or end; refuses if the Doc changed meanwhile",
+      "description": "Insert text into a mounted Google Doc; refused if it changed meanwhile",
       "effects": "outward",
       "inputSchema": {
         "properties": {
@@ -44620,7 +45930,7 @@
       "blocks": [],
       "cap": "mounts.doc_replace_text",
       "deferred": true,
-      "description": "Replace text in a mounted Google Doc, in the Doc itself; the change shows in its Google version history",
+      "description": "Replace text in a mounted Google Doc itself",
       "effects": "outward",
       "inputSchema": {
         "properties": {
@@ -44666,7 +45976,7 @@
       "blocks": [],
       "cap": "mounts.editors",
       "deferred": false,
-      "description": "Who last edited each file at the provider, for the rows of a file list (files outside a mount are left out)",
+      "description": "Who last edited each mounted file",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -44696,7 +46006,7 @@
       "blocks": [],
       "cap": "mounts.file_link",
       "deferred": true,
-      "description": "Where a mounted file opens at its provider (Google Docs, Sheets, Slides, Word, Excel, PowerPoint, Dropbox) and what an agent can do to it in place",
+      "description": "Where a mounted file opens at its provider, and how an agent can edit it",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -44748,7 +46058,7 @@
       "blocks": [],
       "cap": "mounts.history",
       "deferred": false,
-      "description": "The provider's revisions of a file, newest first, with who saved each (the person or agent for edits sent from Vyre)",
+      "description": "A file's revisions at the provider, newest first, with who saved each",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -44809,7 +46119,7 @@
       "blocks": [],
       "cap": "mounts.nudge",
       "deferred": false,
-      "description": "A provider push notice (Drive channel, Graph subscription, Dropbox account) or an app showing a mount asks for a sync pass (system)",
+      "description": "System: a provider notice or an open mount asks for a sync",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -44853,7 +46163,7 @@
       "blocks": [],
       "cap": "mounts.open",
       "deferred": false,
-      "description": "Open a file of a mount: ask the provider what it holds now and fetch the content only when the copy in Vyre is not that version",
+      "description": "Open a mounted file, fetching it only if the copy is out of date",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -44934,7 +46244,7 @@
       "blocks": [],
       "cap": "mounts.resolve",
       "deferred": false,
-      "description": "Settle a file that changed at the provider while it was edited in Vyre: keep both (the Vyre edit is saved beside it as a copy there) or use theirs; or one deleted there while an edit waited: keep it here (it goes back as a new file) or discard the edit",
+      "description": "Settle a file changed both sides: keep both or use theirs; deleted there: keep here or discard",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -45074,7 +46384,7 @@
       "blocks": [],
       "cap": "mounts.sheet_read",
       "deferred": true,
-      "description": "Read cells of a mounted Google Sheet or Excel workbook from the provider, without downloading the file",
+      "description": "Read cells of a mounted Google Sheet or Excel workbook",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -45111,7 +46421,7 @@
       "blocks": [],
       "cap": "mounts.sheet_tabs",
       "deferred": true,
-      "description": "List the tabs of a mounted Google Sheet, with their names and sizes, so every tab can be read and edited",
+      "description": "List a mounted Google Sheet's tabs and sizes",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -48093,6 +49403,10 @@
             ],
             "minLength": 1,
             "type": "string"
+          },
+          "nickname": {
+            "maxLength": 40,
+            "type": "string"
           }
         },
         "required": [
@@ -48551,7 +49865,7 @@
       "blocks": [],
       "cap": "notifications.away.set",
       "deferred": false,
-      "description": "Set myself away until a time; approvals go to a person, a role or no one; only calls interrupt",
+      "description": "Set myself away, to a time or open ended; approvals go to a person, role or no one; calls only interrupt",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -48586,10 +49900,6 @@
             "type": "integer"
           }
         },
-        "required": [
-          "until",
-          "delegate"
-        ],
         "type": "object"
       },
       "name": "notifications_away_set",
@@ -48691,7 +50001,7 @@
       "blocks": [],
       "cap": "notifications.kind.set_level",
       "deferred": false,
-      "description": "Set how one kind of notification reaches me: its level and which of desktop, phone and email carry it. Give a level, channels, or both; channels alone pick the level (desktop or phone interrupt, otherwise badge). Approval reminders and owned incidents never go below Interrupt",
+      "description": "Set how one notification kind reaches me: level, and desktop, phone or email. Give a level, channels or both; channels alone set the level (desktop or phone: interrupt, else badge). Approval reminders and owned incidents always Interrupt",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -48731,15 +50041,22 @@
               "health.degraded",
               "problem.report",
               "member.joined",
+              "setup.used",
               "member.join_requested",
               "limit.hit",
               "vault.rotation_due",
+              "vault.key_expiring",
+              "rule.broken",
               "reply.thread",
               "task.turn",
               "task.returned",
               "task.finished",
+              "task.unseen",
+              "task.waiting",
               "task.due",
               "machine.alert",
+              "license.reminder",
+              "numbers.review",
               "item.shared",
               "space.deletion_scheduled",
               "space.deletion_cancelled",
@@ -48786,7 +50103,7 @@
       "blocks": [],
       "cap": "notifications.list",
       "deferred": false,
-      "description": "My notifications by place and level, newest first",
+      "description": "My notifications",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -48822,6 +50139,9 @@
             "type": "string"
           },
           "unseenOnly": {
+            "type": "boolean"
+          },
+          "urgent": {
             "type": "boolean"
           }
         },
@@ -49068,7 +50388,7 @@
       "blocks": [],
       "cap": "notifications.rules.set",
       "deferred": false,
-      "description": "Adjust my notification settings (settings only adjusts; nothing is required)",
+      "description": "Adjust my notification settings (nothing is required)",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -49164,7 +50484,7 @@
       "blocks": [],
       "cap": "notifications.send",
       "deferred": false,
-      "description": "Notify a person of a kind; collapses repeats, respects hours, mutes and away, enforces the agent interrupt cap and the one-device rule",
+      "description": "Notify a person of a kind; collapses repeats, respects hours, mutes and away, caps agent interrupts, one device at a time",
       "effects": "outward",
       "inputSchema": {
         "properties": {
@@ -49288,6 +50608,186 @@
       "name": "notifications_unseen_by_thread",
       "planMode": "allowed",
       "toolset": "meta",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "numbers.get",
+      "deferred": false,
+      "description": "What one number means: the company's rule, a suggestion waiting, your own meaning",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "examples": [
+              "booked call"
+            ],
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "numbers_get",
+      "planMode": "allowed",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "numbers.list",
+      "deferred": false,
+      "description": "Every number that has a meaning or a suggested one",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "numbers_list",
+      "planMode": "allowed",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "numbers.suggest",
+      "deferred": false,
+      "description": "Suggest what a number or a kind of thing (a customer) means, or a change to it. Nothing changes until a person approves",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "keeper": {
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "booked call"
+            ],
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "rule": {
+            "properties": {
+              "by": {
+                "description": "records: the date field that says when it happened. With it the number is how many happened in a period; without it, how many there are today",
+                "type": "string"
+              },
+              "filter": {
+                "description": "Any JSON value"
+              },
+              "kind": {
+                "enum": [
+                  "records",
+                  "typed"
+                ],
+                "type": "string"
+              },
+              "sum": {
+                "description": "records: add up this number or money field in place of counting rows",
+                "type": "string"
+              },
+              "type": {
+                "description": "records: the list it is counted from",
+                "examples": [
+                  "meeting"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "sentence": {
+            "description": "What it means, in words a person reads",
+            "examples": [
+              "A call the client agreed to, counted on the day of the call"
+            ],
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "sentence",
+          "rule"
+        ],
+        "type": "object"
+      },
+      "name": "numbers_suggest",
+      "planMode": "blocked",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "numbers.things",
+      "deferred": false,
+      "description": "What the business is made of: each list is a thing, with how it connects, the kinds the company has named (a meaning that counts rows, such as a customer) and what you may do with it",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "numbers_things",
+      "planMode": "allowed",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "numbers.value",
+      "deferred": false,
+      "description": "The number itself, worked out from the company's rule. When it is not known the answer says why, or asks where it lives: say that to the person, never fill in a number",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {
+          "from": {
+            "description": "A day, YYYY-MM-DD",
+            "examples": [
+              "2026-12-01"
+            ],
+            "maxLength": 10,
+            "minLength": 10,
+            "type": "string"
+          },
+          "mine": {
+            "description": "Use the asking person's own meaning when they have one",
+            "type": "boolean"
+          },
+          "name": {
+            "examples": [
+              "booked call"
+            ],
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "to": {
+            "description": "A day, YYYY-MM-DD",
+            "examples": [
+              "2026-12-01"
+            ],
+            "maxLength": 10,
+            "minLength": 10,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "numbers_value",
+      "planMode": "allowed",
+      "toolset": "records",
       "v": 1
     },
     {
@@ -55542,6 +57042,29 @@
     },
     {
       "blocks": [],
+      "cap": "mcp.script.run",
+      "deferred": false,
+      "description": "Do many steps in one go: a short JavaScript body that calls tools with `await tool(name, input)` and returns only the answer. Each call is checked like a single one. Use it to loop over, filter or join many records",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "resume": {
+            "type": "string"
+          },
+          "script": {
+            "maxLength": 20000,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "run_script",
+      "planMode": "allowed",
+      "toolset": "meta",
+      "v": 1
+    },
+    {
+      "blocks": [],
       "cap": "runbooks.list",
       "deferred": false,
       "description": "List runbook files (markdown with fenced shell blocks) the caller can open",
@@ -57529,6 +59052,11 @@
           "double": {
             "type": "boolean"
           },
+          "step": {
+            "description": "Name of this step in a script; the same step again does nothing twice",
+            "maxLength": 64,
+            "type": "string"
+          },
           "x": {
             "type": "integer"
           },
@@ -57567,6 +59095,11 @@
           },
           "fromY": {
             "type": "integer"
+          },
+          "step": {
+            "description": "Name of this step in a script; the same step again does nothing twice",
+            "maxLength": 64,
+            "type": "string"
           },
           "toX": {
             "type": "integer"
@@ -57607,6 +59140,11 @@
               "cmt_a1b2c3"
             ],
             "pattern": "^cmt_[a-z0-9]+$",
+            "type": "string"
+          },
+          "step": {
+            "description": "Name of this step in a script; the same step again does nothing twice",
+            "maxLength": 64,
             "type": "string"
           }
         },
@@ -57731,6 +59269,11 @@
               "cmt_a1b2c3"
             ],
             "pattern": "^cmt_[a-z0-9]+$",
+            "type": "string"
+          },
+          "step": {
+            "description": "Name of this step in a script; the same step again does nothing twice",
+            "maxLength": 64,
             "type": "string"
           },
           "text": {
@@ -57859,7 +59402,7 @@
       "blocks": [],
       "cap": "search.query",
       "deferred": false,
-      "description": "Search everything the caller may see: people, agents, chats, inbox, records, files, automations, apps, settings, memory, and the caller's notes (answered by notes.search as the caller, never indexed)",
+      "description": "Search all the caller may see: people, agents, chats, inbox, records, files, folders, automations, apps, settings, memory, notes, goals, projects",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -57905,13 +59448,16 @@
                 "inbox",
                 "record",
                 "file",
+                "folder",
                 "automation",
                 "app",
                 "setting",
                 "memory",
                 "task",
                 "channel",
-                "note"
+                "note",
+                "goal",
+                "project"
               ],
               "type": "string"
             },
@@ -57950,13 +59496,16 @@
                 "inbox",
                 "record",
                 "file",
+                "folder",
                 "automation",
                 "app",
                 "setting",
                 "memory",
                 "task",
                 "channel",
-                "note"
+                "note",
+                "goal",
+                "project"
               ],
               "type": "string"
             },
@@ -57989,13 +59538,16 @@
               "inbox",
               "record",
               "file",
+              "folder",
               "automation",
               "app",
               "setting",
               "memory",
               "task",
               "channel",
-              "note"
+              "note",
+              "goal",
+              "project"
             ],
             "type": "string"
           }
@@ -58030,13 +59582,16 @@
               "inbox",
               "record",
               "file",
+              "folder",
               "automation",
               "app",
               "setting",
               "memory",
               "task",
               "channel",
-              "note"
+              "note",
+              "goal",
+              "project"
             ],
             "type": "string"
           },
@@ -58076,13 +59631,16 @@
               "inbox",
               "record",
               "file",
+              "folder",
               "automation",
               "app",
               "setting",
               "memory",
               "task",
               "channel",
-              "note"
+              "note",
+              "goal",
+              "project"
             ],
             "type": "string"
           }
@@ -61050,7 +62608,7 @@
       "blocks": [],
       "cap": "skills.save",
       "deferred": false,
-      "description": "Write a skill as its owner (the person, or an agent they own; an agent writes its own) or as an agent given edit: a new skill, or a new version of one. Every save is a version",
+      "description": "Write a new skill or a new version, as its owner (a person or their agent; an agent writes its own) or an agent given edit. Every save is a version",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -61059,6 +62617,9 @@
               "type": "string"
             },
             "type": "object"
+          },
+          "keep": {
+            "type": "boolean"
           },
           "ownerAgentId": {
             "examples": [
@@ -67574,7 +69135,7 @@
       "blocks": [],
       "cap": "tasks.ask",
       "deferred": false,
-      "description": "Ask a question while you work: an Answer task opens for the requester or a named person, the work waits and the answer wakes you",
+      "description": "Ask a question while you work: an Answer task opens for the requester or a named person and your work waits. You are woken when it is answered or cancelled",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -68082,6 +69643,10 @@
           },
           "answer": {
             "description": "Any JSON value"
+          },
+          "digest": {
+            "description": "Allow only: the digest of the task as it was read, when it has one",
+            "type": "string"
           },
           "edits": {
             "additionalProperties": true,
@@ -68966,7 +70531,7 @@
       "blocks": [],
       "cap": "tasks.links.add",
       "deferred": false,
-      "description": "Link a record or file to a task",
+      "description": "Link a record or file to a task. In a project, everybody who can open the project sees the task and its chat",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -69123,6 +70688,9 @@
               "run",
               "all"
             ],
+            "type": "string"
+          },
+          "sourceId": {
             "type": "string"
           },
           "states": {
@@ -71260,7 +72828,7 @@
       "blocks": [],
       "cap": "terminal.job.list",
       "deferred": false,
-      "description": "The background jobs of a computer, newest first: running, restarting or ended, how often each restarted, and the last line it printed. Never wakes the computer",
+      "description": "The background jobs of a computer, newest first: running, restarting or ended, restarts and last line; also open ports. Never wakes the computer",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -71285,7 +72853,7 @@
       ],
       "cap": "terminal.job.start",
       "deferred": false,
-      "description": "Keep a command running on your computer as a background job (a server, a watcher, a bot): it is started again if it dies and after a restart, keeps its log, and keeps your computer awake until it ends. Gated like terminal.run",
+      "description": "Keep a command running on your computer as a background job (a server, a watcher, a bot): restarted if it dies, logged, keeps your computer awake (7 idle days at most). Gated like terminal.run",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -71898,7 +73466,7 @@
             "type": "string"
           },
           "background": {
-            "description": "Keep a long command running; wait with wait_for on run.node_ended",
+            "description": "Return at once; wait_for run.node_ended with the runId",
             "type": "boolean"
           },
           "command": {
@@ -71944,6 +73512,11 @@
             "maximum": 3600,
             "minimum": 1,
             "type": "integer"
+          },
+          "untilLine": {
+            "description": "With background: wake on a printed line holding these words (terminal.line_matched)",
+            "maxLength": 200,
+            "type": "string"
           }
         },
         "required": [
@@ -72348,10 +73921,17 @@
       "blocks": [],
       "cap": "threads.close",
       "deferred": false,
-      "description": "Close a thread (idle with nothing waiting, or done)",
+      "description": "Mark a thread done",
       "effects": "write",
       "inputSchema": {
         "properties": {
+          "how": {
+            "enum": [
+              "person",
+              "work_done"
+            ],
+            "type": "string"
+          },
           "threadId": {
             "examples": [
               "thr_a1b2c3"
@@ -72597,7 +74177,7 @@
       "blocks": [],
       "cap": "threads.make_channel",
       "deferred": false,
-      "description": "Make a private chat into a channel with another person; the new channel links back to the chat",
+      "description": "Make a private chat into a channel with another person; the chat itself stays private",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -72785,16 +74365,23 @@
       "blocks": [],
       "cap": "threads.move",
       "deferred": false,
-      "description": "Move a chat into a project: it then belongs to the project (its memory and its people). Needs Manage on the chat and the right to add to the project; audited",
+      "description": "Move a chat into a project, or out with null; audited",
       "effects": "write",
       "inputSchema": {
         "properties": {
           "projectId": {
-            "examples": [
-              "prj_a1b2c3"
-            ],
-            "pattern": "^prj_[a-z0-9]+$",
-            "type": "string"
+            "anyOf": [
+              {
+                "examples": [
+                  "prj_a1b2c3"
+                ],
+                "pattern": "^prj_[a-z0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "threadId": {
             "examples": [
@@ -73064,7 +74651,7 @@
       "blocks": [],
       "cap": "threads.set_mode",
       "deferred": false,
-      "description": "Set how much the agents of a chat may do alone: auto (the default), ask (Ask first) or plan. Anything that leaves Vyre is held for a yes in every mode",
+      "description": "Set how much a chat's agents may do alone: auto (the default), ask, plan or never (only a person sets it; what would wait is refused)",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -73072,7 +74659,8 @@
             "enum": [
               "ask",
               "auto",
-              "plan"
+              "plan",
+              "never"
             ],
             "type": "string"
           },
@@ -73676,7 +75264,8 @@
                   "file",
                   "git_credential",
                   "container_env",
-                  "route_auth"
+                  "route_auth",
+                  "database_address"
                 ],
                 "type": "string"
               },
@@ -74198,6 +75787,30 @@
       "effects": "write",
       "inputSchema": {
         "properties": {
+          "allowedHosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowedMethods": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowedPaths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowedPlaces": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "fields": {
             "items": {
               "properties": {
@@ -74229,6 +75842,22 @@
             ],
             "pattern": "^vfd_[a-z0-9]+$",
             "type": "string"
+          },
+          "generate": {
+            "properties": {
+              "length": {
+                "maximum": 128,
+                "minimum": 12,
+                "type": "integer"
+              },
+              "symbols": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "length"
+            ],
+            "type": "object"
           },
           "idempotencyKey": {
             "examples": [
@@ -74358,6 +75987,30 @@
       "effects": "write",
       "inputSchema": {
         "properties": {
+          "allowedHosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowedMethods": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowedPaths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowedPlaces": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "expectedUpdatedAt": {
             "description": "The updatedAt you read; a change made since then is not replaced, and the change is refused",
             "examples": [
@@ -75433,11 +77086,16 @@
       "blocks": [],
       "cap": "runs.wait_for",
       "deferred": false,
-      "description": "Wait in the background for an event, another Run or a time; ends the turn and wakes the thread on a match (default timeout 30 days)",
+      "description": "Wait for an event, a Run, a time or any of several events; wakes this chat on a match. Default timeout 30 days",
       "effects": "write",
       "inputSchema": {
         "properties": {
           "label": {
+            "type": "string"
+          },
+          "note": {
+            "description": "Your note, returned on wake",
+            "maxLength": 600,
             "type": "string"
           },
           "on": {
@@ -75487,6 +77145,36 @@
                 },
                 "required": [
                   "at"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "any": {
+                    "items": {
+                      "properties": {
+                        "event": {
+                          "examples": [
+                            "run.node_ended"
+                          ],
+                          "type": "string"
+                        },
+                        "filter": {
+                          "description": "Any JSON value"
+                        }
+                      },
+                      "required": [
+                        "event"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 5,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "any"
                 ],
                 "type": "object"
               }

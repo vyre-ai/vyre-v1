@@ -1,0 +1,93 @@
+// The Home screen of the phone: the top line, one card per project, the composer. Pure functions of the data; every value from data goes through esc().
+import { beginHtml } from '../begin.ts';
+import { faceSvg, normState } from '../faces/draw.ts';
+import { esc } from '../esc.ts';
+import { I } from './icons.ts';
+import type { Asks, Card, CatchUp, Home } from './types.ts';
+const AGENTS = ['mira', 'otto', 'sage', 'rook'];
+
+const E = esc;
+
+export const face = (k: string, s: number, state = 'awake'): string =>
+  `<span class="vf" data-agent="${E(k)}" data-size="${s}" data-state="${E(state)}" style="--s:${s}px">${AGENTS.includes(k) || k.startsWith('agt_') ? faceSvg(k, s, normState(state)) : ''}</span>`;
+
+/** The trajectory as a thin line with a dot at its end. */
+function path(series: number[], w: number, h: number, pad: number): { d: string; ex: number; ey: number } {
+  const mn = Math.min(...series);
+  const mx = Math.max(...series);
+  const rg = mx - mn || 1;
+  const n = Math.max(1, series.length - 1);
+  const x = (i: number): number => pad + ((w - 2 * pad) * i) / n;
+  const y = (v: number): number => h - pad - ((h - 2 * pad) * (v - mn)) / rg;
+  const d = series.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
+  return { d, ex: x(series.length - 1), ey: y(series[series.length - 1] ?? 0) };
+}
+
+/** The middle of a card: the number with its line, and the trajectory with one word. */
+function mid(p: Card): string {
+  if (p.steps) {
+    const at = p.stepAt ?? 0;
+    return `<span class="pc-m"><span class="pc-num"><b class="w">${E(p.steps[at])}</b><span>step ${at + 1} of ${p.steps.length}</span></span><span class="pc-trw"><span class="pc-steps">${p.steps.map((_x, j) => `<i class="${j < at ? 'done' : j === at ? 'now' : ''}"></i>`).join('')}</span><span class="pc-st">${E(p.st)}</span></span></span>`;
+  }
+  if (p.word) return `<span class="pc-m"><span class="pc-num"><b class="w">${E(p.num)}</b><span>${E(p.of)}</span></span><span class="pc-trw"><span class="pc-st">${E(p.st)}</span></span></span>`;
+  if (!p.series || p.series.length < 2) return `<span class="pc-m"><span class="pc-num"><b>${E(p.num)}</b><span>${E(p.of)}</span></span><span class="pc-trw"><span class="pc-st">${E(p.st)}</span></span></span>`;
+  const t = path(p.series, 116, 42, 4);
+  return `<span class="pc-m"><span class="pc-num"><b>${E(p.num)}</b><span>${E(p.of)}</span></span><span class="pc-trw"><svg class="pc-tr" viewBox="0 0 116 42" aria-hidden="true"><path d="${t.d}"/><circle cx="${t.ex.toFixed(1)}" cy="${t.ey.toFixed(1)}" r="3"/></svg><span class="pc-st">${E(p.st)}</span></span></span>`;
+}
+
+/** One project: the outcome and one sentence; under it the question in amber if one waits (it opens the decision), and the money if any was spent. */
+export function card(p: Card): string {
+  const a = p.ask;
+  const urg = a?.urgent ? `<em class="urg">Urgent</em> ` : '';
+  const why = a?.urgent ? ` <span class="urg-w">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</span>` : '';
+  /* a goal that waits for Start: the button is on the card */
+  const waits = a?.start
+    ? `<div class="pca pca-start"><span>${E(a.q)}</span><button class="pca-go" data-a="start" data-id="${E(a.start)}">Start</button></div>`
+    : '';
+  return `<div class="wg p sz-m" data-card="${E(p.id)}"><div class="pc"><button class="pcm" data-a="room" data-id="${E(p.id)}"><b class="pc-n">${E(p.n)}</b>${a?.start ? '' : mid(p)}<span class="pc-s">${E(p.now)}</span></button>${waits || (a ? `<button class="pca" data-a="ask" data-id="${E(a.id)}" data-job="${E(p.id)}">${urg}${E(a.q)}${why}</button>` : '')}${p.spend ? `<span class="pc-c">${E(p.spend)}</span>` : ''}</div></div>`;
+}
+
+const count = (icon: string, n: number, act: string, label: string, amber: boolean): string =>
+  n ? `<button class="hm-c${amber ? ' am' : ''}" data-a="${act}" aria-label="${n} ${E(label)}" title="${n} ${E(label)}">${icon}<b>${n}</b></button>` : '';
+
+export function composer(placeholder: string, draft: string): string {
+  return `<div class="cm vg vg-cap${draft ? ' has' : ''}"><button class="cm-p" data-a="plus" aria-label="Add" title="Add">${I.plus}</button><input data-in="draft" type="text" placeholder="${E(placeholder)}" value="${E(draft)}" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" aria-label="${E(placeholder)}"><button class="mic" data-a="mic" aria-label="Dictate" title="Dictate">${I.mic}</button><button class="snd" data-a="send" aria-label="Send" title="Send">${I.send}</button></div>`;
+}
+
+/** While away: what needs the person, what was done meanwhile (each with Undo), what changed. The check marks it read. */
+export function catchup(c: CatchUp): string {
+  const need = (x: CatchUp['needs'][number]): string => `<button class="cu-r" data-a="cuopen" data-id="${E(x.id)}"><span class="cu-t"><b>${x.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(x.t)}</b><span>${E(x.l)}</span></span>${I.chev}</button>`;
+  const done = (d: CatchUp['done'][number]): string => `<div class="cu-d${d.undone ? ' un' : ''}"><span>${E(d.t)}</span><button data-a="cuundo" data-id="${E(d.id)}"${d.undone ? ' disabled' : ''}>${d.undone ? 'Undone' : 'Undo'}</button></div>`;
+  return `<div class="wg wide cu" data-w="cu"><div class="cu-h"><b>Needs you</b><button class="ic-only" data-a="curead" aria-label="Mark as read" title="Mark as read">${I.check}</button></div>${c.needs.map(need).join('')}${c.more > 0 ? `<button class="cu-m" data-a="asks">${c.more} more</button>` : ''}<div class="cu-h"><b>Done while you were away</b></div>${c.done.map(done).join('')}<div class="cu-h"><b>Changed</b></div>${c.changed.map((t) => `<p class="cu-c">${E(t)}</p>`).join('')}</div>`;
+}
+
+/** Home's cards and count do not carry the waiting questions on a real Space; they come from the same list the ask screen reads. */
+export function withAsks(h: Home, asks: Asks | null): Home {
+  if (!asks || !h.asksApart) return h;
+  const cards = h.cards.map((c) => {
+    const a = c.ask ?? asks.asks.find((x) => x.job && (x.job === c.id || x.job === c.projectId));
+    return a ? { ...c, ask: a } : c;
+  });
+  const name = (job: string): string => h.cards.find((c) => c.id === job || c.projectId === job)?.n ?? '';
+  const catchup = h.catchup && !h.catchup.needs.length
+    ? { ...h.catchup, needs: asks.asks.slice(0, 3).map((a) => ({ id: a.id, t: a.q, urgent: !!a.urgent, l: name(a.job) })), more: Math.max(0, asks.total - 3) }
+    : h.catchup;
+  return { ...h, needs: asks.total, cards, ...(catchup ? { catchup } : {}) };
+}
+
+const waits = (c: Card): number => (c.ask ? (c.ask.urgent ? 2 : 1) : 0);
+
+/** The short list under your picture. Mail is in it while no unread mail puts its own count on the top line. */
+const meList = (mail: boolean): string => {
+  const row = (to: string, t: string): string => `<button role="menuitem" data-a="me-go" data-to="${to}">${t}</button>`;
+  return `<button class="hm-mx" data-a="me" aria-label="Close" tabindex="-1"></button><div class="hm-mm" role="menu" aria-label="You">${row('newproject', 'New project')}${row('team', 'Your agents')}${row('members', 'Team')}${mail ? row('mail', 'Mail') : ''}${row('settings', 'Settings')}</div>`;
+};
+
+export function viewHome(h: Home, draft: string, person: string, menu = false): string {
+  const cards = [...h.cards].sort((a, b) => waits(b) - waits(a));
+  return `<div class="sc"><div class="hm"><div class="hm-h"><div class="hm-n"><button class="nwb" data-a="space"><b>${E(h.space || 'Home')}</b></button><span class="hm-s">${count(I.inbox, h.needs, 'asks', h.needs === 1 ? 'needs you' : 'need you', true)}${count(I.mail, h.messages, 'mail', h.messages === 1 ? 'message' : 'messages', false)}</span></div><button class="hm-se" data-a="search" aria-label="Search" title="Search">${I.search}</button><button class="hm-me" data-a="me" aria-label="You" title="You" aria-haspopup="menu" aria-expanded="${menu}">${person}</button>${menu ? meList(!h.messages) : ''}</div>
+    ${h.awaySince !== undefined ? `<p class="hm-aw">${h.awaySince ? 'Away since ' + E(h.awaySince) : 'Away'}</p>` : ''}
+    ${h.license ? (h.license.press ? `<button class="hm-lic" ${h.license.to ? `data-a="me-go" data-to="${h.license.to}"` : 'data-a="settings"'}>${E(h.license.text)}</button>` : `<p class="hm-lic">${E(h.license.text)}</p>`) : ''}
+    <div class="scrs"><div class="scrt"><div class="scr"><div class="wgrid">${h.catchup ? catchup(h.catchup) : ''}${cards.map(card).join('')}${h.cards.length || h.catchup ? '' : (h.needs ? `<p class="wempty"><button data-a="asks">${h.needs === 1 ? '1 thing needs you' : `${h.needs} things need you`}</button></p>` : beginHtml('data-a', (h.made ?? []).map((a) => ({ ...a, face: face(a.id, 32) }))))}</div></div></div></div></div>
+    ${composer(h.placeholder, draft)}</div>`;
+}

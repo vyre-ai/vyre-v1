@@ -4,13 +4,14 @@ Lane L6. Kind module. Version 0.1.0.
 
 Requires: chat, files, forms, github, journeys, mail, meetings, records, runs, telephony.
 
-## Capabilities (87)
+## Capabilities (88)
 
 - [automations.account_picks](../capabilities/automations.account_picks.md): The last account this person picked for each app
 - [automations.alerts.get](../capabilities/automations.alerts.get.md): Read error alerts: who, when and where, and the escalation chain
 - [automations.alerts.set](../capabilities/automations.alerts.set.md): Set error alerts: who, when (every failure or after N in a row), where (Needs you, DM, channel), and the escalation chain
 - [automations.analytics](../capabilities/automations.analytics.md): Outcomes from runs: totals, success rate, a daily series, the busiest automations and where failures stop
 - [automations.code_reach](../capabilities/automations.code_reach.md): System: a code step that names hosts asks the Gate before the sandbox opens to them. It does nothing itself
+- [automations.confirm_mine](../capabilities/automations.confirm_mine.md): A person says the steps of an older Automation, saved before Vyre kept who wrote them, are theirs, so its runs count as theirs. An agent is refused, and what an agent is known to have written stays the agent's
 - [automations.connect_options](../capabilities/automations.connect_options.md): What Connect an app lists for the person: the Vault items they may use whose app their Assistant can set up
 - [automations.connector_card](../capabilities/automations.connector_card.md): Post a compact card in the chat: a title and up to 20 rows, each done or not. Used for connector test results and the review before publish. A key is refused.
 - [automations.connector_levels](../capabilities/automations.connector_levels.md): Which connector actions were tried against the real app (tested) and which were not (draft). Keys only.
@@ -94,7 +95,7 @@ Requires: chat, files, forms, github, journeys, mail, meetings, records, runs, t
 - [automations.why_not](../capabilities/automations.why_not.md): Why Automations did not run for a record, and what stopped each
 - [automations.would_run](../capabilities/automations.would_run.md): How often it would have started last week
 
-## Events (22)
+## Events (24)
 
 - [automation.alerts_changed](../events/automation.alerts_changed.md): Error alerts and the escalation chain changed
 - [automation.copied](../events/automation.copied.md): A Space Automation was copied to a Personal Automation
@@ -113,7 +114,9 @@ Requires: chat, files, forms, github, journeys, mail, meetings, records, runs, t
 - [automation.run_started](../events/automation.run_started.md): An Automation run started from a trigger, by hand or in test mode
 - [automation.runs_as_changed](../events/automation.runs_as_changed.md): The person a Space Automation runs as changed: someone turned it on, published a change, restored a version or put it on the Space; or nobody, after a change no person pressed
 - [automation.runs_migrated](../events/automation.runs_migrated.md): Active runs moved to a later definition version without replaying finished steps
+- [automation.time_missed](../events/automation.time_missed.md): A planned time of an automation that is on passed without a run, and its owner was not told yet
 - [automation.trigger_dropped](../events/automation.trigger_dropped.md): A trigger event was ignored: self-trigger, chain depth 8, paused, or the message was from a guest (not run)
+- [automation.trouble](../events/automation.trouble.md): An automation that is on failed for the first time, or for the third time in a row: its keeper says it in a chat
 - [automation.updated](../events/automation.updated.md): An Automation definition or settings changed; a definition change saves a version
 - [automation.version_restored](../events/automation.version_restored.md): An earlier version was restored as the newest version
 - [automations.watch_changed](../events/automations.watch_changed.md): A watched page changed since its last reading

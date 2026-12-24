@@ -236,8 +236,14 @@ export function openTab(state: TabsState, tab: TabEntry, background = false, exa
   return background || tab.isNew === true ? out : leaveNewTab(state, out);
 }
 
+/** A link into Settings (an address, a line in 2.0) is shown by the Settings tab already open, the one used last: links never pile tabs up. Only a press that asks for a tab beside makes another. */
+const settingsTabFor = (state: TabsState, tab: TabEntry): TabEntry | undefined =>
+  tab.place === "settings" && tab.hash !== undefined
+    ? state.tabs.filter((t) => t.place === "settings" && t.isNew !== true).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0]
+    : undefined;
+
 function openTab0(state: TabsState, tab: TabEntry, background: boolean, exact: boolean, link: boolean): TabsState {
-  const at = holding(state, tab.key);
+  const at = holding(state, tab.key) ?? (link && !background ? settingsTabFor(state, tab) : undefined);
   if (at !== undefined) {
     if (background) return state;
     // the tab follows where its place went (a new screen inside it), so coming back lands there

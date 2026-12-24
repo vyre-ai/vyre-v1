@@ -1,0 +1,1 @@
+- An agent's message to a person now goes out after you say yes, also when that person has no chat with the agent yet. Before, it ended in an error and nothing was sent.

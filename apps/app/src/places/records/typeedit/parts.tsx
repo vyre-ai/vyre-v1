@@ -13,7 +13,7 @@ export function TextButton({
   danger = false,
   primary = false,
   off,
-  selected = false,
+  selected,
 }: {
   label: string;
   onPress(): void;
@@ -29,7 +29,8 @@ export function TextButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled, selected }}
+      accessibilityState={{ disabled, selected: selected === true }}
+      {...(selected !== undefined ? ({ "aria-pressed": selected } as object) : {})}
       accessibilityHint={why}
       testID={testID}
       disabled={disabled}

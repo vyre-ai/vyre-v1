@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  ALIZA,
+  ALINA,
   DAY,
   HELPER,
   HOUR,
@@ -17,7 +17,7 @@ import {
   step,
   world,
 } from "../fixtures/world.ts";
-import { blockOf, getGoal, heldWake, inQuiet, nextCheckin, wakeById } from "../projections.ts";
+import { blockOf, getGoal, heldWake, wakeById, nextCheckin } from "../projections.ts";
 
 const claim = (w: ReturnType<typeof world>, e: { payload: Record<string, any> }) =>
   w.call("goals.wake_claim", { goalId: e.payload.goalId, wakeId: e.payload.wakeId, attempt: e.payload.attempt }, host); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -49,7 +49,7 @@ test("the owner's press starts a goal: its chat, its parent task, its folder sha
   assert.deepEqual(w.state.shares.map((s) => [s.subject.id, s.level]).sort(), [
     [HELPER, "edit"],
     [LEAD, "edit"],
-    [ALIZA, "edit"],
+    [ALINA, "edit"],
     [OWNER, "manage"],
   ]);
   // the plan is tasks under the goal's parent, tagged with the goal and run for its owner
@@ -60,7 +60,7 @@ test("the owner's press starts a goal: its chat, its parent task, its folder sha
   assert.match(child.workingNotes["brief"]!, /Why: Remind Lab 7 attendees worked for Lab 7/);
   assert.equal(w.state.tasks.get(goal.rootTaskId)!.workingNotes["goal.root"], "1");
   // helpers are in the goal chat
-  assert.ok(w.state.members.some((m) => m.id === ALIZA) && w.state.members.some((m) => m.id === HELPER));
+  assert.ok(w.state.members.some((m) => m.id === ALINA) && w.state.members.some((m) => m.id === HELPER));
   // one wake-up, claimed once however many times it is read
   const woken = w.woken();
   assert.equal(woken.length, 1);
@@ -73,7 +73,7 @@ test("an agent drafts, the owner presses Start: no grant before the press, the d
   const w = world({ count: 10 });
   const { goal } = await w.call(
     "goals.create",
-    labGoal({ plan: [step("reel", "Ask Aliza for two reels")], sourceThreadId: "thr_chat" }),
+    labGoal({ plan: [step("reel", "Ask Alina for two reels")], sourceThreadId: "thr_chat" }),
     lead,
   );
   assert.equal(goal.status, "draft");
@@ -81,7 +81,7 @@ test("an agent drafts, the owner presses Start: no grant before the press, the d
   assert.equal(w.woken().length, 0);
   const card = w.state.posts.find((p) => p.threadId === "thr_chat")!;
   assert.equal(card.blocks![0]!.data.kind, "draft");
-  assert.deepEqual(card.blocks![0]!.data.plan, ["Ask Aliza for two reels (Ask Aliza for two reels worked for Lab 7)"]);
+  assert.deepEqual(card.blocks![0]!.data.plan, ["Ask Alina for two reels (Ask Alina for two reels worked for Lab 7)"]);
   await assert.rejects(w.call("goals.confirm", { goalId: goal.id }, lead), /Only the owner starts a goal/);
   const feed = (await w.call("goals.activity", { goalId: goal.id }, owner)).activity as Array<{
     kind: string;
@@ -98,7 +98,7 @@ test("an agent drafts, the owner presses Start: no grant before the press, the d
   const started = (await w.call("goals.confirm", { goalId: goal.id }, owner)).goal;
   assert.equal(started.status, "active");
   assert.equal(started.permissions[0].granted, true);
-  assert.ok([...w.state.tasks.values()].some((t) => t.title === "Ask Aliza for two reels"));
+  assert.ok([...w.state.tasks.values()].some((t) => t.title === "Ask Alina for two reels"));
   // an outside agent under the owner's setup grant runs as the owner but has pressed nothing: it may start a goal, never grant it a permission
   const w2 = world({ count: 10 });
   const viaMcp = (await w2.call("goals.create", labGoal(), { id: OWNER, kind: "person", origin: "mcp" })).goal;
@@ -424,17 +424,14 @@ test("a restart mid-goal picks up from the tables: the due check-in runs and wak
   assert.equal(getGoal(w.db, goal.id)!.checkins, 1);
 });
 
-test("quiet hours: a check-in never falls in them and a wake-up asked for in them waits for the morning", async () => {
+test("quiet hours are for people: a check-in falls in them and a wake-up asked for in them goes out at once", async () => {
   const g = {
     rhythm: { every: "hours" as const, hours: 6 },
     zone: "Asia/Karachi",
     quiet: { from: "22:00", to: "08:00" },
   };
   const late = Date.UTC(2026, 10, 3, 17, 30); // 22:30 in Karachi
-  assert.equal(inQuiet(late, g), true);
-  const next = nextCheckin(g, late - 6 * HOUR);
-  assert.equal(inQuiet(next, g), false);
-  assert.equal(next, Date.UTC(2026, 10, 4, 3, 0), "08:00 in Karachi");
+  assert.equal(nextCheckin(g, late - 6 * HOUR), late, "six hours on, at 22:30");
   const w = world({ count: 40 });
   const { goal } = await w.call("goals.create", labGoal());
   const sent = w.woken().length;
@@ -446,10 +443,7 @@ test("quiet hours: a check-in never falls in them and a wake-up asked for in the
   child.state = "done";
   await w.task("task.completed", child.id);
   await w.sweep();
-  assert.equal(w.woken().length, sent, "nothing goes out at 22:30");
-  w.at(Date.UTC(2026, 10, 4, 3, 1));
-  await w.sweep();
-  assert.ok(w.woken().length > sent);
+  assert.ok(w.woken().length > sent, "the lead goes on at 22:30");
 });
 
 test("asking: one Waiting-on item per decision, never asked twice", async () => {
@@ -485,7 +479,7 @@ test("access follows the goal: helpers added and removed, a mention reads, a str
     .filter((s) => s.source === `goal:${goal.id}`)
     .map((s) => s.subject.id)
     .sort();
-  assert.deepEqual(subjects, [LEAD, "usr_dana", OWNER], "Aliza and the helper agent lost what the goal gave them");
+  assert.deepEqual(subjects, [LEAD, "usr_dana", OWNER], "Alina and the helper agent lost what the goal gave them");
   await w.mention({ threadId: goal.threadId, personId: "usr_omar", messageId: "msg_1" });
   assert.ok(
     w.state.shares.some(
@@ -629,6 +623,145 @@ test("a usage limit that keeps coming back is waited for three times, then asked
   assert.equal(w.woken().length, sent, "nothing is sent while it waits");
   assert.equal(getGoal(w.db, goal.id)!.status, "waiting");
   assert.equal(heldWake(w.db, goal.id)?.state, "waiting");
+  assert.match(getGoal(w.db, goal.id)!.statusReason ?? "", /The next check-in tries again\./);
+  w.tick(DAY);
+  await w.sweep();
+  assert.equal(w.woken().length, sent + 1, "the next check-in asks once");
+});
+
+/** A goal whose lead hit a full AI plan, the plan open again, and the check-in asked once more. */
+async function planOpened() {
+  const w = world({ count: 10 });
+  const { goal } = await w.call(
+    "goals.create",
+    labGoal({ deadline: T0 + 40 * DAY, plan: [step("a", "Remind Lab 7")] }),
+  );
+  await claim(w, w.woken()[0]!);
+  await w.turn("turn.failed", {
+    turnId: "trn_full",
+    threadId: goal.threadId,
+    agentId: LEAD,
+    code: "provider.rate_limited",
+    resetsAt: w.state.now + 60 * 60_000,
+  });
+  const open = () =>
+    [...w.state.tasks.values()].filter((t) => t.title.includes("check-ins paused on") && t.state !== "canceled");
+  assert.equal(open().length, 1, "the owner knows the plan is full");
+  w.tick(2 * 60 * 60_000);
+  await w.sweep();
+  assert.equal(w.woken().at(-1)!.payload.attempt, 2, "the plan is open: asked again");
+  assert.doesNotMatch(getGoal(w.db, goal.id)!.statusReason ?? "", /It resets/, "the reset time has passed");
+  return { w, goal, open, reason: () => getGoal(w.db, goal.id)!.statusReason ?? "" };
+}
+type Opened = Awaited<ReturnType<typeof planOpened>>;
+const quietFor = async ({ w }: Opened) => {
+  w.tick(46 * 60_000);
+  await w.sweep();
+};
+const LOST: Record<string, { miss: (o: Opened, n: number) => Promise<void>; says: RegExp; title: string }> = {
+  "never claims it": {
+    miss: quietFor,
+    says: /^Not being worked: it ended without writing a check-in\./,
+    title: "No check-in came",
+  },
+  "claims it and never answers": {
+    miss: async (o) => {
+      await claim(o.w, o.w.woken().at(-1)!);
+      await quietFor(o);
+    },
+    says: /^Not being worked: it ended without writing a check-in\./,
+    title: "No check-in came",
+  },
+  "loses it because Vyre stopped": {
+    miss: async (o, n) => {
+      await claim(o.w, o.w.woken().at(-1)!);
+      await o.w.turn("turn.failed", {
+        turnId: `trn_stop${n}`,
+        threadId: o.goal.threadId,
+        agentId: LEAD,
+        code: "host_restarted",
+      });
+    },
+    says: /^Not being worked: the server stopped while this was running\./,
+    title: "Server kept failing",
+  },
+};
+for (const [lost, { miss, says, title }] of Object.entries(LOST))
+  test(`after a full AI plan opens and the lead ${lost}: again in an hour, then the owner hears once, then at every check-in`, async () => {
+    const o = await planOpened();
+    const { w, open, reason } = o;
+    await miss(o, 1);
+    assert.match(reason(), says);
+    assert.match(reason(), /It is tried again /, "says when");
+    assert.doesNotMatch(reason(), /It resets/);
+    assert.equal(open().length, 0, "the notice about the full plan is taken back, and the first miss is quiet");
+    const sent = w.woken().length;
+    w.tick(50 * 60_000);
+    await w.sweep();
+    assert.equal(w.woken().length, sent, "not before the hour");
+    assert.equal(open().length, 0, "still quiet while it waits");
+    w.tick(11 * 60_000);
+    await w.sweep();
+    assert.equal(w.woken().length, sent + 1, "asked again after an hour");
+    await miss(o, 2);
+    assert.equal(open().length, 1, "the second time the owner hears it");
+    assert.ok(open()[0]!.title.startsWith(`${title}: `), open()[0]!.title);
+    assert.match(reason(), says);
+    assert.match(reason(), /The next check-in tries again\./);
+    const from = w.state.now;
+    for (let day = 1; day <= 14; day++) {
+      const before = w.woken().length;
+      w.tick(DAY - ((w.state.now - from) % DAY)); // the same time each day
+      await w.sweep();
+      assert.equal(w.woken().length, before + 1, `asked on day ${day}`);
+      await miss(o, 2 + day);
+      assert.equal(open().length, 1, "never a second line");
+    }
+    w.tick(DAY);
+    await w.sweep();
+    await answer(w, o.goal.id);
+    assert.equal(blockOf(w.db, o.goal.id), undefined, "a check-in that arrives ends it");
+    assert.equal(open().length, 0, "and the line is taken back");
+  });
+
+test("the page of a held goal never shows a reset time that has passed, also before the clock has looked again", async () => {
+  const w = world({ count: 10 });
+  const { goal } = await w.call("goals.create", labGoal({ plan: [step("a", "Remind Lab 7")] }));
+  await claim(w, w.woken()[0]!);
+  await w.turn("turn.failed", {
+    turnId: "trn_past",
+    threadId: goal.threadId,
+    agentId: LEAD,
+    code: "provider.rate_limited",
+    resetsAt: w.state.now + 60 * 60_000,
+  });
+  const blocked = async () => (await w.call("goals.get", { goalId: goal.id }, owner)).goal.blocked;
+  assert.match((await blocked()).fix, /It resets /);
+  w.tick(60 * 60_000 + 1);
+  assert.equal((await blocked()).until, undefined);
+  assert.doesNotMatch((await blocked()).fix, /It resets /);
+});
+
+test("a check-in that knows when its limit lifts is not asked before that", async () => {
+  const w = world({ count: 10 });
+  const { goal } = await w.call("goals.create", labGoal({ plan: [step("a", "Remind Lab 7")] }));
+  await claim(w, w.woken()[0]!);
+  await w.turn("turn.failed", {
+    turnId: "trn_far",
+    threadId: goal.threadId,
+    agentId: LEAD,
+    code: "provider.rate_limited",
+    resetsAt: w.state.now + 2.5 * DAY,
+  });
+  const sent = w.woken().length;
+  for (let day = 1; day <= 2; day++) {
+    w.tick(DAY);
+    await w.sweep();
+  }
+  assert.equal(w.woken().length, sent, "two check-ins went by and the limit still holds");
+  w.tick(DAY);
+  await w.sweep();
+  assert.equal(w.woken().length, sent + 1);
 });
 
 test("a check-in that ran is what counts: goals.get says how many ran, not how many the clock asked for", async () => {
@@ -665,7 +798,7 @@ test("a watched page is a source: the number it last read, or how many times it 
   assert.equal(goal.progress.value, 212, "the number written on the watched page");
   assert.deepEqual(
     w.state.calls.filter((c) => c.cap === "automations.watches.list").map((c) => c.input),
-    [{ watchId: "wch_lab8", person: OWNER }],
+    [{ watchId: "wch_lab8" }],
     "asked for the owner's watch",
   );
   const changes = (await w.call("goals.create", watched("changes"))).goal;
@@ -695,24 +828,24 @@ test("goals.create reports what happened to each helper: seated when the chat to
   const made = await ok.call("goals.create", labGoal(), lead);
   assert.deepEqual(made.seated.map((s: { id: string; inChat: boolean }) => [s.id, s.inChat]).sort(), [
     [HELPER, true],
-    [ALIZA, true],
+    [ALINA, true],
   ]);
   assert.deepEqual(made.plan, { drafted: 0, attached: 0 });
   const bad = world({ count: 10, failMembers: "A private chat never gains people." });
   const failed = await bad.call("goals.create", labGoal(), lead);
-  const aliza = failed.seated.find((s: { id: string }) => s.id === ALIZA);
-  assert.equal(aliza.inChat, false);
-  assert.match(aliza.error, /never gains people/);
+  const alina = failed.seated.find((s: { id: string }) => s.id === ALINA);
+  assert.equal(alina.inChat, false);
+  assert.match(alina.error, /never gains people/);
   const activity = (await bad.call("goals.activity", { goalId: failed.goal.id }, owner)).activity;
   assert.ok(
     activity.some((a: { kind: string; text: string }) => a.kind === "error" && /Could not add/.test(a.text)),
     "the failure is in the activity",
   );
   // goals.update says the same when helpers change
-  const upd = await ok.call("goals.update", { goalId: made.goal.id, helpers: [{ kind: "person", id: ALIZA }] }, owner);
+  const upd = await ok.call("goals.update", { goalId: made.goal.id, helpers: [{ kind: "person", id: ALINA }] }, owner);
   assert.deepEqual(
     upd.seated.map((s: { id: string; inChat: boolean }) => [s.id, s.inChat]),
-    [[ALIZA, true]],
+    [[ALINA, true]],
   );
 });
 
@@ -737,7 +870,7 @@ test("the owner edits a draft in place: title, finish line, deadline, lead, owne
       finish: { ...goal.finish, line: "Luma registrations reach 320" },
       deadline: T0 + 6 * DAY,
       leadAgentId: HELPER,
-      helpers: [{ kind: "person", id: ALIZA }],
+      helpers: [{ kind: "person", id: ALINA }],
       plan: [step("b", "Second step first"), step("c", "A new step")],
     },
     owner,
@@ -748,7 +881,7 @@ test("the owner edits a draft in place: title, finish line, deadline, lead, owne
   assert.equal(edit.goal.leadAgentId, HELPER);
   assert.deepEqual(
     edit.seated.map((s: { id: string; inChat: boolean }) => [s.id, s.inChat]),
-    [[ALIZA, true]],
+    [[ALINA, true]],
   );
   assert.ok(
     w.state.calls.some((c) => c.cap === "threads.add_agent" && c.input.agentId === HELPER && c.input.mode === "lead"),
@@ -765,12 +898,12 @@ test("the owner edits a draft in place: title, finish line, deadline, lead, owne
     "the edit is in the activity",
   );
   // the owner can hand the goal to someone else; what the old owner allowed does not carry over
-  const handed = await w.call("goals.update", { goalId: goal.id, owner: ALIZA }, owner);
-  assert.equal(handed.goal.owner, ALIZA);
+  const handed = await w.call("goals.update", { goalId: goal.id, owner: ALINA }, owner);
+  assert.equal(handed.goal.owner, ALINA);
   assert.ok(handed.goal.permissions.every((p: { granted: boolean }) => p.granted === false));
   // a stranger cannot, and a running goal's plan is its tasks
   await assert.rejects(
-    w.call("goals.update", { goalId: goal.id, title: "x" }, { id: STRANGER, kind: "person", origin: "app" }),
+    w.call("goals.update", { goalId: goal.id, title: "x" }, { id: STRANGER, kind: "person", origin: "user" }),
   );
   const live = await w.call("goals.create", labGoal({ idempotencyKey: "k2" }));
   await assert.rejects(
@@ -817,7 +950,7 @@ test("an agent starts a draft only in a turn the owner began with their own mess
     { kind: "none", routine: false },
     { kind: "wake", routine: false },
     { kind: "message", routine: true },
-    asking(ALIZA),
+    asking(ALINA),
   ]) {
     w.state.turn = turn;
     await assert.rejects(w.call("goals.confirm", { goalId: goal.id }, agent), /Only the owner starts a goal/);
@@ -888,9 +1021,9 @@ test("an asked agent changes a goal's words, deadline, rhythm and quiet hours, a
   );
   assert.equal(ok.goal.title, "New words");
   const refused: Array<[string, Record<string, unknown>]> = [
-    ["owner", { owner: ALIZA }],
+    ["owner", { owner: ALINA }],
     ["permissions", { permissions: [{ act: "send", target: "mail.send", label: "Send email from the Lab template" }] }],
-    ["helpers", { helpers: [{ kind: "person", id: ALIZA }] }],
+    ["helpers", { helpers: [{ kind: "person", id: ALINA }] }],
     ["leadAgentId", { leadAgentId: HELPER }],
     ["budget raised", { budget: { spendMicros: 99_000_000, turns: 20 } }],
     ["budget cap removed", { budget: { turns: 20 } }],
@@ -1070,14 +1203,14 @@ test("an agent changes the owner's goal in no turn nobody asked for: a routine, 
 test("an agent acting for someone who is not the owner is refused, even when that person asked it", async () => {
   const w = world({ count: 10 });
   const { goal } = await w.call("goals.create", labGoal());
-  w.state.turn = asking(ALIZA);
+  w.state.turn = asking(ALINA);
   await assert.rejects(
-    w.call("goals.extend", { goalId: goal.id, deadline: T0 + 9 * DAY }, { id: LEAD, kind: "agent", actingFor: ALIZA }),
+    w.call("goals.extend", { goalId: goal.id, deadline: T0 + 9 * DAY }, { id: LEAD, kind: "agent", actingFor: ALINA }),
     /Only the owner/,
   );
   w.state.turn = asking(OWNER);
   await assert.rejects(
-    w.call("goals.extend", { goalId: goal.id, deadline: T0 + 9 * DAY }, { id: LEAD, kind: "agent", actingFor: ALIZA }),
+    w.call("goals.extend", { goalId: goal.id, deadline: T0 + 9 * DAY }, { id: LEAD, kind: "agent", actingFor: ALINA }),
     /Only the owner/,
   );
 });
@@ -1105,6 +1238,183 @@ test("goals.count says how many goals a project has and nothing else; only the s
     () => w.call("goals.count", { projectId: "prj_lab8" }, { id: STRANGER, kind: "person" }),
     (e: { error?: { code?: string } }) => e.error?.code === "validation.not_found",
   );
+});
+
+test("the budget door's card: only the server makes it, once; the owner pressing Done raises the goal's budget to the amount on it, and a withdrawn card raises nothing", async () => {
+  const w = world({ count: 10 });
+  const { goal } = await w.call("goals.create", labGoal({ projectId: "prj_lab8", budget: { spendMicros: 50_000 } }));
+  await assert.rejects(
+    () =>
+      w.call(
+        "goals.budget_card",
+        { goalId: goal.id, limitMicros: 50_000, usedMicros: 50_000 },
+        { id: OWNER, kind: "person" },
+      ),
+    (e: { error?: { code?: string } }) => e.error?.code === "permission.no_grant",
+  );
+  const card = await w.call("goals.budget_card", { goalId: goal.id, limitMicros: 50_000, usedMicros: 50_000 }, host);
+  assert.equal(typeof card.taskId, "string");
+  assert.deepEqual(
+    await w.call("goals.budget_card", { goalId: goal.id, limitMicros: 50_000, usedMicros: 50_000 }, host),
+    { taskId: card.taskId },
+    "one card",
+  );
+  const task = w.state.tasks.get(card.taskId)!;
+  assert.match(String(task.summary), /has used the \$0\.05 set for this goal\. Raise it to \$0\.10\?/);
+  assert.equal(task.assigned!.id, OWNER);
+  assert.equal(getGoal(w.db, goal.id)!.budgetTaskId, card.taskId);
+  // an agent acting for the owner, a service and another member pressing Done raise nothing, and the closed card is dropped so the next refusal makes a new one
+  for (const movedBy of [
+    { id: LEAD, kind: "agent", actingFor: OWNER },
+    { id: STRANGER, kind: "person" },
+    { id: "svc_host", kind: "service" },
+    undefined,
+  ]) {
+    const spare = await w.call("goals.budget_card", { goalId: goal.id, limitMicros: 50_000, usedMicros: 50_000 }, host);
+    await w.task("task.completed", spare.taskId, movedBy ? { movedBy } : {});
+    assert.equal(getGoal(w.db, goal.id)!.budget.spendMicros, 50_000, JSON.stringify(movedBy));
+    assert.equal(getGoal(w.db, goal.id)!.budgetTaskId, undefined);
+  }
+  const owned = await w.call("goals.budget_card", { goalId: goal.id, limitMicros: 50_000, usedMicros: 50_000 }, host);
+  assert.equal(owned.taskId !== card.taskId, true);
+  await w.task("task.completed", owned.taskId, { movedBy: { id: OWNER, kind: "person" } });
+  const raised = getGoal(w.db, goal.id)!;
+  assert.equal(raised.budget.spendMicros, 100_000, "doubled, as the card said");
+  assert.equal(raised.budgetTaskId, undefined);
+  assert.equal(
+    w.named("goal.updated").some((e) => (e.payload.fields as string[]).includes("budget")),
+    true,
+  );
+  // a card that was withdrawn instead of pressed raises nothing
+  const again = await w.call("goals.budget_card", { goalId: goal.id, limitMicros: 100_000, usedMicros: 100_000 }, host);
+  await w.task("task.canceled", again.taskId);
+  assert.equal(getGoal(w.db, goal.id)!.budget.spendMicros, 100_000);
+  // a press the owner approved when the Gate held it (an agent acting for the owner asked, the owner said yes) does raise it; one another member approved does not
+  const stranger = await w.call(
+    "goals.budget_card",
+    { goalId: goal.id, limitMicros: 100_000, usedMicros: 100_000 },
+    host,
+  );
+  await w.task("task.completed", stranger.taskId, {
+    movedBy: { id: LEAD, kind: "agent", actingFor: OWNER, approvedBy: STRANGER },
+  });
+  assert.equal(getGoal(w.db, goal.id)!.budget.spendMicros, 100_000, "another member's yes is not the owner's");
+  const approved = await w.call(
+    "goals.budget_card",
+    { goalId: goal.id, limitMicros: 100_000, usedMicros: 100_000 },
+    host,
+  );
+  await w.task("task.completed", approved.taskId, {
+    movedBy: { id: LEAD, kind: "agent", actingFor: OWNER, approvedBy: OWNER },
+  });
+  assert.equal(getGoal(w.db, goal.id)!.budget.spendMicros, 200_000, "the owner approved it");
+});
+
+test("the server files a goal's cards in a project it is not in; when it cannot find the place, no card is made anywhere else and the goal says so", async () => {
+  const missing = (): never => { throw new Error("That project does not exist."); };
+  // a closed project: its owner opens it, the server by itself does not
+  const w = world({ count: 10, fakes: { "projects.get": (_i, who) => (who.id === OWNER ? { project: { folderId: "fld_closed", recordId: "rec_closed" } } : missing()) } });
+  const { goal } = await w.call("goals.create", labGoal({ projectId: "prj_lab8", budget: { spendMicros: 50_000 } }));
+  const card = await w.call("goals.budget_card", { goalId: goal.id, limitMicros: 50_000, usedMicros: 50_000 }, host);
+  assert.ok(w.state.tasks.get(card.taskId), "the owner has the card");
+  const made = w.state.calls.filter((c) => c.cap === "tasks.create" && String(c.input.title).startsWith("Budget used"));
+  assert.deepEqual(made.map((c) => c.input.recordId), ["rec_closed"], "filed in the project");
+
+  const lost = world({ count: 10, fakes: { "projects.get": missing } });
+  const g2 = (await lost.call("goals.create", labGoal({ projectId: "prj_lab8", budget: { spendMicros: 50_000 } }))).goal;
+  await assert.rejects(() => lost.call("goals.budget_card", { goalId: g2.id, limitMicros: 50_000, usedMicros: 50_000 }, host));
+  assert.equal([...lost.state.tasks.values()].some((t) => String(t.title).startsWith("Budget used")), false, "never filed outside the project");
+  const said = (await lost.call("goals.activity", { goalId: g2.id }, { id: OWNER, kind: "person" })).activity as Array<{ kind: string; text: string }>;
+  assert.ok(said.some((a) => a.kind === "error" && a.text.includes(`Budget used: ${g2.title}`)), JSON.stringify(said));
+});
+
+test("goals.pending_raise gives the goal and the exact amount of the current card, from the goal's record, to the server only", async () => {
+  const w = world({ count: 10 });
+  const { goal } = await w.call(
+    "goals.create",
+    labGoal({ projectId: "prj_lab8", title: "Ship the brief", budget: { spendMicros: 100_000 } }),
+  );
+  const card = await w.call("goals.budget_card", { goalId: goal.id, limitMicros: 100_000, usedMicros: 100_000 }, host);
+  assert.deepEqual(await w.call("goals.pending_raise", { taskId: card.taskId }, host), {
+    goal: "Ship the brief",
+    toMicros: 200_000,
+  });
+  // the note on the task is not where the amount is read
+  w.state.tasks.get(card.taskId)!.workingNotes["goal.raise_to"] = "50000000";
+  assert.equal((await w.call("goals.pending_raise", { taskId: card.taskId }, host)).toMicros, 200_000);
+  assert.deepEqual(await w.call("goals.pending_raise", { taskId: "tsk_not_a_card" }, host), {});
+  for (const who of [
+    { id: OWNER, kind: "person" as const },
+    { id: LEAD, kind: "agent" as const },
+  ])
+    await assert.rejects(
+      () => w.call("goals.pending_raise", { taskId: card.taskId }, who),
+      (e: { error?: { code?: string } }) => e.error?.code === "permission.no_grant",
+    );
+});
+
+test("X-2: the amount a press raises to lives on the goal, not in the task's note; a rewritten note changes nothing, and a card made against another budget raises nothing", async () => {
+  const w = world({ count: 10 });
+  const { goal } = await w.call("goals.create", labGoal({ projectId: "prj_lab8", budget: { spendMicros: 50_000 } }));
+  const card = await w.call("goals.budget_card", { goalId: goal.id, limitMicros: 50_000, usedMicros: 50_000 }, host);
+  assert.deepEqual(getGoal(w.db, goal.id)!.pendingRaise, {
+    cardTaskId: card.taskId,
+    fromMicros: 50_000,
+    toMicros: 100_000,
+  });
+  // someone rewrote the note (the tasks module refuses it, but if it were ever done): the press still raises to what the card said
+  w.state.tasks.get(card.taskId)!.workingNotes["goal.raise_to"] = "50000000";
+  await w.task("task.completed", card.taskId, { movedBy: { id: OWNER, kind: "person" } });
+  assert.equal(getGoal(w.db, goal.id)!.budget.spendMicros, 100_000, "the card's amount, not the note's");
+  assert.equal(getGoal(w.db, goal.id)!.pendingRaise, undefined);
+  // the budget changed after the card was made (someone raised it another way): the press raises nothing, and the next refusal makes a fresh card
+  const old = await w.call("goals.budget_card", { goalId: goal.id, limitMicros: 100_000, usedMicros: 100_000 }, host);
+  await w.call(
+    "goals.update",
+    { goalId: goal.id, budget: { spendMicros: 300_000, turns: 100 } },
+    { id: OWNER, kind: "person" as const },
+  );
+  await w.task("task.completed", old.taskId, { movedBy: { id: OWNER, kind: "person" } });
+  assert.equal(getGoal(w.db, goal.id)!.budget.spendMicros, 300_000, "the old card does not lower or change it");
+  const fresh = await w.call("goals.budget_card", { goalId: goal.id, limitMicros: 300_000, usedMicros: 300_000 }, host);
+  assert.notEqual(fresh.taskId, old.taskId);
+  assert.deepEqual(getGoal(w.db, goal.id)!.pendingRaise, {
+    cardTaskId: fresh.taskId,
+    fromMicros: 300_000,
+    toMicros: 600_000,
+  });
+});
+
+test("goals.project_budgets gives the budgets of a project's open goals as numbers only, whoever may open them; only the server may ask", async () => {
+  const w = world({ count: 120 });
+  const a = await w.call(
+    "goals.create",
+    labGoal({ projectId: "prj_lab8", idempotencyKey: "pb1", title: "Secret plan", budget: { spendMicros: 50_000 } }),
+  );
+  await w.call(
+    "goals.create",
+    labGoal({ projectId: "prj_lab8", idempotencyKey: "pb2", title: "No budget here", budget: { turns: 5 } }),
+  );
+  await w.call(
+    "goals.create",
+    labGoal({ projectId: "prj_other", idempotencyKey: "pb3", title: "Elsewhere", budget: { spendMicros: 9 } }),
+  );
+  const out = await w.call("goals.project_budgets", { projectId: "prj_lab8" }, host);
+  assert.deepEqual(
+    out.goals.map((g: { goalId: string; budgetMicros: number }) => [g.goalId, g.budgetMicros]),
+    [[a.goal.id, 50_000]],
+  );
+  assert.equal(typeof out.goals[0].startedAt, "number");
+  assert.equal(JSON.stringify(out).includes("Secret plan"), false, "no title, no words");
+  assert.deepEqual((await w.call("goals.project_budgets", { projectId: "prj_none" }, host)).goals, []);
+  for (const who of [
+    { id: STRANGER, kind: "person" as const },
+    { id: OWNER, kind: "person" as const },
+  ])
+    await assert.rejects(
+      () => w.call("goals.project_budgets", { projectId: "prj_lab8" }, who),
+      (e: { error?: { code?: string } }) => e.error?.code === "permission.no_grant",
+    );
 });
 
 test("a new goal starts in the Space's time zone, not its creator's; a Space with none gives the creator's own", async () => {
@@ -1139,7 +1449,7 @@ test("a goal's lead or helper agent does not show the goal to a person who may n
       `${agentId} acting for the owner`,
     );
     assert.equal(
-      (await w.call("goals.get", { goalId: goal.id }, { id: agentId, kind: "agent", actingFor: ALIZA })).goal.id,
+      (await w.call("goals.get", { goalId: goal.id }, { id: agentId, kind: "agent", actingFor: ALINA })).goal.id,
       goal.id,
       `${agentId} acting for a helper person`,
     );
@@ -1210,4 +1520,93 @@ test("a goal keeps only helpers, records and a project its saver may use; their 
   w.state.theirs.add("rec_shared");
   const kept = await w.call("goals.update", { goalId: goal.id, title: "Renamed", recordIds: ["rec_shared"] });
   assert.equal(kept.goal.title, "Renamed");
+});
+
+test("a check-in that waits for a yes to a paid key says so and runs by itself when the plan is open again", async () => {
+  const w = world({ count: 10 });
+  const { goal } = await w.call("goals.create", labGoal({ plan: [step("a", "Remind Lab 7")] }));
+  await claim(w, w.woken()[0]!);
+  await w.turn("turn.failed", {
+    turnId: "trn_paid",
+    threadId: goal.threadId,
+    agentId: LEAD,
+    code: "paid_fallback",
+    resetsAt: w.state.now + 60 * 60_000,
+  });
+  const blocked = (await w.call("goals.get", { goalId: goal.id }, owner)).goal.blocked;
+  assert.match(blocked.what, /out for now.*your OK/);
+  assert.match(blocked.fix, /It resets /);
+  w.tick(2 * 60 * 60_000);
+  await w.sweep();
+  assert.equal(w.woken().at(-1)!.payload.attempt, 2, "asked again with nobody pressing anything");
+});
+
+test("a check-in that waits for a paid key starts as soon as its owner signs in, not at its hour", async () => {
+  const w = world({ count: 10 });
+  const { goal } = await w.call("goals.create", labGoal({ plan: [step("a", "Remind Lab 7")] }));
+  await claim(w, w.woken()[0]!);
+  await w.turn("turn.failed", { turnId: "trn_out", threadId: goal.threadId, agentId: LEAD, code: "paid_fallback", resetsAt: w.state.now + 60 * 60_000 });
+  await assert.rejects(w.call("goals.key_back", { personId: OWNER }, owner), /for the server/);
+  assert.equal((await w.call("goals.key_back", { personId: STRANGER }, host)).started, 0, "someone else signing in starts nothing");
+  const before = w.woken().length;
+  assert.equal((await w.call("goals.key_back", { personId: OWNER }, host)).started, 1);
+  assert.equal(w.woken().length, before + 1, "asked at once");
+  assert.equal(w.woken().at(-1)!.payload.attempt, 2);
+  assert.equal((await w.call("goals.key_back", { personId: OWNER }, host)).started, 0, "once");
+});
+
+test("a sign-in does not start a check-in that waits for something a sign-in cannot answer", async () => {
+  const w = world({ count: 10 });
+  const { goal } = await w.call("goals.create", labGoal({ plan: [step("a", "Remind Lab 7")] }));
+  await claim(w, w.woken()[0]!);
+  await w.turn("turn.failed", { turnId: "trn_full", threadId: goal.threadId, agentId: LEAD, code: "provider.rate_limited", resetsAt: w.state.now + 60 * 60_000 });
+  const before = w.woken().length;
+  assert.equal((await w.call("goals.key_back", { personId: OWNER }, host)).started, 0);
+  assert.equal(w.woken().length, before);
+});
+
+test("a check-in cut off by a stop and the next day's check-in are one: the owner gets one report, not two", async () => {
+  const w = world({ count: 10 });
+  const { goal } = await w.call("goals.create", labGoal({ plan: [step("a", "Remind Lab 7")] }));
+  // taken, then the server stops before the lead answers, and stays off for three days
+  await claim(w, w.woken()[0]!);
+  const before = w.woken().length;
+  w.tick(3 * 24 * 60 * 60_000);
+  await w.sweep();
+  await w.sweep();
+  const open = w.db.all("SELECT reason FROM goals_wake WHERE state IN ('pending', 'sent', 'claimed', 'waiting')");
+  assert.equal(open.length, 1, "one check-in is open, and it covers the one that was cut off");
+  assert.equal(w.woken().length - before, 1, "and the lead is asked once");
+});
+
+test("a check-in cut off by a stop that then fails on a closed sign-in waits as one, not two", async () => {
+  const w = world({ count: 10 });
+  const { goal } = await w.call("goals.create", labGoal({ plan: [step("a", "Remind Lab 7")] }));
+  await claim(w, w.woken()[0]!);
+  // the server stays off over the next check-in; back up, the cut-off turn fails because nobody is signed in
+  w.tick(3 * 24 * 60 * 60_000);
+  await w.sweep();
+  await w.turn("turn.failed", { turnId: "trn_cut", threadId: goal.threadId, agentId: LEAD, code: "no_account" });
+  w.tick(60_000);
+  await w.sweep();
+  if (w.woken().length > 1) {
+    await claim(w, w.woken().at(-1)!);
+    await w.turn("turn.failed", { turnId: "trn_next", threadId: goal.threadId, agentId: LEAD, code: "no_account" });
+  }
+  const open = w.db.all("SELECT reason, state FROM goals_wake WHERE state IN ('pending', 'sent', 'claimed', 'waiting')");
+  assert.equal(open.length, 1, JSON.stringify(open));
+});
+
+test("a sign-in on the morning the next check-in is due starts one check-in, not the old one and a new one beside it", async () => {
+  const w = world({ count: 10 });
+  const { goal } = await w.call("goals.create", labGoal({ plan: [step("a", "Remind Lab 7")] }));
+  await claim(w, w.woken()[0]!);
+  await w.turn("turn.failed", { turnId: "trn_first", threadId: goal.threadId, agentId: LEAD, code: "paid_fallback" });
+  w.tick(24 * 60 * 60_000);
+  assert.equal((await w.call("goals.key_back", { personId: OWNER }, host)).started, 1);
+  const before = w.woken().length;
+  await w.sweep();
+  assert.equal(w.woken().length, before, "the one the sign-in started covers this morning");
+  const open = w.db.all("SELECT reason, state FROM goals_wake WHERE state IN ('pending', 'sent', 'claimed', 'waiting')");
+  assert.equal(open.length, 1, JSON.stringify(open));
 });

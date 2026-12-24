@@ -41,6 +41,7 @@ type Out = {
       count: number;
     }>;
   textLayer: boolean;
+  gaps: Array<"contacts" | "text" | "text_cut">;
   checkedBy: "patterns";
 };
 ```
@@ -66,6 +67,9 @@ type Out = {
   },
   "output": {
     "checkedBy": "patterns",
+    "gaps": [
+      "contacts"
+    ],
     "suggestions": [
       {
         "count": 1,

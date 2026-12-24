@@ -8,7 +8,7 @@ import { readSpaceAi, spaceAiWords } from "./own-ai.ts";
 import type { SpaceAiWords, SpaceKeyState } from "./own-ai.ts";
 
 type Call = (cap: string, input?: unknown) => Promise<unknown>;
-export type SpaceAiRead = { key: SpaceKeyState | "error" | null; admin: string | null };
+export type SpaceAiRead = { key: SpaceKeyState | "error" | null; admin: string | null; own?: number };
 
 /** The Space AI key and who can add one, read once per person. `initial` skips the read (tests and screenshots); `off` reads nothing. */
 export function useSpaceAi(
@@ -33,7 +33,7 @@ export function useSpaceAi(
       alive = false;
     };
   }, [o.me, o.fallbackAdmin, given, o.off]);
-  return spaceAiWords(read.key, read.admin);
+  return spaceAiWords(read.key, read.admin, read.own ?? 0);
 }
 
 /** "This Space's AI key (OpenCode Go) works for you. Models: glm-5.3, kimi-k3" */
@@ -62,7 +62,7 @@ export function SpaceAiStatus({
   const note = statusNote(words);
   return (
     <View testID={testID} style={s.box}>
-      <Row id={testID} title={words.title} {...(note ? { note } : {})} tall={note.length > 60} />
+      <Row id={testID} title={words.title} {...(note ? { note } : {})} tall={note.length > 40} />
     </View>
   );
 }

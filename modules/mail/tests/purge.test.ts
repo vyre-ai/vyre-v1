@@ -94,3 +94,38 @@ test("erase removes the message, its body, links, attachment blobs and inbox ent
   assert.deepEqual(await messageErase(h.ctx, { messageId: goneId, idempotencyKey: "k2" }), { erased: false });
   assert.equal(h.named("mail.message_erased").length, 1);
 });
+
+/** Governance, with a hold on `on`. */
+const heldOn = (on: string) => (i: unknown) => ({
+  held: (i as { input: { items: { id: string; under?: string[] }[] } }).input.items.filter((x) => x.id === on || x.under?.includes(on)).map((x) => x.id),
+  overridden: false,
+});
+
+test("a message on legal hold keeps its row, its attachments and its entry: by itself, its person, the mailbox's owner, or the conversation", async () => {
+  const { h, blobsDeleted, erasedEntries } = setup();
+  const made = await ingest(
+    h.ctx,
+    letter("lee@acme.test", "<held@acme.test>", "prov-held", {
+      mailboxId: "mbx_maya",
+      subject: "Held",
+      text: "KEEPWORDS",
+      attachments: [{ name: "a.pdf", mime: "application/pdf", size: 10, blobId: "blb_att00002" }],
+    }),
+  );
+  const id = (made as unknown as { messageId: string }).messageId;
+  const contact = String(h.rows(`SELECT "contactId" FROM mail_link WHERE "messageId" = ?`, id)[0]!["contactId"]);
+  const prior = h.ctx.call.bind(h.ctx);
+  for (const on of [id, contact, "usr_maya01", "conversation"]) {
+    h.ctx.call = async (cap, input) =>
+      cap === "host.hook.call.governance.on_hold"
+        ? heldOn(on)(input)
+        : cap === "host.hook.call.inbox.held"
+          ? { held: on === "conversation" }
+          : prior(cap, input);
+    await assert.rejects(() => messageErase(h.ctx, { messageId: id, idempotencyKey: `k-${on}` }), /on legal hold/, on);
+    assert.equal(count(h, "mail_message"), 1);
+    assert.deepEqual([blobsDeleted, erasedEntries], [[], []], `${on}: nothing went before the question`);
+  }
+  h.ctx.call = prior;
+  assert.deepEqual(await messageErase(h.ctx, { messageId: id, idempotencyKey: "k9" }), { erased: true });
+});

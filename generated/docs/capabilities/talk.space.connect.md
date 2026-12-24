@@ -11,7 +11,7 @@ An admin adds or replaces the key that covers everyone: it is checked at once, t
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

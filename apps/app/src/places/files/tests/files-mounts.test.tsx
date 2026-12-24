@@ -80,13 +80,13 @@ test("step 1 lists the six sources in order, with the connected account under ea
     "Dropbox",
     "This computer",
     "GitHub",
-    "imran@northwind.example",
-    "Imran&#x27;s MacBook",
-    "imran7",
+    "ilian@northwind.example",
+    "Ilian&#x27;s MacBook",
+    "ilian7",
   ])
     assert.ok(has(out, name), name);
   assert.ok(has(out, 'aria-label="Connect a folder"') && has(out, 'role="dialog"'));
-  const off = createSampleMounts({ accounts: { ...northwindAccounts, github: { label: "imran7", connected: false } } });
+  const off = createSampleMounts({ accounts: { ...northwindAccounts, github: { label: "ilian7", connected: false } } });
   const o2 = html(off, <MountSheet onClose={noop} onMounted={noop} />);
   assert.ok(has(o2, "Not connected") && has(o2, ">Connect<"));
 });
@@ -447,7 +447,7 @@ test("a share that fails after the mount keeps the mount and comes back as a war
   s.failNext("access.share", "permission.not_contained");
   const r = await submitMount(
     s.data.call,
-    draftAt("github", item("github", "imran7/dotfiles", "imran7/dotfiles"), {
+    draftAt("github", item("github", "ilian7/dotfiles", "ilian7/dotfiles"), {
       who: { mode: "people", ids: ["usr_sam"] },
     }),
     s.data.accounts,

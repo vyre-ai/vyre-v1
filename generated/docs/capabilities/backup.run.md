@@ -11,7 +11,7 @@ Run a backup now
 | Grant level | manage |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | send |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

@@ -1,0 +1,1 @@
+- An agent can pause or reword a daily job again. It was refused until it named a time zone, although the hour did not change.

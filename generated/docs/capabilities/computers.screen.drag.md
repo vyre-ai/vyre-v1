@@ -12,7 +12,7 @@ Drag from one point to another
 | Risk | medium |
 | Resource | computer (/computerId) |
 | Gate | none |
-| Idempotency | none |
+| Idempotency | natural |
 | Offline | online |
 | Audit | none |
 | Team Space only | no |
@@ -30,6 +30,7 @@ type In = {
   fromY: number;
   toX: number;
   toY: number;
+  step?: string;
 };
 ```
 
@@ -61,6 +62,7 @@ type Out = {
     "computerId": "cmt_a1b2c3",
     "fromX": 1,
     "fromY": 1,
+    "step": "example",
     "toX": 1,
     "toY": 1
   },

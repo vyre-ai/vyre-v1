@@ -11,7 +11,7 @@ Rename a connection, turn it off or on, switch it to OAuth sign-in, or (admins) 
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

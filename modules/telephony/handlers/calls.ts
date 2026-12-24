@@ -37,7 +37,7 @@ import {
   strOrUndef,
   keyOf,
 } from "../projections.ts";
-import { agentsMaySend } from "../projections.ts";
+import { agentsMaySend, setState } from "../projections.ts";
 import type { Party, Row, TelCtx } from "../projections.ts";
 
 const live = (r: Row): boolean => r.deleted_at === null || r.deleted_at === undefined;
@@ -153,6 +153,9 @@ export async function dial(
     recording: record ? 1 : 0,
     consent: record ? JSON.stringify({ announced: true, by: who.id, at: now }) : null,
   });
+  // the chat the call was placed from, kept so the call's cost lands on that chat's project when Twilio reports the minutes
+  const placedIn = (ctx as { thread?: string }).thread;
+  if (placedIn) setState(ctx, `callthread:${id}`, placedIn);
   let sid: string;
   try {
     sid = text(

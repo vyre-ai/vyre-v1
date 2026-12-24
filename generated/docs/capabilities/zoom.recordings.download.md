@@ -11,7 +11,7 @@ Download a recording file into Files (a Run; large files)
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when files.save_widens(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

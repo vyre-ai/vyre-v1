@@ -4,6 +4,7 @@ import { grantView, nid, page, raise, storeOf } from "../projections.ts";
 import type { AccessCtx, AccessStore, GrantRec } from "../projections.ts";
 import { adminsOf, approversFor } from "./request.ts";
 import type { AskCtx } from "./request.ts";
+import { isOwnersOwn } from "./share.ts";
 
 const DAY_MS = 86_400_000;
 const DEFAULT_EVERY_DAYS = 90;
@@ -93,7 +94,7 @@ export async function reviewsStart(ctx: ReviewCtx, input: { scope?: string[]; id
     .filter((g) => !input.scope || input.scope.length === 0 || input.scope.includes(g.resource.type))
     // the grants the host keeps for an agent (its hold on its own folder, its owner's Manage there, its Space role grants) are not shares anyone gave: a review that removed one would leave
     // an agent without its folder or a person without their Assistant's home, and the host does not write a removed one again
-    .filter((g) => !agentKept(store, g))
+    .filter((g) => !agentKept(store, g) && !isOwnersOwn(store, g))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   const id = nid("rvw");
   const byReviewer = new Map<string, GrantRec[]>();

@@ -17,8 +17,10 @@ import {
   versionDefinition,
 } from "../projections.ts";
 import type { AutoCtx, Automation, Definition, Node, TriggerRef } from "../projections.ts";
+import { openAmong } from "../shut.ts";
 import { APP_STEPS, aiAccountIssues, canView, connectedApps, senderIssues, validateDefinition } from "./defs.ts";
 import { dropReason, explainMatch } from "./triggers.ts";
+import { conditionKeys, whole } from "./whole.ts";
 import type { LoggedEvent, MatchCheck } from "./triggers.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -199,9 +201,10 @@ export async function readiness(ctx: AutoCtx, input: In): Promise<unknown> {
     return { blocked: b ? [{ ...b, automationId: a.id }] : [], sentence: flowSentence(def, await namesFor(ctx)) };
   }
   const blocked: Blocked[] = [];
-  for (const a of allAutomations(ctx.db)
+  const shown = allAutomations(ctx.db)
     .filter((x) => canView(ctx, x))
-    .slice(0, 200)) {
+    .slice(0, 200);
+  for (const a of await openAmong(ctx, shown)) {
     const b = await blockedOf(ctx, a.kind, a.definition, seen).catch(() => null);
     if (b) blocked.push({ ...b, automationId: a.id });
   }
@@ -343,7 +346,7 @@ export function checkLine(c: MatchCheck, ev: LoggedEvent, names: Names): CheckLi
     ok: false,
     line,
     detail:
-      c.got === undefined
+      c.got === undefined || (c.key === "where" && JSON.stringify(c.got) === JSON.stringify(c.want))
         ? `${field} did not change.`
         : c.key === "where" && !made
           ? `It became ${got}.`
@@ -423,8 +426,15 @@ export async function wouldRun(ctx: AutoCtx, input: In): Promise<unknown> {
   let n = 0;
   let of = 0;
   const starts: Record<string, unknown>[] = [];
+  const records = new Map<string, Promise<unknown>>();
+  const read = (type: string, recordId: string): Promise<unknown> => {
+    const known = records.get(recordId) ?? ctx.call!("records.get", { type, recordId }).catch(() => null);
+    records.set(recordId, known);
+    return known;
+  };
+  const keys = conditionKeys(refs);
   for (const e of events) {
-    const ev = asLogged(e);
+    const ev = await whole(ctx, asLogged(e), keys, read);
     // the first trigger that listens for it and whose record type it is; a change to another type is not one of "its" events
     let best: { ref: TriggerRef; ok: boolean; why?: CheckLine | undefined } | undefined;
     for (const ref of refs) {
@@ -641,11 +651,12 @@ export async function whyNot(ctx: AutoCtx, input: In): Promise<unknown> {
     title,
   });
   if (!chosen) return { record, changes: [], automations: [] };
-  const ev = asLogged(chosen);
+  // the same view of the save the trigger takes, so this page never says something else than what happened
+  const keys = conditionKeys(allAutomations(ctx.db).flatMap((a) => a.definition.triggers));
+  const ev = await whole(ctx, asLogged(chosen), keys, async () => got);
   const policy = readPolicy(ctx.db);
   const rows: { order: number; row: Record<string, unknown> }[] = [];
-  for (const a of allAutomations(ctx.db)) {
-    if (!canView(ctx, a)) continue;
+  for (const a of await openAmong(ctx, allAutomations(ctx.db).filter((x) => canView(ctx, x)))) {
     // the trigger of this Automation that listens for what happened, on this record's type
     let pick: { ref: TriggerRef; m: ReturnType<typeof explainMatch> } | undefined;
     for (const ref of a.definition.triggers) {
@@ -724,8 +735,7 @@ export async function stageOffers(ctx: AutoCtx, input: In): Promise<unknown> {
   const members = new Set<string>(Array.isArray(input.members) ? (input.members as string[]) : []);
   const stages = new Set<string>(Array.isArray(input.stages) ? (input.stages as string[]) : []);
   const offers: { automationId: string; name: string; stage: string; on: boolean }[] = [];
-  for (const a of allAutomations(ctx.db)) {
-    if (members.has(a.id) || a.kind !== "space") continue;
+  for (const a of await openAmong(ctx, allAutomations(ctx.db).filter((x) => !members.has(x.id) && x.kind === "space"))) {
     for (const t of a.definition.triggers) {
       const f = (t.filter ?? {}) as {
         type?: unknown;

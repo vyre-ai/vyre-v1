@@ -1,0 +1,13 @@
+- Closing a project record to the people added now closes the project with it. Someone outside gets the same answer as for a project that does not exist, and can not make an agent inside it.
+- Pages agents make are closed: an artifact cannot load from or send to websites, cannot open new tabs or post forms, and says so in one line under it. Saving a file the page made still works. The video-call feature (WebRTC) is gone in the page and in every page inside it. A drawing is shown as a picture, other XML as text, and a file type not known to be harmless is saved instead of opened. A script the page adds to itself while it runs does not run.
+- A second lock on those pages: a page that opens itself again gets no address it can send to, a file with two types in one line is saved instead of opened, every kind of XML is text, and an error page follows the same rules as a normal one.
+- TV: the company has a set of slides for a television. An admin adds, changes, reorders and removes them; every figure comes from the numbers engine.
+- TV: a television gets its own sign-in when an admin types its code. It may count only the lists the slides name, follows the slides when they change, and goes dark on Stop or when that admin stops being one.
+- A television has its own page at /tv: it shows a code, an admin types it in, and the slides come up.
+- An admin can put the slides on a television from the TV screen: type the four letters it shows, and Stop turns it off.
+- TV: a stopped TV hears it after a restart too. A waiting TV is not pushed off the list by one internet customer. A list that is closed to added people comes off the wall.
+- An app such as Claude Code can now be let in from the browser: its sign-in page offers "Allow in this browser", and the request waits on "Bring it here" and in Needs you, only for the person who asked for the connect line.
+- Starting the server pauses less on a large company: it now takes breaths while it reads which records the company owns.
+- A new company that has not entered a license code yet is now told that tasks, projects, agents and automations wait for it, and who enters it where.
+- A short message shared out of a channel, or into one, keeps its own words. Messages already shared show their words again.
+- Sharing into a closed channel no longer tells people outside it the channel's name.

@@ -13,7 +13,7 @@ const changes = { subscribe: () => () => undefined, getSnapshot: () => ({ status
 const task = (state: string) => ({
   id: "tsk_1",
   kind: "approve",
-  title: "Can Imran send the Northwind quote today?",
+  title: "Can Ilian send the Northwind quote today?",
   state,
   blocks: [
     {

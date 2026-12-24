@@ -32,6 +32,11 @@ const may = async (who: Person, agentId: string, level = "use"): Promise<string>
       resource: { type: "agent", id: agentId },
     })) as { decision: { effect: string } }
   ).decision.effect;
+/** Asked as the person: the owner of the Space cannot ask about somebody's private agent, for them it is not there. */
+const starts = async (who: Person, agentId: string): Promise<string> =>
+  (await who.attempt("chat.start", { kind: "chat", agentIds: [agentId], idempotencyKey: `ar-s-${globalThis.crypto.randomUUID()}` })).ok
+    ? "allow"
+    : "deny";
 const refusal = async (p: Promise<{ ok: true; data: unknown } | { ok: false; error: unknown }>) => {
   const r = await p;
   assert.equal(r.ok, false, "it was refused");
@@ -155,16 +160,16 @@ test("B: an agent in a chat is reachable there by that chat's readers, and nowhe
 
 test("C: a member's own new agent is hers; she shares it with named people, not with Everyone", async () => {
   const beas = await make(bea, "BeaBot");
-  assert.equal(await may(bea, beas), "allow");
-  assert.notEqual(await may(cal, beas), "allow", "born the maker's own: a member cannot share with Everyone by hand");
+  assert.equal(await starts(bea, beas), "allow");
+  assert.notEqual(await starts(cal, beas), "allow", "born the maker's own: a member cannot share with Everyone by hand");
   assert.ok(!(await listed(cal)).includes(beas));
   await bea.call("access.share", {
     resource: { type: "agent", id: beas },
     subject: { kind: "person", id: cal.personId },
     level: "use",
   });
-  assert.equal(await may(cal, beas), "allow", "named people she shares it with reach it");
-  assert.notEqual(await may(dan, beas), "allow");
+  assert.equal(await starts(cal, beas), "allow", "named people she shares it with reach it");
+  assert.notEqual(await starts(dan, beas), "allow");
   const everyone = await refusal(
     bea.attempt("access.share", {
       resource: { type: "agent", id: beas },
@@ -188,8 +193,8 @@ test("D: after the update an agent the owner made stays usable by members and on
   const ownersOld = await make(h.owner, "OwnersOld");
   assert.equal(await may(dan, ownersOld), "allow", "an agent the owner made is still usable by a member");
   const membersOld = await make(bea, "MembersOld");
-  assert.notEqual(await may(dan, membersOld), "allow", "an agent a plain member made is its maker's");
-  assert.equal(await may(bea, membersOld), "allow");
+  assert.notEqual(await starts(dan, membersOld), "allow", "an agent a plain member made is its maker's");
+  assert.equal(await starts(bea, membersOld), "allow");
   const old = await make(h.owner, "OldBot");
   await h.owner.call("access.unshare", {
     resource: { type: "agent", id: old },

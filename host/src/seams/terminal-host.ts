@@ -9,6 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
+import { realClock } from "../../../kernel/src/clock/index.ts";
 
 type Target = {
   host: "agent_computer" | "space_server" | "device";
@@ -21,6 +22,7 @@ type ShellRun = (a: {
   command: string;
   cwd: string;
   env: Readonly<Record<string, string>>;
+  clean?: boolean;
   onData(text: string): void;
   signal: AbortSignal;
 }) => Promise<{ exitCode: number | null }>;
@@ -34,7 +36,7 @@ export interface TurnPlaceShape {
 /** What the terminal module's setTerminalHost takes (modules/terminal/impl.ts TerminalHostSeam). */
 export interface TerminalHostSeamShape {
   /** `stdin`: what the program reads on its standard input (a command's values, for tmux load-buffer), so a value is never in a program's arguments. */
-  exec(argv: readonly string[], o?: { stdin?: string }): Promise<ExecResult>;
+  exec(argv: readonly string[], o?: { stdin?: string; timeoutMs?: number; tail?: number }): Promise<ExecResult>;
   control(session: string, onLine: (line: string) => void): () => void;
   shell: ShellRun;
   home: string;
@@ -77,6 +79,8 @@ export interface WorkspacesConfig {
   socketPath?: string;
   /** A Team server: the container runner's socket and its token, read again on each call. */
   runner?: { socket: string; token(): string };
+  /** A Vyre server: the socket of the key helper beside it (compose.server.yml), which holds a saved key while a command uses it. */
+  keyHelper?: string;
   /** The workspace image of this release (VYRE_WORKSPACE_IMAGE, from images.lock). Default vyre/agent-workspace:1. */
   image?: string;
   /** Minutes of no use before a workspace sleeps, in ms. Default 10 minutes. */
@@ -186,6 +190,57 @@ export function commandEnv(base: NodeJS.ProcessEnv): Record<string, string> {
   return out;
 }
 
+/** One program run to its end, keeping the last `tail` bytes of each stream; stopped after `timeoutMs`. */
+function runLong(
+  argv: readonly string[],
+  x: { stdin?: string; timeoutMs?: number; tail?: number },
+  env: Readonly<Record<string, string>>,
+  cwd: string,
+): Promise<ExecResult> {
+  return new Promise((resolve) => {
+    const [file, ...args] = argv;
+    const keep = x.tail ?? 16 * 1024 * 1024;
+    const child = spawn(file ?? "sh", args, { env: { ...env }, cwd, stdio: ["pipe", "pipe", "pipe"] });
+    const tailOf = (stream: NodeJS.ReadableStream): (() => string) => {
+      let parts: Buffer[] = [];
+      let size = 0;
+      stream.on("data", (d: Buffer) => {
+        parts.push(d);
+        size += d.length;
+        while (parts.length > 1 && size - parts[0]!.length >= keep) size -= parts.shift()!.length;
+      });
+      return () => {
+        const all = Buffer.concat(parts);
+        parts = [];
+        return all.subarray(Math.max(0, all.length - keep)).toString("utf8");
+      };
+    };
+    const out = tailOf(child.stdout);
+    const err = tailOf(child.stderr);
+    const timer = x.timeoutMs === undefined ? null : realClock.setTimer(x.timeoutMs, () => child.kill("SIGKILL"));
+    child.on("error", (e) => {
+      timer?.cancel();
+      resolve({ code: 127, stdout: "", stderr: `${file}: ${e.message}` });
+    });
+    // "close" waits for every holder of the output, and a program the command left running in a session of its own holds it
+    // for as long as it lives. So once the command itself has ended (also by the limit or a stop), the output gets a moment
+    let drain: { cancel(): void } | null = null;
+    child.on("exit", () => {
+      drain = realClock.setTimer(1000, () => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+      });
+    });
+    child.on("close", (code, signal) => {
+      drain?.cancel();
+      timer?.cancel();
+      resolve({ code: code ?? (signal ? 130 : 127), stdout: out(), stderr: err() });
+    });
+    child.stdin.on("error", () => undefined);
+    child.stdin.end(x.stdin ?? "");
+  });
+}
+
 /** The shell and the arguments that run one line in it: a login shell, so the person's PATH (Homebrew and the like) is there even when the app was started from the Dock. */
 export function shellArgv(env: Readonly<Record<string, string>>, command: string): [string, string[]] {
   const sh =
@@ -209,6 +264,8 @@ export function createTerminalHostSeam(d: TerminalHostDeps): TerminalHostSeamSha
     ...(d.values ? { values: d.values } : {}),
     ...(d.dataDir ? { mark: daemonMark(d.dataDir) } : {}),
     exec(argv, x) {
+      // a whole command (a yes, modules/terminal/yes-run.ts) has its own time, and may print far more than a question to tmux does
+      if (x?.timeoutMs !== undefined || x?.tail !== undefined) return runLong(argv, x, env, home);
       return new Promise((resolve) => {
         const [file, ...args] = argv;
         const child = execFile(
@@ -257,8 +314,9 @@ export function createTerminalHostSeam(d: TerminalHostDeps): TerminalHostSeamSha
           return;
         }
         const full = { ...env, ...a.env };
-        const [sh, args] = shellArgv(full, a.command);
-        const child = spawn(sh, args, { cwd: a.cwd, env: full, stdio: ["ignore", "pipe", "pipe"], detached: true });
+        // a command a person said yes to reads no start-up file
+        const [sh, args] = a.clean ? ["/bin/bash", ["--noprofile", "--norc", "-p", "-c", a.command]] as const : shellArgv(full, a.command);
+        const child = spawn(sh, args, { cwd: a.cwd, env: a.clean ? { ...full, HOME: "/nonexistent" } : full, stdio: ["ignore", "pipe", "pipe"], detached: true });
         const stop = (): void => {
           const pid = child.pid;
           if (pid === undefined) return;

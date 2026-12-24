@@ -37,11 +37,20 @@ export function threadStates(
   const ids = [...new Set(input.threadIds)].slice(0, MAX);
   if (ids.length === 0) return { states: [] };
   const rows = ctx.db.all(
-    `SELECT t.thread_id, t.asker, t.state, t.error FROM engine_turns t
+    `SELECT t.turn_id, t.thread_id, t.asker, t.state, t.error FROM engine_turns t
        JOIN (SELECT thread_id, MAX(qseq) AS m FROM engine_turns WHERE thread_id IN (${ids.map(() => "?").join(", ")}) GROUP BY thread_id) x
          ON t.thread_id = x.thread_id AND t.qseq = x.m`,
     ...ids,
   ) as Row[];
+  // a turn that met a full AI plan goes on by itself: waiting, not failed. Asked for that turn: another agent's real failure in the same chat still shows.
+  const held = new Set(
+    (
+      ctx.db.all(
+        `SELECT turn_id FROM engine_thread_queue WHERE state = 'queued' AND held_until IS NOT NULL AND thread_id IN (${ids.map(() => "?").join(", ")})`,
+        ...ids,
+      ) as Row[]
+    ).map((r) => String(r["turn_id"])),
+  );
   const states = [];
   for (const r of rows) {
     const threadId = String(r["thread_id"]);
@@ -49,7 +58,13 @@ export function threadStates(
     if (String(r["asker"]) !== actorOf(ctx)) continue;
     if (ctx.authorize({ perm: null, level: "view" }, { type: "thread", id: threadId }).effect !== "allow") continue;
     // helpers or jobs still working in the background keep the chat "running", whatever its last turn said
-    const state = backgroundCount(threadId) > 0 ? ("running" as const) : (STATE[String(r["state"])] ?? "done");
+    const last = STATE[String(r["state"])] ?? "done";
+    const state =
+      backgroundCount(threadId) > 0
+        ? ("running" as const)
+        : last === "failed" && held.has(String(r["turn_id"]))
+          ? ("waiting" as const)
+          : last;
     states.push({ threadId, state, ...(state === "failed" ? { failedLine: failedLineOf(r["error"]) } : {}) });
   }
   return { states };

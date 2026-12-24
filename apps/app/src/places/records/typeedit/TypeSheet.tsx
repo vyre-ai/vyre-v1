@@ -99,6 +99,7 @@ export function TypeSheet({
           label: rename ? "Save" : "Create",
           primary: true,
           disabled: !ready || change.busy,
+          ...(name.trim() === "" ? { why: "Give it a name first" } : {}),
           onPress: save,
           testID: "type-sheet-save",
         },
@@ -138,6 +139,7 @@ export function TypeSheet({
                   accessibilityRole="radio"
                   accessibilityLabel={i}
                   accessibilityState={{ selected: icon === i }}
+                  aria-checked={icon === i}
                   testID={`type-icon-${i}`}
                   onPress={() => setIcon(i)}
                   style={({ hovered }: { hovered?: boolean }) => [

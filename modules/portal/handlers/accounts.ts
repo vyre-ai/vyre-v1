@@ -476,6 +476,9 @@ async function accountCreate(ctx: Ctx, input: unknown): Promise<{ account: Accou
   return { account: accountOut(row) };
 }
 
+/** The links that may sign somebody in. */
+const SIGN_IN_PURPOSES: ReadonlySet<string> = new Set<LinkPurpose>(["invite", "sign_in", "reset"]);
+
 async function redeem(
   ctx: Ctx,
   acct: Row | undefined,
@@ -490,6 +493,8 @@ async function redeem(
     !!acct &&
     !!magic &&
     magic.account_id === acct.id &&
+    // only a link that was mailed for signing in does that: a file link is kept in the same table and must open nothing else
+    SIGN_IN_PURPOSES.has(str(magic.purpose)) &&
     isNull(magic.used_at) &&
     num(magic.expires_at) > ctx.now() &&
     acct.state !== "disabled";

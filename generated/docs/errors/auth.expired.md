@@ -13,7 +13,6 @@ HTTP 401. Retryable: no.
 - identity.verify_second_factor
 - invites.accept_create_account
 - mcp.oauth.allow
-- mcp.oauth.request
 - members.accept
 - members.invites.preview
 - settings.contact.verify_confirm

@@ -170,6 +170,32 @@ test("template cache: a build that fails leaves nothing behind, and the next try
   );
 });
 
+test("template cache: a runner that loses the race to put the file in place uses the winner's file", (t) => {
+  const cache = scratch();
+  const file = path.join(cache, "x-k.db");
+  // Windows refuses a rename onto a file another test has open.
+  let code = "EPERM";
+  let winner = true;
+  t.mock.method(fs, "renameSync", () => {
+    if (winner) fs.writeFileSync(file, "theirs");
+    throw Object.assign(new Error(`${code}: rename`), { code });
+  });
+  const run = () => ensureTemplate(cache, "x", "k", (tmp) => fs.writeFileSync(tmp, "ours"));
+  for (code of ["EPERM", "EACCES", "EEXIST"]) {
+    assert.equal(run().path, file);
+    assert.equal(fs.readFileSync(file, "utf8"), "theirs");
+    assert.deepEqual(fs.readdirSync(cache), ["x-k.db"]);
+    fs.rmSync(file);
+  }
+  code = "ENOSPC";
+  assert.throws(run, /ENOSPC/, "another error stays an error, file or no file");
+  fs.rmSync(file);
+  code = "EPERM";
+  winner = false;
+  assert.throws(run, /EPERM/, "refused with no file there is an error");
+  assert.deepEqual(fs.readdirSync(cache), []);
+});
+
 test("small and perf recipes: skeletons that find every module's fixtures/seed.ts by glob", () => {
   const root = scratch();
   for (const m of ["records", "chat", "mail"]) {

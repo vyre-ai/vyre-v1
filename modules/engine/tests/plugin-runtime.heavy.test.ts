@@ -20,7 +20,8 @@ const mac =
 const linux = process.platform === "linux" && process.env["VYRE_HEAVY_DOCKER"] === "1";
 const skip: string | false = mac || linux ? false : "needs a Mac, or VYRE_HEAVY_DOCKER=1 with bubblewrap";
 
-const data = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-plugin-hv-")));
+// Linux: not under /tmp. Inside bubblewrap /tmp is a fresh, writable, private tmpfs, so a data folder there has parent folders the process can write to (nothing reaches the machine), unlike a real data folder.
+const data = fs.realpathSync(fs.mkdtempSync(path.join(process.platform === "linux" ? "/var/tmp" : os.tmpdir(), "vyre-plugin-hv-")));
 fs.chmodSync(data, 0o755);
 const PLUGIN = path.join(
   new URL("../../../fixtures/plugins/test-marketplace/plugins/greeter", import.meta.url).pathname,

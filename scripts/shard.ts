@@ -23,6 +23,9 @@ export const FAST_CAP_SEC = 30;
 export const HEAVY_QUICK_SEC = 15;
 export const HEAVY_GROUP_SEC = 60;
 export const HEAVY_FILES_PER_JOB = 8;
+// GitHub starts at most 256 jobs from one matrix. Over that it creates none, and the run can still look green (practice run, 24 Dec 2026: 267 jobs, no test ran). Slow files share more per job to stay under MAX_JOBS.
+export const GITHUB_MATRIX_LIMIT = 256;
+export const MAX_JOBS = 240;
 
 export type Timings = Record<string, { ms: number; at?: string }>;
 export type Shards = {
@@ -117,7 +120,8 @@ export function toMatrix(s: Shards): {
   const plain = [...s.slow.filter((j) => !j.perf && !isHeavy(j))].sort(
     (a, b) => (b.sec ?? b.capSec) - (a.sec ?? a.capSec) || (a.file < b.file ? -1 : 1),
   );
-  const groups = Array.from({ length: Math.ceil(plain.length / SLOW_FILES_PER_JOB) }, () => ({
+  const room = Math.max(1, MAX_JOBS - s.fast.length - heavyJobs.length - perf.length);
+  const groups = Array.from({ length: Math.min(room, Math.ceil(plain.length / SLOW_FILES_PER_JOB)) }, () => ({
     files: [] as string[],
     cap: 0,
   }));
@@ -128,6 +132,9 @@ export function toMatrix(s: Shards): {
     best.files.push(j.file);
     best.cap += j.sec ?? j.capSec;
   }
+  const jobs = s.fast.length + groups.length + heavyJobs.length + perf.length;
+  if (jobs > GITHUB_MATRIX_LIMIT)
+    throw new Error(`${jobs} jobs: GitHub starts at most ${GITHUB_MATRIX_LIMIT} from one matrix, and over that it runs none of them`);
   return {
     include: [
       ...s.fast.map((b, i) => ({

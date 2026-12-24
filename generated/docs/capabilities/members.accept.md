@@ -62,6 +62,7 @@ type Out = {
 - auth.invalid_code
 - internal.unexpected
 - permission.above_clearance
+- permission.limit
 - permission.needs_team
 - permission.no_grant
 - validation.bad_input

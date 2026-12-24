@@ -1,4 +1,4 @@
-// "Your organisation": the Space's name (the preview beside it follows each key) and, when this Space has Kits installed on purpose, which one fits its kind of work, as a quiet
+// "Your organization": the Space's name (the preview beside it follows each key) and, when this Space has Kits installed on purpose, which one fits its kind of work, as a quiet
 // list with Start blank first. Sample and demo Kits are never offered (kit-pick.ts offeredKits). Continue saves the name and the pick.
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";

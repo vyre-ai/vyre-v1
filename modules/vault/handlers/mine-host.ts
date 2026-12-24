@@ -1,6 +1,7 @@
 // The host's own writes to a person's Mine items (lane l-ci-runners): the GitHub refresh token must be saved when GitHub rotates it, and that happens on an agent's turn as well as on the person's own, where the
 // usual vault.item.put and update (a person's alone for Mine) cannot be used. These two are host calls: the host service only (consumers.ts HOST_ONLY_CALL), never a capability, never in a route or tool.
 // The sealing is the one every Mine item has: the item's own key under the owner's wrap key (enc=2) when their key is on this node, else sealed to their public key (enc=3). Nothing is stored in the clear.
+import { ensureTable } from "./watch.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
 import { currentKeyPort, sealMine, sealMineTo, wrapKeyFromPersonKey } from "./crypto.ts";
 import type { Field } from "./crypto.ts";
@@ -145,6 +146,8 @@ export function mineRemove(ctx: VaultCtx, input: { owner: string; name: string }
     ctx.now(),
     str(have, "id"),
   );
+  ensureTable(ctx);
+  ctx.db.run(`DELETE FROM vault_watched_run WHERE "itemId" = ?`, str(have, "id"));
   record(ctx, str(have, "id"), "deleted", { detail: "removed by Vyre" });
   return { removed: true };
 }

@@ -362,7 +362,7 @@ export function SchemaMap({ selected = null, expanded = [], details: preload, si
           <View style={st.ctl} testID="schema-controls" {...webProps({ dataSet: { ctl: "1" } })}>
             <Ctl glyph="plus" label="Zoom in" onPress={() => zoom(1.2)} testID="schema-zoom-in" />
             <Ctl glyph="minus" label="Zoom out" onPress={() => zoom(1 / 1.2)} testID="schema-zoom-out" second />
-            <Ctl glyph="expand" label="Fit to screen" onPress={fit} testID="schema-fit" second />
+            <Ctl glyph="expand" label="Fit to screen" onPress={fit} testID="schema-fit" second on={view === null} />
           </View>
           <Minimap mini={mini} sel={sel} onGo={(mx, my) => setView(miniGo(mini, mx, my, v, dim.width, dim.height))} />
         </View>
@@ -532,7 +532,10 @@ function Ctl({
   onPress,
   testID,
   second = false,
+  on,
 }: {
+  /** The control names a state that holds now (the map is fitted): pressing it again has nothing to do. */
+  on?: boolean;
   glyph: "plus" | "minus" | "expand";
   label: string;
   onPress: () => void;
@@ -544,6 +547,7 @@ function Ctl({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      {...(on !== undefined ? ({ "aria-pressed": on } as object) : {})}
       onPress={onPress}
       onHoverIn={() => setOver(true)}
       onHoverOut={() => setOver(false)}

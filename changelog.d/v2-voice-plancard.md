@@ -1,0 +1,1 @@
+- A plan an agent proposes now shows in its chat with its steps and Approve and Reject buttons, on a computer and a phone. On Home a plan is named by its title, with one step per line.

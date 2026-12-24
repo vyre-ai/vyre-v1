@@ -34,6 +34,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "members.join_requests.list": Handler<"members.join_requests.list", X>;
   "members.joins.list": Handler<"members.joins.list", X>;
   "members.joins.retry": Handler<"members.joins.retry", X>;
+  "members.list": Handler<"members.list", X>;
   "members.reactivate": Handler<"members.reactivate", X>;
   "members.remove": Handler<"members.remove", X>;
   "members.remove_preview": Handler<"members.remove_preview", X>;

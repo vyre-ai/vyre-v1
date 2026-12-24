@@ -1,4 +1,4 @@
-// engine.last_pick.get: Settings > Your AI shows the model the person last picked in a chat, from the store a new chat starts on. Nothing until they pick; their own pick only.
+// engine.last_pick.get: Settings > Your AI shows the model the person last picked in a chat, from the store every pick in a chat goes to. Nothing until they pick; their own pick only.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { lastPickGet } from "../handlers/control.ts";
@@ -23,7 +23,7 @@ test("nothing before a pick, then the last model they picked in any chat, and ne
   assert.deepEqual(contractErrors("engine.last_pick.get", "out", mine), []);
 });
 
-test("choosing the default model in Settings is remembered as the last pick, so a new chat starts on it", async () => {
+test("choosing the default model in Settings is remembered as the last pick, so Settings shows it", async () => {
   const h = harness();
   await defaultsSet(h.ctx, { provider: "anthropic", model: "claude-sonnet-5-5" });
   assert.deepEqual(await lastPickGet(h.ctx), { model: "claude-sonnet-5-5", provider: "anthropic" });
@@ -35,7 +35,7 @@ test("choosing the default model in Settings is remembered as the last pick, so 
   );
 });
 
-test("a new chat starts on the latest pick of any agent, not an older pick for its own agent (owner, 6 Nov)", async () => {
+test("the last pick is the latest of any agent, not an older pick for one agent", async () => {
   const { recallPick } = await import("../last-pick.ts");
   const h = harness();
   rememberPick(

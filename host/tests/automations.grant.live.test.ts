@@ -167,7 +167,9 @@ async function approve(d: Daemon, id: string, key: string, payload: unknown): Pr
     async () =>
       ((await post(d, "/v1/gate/holds/list", { states: ["held"], runId }, NOAH))["holds"] as { taskId?: string }[])[0],
   );
-  await post(d, "/v1/tasks/act", { taskId: hold.taskId, action: "approve" }, NOAH);
+  // the yes names the card that was read: Allow without it is refused
+  const { digest } = (await post(d, "/v1/tasks/get", { taskId: hold.taskId }, NOAH))["task"] as { digest?: string };
+  await post(d, "/v1/tasks/act", { taskId: hold.taskId, action: "approve", digest }, NOAH);
   return until("the run to finish", 15_000, async () => {
     const run = (await post(d, "/v1/runs/get", { runId }, NOAH))["run"] as { status?: string };
     return run.status === "succeeded" ? "sent" : undefined;

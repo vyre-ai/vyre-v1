@@ -1,0 +1,112 @@
+// Who is named on a task that lives under an agent or a chat. A private agent's task is closed to colleagues, so a colleague a person puts on it (to do it, review it or approve it) is let into that one task and its chat, by a grant
+// on the task itself, and nothing else of the agent. Out of every slot, or the task moved into a project, and the grant goes. An agent lets nobody in there: only what a person does gives one.
+// A task made from a chat is closed to who is not in the chat. Whoever is put on it, by a person or an agent, and also an agent, is let into that one task in the same way: somebody has to do it, or to say yes.
+// So is whoever is put on a task that a run of an automation made: the automation can be closed to them, and the task is still theirs to do.
+// A request for a yes lives under nothing (task-home.ts). Its slots are let in the same way, whoever put them there, and so are the agent that asks, the person it asks for, and the Space's owner and admins, who may decide in
+// somebody's place. The person it is for gets Use and never Manage: Manage on a request is the right to say yes to it (modules/gate decides).
+import type { ResourceRow } from "../../../kernel/src/authorize/index.ts";
+import type { EventEnvelope } from "../../../packages/contracts/src/envelope.ts";
+import { ON_TASK } from "../../../lib/trust.ts";
+import type { HomeEvent, HomeGrant } from "./agent-homes.ts";
+import { pointer } from "../routes/resource.ts";
+
+/** Somebody in a slot of a task. */
+export interface Named {
+  kind: string;
+  id: string;
+}
+/** Who a request for a yes is from: the agent, automation or person that asks, and the person it asks for when it named one. */
+export interface Asking {
+  from: readonly string[];
+  person: string | null;
+}
+interface LetIn extends Named {
+  level: "use" | "edit" | "manage";
+}
+const DECIDERS: readonly LetIn[] = ["rol_owner", "rol_admin"].map((id) => ({ kind: "role", id, level: "manage" }));
+
+export interface NamedWorld {
+  /** the people, groups and roles in the slots of a task now */
+  namedOn(taskId: string): readonly Named[];
+  /** set when the task is a request for a yes */
+  askingOf?(taskId: string): Asking | null;
+  grantsOn(id: string): readonly HomeGrant[];
+  resource(id: string): ResourceRow | undefined;
+}
+
+const subjectKind = (kind: string, fromChat: boolean): "actor" | "group" | "role" | null =>
+  kind === "person" || (fromChat && kind === "agent") ? "actor" : kind === "group" || kind === "role" ? kind : null;
+/** does what lives here come from a chat, or from a run of an automation? */
+const isChat = (home: ResourceRow | undefined): boolean => home?.type === "thread" || home?.type === "run";
+/** the keys the access snapshot files this subject's grants under */
+const keysOf = (n: Named): string[] => (n.kind === "person" || n.kind === "agent" ? [`actor:${n.id}`, `${n.kind}:${n.id}`] : [`${n.kind}:${n.id}`]);
+
+/** Everybody a request for a yes is about, beside its slots. An agent that asks for nobody asks for the person it belongs to. */
+function aboutRequest(world: NamedWorld, asking: Asking): LetIn[] {
+  const people = asking.person !== null ? [asking.person] : asking.from.map((id) => world.resource(id)?.owner_id);
+  const actors = [...asking.from, ...people].filter((id): id is string => typeof id === "string" && /^(usr|agt)_/.test(id));
+  return actors.map((id): LetIn => ({ kind: id.startsWith("usr_") ? "person" : "agent", id, level: "use" }));
+}
+
+/** The grants to make and take away for one task. `letIn`: may the ones in a slot be let in now, all of them or only this one? */
+export function namedChanges(
+  world: NamedWorld,
+  task: Pick<ResourceRow, "id" | "parent_id">,
+  letIn: (n: Named) => boolean,
+  by: string,
+  newId: () => string,
+): HomeEvent[] {
+  const home = task.parent_id === null ? undefined : world.resource(task.parent_id);
+  const asking = task.parent_id === null ? (world.askingOf?.(task.id) ?? null) : null;
+  const fromChat = isChat(home) || asking !== null;
+  // an item about somebody's own routine lives nowhere (resources.ts): whoever they hand it to is let in as well
+  const slots = fromChat || home?.type === "agent" || task.parent_id === null ? world.namedOn(task.id).filter((n) => subjectKind(n.kind, fromChat) !== null) : [];
+  // whoever a request waits on may also hand it on
+  const inSlots = slots.map((n): LetIn => ({ ...n, level: asking === null ? "use" : "edit" }));
+  const named = asking === null ? inSlots : [...DECIDERS, ...inSlots, ...aboutRequest(world, asking)];
+  const have = world.grantsOn(task.id).filter((g) => g.source === ON_TASK);
+  const out: HomeEvent[] = have
+    .filter((g) => !named.some((n) => keysOf(n).includes(g.key)))
+    .map((g) => ({ type: "grant.revoked", entity: "grant", id: g.id, payload: { grantId: g.id } }));
+  const done = new Set<string>();
+  for (const n of named) {
+    const key = keysOf(n)[0]!;
+    if (done.has(key) || !letIn(n) || have.some((g) => keysOf(n).includes(g.key))) continue;
+    done.add(key);
+    const id = newId();
+    out.push({
+      type: "grant.created",
+      entity: "grant",
+      id,
+      payload: { id, subject_kind: subjectKind(n.kind, fromChat), subject_id: n.id, resource_type: "task", resource_id: task.id, level: n.level, by, source: ON_TASK },
+    });
+  }
+  return out;
+}
+
+/** What the events of one call change. `moved`: the rows the call registers, so a task that has just come under an agent lets in whoever a person had already put on it. */
+export function namedByCall(
+  world: NamedWorld,
+  events: readonly Pick<EventEnvelope, "type" | "payload">[],
+  moved: readonly ResourceRow[],
+  caller: { kind: string; id: string },
+  newId: () => string,
+): HomeEvent[] {
+  const rows = new Map(moved.filter((r) => r.type === "task").map((r) => [r.id, r]));
+  const to = new Map<string, string[]>();
+  for (const e of events) {
+    if (e.type !== "task.assigned") continue;
+    const id = String(pointer(e.payload, "/taskId"));
+    to.set(id, [...(to.get(id) ?? []), String(pointer(e.payload, "/to/id"))]);
+  }
+  const out: HomeEvent[] = [];
+  for (const id of new Set([...rows.keys(), ...to.keys()])) {
+    const task = rows.get(id) ?? world.resource(id);
+    if (!task) continue;
+    const asks = task.parent_id === null && (world.askingOf?.(id) ?? null) !== null;
+    const fromChat = isChat(world.resource(task.parent_id ?? ""));
+    const letIn = (n: Named): boolean => asks || (fromChat || caller.kind === "person") && (rows.has(id) || to.get(id)?.includes(n.id) === true);
+    out.push(...namedChanges({ ...world, resource: (x) => rows.get(x) ?? world.resource(x) }, task, letIn, caller.id, newId));
+  }
+  return out;
+}

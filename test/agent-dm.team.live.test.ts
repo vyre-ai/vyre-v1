@@ -240,6 +240,20 @@ test("Team: Mia's agent messages Noah for her; his reply comes back; asked for n
       30_000,
       () => hostLog(d),
     );
+    // a line with anything else in it is not a yes: the card waits and nothing goes (examiner, 24 Dec)
+    for (const [i, body] of ["Please do not send that", "Ok wait, do not send it yet"].entries()) {
+      assert.equal(
+        (await api("usr_mia", "chat.post", { threadId: chat, body, idempotencyKey: `p2b-no-${i}` })).status,
+        200,
+      );
+      const still = (await api("usr_mia", "tasks.get", { taskId: card2 })).data.task as { state: string };
+      assert.equal(still.state, "awaiting_approval", body);
+    }
+    assert.equal(
+      (await list("usr_noah", dm)).filter((m) => /free next week/.test(m.body ?? "")).length,
+      0,
+      "'Please do not send that' sends nothing",
+    );
     assert.equal(
       (await api("usr_mia", "chat.post", { threadId: chat, body: "yes, send it", idempotencyKey: "p2b-yes" })).status,
       200,

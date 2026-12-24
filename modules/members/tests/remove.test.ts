@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
 import { codeOf, harness } from "../fixtures/db.ts";
 import { KINDS, WIZARD } from "../handlers/remove.ts";
+import { fail } from "../../../host/src/routes/errors.ts";
 
 const DAY = 24 * 3_600_000;
 
@@ -128,11 +129,13 @@ test("golden 9: removing a person applies the wizard defaults, drops their held 
   h.events.length = 0;
   h.calls.length = 0;
   await handlers["members.remove"](a, { personId: "usr_bob", plan: [], reason: "left the firm" });
-  // the transfer diff: what was applied is what the preview promised, kind by kind, to the person who removed them
+  // the transfer diff: what was applied is what the preview promised, kind by kind, to the person who removed them; channels after projects, and automations last, when the agents they ask have their new owner
+  const last = (i: { kind: string }): number => ["channels", "automations"].indexOf(i.kind);
   assert.deepEqual(
     h.world.applied,
     preview.items
       .filter((i) => i.count > 0)
+      .sort((x, y) => last(x) - last(y))
       .map((i) => ({
         person: "usr_bob",
         kind: i.kind,
@@ -142,9 +145,10 @@ test("golden 9: removing a person applies the wizard defaults, drops their held 
   );
   assert.deepEqual(
     h.events.map((e) => e.name),
-    ["member.removal_plan_applied", "principal.suspended", "member.removed"],
+    ["principal.suspended", "member.removal_plan_applied", "principal.suspended", "member.removed"],
+    "out first, announced last",
   );
-  const applied = h.events[0]!.payload as {
+  const applied = h.events[1]!.payload as {
     personId: string;
     kinds: { kind: string; action: string; count: number }[];
   };
@@ -153,7 +157,7 @@ test("golden 9: removing a person applies the wizard defaults, drops their held 
     applied.kinds.find((k) => k.kind === "records"),
     { kind: "records", action: "reassign", count: 40 },
   );
-  assert.deepEqual(h.events[2]!.payload, { personId: "usr_bob", by: "usr_admin", reason: "left the firm" });
+  assert.deepEqual(h.events[3]!.payload, { personId: "usr_bob", by: "usr_admin", reason: "left the firm" });
   // access is gone: roles, groups, devices
   const bob = h.world.principals.get("usr_bob")!;
   assert.deepEqual([bob.roles, bob.groups], [[], []]);
@@ -170,12 +174,11 @@ test("golden 9: removing a person applies the wizard defaults, drops their held 
       .map((c) => (c.input as { holdId: string; mode: string }).holdId + ":" + (c.input as { mode: string }).mode),
     ["hld_1:drop", "hld_2:drop"],
   );
-  // the order of the trace: wizard first, then access, holds, devices
+  // the order of the trace: the person is out and their devices ended, then access, then holds
   const caps = h.calls.map((c) => c.cap);
-  assert.ok(
-    caps.indexOf("access.roles.unassign") < caps.indexOf("gate.holds.list") &&
-      caps.indexOf("gate.holds.list") < caps.indexOf("devices.list"),
-  );
+  const order = ["host.hook.call.members.lock_out", "devices.list", "access.roles.unassign", "gate.holds.list"].map((c) => caps.indexOf(c));
+  assert.ok(order[0]! >= 0);
+  assert.deepEqual(order, [...order].sort((x, y) => x - y));
   const st = rowOf(h, "usr_bob")!;
   assert.equal(st["status"], "removed");
   assert.equal(st["key_rotation_pending"], 1, "the Space key epoch still has to rotate on an admin's device");
@@ -281,6 +284,26 @@ test("an agent never removes a person on its own say-so", async () => {
   assert.equal(h.events.length, 0);
 });
 
+test("an agent removes a person after somebody said yes: that person is named, and gets what was theirs", async () => {
+  const h = world();
+  const agent = { ...h.as("usr_admin"), principal: { kind: "agent", id: "agt_helper" }, approvedBy: "usr_cara" };
+  await handlers["members.remove"](agent, { personId: "usr_bob", plan: [] });
+  assert.equal(rowOf(h, "usr_bob")!["by"], "usr_cara");
+  assert.equal((h.events.find((e) => e.name === "member.removed")!.payload as { by: string }).by, "usr_cara");
+  assert.ok(JSON.stringify(h.world.applied).includes("usr_cara"));
+  assert.ok(!JSON.stringify(h.world.applied).includes("agt_helper"));
+});
+
+test("a yes from the person who is to go, or from no person, removes nobody", async () => {
+  for (const approvedBy of ["usr_bob", "agt_other"]) {
+    const h = world();
+    const agent = { ...h.as("usr_admin"), principal: { kind: "agent", id: "agt_helper" }, approvedBy };
+    await assert.rejects(handlers["members.remove"](agent, { personId: "usr_bob", plan: [] }));
+    assert.equal(h.world.applied.length, 0);
+    assert.equal(h.events.length, 0);
+  }
+});
+
 test("a suspended person can still be removed, and a removal of someone unknown is not found", async () => {
   const h = world();
   const a = h.as("usr_admin");
@@ -296,4 +319,81 @@ test("a suspended person can still be removed, and a removal of someone unknown 
     handlers["members.remove"](a, { personId: "usr_ghost", plan: [] }),
     (e) => codeOf(e) === "validation.not_found",
   );
+});
+
+test("a step of the hand-over that fails stops the removal: the person is out, nothing is announced, and a second try finishes it", async () => {
+  const h = world();
+  const a = h.as("usr_admin");
+  const real = a.owned!.apply;
+  let broken = true;
+  const flaky = {
+    ...a,
+    owned: {
+      ...a.owned!,
+      apply: async (...x: Parameters<typeof real>) => {
+        if (broken && x[1] === "files") throw new Error("the disk is full");
+        return real(...x);
+      },
+    },
+  };
+  await assert.rejects(handlers["members.remove"](flaky, { personId: "usr_bob", plan: [] }), /the disk is full/);
+  assert.equal(rowOf(h, "usr_bob")!["status"], "suspended");
+  assert.equal(h.world.principals.get("usr_bob")!.status, "suspended");
+  assert.ok(h.world.devices.get("usr_bob")!.every((d) => d.revokedAt !== undefined));
+  assert.ok(!h.events.some((e) => e.name === "member.removed" || e.name === "member.removal_plan_applied"));
+  broken = false;
+  await handlers["members.remove"](flaky, { personId: "usr_bob", plan: [] });
+  assert.equal(rowOf(h, "usr_bob")!["status"], "removed");
+  assert.equal(h.events.filter((e) => e.name === "member.removed").length, 1);
+});
+
+test("a suspension that was cut off before it locked the person out is finished by the next one", async () => {
+  const h = world();
+  const a = h.as("usr_admin");
+  // the row is saved at once; what locks the person out is saved when the call ends, and here it never ended
+  await handlers["members.suspend"](a, { personId: "usr_bob", reason: "on leave" });
+  h.world.principals.get("usr_bob")!.status = "active";
+  delete h.world.devices.get("usr_bob")![1]!.revokedAt;
+  h.events.length = 0;
+  await handlers["members.suspend"](a, { personId: "usr_bob" });
+  assert.deepEqual(
+    h.events.map((e) => [e.name, e.payload]),
+    [["principal.suspended", { principalId: "usr_bob", reason: "on leave" }]],
+  );
+  assert.ok(h.world.devices.get("usr_bob")!.every((d) => d.revokedAt !== undefined));
+});
+
+test("a held send that can not be dropped stops the removal, one that somebody just decided does not", async () => {
+  for (const [reason, code, stops] of [
+    ["not_held", "validation.precondition_failed", false],
+    ["sending", "validation.precondition_failed", false],
+    ["other", "validation.precondition_failed", true],
+    ["", "internal.unavailable", true],
+  ] as const) {
+    const h = world();
+    const a = h.as("usr_admin");
+    const ctx = {
+      ...a,
+      call: async (cap: string, i: unknown) => {
+        if (cap === "gate.deny") throw fail(code, "0".repeat(32), { details: { reason } });
+        return a.call(cap, i);
+      },
+    };
+    const done = handlers["members.remove"](ctx, { personId: "usr_bob", plan: [] });
+    if (stops) await assert.rejects(done, (e) => codeOf(e) === code);
+    else await done;
+    assert.equal(rowOf(h, "usr_bob")!["status"], stops ? "suspended" : "removed", reason);
+  }
+});
+
+test("somebody with hundreds of held sends leaves none of them behind", async () => {
+  const h = world();
+  h.world.holds = Array.from({ length: 450 }, (_, n) => ({
+    id: `hld_${n}`,
+    taskId: `tsk_${n}`,
+    principal: { id: n % 3 === 0 ? "usr_admin" : "usr_bob" },
+  }));
+  await handlers["members.remove"](h.as("usr_admin"), { personId: "usr_bob", plan: [] });
+  assert.equal(h.world.holds.length, 150);
+  assert.ok(h.world.holds.every((x) => x.principal.id === "usr_admin"));
 });

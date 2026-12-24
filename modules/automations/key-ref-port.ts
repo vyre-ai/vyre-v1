@@ -37,3 +37,12 @@ export function setKeyUsableBy(next: ((person: string) => Promise<ReadonlyMap<st
 export function keyUsableBy(): ((person: string) => Promise<ReadonlyMap<string, string>>) | null {
   return usableBy;
 }
+
+/** The same, for the keys a person may change: who may say where a key is sent. */
+let changeable: ((person: string) => Promise<ReadonlyMap<string, string>>) | null = null;
+export function setKeyChangeableBy(next: ((person: string) => Promise<ReadonlyMap<string, string>>) | null): void {
+  changeable = next;
+}
+export function keyChangeableBy(): ((person: string) => Promise<ReadonlyMap<string, string>>) | null {
+  return changeable;
+}

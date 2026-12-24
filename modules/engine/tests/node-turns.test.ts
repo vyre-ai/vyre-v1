@@ -117,7 +117,7 @@ test("the launcher keeps the server's own refusal code, and the turn record name
   });
   assert.equal(turn.nodeId, undefined);
   setTurnNode(h.db, turn.turnId, "srv_home");
-  assert.equal(turnGet(h.ctx as never, { turnId: turn.turnId }).what.turn.nodeId, "srv_home");
+  assert.equal((await turnGet(h.ctx as never, { turnId: turn.turnId })).what.turn.nodeId, "srv_home");
 });
 
 test("a server whose link is not private gets no key: the turn fails with engine.link_insecure before the Vault is read or any opener runs", async () => {

@@ -9,7 +9,7 @@ import { samplePdf, samplePng, textOf } from "../fixtures/pdf.ts";
 const audit = (over: Partial<Audit> = {}): Audit => ({
   title: "Northwind services agreement",
   envelopeId: "env_1",
-  senderName: "Imran Ibarra",
+  senderName: "Ilian Ibarra",
   sentAt: 1_760_000_000_000,
   zone: "Asia/Karachi",
   originalSha256: "a".repeat(64),
@@ -33,7 +33,7 @@ const audit = (over: Partial<Audit> = {}): Audit => ({
 test("no place given: a new last page titled Signature page with a box and a date for every signer", async () => {
   const p = await prepare(
     await samplePdf(2),
-    [{ name: "Andrea Lindahl" }, { name: "Imran Ibarra" }],
+    [{ name: "Andrea Lindahl" }, { name: "Ilian Ibarra" }],
     undefined,
     "Agreement",
   );

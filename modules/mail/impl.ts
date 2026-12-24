@@ -4,6 +4,7 @@
 // Also here: the live IMAP session. It is imapflow behind the ImapSession seam of handlers/ingest.ts, loaded on first use (dynamic import)
 // so a Space with no IMAP mailbox never loads it. CI never reaches it: tests bind recorded sessions, and tests/imap-live.test.ts drives this
 // code against a fake imapflow. Reads use imapflow's default BODY.PEEK fetch and a read-only folder lock, so the person's unread mail stays unread.
+import { tryAll, tryRun } from "../../lib/erase-agent.ts";
 import { fail } from "../../host/src/routes/errors.ts";
 import type { Handler } from "../../host/src/invoke.ts";
 import {
@@ -18,6 +19,7 @@ import {
   sendPreview,
   syncNow,
 } from "./handlers/index.ts";
+import { messageHeld } from "./handlers/purge.ts";
 import { extraHandlers } from "./handlers/extra/index.ts";
 import { ingestWatched, syncWatched } from "./handlers/extra/inbound.ts";
 import { setDefaultImapSession } from "./handlers/ingest.ts";
@@ -37,6 +39,7 @@ import { addressAdd, addressList, addressMove } from "./handlers/address.ts";
 import { setMailLinksHost, unsubscribe } from "./handlers/unsubscribe.ts";
 import type { ImapConfig, ImapMessage, ImapSession, ImapSessionFactory } from "./handlers/ingest.ts";
 import type { MailCtx, Party } from "./projections.ts";
+import { sendCancel } from "./handlers/undo.ts";
 import { codecs, consumers, inline } from "./projections.ts";
 
 export const handlers: Record<string, Handler> = {
@@ -49,6 +52,7 @@ export const handlers: Record<string, Handler> = {
   "mail.drafts.discard": (ctx, input) => draftsDiscard(ctx, input),
   "mail.send": (ctx, input) => send(ctx, input),
   "mail.send_as": (ctx, input) => sendAs(ctx, input),
+  "mail.send_cancel": (ctx, input) => sendCancel(ctx, input),
   "mail.send_preview": (ctx, input) => sendPreview(ctx, input),
   "mail.unsubscribe": (ctx, input) => unsubscribe(ctx, input as { token?: unknown }),
   "mail.message.erase": (ctx, input) => messageErase(ctx, input),
@@ -70,32 +74,27 @@ export const handlers: Record<string, Handler> = {
 function revokeOwned(
   ctx: {
     now(): number;
-    db: { all(sql: string, ...a: unknown[]): unknown[]; run(sql: string, ...a: unknown[]): unknown };
+    db: { all(sql: string, ...a: unknown[]): unknown[]; run(sql: string, ...a: unknown[]): { changes: number } };
   },
   person: string,
 ): number {
-  try {
-    const live = (
-      ctx.db.all(`SELECT id, state FROM mail_mailbox WHERE "ownerId" = ? AND deleted_at IS NULL`, person) as {
-        id: string;
-        state: string;
-      }[]
-    ).filter((r) => r.state !== "disconnected");
-    for (const { id } of live) {
-      ctx.db.run(`DELETE FROM mail_imap WHERE "mailboxId" = ?`, id);
-      ctx.db.run(
-        `UPDATE mail_mailbox SET state = ?, paused = ?, "connectionId" = ?, updated_at = ? WHERE id = ?`,
-        "disconnected",
-        1,
-        null,
-        ctx.now(),
-        id,
-      );
-    }
-    return live.length;
-  } catch {
-    return 0;
-  } // a Space that never used mail has no tables yet
+  const live = tryAll(ctx.db, `SELECT id, state FROM mail_mailbox WHERE "ownerId" = ? AND deleted_at IS NULL`, person).filter(
+    (r) => r["state"] !== "disconnected",
+  );
+  for (const r of live) {
+    const id = String(r["id"]);
+    tryRun(ctx.db, `DELETE FROM mail_imap WHERE "mailboxId" = ?`, id);
+    tryRun(
+      ctx.db,
+      `UPDATE mail_mailbox SET state = ?, paused = ?, "connectionId" = ?, updated_at = ? WHERE id = ?`,
+      "disconnected",
+      1,
+      null,
+      ctx.now(),
+      id,
+    );
+  }
+  return live.length; // a Space that never used mail has no tables yet: none
 }
 
 /** Leaving a Space ends a person's connections as the removal wizard does: spaces.leave has no wizard, only this event, and a person who left must not go on filing mail into it. */
@@ -382,19 +381,15 @@ const ownedRows = (
   ctx: { db: { all(sql: string, ...a: unknown[]): unknown[] } },
   sql: string,
   ...a: unknown[]
-): OwnedRow[] => {
-  try {
-    return ctx.db.all(sql, ...a) as OwnedRow[];
-  } catch {
-    return [];
-  }
-};
+): OwnedRow[] => tryAll(ctx.db, sql, ...a);
 const ownedKept = (r: OwnedRow[], type: string, title: string) => ({
   count: r.length,
   sample: r.slice(0, 5).map((x) => ({ type, id: String(x["id"]), title: String(x[title] ?? x["id"]) })),
   ids: r.slice(0, 500).map((x) => String(x["id"])),
 });
 export const hostCalls = {
+  /** Is this message on legal hold? See handlers/purge.ts. */
+  "mail.held": (ctx: Parameters<typeof messageHeld>[0], i: { messageId: string }) => messageHeld(ctx, i),
   "mail.owned_by": (ctx: { db: { all(sql: string, ...a: unknown[]): unknown[] } }, i: { person: string }) => ({
     mailbox_connections: ownedKept(
       ownedRows(

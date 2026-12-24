@@ -97,9 +97,9 @@ test("files, folders and connections are listed by their names; a record by its 
   );
   assert.deepEqual(
     thingPicks(THINGS["rec"]!, {
-      rows: [{ id: "rec_1", fields: { name: "Imran Ibarra", email: "imran@northwind.example" } }],
+      rows: [{ id: "rec_1", fields: { name: "Ilian Ibarra", email: "ilian@northwind.example" } }],
     }),
-    [{ value: "rec_1", label: "Imran Ibarra" }],
+    [{ value: "rec_1", label: "Ilian Ibarra" }],
   );
 });
 

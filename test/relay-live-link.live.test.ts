@@ -1,9 +1,9 @@
-// A Space reached through the relay (<name>.vyre.run) holds its live link like a direct one (Meier, 10 Dec 2026: "Reconnecting" almost all the time). The real phone shell (relay/client/shell, built as the deploy builds it),
+// A Space reached through the relay (<name>.vyre.run) holds its live link like a direct one (Larkin, 10 Dec 2026: "Reconnecting" almost all the time). The real phone shell (relay/client/shell, built as the deploy builds it),
 // served by a local copy of the relay Worker (workerd, from tools/wrangler), in front of a real daemon, in a real Chromium on an https address that is not loopback (so the vault key door is in play).
 // Over RELAY_WALK_S seconds (default 600) it holds one live link and, in the middle of it:
 //   1 the box stops answering for 12 s while the page asks for something: that request waits and is answered when the box is back (a request in progress is not killed at the dial limit), the connection and the live socket are not touched, no "Reconnecting", no new live.opened
 //   2 the browser stops the service worker (CDP ServiceWorker.stopAllWorkers): the page learns at once and reconnects (one new live.opened), still no "Reconnecting" in the title bar
-// Needs a Chromium (CHROME_BIN), a web export (VYRE_APP_DIR or apps/app/dist) and tools/wrangler installed (npm ci --prefix tools/wrangler); VYRE_REQUIRE_CHROME=1 makes a missing one a failure.
+// Needs a Chromium (CHROME_BIN), a web export (VYRE_APP_DIR or apps/app/dist) and tools/wrangler installed (npm ci --prefix tools/wrangler); without tools/wrangler it is skipped, and VYRE_REQUIRE_CHROME=1 makes a missing Chromium or export a failure.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -40,7 +40,7 @@ test(
       if (required) assert.fail(`${why} (VYRE_REQUIRE_CHROME is set)`);
       t.skip(why);
     };
-    if (!fs.existsSync(WRANGLER)) return skip("tools/wrangler is not installed (npm ci --prefix tools/wrangler)");
+    if (!fs.existsSync(WRANGLER)) return t.skip("tools/wrangler is not installed (npm ci --prefix tools/wrangler)");
     const pw = await import("playwright-core");
     const chromium = pw.chromium ?? (pw as unknown as { default: typeof pw }).default.chromium;
     const exe = process.env["CHROME_BIN"] || chromium.executablePath();

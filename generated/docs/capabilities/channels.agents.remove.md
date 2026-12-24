@@ -54,6 +54,7 @@ type Out = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -62,9 +63,11 @@ type Out = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     unread: number;
     createdAt: number;
+    mayManage?: boolean;
     restricted?: boolean;
   };
 };
@@ -92,9 +95,11 @@ type Out = {
     "channel": {
       "agents": [
         {
+          "accountPickedBy": "example",
           "accountRef": "example",
           "agentId": "agt_a1b2c3",
           "effort": "low",
+          "fromSeq": 1,
           "hoursFrom": "09:00",
           "hoursTo": "09:00",
           "mode": "lead",
@@ -113,6 +118,7 @@ type Out = {
       "createdAt": 1760000000000,
       "folderId": "fld_a1b2c3",
       "mainThreadId": "thr_a1b2c3",
+      "mayManage": true,
       "members": [
         {
           "id": "usr_a1b2c3",

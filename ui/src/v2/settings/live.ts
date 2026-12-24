@@ -1,0 +1,102 @@
+// Settings on the real product: each query and action of queries.ts mapped to the capability that answers it (ui/src/v2/provider/types.ts LiveMaps).
+// The live provider never answers from a sample: a name with no map here reads null or rejects, and is listed in GAPS.md. The surface holds no token and no sign-in logic: the AI sign-in is
+// the capabilities the app's own flow calls (providers.subscription_start and providers.subscription_complete), and a key goes once to providers.add.
+import type { LiveMap, LiveMaps } from "../provider/types.ts";
+import { accountsFromProviders, usageFromProviders } from "./overlay.ts";
+import { inviteLink } from "./people-words.ts";
+import { draftInvites } from "../../invite-link.ts";
+
+const KEY_PROVIDER: Record<string, string> = { Anthropic: "anthropic", OpenAI: "openai", Google: "google", xAI: "xai", OpenRouter: "openrouter" };
+/** The provider keys of the sign-in buttons (SIGNIN_BUTTONS in apps/app/src/ai-signin/flow.ts), by the name the page shows. */
+const SIGNIN_KEY: Record<string, string> = { Anthropic: "claude-code", Claude: "claude-code", claude: "claude-code", OpenAI: "codex", ChatGPT: "codex", chatgpt: "codex", xAI: "grok", Grok: "grok" };
+/** What a key's first letters say it is (apps/app/src/ai-signin/key-prefix.ts, most specific first). */
+const PREFIX: readonly [string, string][] = [["sk-ant-", "anthropic"], ["sk-or-", "openrouter"], ["xai-", "xai"], ["AIza", "google"], ["sk-", "openai"]];
+
+type In = Record<string, unknown>;
+const asIn = (i: unknown): In => (i && typeof i === "object" ? (i as In) : {});
+
+const addKey = (i: unknown): unknown => {
+  const x = asIn(i);
+  const apiKey = String(x.key ?? "");
+  const local = typeof x.address === "string" && x.address.trim() !== "";
+  const providerKey = local ? "custom" : (KEY_PROVIDER[String(x.provider ?? "")] ?? PREFIX.find(([p]) => apiKey.trim().startsWith(p))?.[1] ?? "");
+  return { providerKey, connection: local ? "local_model" : "api_key", apiKey, ...(local ? { address: String(x.address) } : {}), scope: "mine", idempotencyKey: String(x.idempotencyKey ?? "") };
+};
+
+/** A key for everyone goes to the company key, which every member and agent runs on. */
+const addKeyEveryone = (i: unknown): unknown => { const x = addKey(i) as In; return { providerKey: x.providerKey, apiKey: x.apiKey, idempotencyKey: x.idempotencyKey }; };
+const mayShare: LiveMap = { cap: "providers.space_key.get", input: () => ({}), out: (a) => { const k = asIn(a); return { mayShare: k.mayManage === true, spaceKeyId: typeof k.providerId === "string" ? k.providerId : "" }; } };
+const share: LiveMap = { cap: "providers.set_space_use", input: (i) => { const x = asIn(i); return { providerId: String(x.providerId ?? ""), allow: x.allow === true }; } };
+
+/** The most rows the server gives at once, from where the last answer stopped. */
+const wholeList = (i: unknown): { limit: number; cursor?: string } => { const c = asIn(i).cursor; return { limit: 500, ...(c ? { cursor: String(c) } : {}) }; };
+
+const signInStart: LiveMap = {
+  cap: "providers.subscription_start",
+  input: (i) => { const x = asIn(i); return { providerKey: SIGNIN_KEY[String(x.provider ?? "")] ?? String(x.provider ?? ""), idempotencyKey: String(x.idempotencyKey ?? "") }; },
+  out: (a) => { const f = asIn(a); return { flowId: f.flowId, url: f.url, userCode: f.userCode, needsCode: f.needsCode === true }; },
+};
+
+export const maps: LiveMaps = {
+  get: {
+    "settings.providers": { cap: "providers.list" },
+    "settings.may-share": mayShare,
+    "sys.may-share": mayShare,
+    "sys.accounts": { cap: "providers.list", out: (a) => accountsFromProviders(a) },
+    "settings.people": { cap: "access.principals.list", input: (i) => ({ kind: "person", status: "active", ...wholeList(i) }) },
+    "settings.roles": { cap: "access.roles.list" },
+    "settings.whoami": { cap: "identity.whoami", input: () => ({}) },
+    "settings.invites": { cap: "members.invites.list", input: (i) => ({ state: "open", ...wholeList(i) }) },
+    "settings.join-link": { cap: "members.join_link.get", input: () => ({}) },
+    "settings.asking": { cap: "members.join_requests.list", input: (i) => ({ state: "waiting", ...wholeList(i) }) },
+    "settings.removal": { cap: "members.remove_preview" },
+    "settings.mailbox": {
+      cap: "mail.mailbox.list",
+      input: () => ({ scope: "mine" }),
+      out: (a) => { const box = ((asIn(a).mailboxes as { id: string; state: string }[] | undefined) ?? []).find((b) => b.state === "syncing"); return box ? { mailboxId: box.id } : null; },
+    },
+    "settings.agents": { cap: "access.principals.list", input: () => ({ kind: "agent", status: "active" }) },
+    "settings.away": { cap: "notifications.away.get", input: () => ({}) },
+    "settings.checkpoint": { cap: "engine.checkpoint.get", input: () => ({}) },
+    "settings.projects": { cap: "projects.list", input: () => ({ mine: true }) },
+    "settings.license": { cap: "license.status", input: () => ({}) },
+    "usage.week": { cap: "providers.list", out: (a) => usageFromProviders(a) },
+    "sys.sign-in.check": {
+      cap: "providers.subscription_complete",
+      input: (i) => { const x = asIn(i); return { flowId: x.flowId, ...(x.code ? { code: x.code } : {}) }; },
+      out: (a) => (asIn(a).provider ? { state: "done" } : { state: "waiting" }),
+    },
+  },
+  act: {
+    "sys.sign-in": signInStart,
+    "settings.invite": { cap: "members.invites.create", out: (a) => ({ link: inviteLink(String(asIn(a).link ?? "")), id: String(asIn(asIn(a).invite).id ?? "") }) },
+    "settings.join-on": { cap: "members.join_link.create" },
+    "settings.join-off": { cap: "members.join_link.disable", input: () => ({}) },
+    "settings.join-new": { cap: "members.join_link.rotate", input: () => ({}) },
+    "settings.join-allow": { cap: "members.join_requests.approve", out: (a) => ({ link: inviteLink(String(asIn(a).link ?? "")) }) },
+    "settings.join-deny": { cap: "members.join_requests.decline" },
+    "settings.invite-revoke": { cap: "members.invites.revoke" },
+    "settings.invite-mail": {
+      cap: "mail.send",
+      input: (i) => {
+        const x = asIn(i);
+        const [d] = draftInvites([{ email: String(x.to), link: String(x.link) }], new Map(), String(x.by), String(x.space));
+        return { mailboxId: x.mailboxId, to: [{ address: d!.to }], subject: d!.subject, text: d!.text, idempotencyKey: x.idempotencyKey };
+      },
+    },
+    "settings.role-assign": { cap: "access.roles.assign" },
+    "settings.role-unassign": { cap: "access.roles.unassign" },
+    "settings.person-remove": { cap: "members.remove" },
+    "settings.ai-key": { cap: "providers.add", input: addKey },
+    "settings.ai-key-everyone": { cap: "providers.space_key.set", input: addKeyEveryone },
+    "sys.key-add-everyone": { cap: "providers.space_key.set", input: addKeyEveryone },
+    "settings.share-account": share,
+    "sys.share-account": share,
+    "sys.key-add": { cap: "providers.add", input: addKey },
+    "settings.remove-account": { cap: "providers.remove", input: (i) => ({ providerId: String(asIn(i).providerId ?? "") }) },
+    "settings.checkpoint-set": { cap: "engine.checkpoint.set" },
+    "settings.away-clear": { cap: "notifications.away.clear", input: () => ({}) },
+    "settings.license-activate": { cap: "license.activate", input: (i) => ({ code: String(asIn(i).code ?? "") }) },
+    "settings.license-install": { cap: "license.install", input: (i) => ({ file: String(asIn(i).file ?? "") }) },
+  },
+};

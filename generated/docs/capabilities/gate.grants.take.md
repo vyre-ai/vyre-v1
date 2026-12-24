@@ -11,7 +11,7 @@ System: does a grant cover this call? Asked by the Gate hook at act time, it spe
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
@@ -25,15 +25,37 @@ System: does a grant cover this call? Asked by the Gate hook at act time, it spe
 
 ```ts
 type In = {
-  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   targets: Array<string>;
   step?: {
     automationId: string;
     nodeId: string;
     defHash: string;
     ask?: boolean;
+    byPerson?: boolean;
+    filled?: boolean;
+    chosen?: {
+      agentId?: string;
+      person?: string;
+      threadId?: string;
+    };
+    wrote?: {
+      agentId?: string;
+      person?: string;
+      threadId?: string;
+    };
   };
+  unknown?: boolean;
+  peek?: boolean;
   turn?: {
+    person: string;
+    threads: Array<string>;
+  };
+  never?: {
+    person: string;
+    threads: Array<string>;
+  };
+  change?: {
     person: string;
     threads: Array<string>;
   };
@@ -42,6 +64,16 @@ type In = {
     agentId: string;
     threads: Array<string>;
     cap: string;
+    scope?: string;
+  };
+  outside?: {
+    threads: Array<string>;
+  };
+  bin?: {
+    person: string;
+    threadId: string;
+    from: string;
+    target: string;
   };
 };
 ```
@@ -73,15 +105,52 @@ type Out = {
       "agentId": "example",
       "cap": "example",
       "person": "example",
+      "scope": "example",
       "threads": [
         "thr_a1b2c3"
       ]
     },
+    "bin": {
+      "from": "thr_a1b2c3",
+      "person": "example",
+      "target": "example",
+      "threadId": "thr_a1b2c3"
+    },
+    "change": {
+      "person": "example",
+      "threads": [
+        "thr_a1b2c3"
+      ]
+    },
+    "never": {
+      "person": "example",
+      "threads": [
+        "thr_a1b2c3"
+      ]
+    },
+    "outside": {
+      "threads": [
+        "thr_a1b2c3"
+      ]
+    },
+    "peek": true,
     "step": {
       "ask": true,
       "automationId": "aut_a1b2c3",
+      "byPerson": true,
+      "chosen": {
+        "agentId": "example",
+        "person": "example",
+        "threadId": "example"
+      },
       "defHash": "example",
-      "nodeId": "example"
+      "filled": true,
+      "nodeId": "example",
+      "wrote": {
+        "agentId": "example",
+        "person": "example",
+        "threadId": "example"
+      }
     },
     "targets": [
       "example"
@@ -91,7 +160,8 @@ type Out = {
       "threads": [
         "thr_a1b2c3"
       ]
-    }
+    },
+    "unknown": true
   },
   "output": {
     "granted": true,

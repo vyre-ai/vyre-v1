@@ -11,6 +11,7 @@ export interface Caller {
   actingFor?: string;
   device?: string;
   depth?: number;
+  callerModule?: string;
 }
 export const alice: Caller = { id: "usr_alice", kind: "person" };
 export const bob: Caller = { id: "usr_bob", kind: "person" };

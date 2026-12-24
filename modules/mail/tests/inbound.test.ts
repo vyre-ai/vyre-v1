@@ -86,7 +86,7 @@ test("an auto-reply is stored and announced as auto; an Automation's reply to it
   const person = r.ctx as unknown as { principal: { kind: string; id: string }; origin?: string };
   person.principal = { kind: "person", id: "usr_maya01" };
   person.origin = "user";
-  const sent = await send(r.ctx, reply("pat@acme.test", auto.messageId, { draftId: held.messageId }));
+  const sent = await send(r.ctx, reply("pat@acme.test", auto.messageId, { draftId: held.messageId, holdFor: 0 }));
   assert.equal(sent.status, "sent");
   // an ordinary reply from an Automation goes
   person.principal = { kind: "service", id: "svc_flow" };

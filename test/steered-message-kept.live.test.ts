@@ -1,0 +1,47 @@
+// What a person adds while an agent works is tied to that turn: a server that dies in the middle gives it to the agent again, once, and until then it is shown as being worked on.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import fs from "node:fs";
+import { boot, call, clock, connect, hostLog, newAgent, seededDir, standIn, tmp, waitFor } from "./memory-live-kit.ts";
+import type { OpenSession } from "../agent/src/turn-engine/types.ts";
+test("the server dies after an agent read an extra message in the middle of its turn: the next server still gives it that message", { timeout: 200_000 }, async (t) => {
+  const dir = seededDir(), copy = tmp("vyre-rev-copy-");
+  let injected = 0, step = () => {}, free = () => {};
+  const go = new Promise<void>((r) => (step = r)), hang = new Promise<void>((r) => (free = r));
+  const first: OpenSession = async (...a) => {
+    const s = await standIn(...a);
+    return { ...s, async *send() { await go; yield { type: "tool_call", id: "c1", name: "tool_search", input: { query: "mail" } }; await hang; }, sendToolResult() {}, inject() { injected++; } } as never;
+  };
+  const d = await boot(dir, first);
+  let up: Awaited<ReturnType<typeof boot>> | undefined;
+  t.after(async () => { free(); await d.stop(); await up?.stop(); for (const x of [dir, copy]) fs.rmSync(x, { recursive: true, force: true }); });
+  await connect(d);
+  const dex = await newAgent(d, "Dex");
+  const threadId = (await call(d, "chat.start", { kind: "chat", agentIds: [dex.id], idempotencyKey: "s" })).data.thread.threadId as string;
+  const say = (body: string, k: string) => call(d, "chat.post", { threadId, body, mentions: [{ kind: "agent", id: dex.id }], idempotencyKey: k });
+  const db = new DatabaseSync(d.paths.modules);
+  t.after(() => db.close());
+  const rows = () => db.prepare("SELECT qseq, state, steer, folded_into FROM engine_thread_queue WHERE thread_id = ?").all(threadId) as Array<Record<string, unknown>>;
+  await say("FIRST-ASK", "p1");
+  await waitFor(async () => { await d.hooks?.pump?.(); return rows().some((r) => r.state === "running") ? true : null; }, 30_000, () => hostLog(d));
+  await say("EXTRA-WORDS", "p2");
+  await waitFor(async () => { await d.hooks?.pump?.(); return rows().length === 2 ? true : null; }, 30_000);
+  step();
+  await waitFor(async () => (injected > 0 ? true : null), 30_000, () => JSON.stringify(rows()) + hostLog(d));
+  const mid = (await call(d, "engine.round.get", { threadId, messageIds: ((await call(d, "chat.messages.list", { threadId })).data.messages as Array<{ messageId?: string; id?: string }>).map((m) => String(m.messageId ?? m.id)) }));
+  const rounds = mid.data.rounds as Array<{ agents: Array<{ state: string; seenAt?: number }> }>;
+  assert.deepEqual(rounds.map((r) => r.agents.map((a) => a.state)), [["working"], ["working"]], "both messages are shown as being worked on");
+  fs.cpSync(dir, copy, { recursive: true, filter: (p) => !/\.(lock|sock|pid)$/.test(p) });
+  clock.t += 10 * 60_000;
+  const got: string[] = [];
+  const second: OpenSession = async (...a) => { const s = await standIn(...a); return { ...s, send: (i: never) => { if ((i as { agent: { id: string } }).agent.id === dex.id) got.push(JSON.stringify(i)); return s.send(i); } } as never; };
+  up = await boot(copy, second);
+  const db2 = new DatabaseSync(up.paths.modules); await waitFor(async () => { clock.t += 60_000; await up!.hooks!.runPeriodic("engine.runtime"); await up!.hooks?.pump?.(); return got.length ? true : null; }, 20_000, () => JSON.stringify([db2.prepare("SELECT * FROM engine_thread_queue WHERE thread_id = ?").all(threadId), db2.prepare("SELECT * FROM engine_thread_lease WHERE thread_id = ?").all(threadId), clock.t]));
+  await up.hooks?.pump?.();
+  assert.ok(got.some((g) => g.includes("FIRST-ASK")), "control: the turn runs again");
+  assert.ok(got.some((g) => g.includes("EXTRA-WORDS")), "the extra message is read again too");
+  assert.equal(got.length, 1, "one turn, not one for each message");
+  const turn = JSON.parse(got[0]!) as { trigger: { body: string }; waiting?: Array<{ body: string }> };
+  assert.deepEqual([...(turn.waiting ?? []), turn.trigger].map((m) => m.body), ["FIRST-ASK", "EXTRA-WORDS"], "each once, in the order they were said");
+});

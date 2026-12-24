@@ -1,6 +1,7 @@
 // Members module (lane L7a). The manifest stays `stub` until P-CI_02 lands (ruling 25: a module's status is runtime state in host/modules.json).
 import { drainJoins, invitesSeam, supersedeJoinStep } from "./handlers/invite.ts";
 import { handlers } from "./handlers/index.ts";
+import { lockOut } from "./handlers/remove.ts";
 import type { Ctx } from "../../packages/contracts/src/ctx.ts";
 import type { MembersCtx } from "./projections.ts";
 
@@ -22,7 +23,7 @@ export const codecs = {};
 
 /**
  * A project role or a channel membership that someone changed while a join step for it was still waiting: the step is dropped (invite.ts supersedeJoinStep), so the retry never undoes the change.
- * The join's own steps run as the host and are not a change by someone.
+ * The join's own steps run as the host and are not a change by someone. Its project step runs as the person who invited (invite.ts runStep): that one is done before this gets the person's turn, so it finds nothing to drop.
  */
 export const consumers = {
   "members.join_superseded": {
@@ -46,6 +47,9 @@ export const consumers = {
 
 /** Host calls (host/src/daemon/consumers.ts): what identity's ctx.invites runs, with this module's ctx (members_* tables). */
 export const hostCalls = {
+  /** Locks a person out and saves it at once (only members.suspend and members.remove may ask: host/src/daemon/consumers.ts MODULE_PATH_CALL). */
+  "members.lock_out": (ctx: Ctx, input: { personId: string; reason?: string }) =>
+    lockOut(ctx as unknown as MembersCtx, input),
   "members.invite_peek": (ctx: Ctx, input: { code: string }) =>
     invitesSeam(ctx as unknown as MembersCtx).peek(input.code),
   "members.invite_accept": (ctx: Ctx, input: { inviteId: string; personId: string }) => {

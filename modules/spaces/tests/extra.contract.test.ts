@@ -66,8 +66,8 @@ async function populated(cap: string): Promise<World> {
 
 afterEach(() => configureSpaceAdmin(null));
 
-test("the registry declares exactly the thirteen capabilities this packet handles", () => {
-  assert.equal(caps.length, 13);
+test("the registry declares exactly the fourteen capabilities this packet handles", () => {
+  assert.equal(caps.length, 14);
   assert.deepEqual(caps.map((c) => c.name).sort(), [...mine].sort());
 });
 

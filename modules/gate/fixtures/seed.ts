@@ -15,7 +15,10 @@ export interface Caller {
   device?: string;
   run?: string;
   depth?: number;
+  /** passed on in the caller's own name (CallOpts.asCaller) */
+  forwarded?: boolean;
   origin?: string;
+  callerCap?: string;
 }
 export const as = (p: { kind: "person" | "agent"; id: string }, extra: Partial<Caller> = {}): Caller => ({
   id: p.id,

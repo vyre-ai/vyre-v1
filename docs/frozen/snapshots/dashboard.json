@@ -1,0 +1,12 @@
+{
+  "module": "dashboard",
+  "capabilities": {
+    "dashboard.discard@1": "a4ce07c2222de4c6a034207c1275300488862075f1f8fdee6f2a825f2365b0cb",
+    "dashboard.get@1": "92ef332d0c46f88ceecaef1fa01b3be16aa033034042fadb080fbce410355e27",
+    "dashboard.publish@1": "c4ff2ec97e0d14d17095c62b4d89475f974d9541a622eac7d2e055d87c2ed2ff",
+    "dashboard.save@1": "ddd9fb777c642a8acd94513e8ec14a37f1cd257e145fd74d184f193ad37275e6"
+  },
+  "events": {
+    "dashboard.published": "a2c3906b99fffdf666ea7429966ff3c8fc1321662c3209709b145d300236c528"
+  }
+}

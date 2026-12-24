@@ -1,0 +1,1 @@
+- Files on a phone: hold a finger on a file or folder to rename, move, share or delete it.

@@ -23,11 +23,11 @@ export default function Mount() {
       </Text>
       <View style={{ width: "100%", maxWidth: 720, alignSelf: "center" }}>
         <Composer
-          whoWillAnswer="Aliza will reply"
-          lead="Aliza"
+          whoWillAnswer="Alina will reply"
+          lead="Alina"
           label="Message"
           placeholder="Message"
-          lists={{ agents: ["Aliza", "Rubab", "Sol"], people: [] }}
+          lists={{ agents: ["Alina", "Rhoda", "Sol"], people: [] }}
           chatField={field !== "plain"}
           onSubmit={(p) =>
             setSent((s) => [

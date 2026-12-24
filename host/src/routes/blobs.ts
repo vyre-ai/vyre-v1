@@ -69,6 +69,24 @@ function reply(
   res.end(body);
 }
 
+/**
+ * May this caller have these bytes: the level above, and for a picture of a file that is in the Trash, only somebody who may edit the file, as for reading the file itself. An address kept from
+ * before is not a way round the Trash. `trashed` is asked of the files module, and only for a caller who can not edit; when it can not say, the answer is no.
+ */
+export async function blobAllow(
+  r: BlobResource,
+  may: (check: {
+    action: { perm: null; level: "view" | "edit" | "manage" };
+    resource: { type: string; id: string };
+  }) => boolean,
+  trashed: (fileId: string) => Promise<boolean>,
+): Promise<boolean> {
+  const check = blobReadCheck(r);
+  if (!may(check)) return false;
+  if (r.type !== "file" || may({ action: { perm: null, level: "edit" }, resource: check.resource })) return true;
+  return !(await trashed(r.id).catch(() => true));
+}
+
 /** The route as a request hook, like the Chrome bridge's: true when the request was for a blob path and has been answered, false when the daemon should carry on. */
 export function createBlobRoute(deps: BlobRouteDeps): {
   handle(req: http.IncomingMessage, res: http.ServerResponse): boolean;

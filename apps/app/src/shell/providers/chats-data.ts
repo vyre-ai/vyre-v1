@@ -48,7 +48,7 @@ export interface OwnAssistant {
   name: string;
 }
 /**
- * An agent someone else's person is credited for ("Imran Ibarra (Agent)": an outside agent such as Claude Code or Codex, or another person's Assistant) is never a mention. The server names such an agent
+ * An agent someone else's person is credited for ("Ilian Ibarra (Agent)": an outside agent such as Claude Code or Codex, or another person's Assistant) is never a mention. The server names such an agent
  * so; a Space agent never carries that suffix.
  */
 const credited = (p: Principal): boolean => creditedToPerson(p);
@@ -278,6 +278,7 @@ export function conversationData(
     ...(rt.baseUrl ? { spaceUrl: rt.baseUrl } : {}),
     ...(rt.space.kind === "personal" ? { personal: true } : {}),
     ...(fill ? { fill } : {}),
+    workspace: workspaceOf(rt),
     memory: chatMemory(rt, a),
     assistantId: rt.assistant.id,
     lists: composerLists(principals, rt.me.id, { id: rt.assistant.id, name: rt.assistant.name }),
@@ -375,15 +376,18 @@ export function openMailThread(rt: Pick<ShellRuntime, "call" | "open">, threadId
   );
 }
 
+const workspaceOf = (rt: ShellRuntime): NonNullable<ChatRightPaneData["workspace"]> =>
+  workspaceData({
+    screens: rt.screens,
+    call: rt.call,
+    newKey,
+    openTerminal: (terminalId) => rt.open({ screen: "chats.terminal-tab", args: { terminalId } }),
+  });
+
 /** The Computer tab's two halves, one source for every place that shows the tab: the agent's workspace (its terminal sessions, Attach and Wake) and its profile in the Space browser (live view, Take over). */
 export function workData(rt: ShellRuntime): Pick<ChatRightPaneData, "workspace" | "browser"> {
   return {
-    workspace: workspaceData({
-      screens: rt.screens,
-      call: rt.call,
-      newKey: () => `ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-      openTerminal: (terminalId) => rt.open({ screen: "chats.terminal-tab", args: { terminalId } }),
-    }),
+    workspace: workspaceOf(rt),
     browser: browserData({
       call: rt.call,
       me: rt.me.id,

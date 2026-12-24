@@ -69,7 +69,11 @@ export async function spaceB(id: string, name: string): Promise<Daemon & { dir: 
   );
   const printed = await new Promise<{ url: string; claim: string }>((resolve, reject) => {
     let out = "";
-    const timer = setTimeout(() => reject(new Error(`B did not start: ${out}`)), 30_000);
+    // 90 s: a busy GitHub machine needed 31.6 s for this start, and a whole file has 120 s
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error(`B did not start in 90 s: ${out}`));
+    }, 90_000);
     child.stdout?.on("data", (d: Buffer) => {
       out += d.toString();
       const url = /listening on (http\S+)/.exec(out)?.[1],

@@ -1,5 +1,5 @@
-// What a project's Chat tab says to someone who may see the project but is not in its (invite-only) chat, a Space admin for one. A calm line, no error and no Retry. A Space admin may join: the button gives
-// them the Member role on the project (projects.members.set, which the host writes the grants for), and the chat opens. Anyone else is told who can add them.
+// What a project's Chat tab says to someone who may see the project but is not in its (invite-only) chat. A calm line, no error and no Retry. The owner of the company may join: the button gives them the
+// Member role on the project (projects.members.set), the chat opens and a line there says so. Everybody else, an admin too, is told who can add them.
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -7,13 +7,13 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 export function ProjectChatGate({
   projectId,
   me,
-  admin,
+  owner,
   call,
   onJoined,
 }: {
   projectId: string;
   me: string;
-  admin: boolean;
+  owner: boolean;
   call(cap: string, input: unknown): Promise<unknown>;
   onJoined(): void;
 }): ReactElement {
@@ -40,9 +40,9 @@ export function ProjectChatGate({
       <Text accessibilityRole="header" style={st.title}>
         {"You're not in this project's chat"}
       </Text>
-      {admin ? (
+      {owner ? (
         <>
-          <Text style={st.line}>As an admin you can join it. You become a Member of the project.</Text>
+          <Text style={st.line}>As the owner you can join. Everybody in the chat sees that you did.</Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Join chat"
@@ -56,7 +56,7 @@ export function ProjectChatGate({
         </>
       ) : (
         <Text testID="project-chat-ask" style={st.line}>
-          {"The project's Lead can add you."}
+          {"Somebody in the chat can add you."}
         </Text>
       )}
       {note ? (

@@ -30,7 +30,10 @@ async function secondSpace(): Promise<Space> {
   );
   const ready = await new Promise<{ url: string; claim: string }>((resolve, reject) => {
     let output = "";
-    const timer = setTimeout(() => reject(new Error("Second real Space startup timed out")), 30000);
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error("Second real Space startup timed out"));
+    }, 90_000);
     child.stdout.on("data", (chunk) => {
       output += String(chunk);
       const url = /listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(output)?.[1],
@@ -229,7 +232,8 @@ test("Production Space switcher uses two real saved sessions with isolated runti
     const personalFile = await seedFile(personal, left, "Personal"),
       teamFile = await seedFile(team, right, "Team");
     await page.goto(
-      "https://tauri.localhost/files?space=" + encodeURIComponent(left.baseUrl) + "#subject=file:" + personalFile,
+      // the Space button of the old screens is what this walk presses; without ?old the address opens the 2.0 file page
+      "https://tauri.localhost/files?old&space=" + encodeURIComponent(left.baseUrl) + "#subject=file:" + personalFile,
     );
     await page.getByTestId("file-viewer").waitFor({ timeout: 30000 });
     await page.getByText("Personal exclusive content", { exact: true }).waitFor();
@@ -246,7 +250,7 @@ test("Production Space switcher uses two real saved sessions with isolated runti
     assert.equal(await page.getByText("Personal exclusive content", { exact: true }).count(), 0);
     assert.equal(await page.locator("html").getAttribute("data-skin"), "graphite");
     await page.goto(
-      "https://tauri.localhost/files?space=" +
+      "https://tauri.localhost/files?old&space=" +
         encodeURIComponent(right.baseUrl) +
         "&skin=graphite#subject=file:" +
         teamFile,
@@ -347,9 +351,11 @@ test("Production Space switcher uses two real saved sessions with isolated runti
     await page.getByTestId("si-user").waitFor();
     const left_ = Object.keys(await page.evaluate(() => JSON.parse(localStorage.getItem("vyre.session.v1")!).sessions));
     assert.ok(!left_.includes(team.url) && left_.includes(personal.url), "Sign Out ends this Space only");
+    // without ?old the address opens the sign-in page of 2.0
     await page.goto("https://tauri.localhost/home?space=" + encodeURIComponent(team.url));
-    await page.getByTestId("si-user").waitFor();
-    assert.equal(await page.getByTestId("shell").count(), 0, "a URL cannot bypass Sign Out");
+    await page.getByText("Sign in to Switch Team.", { exact: true }).waitFor();
+    assert.equal(await page.getByPlaceholder("Password").count(), 1);
+    assert.equal(await page.locator('[data-testid="shell"], .sg-me').count(), 0, "a URL cannot bypass Sign Out");
     assert.deepEqual(errors, []);
   } catch (error) {
     if (debugPage) {

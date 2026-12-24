@@ -3,7 +3,7 @@
 // DECISION: members.accept creates the person and session, then stores the wrapped keys by calling identity.keys_put; it emits member.joined and principal.created itself.
 // DECISION: sign-in policy (second-factor floor, SSO required, allowed methods) is written as policies of kind sign_in through members.sign_in_policy.set, which emits policy.changed; the settings rows below mirror the values for Cmd-F search.
 import { defineManifest, ev, read, screen, t, write } from "../packages/contracts/src/index.ts";
-import { id, email, ok, pageIn, pageOut, principalRef } from "./_common.ts";
+import { id, email, ok, pageIn, pageOut, principalId, principalRef } from "./_common.ts";
 
 const V = { level: "view" } as const;
 const deviceClass = t.enm("desktop", "phone", "web", "extension", "daemon");
@@ -24,7 +24,8 @@ const inviteRow = t.obj({
   channels: t.arr(id.channel),
   email: t.opt(email),
   expiresAt: t.ts(),
-  createdBy: id.user,
+  // an agent invites too, once a person said yes
+  createdBy: principalId,
   state: t.enm("open", "accepted", "revoked", "expired"),
   aiKeyHandle: t.opt(id.handle),
   acceptedBy: t.opt(id.user),
@@ -143,7 +144,7 @@ export default defineManifest({
       retention: "audit",
     }),
     ev("member.joined", "A person accepted an invite and is active; the inviter gets a quiet line", {
-      p: { personId: id.user, inviteId: id.invite, role: id.role, invitedBy: id.user },
+      p: { personId: id.user, inviteId: id.invite, role: id.role, invitedBy: principalId },
       subject: ["entity", "/personId"],
       notify: "member.joined",
       trigger: { title: "A person joins", fields: ["/role"] },
@@ -200,6 +201,31 @@ export default defineManifest({
   ],
 
   capabilities: [
+    read(
+      "members.list",
+      "The people I can see in this Space (name, title, roles): a member sees the Space's people, a guest only themselves and who shares a channel with them",
+      {
+        level: "member",
+        in: {
+          q: t.opt(t.str()),
+          status: t.opt(t.enm("invited", "active", "suspended")),
+          ...pageIn,
+        },
+        out: {
+          people: t.arr(
+            t.obj({
+              id: id.user,
+              name: t.str(),
+              title: t.opt(t.str()),
+              status: t.enm("invited", "active", "suspended"),
+              roles: t.arr(id.role),
+            }),
+          ),
+          ...pageOut,
+        },
+        label: "filter",
+      },
+    ),
     // ---- invites
     read("members.invites.list", "List invites", {
       ...V,
@@ -238,6 +264,7 @@ export default defineManifest({
         audit: "always",
         tool: "meta",
         team: true,
+        errors: ["permission.limit"],
       },
     ),
     write(
@@ -246,6 +273,7 @@ export default defineManifest({
       {
         ...V,
         idem: "key",
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: {
           email: email,
           scope: t.obj({ type: t.lit("channel"), id: id.channel }),
@@ -271,6 +299,7 @@ export default defineManifest({
     }),
     write("members.invites.revoke", "Revoke an open invite", {
       ...V,
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { inviteId: id.invite },
       out: ok,
       perm: "members.invite",
@@ -385,7 +414,7 @@ export default defineManifest({
         gate: { act: "admit", when: "gate.by_actor(input)" },
         tool: "meta",
         team: true,
-        errors: ["validation.not_found", "validation.precondition_failed", "validation.duplicate"],
+        errors: ["permission.limit", "validation.not_found", "validation.precondition_failed", "validation.duplicate"],
       },
     ),
     write("members.join_requests.decline", "Decline a request to join", {
@@ -482,7 +511,7 @@ export default defineManifest({
         audit: "always",
         offline: "online",
         rate: { n: 10, perSeconds: 60, scope: "space" },
-        errors: ["auth.invalid_code", "auth.expired", "validation.duplicate"],
+        errors: ["permission.limit", "auth.invalid_code", "auth.expired", "validation.duplicate"],
         team: true,
       },
     ),
@@ -509,6 +538,7 @@ export default defineManifest({
       gate: { act: "admit", when: "gate.by_actor(input)" },
       tool: "meta",
       team: true,
+      errors: ["permission.limit"],
     }),
     read(
       "members.remove_preview",
@@ -528,6 +558,12 @@ export default defineManifest({
             }),
           ),
           exportUntil: t.ts(),
+          pausesPrivateAgents: t.opt(
+            t.int({
+              minimum: 0,
+              description: "How many agents only the person or a few people know will pause; never their names",
+            }),
+          ),
         },
         perm: "members.remove",
         tool: "meta",
@@ -652,6 +688,7 @@ export default defineManifest({
       "company.start",
       "Start Connect your company for Google Workspace or Microsoft 365 and choose Mail, Calendar and Files, or pick it up where it stands",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { provider: companyProvider, data: t.opt(companyData) },
         out: companyStatusOut,
         perm: "connectors.manage",
@@ -697,6 +734,7 @@ export default defineManifest({
       },
     ),
     write("company.people_done", "A person has looked at who is in; the flow moves on to the one confirmation", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: {},
       out: companyStatusOut,
       perm: "connectors.manage",

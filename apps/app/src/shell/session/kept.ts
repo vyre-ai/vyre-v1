@@ -110,6 +110,12 @@ export const KEPT_CAPS: readonly string[] = [
   "tasks.needs_you",
 ];
 
+/** Did the Space answer and refuse (access taken away, the thing gone)? One it could not be asked about is not a refusal. */
+export function refusedBySpace(e: unknown): boolean {
+  const status = (e as { status?: unknown } | null)?.status;
+  return typeof status === "number" && status >= 400 && status < 500 && ![401, 408, 425, 429].includes(status);
+}
+
 export function mayKeep(cap: string): boolean {
   for (const p of KEPT_CAPS) if (p.endsWith(".") ? cap.startsWith(p) : cap === p) return true;
   return false;

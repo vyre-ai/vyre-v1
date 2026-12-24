@@ -292,7 +292,7 @@ test("an action adds a step with words and the agent's name, a look adds none, a
   const rows = steps(w.h).slice(before);
   assert.deepEqual(
     rows.map((r) => r["caption"]),
-    ["Opened example.com/form", "Clicked Submit", "Pressed ctrl+l"],
+    ["Opened example.com/form", "Clicked Submit", "Pressed ctrl+l in Thunderbird"],
   );
   assert.deepEqual(
     rows.map((r) => r["tool"]),
@@ -376,7 +376,7 @@ test("what is typed is never in the timeline, and a held item says so", async ()
   assert.equal(all.at(-1), "Waiting for approval: Clicked element e9");
   const sent = await tool["computers.chrome.send"]!(agent.ctx, { heldId: "held_1", idempotencyKey: "k" });
   assert.equal(sent.sent, true);
-  assert.deepEqual(w.d.named("chrome_send")[0]?.args, { heldId: "held_1" });
+  assert.deepEqual(w.d.named("chrome_send")[0]?.args, { heldId: "held_1", act: "send" });
   await refused(
     "computers.chrome.send",
     () => tool["computers.chrome.send"]!(agent.ctx, { heldId: "", idempotencyKey: "k" }),
@@ -417,7 +417,7 @@ test("a #Handle.field goes to agentd as written, the values it filled are scrubb
   assert.deepEqual(filled, { ok: true, filled: 1 });
   assert.deepEqual(
     w.d.named("chrome_fill")[0]?.args,
-    { fields: [{ ref: "e3", value: "#Dana_Site.password" }] },
+    { fields: [{ ref: "e3", value: "#Dana_Site.password" }], cleared: "pay" },
     "the handle, not a value",
   );
   const snap = await tool["computers.chrome.snapshot"]!(agent.ctx, {});
@@ -457,7 +457,7 @@ test("a batch runs its steps in order against one computer and stops at the firs
   );
   assert.deepEqual(
     w.d.calls.map((c) => c.tool),
-    ["chrome_open", "chrome_click", "chrome_state"],
+    ["chrome_open", "chrome_judge", "chrome_click", "chrome_state"],
   );
   const before = w.d.calls.length;
   const held = await tool["computers.chrome.batch"]!(agent.ctx, {
@@ -468,7 +468,7 @@ test("a batch runs its steps in order against one computer and stops at the firs
   });
   assert.equal(held.results.length, 1);
   assert.equal(held.results[0].heldId, "held_7");
-  assert.equal(w.d.calls.length, before + 1, "nothing ran after the held item");
+  assert.equal(w.d.calls.length, before + 2, "the click was judged and done, and nothing ran after the held item");
   w.d.refuse("chrome_click", "not_found", "no element e8");
   const failed = await tool["computers.chrome.batch"]!(agent.ctx, {
     steps: [

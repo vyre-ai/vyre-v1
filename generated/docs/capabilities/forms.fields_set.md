@@ -11,7 +11,7 @@ Set Ask, Show or Hide per field, prefill keys and multi-step grouping
 | Grant level | edit |
 | Risk | medium |
 | Resource | form (/formId) |
-| Gate | none |
+| Gate | authority (public) when forms.not_draft(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

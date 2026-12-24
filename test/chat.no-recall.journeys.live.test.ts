@@ -34,13 +34,15 @@ test('a greeting recalls nothing: a reply to "hi" carries no Used line and no qu
     ].entries()) {
       await w.owner.ok("chat.post", { threadId: earlier, body, idempotencyKey: `nr-old-${i}` });
     }
-    // the agent has answered all of them before the new chat starts
+    // the agent has answered all of them before the new chat starts. Messages sent close together may share one reply, so replies are not counted: the last message must be answered (the fake claude
+    // repeats what it was given), and the queue keeps their order, so the earlier ones were read before it
     await until(
       async () => {
         await w.d.hooks?.pump?.();
         const r = await w.owner.ok("chat.messages.list", { threadId: earlier });
-        return (r.messages as Array<{ author?: { kind?: string } }>).filter((m) => m.author?.kind === "agent").length >=
-          3
+        return (r.messages as Array<{ author?: { kind?: string }; body?: string }>).some(
+          (m) => m.author?.kind === "agent" && m.body?.includes("assistant: hi there"),
+        )
           ? true
           : null;
       },

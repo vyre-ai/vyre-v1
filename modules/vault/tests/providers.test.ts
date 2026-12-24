@@ -289,14 +289,10 @@ test("set_space_use lets the owner of a Mine account offer it to the Space, and 
       }),
     ).provider,
   );
-  assert.equal(
-    out(out(await p.setSpaceUse(h.ctx, { providerId: String(row.id), allow: true })).provider).spaceMayUse,
-    true,
-  );
-  assert.equal(
-    out(out(await p.setSpaceUse(h.ctx, { providerId: String(row.id), allow: false })).provider).spaceMayUse,
-    false,
-  );
+  const on = out(out(await p.setSpaceUse(h.ctx, { providerId: String(row.id), allow: true })).provider);
+  assert.deepEqual([on.spaceMayUse, on.scope], [true, "shared"], "offered: the key is everyone's");
+  const off = out(out(await p.setSpaceUse(h.ctx, { providerId: String(row.id), allow: false })).provider);
+  assert.deepEqual([off.spaceMayUse, off.scope], [false, "mine"], "taken back: the key is Mine again");
   h.actAs("person", ROB);
   assert.equal(
     await refusedWith(p.setSpaceUse(h.ctx, { providerId: String(row.id), allow: true })),

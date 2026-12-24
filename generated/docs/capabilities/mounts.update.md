@@ -11,7 +11,7 @@ Change mount options: server copy or live only, Review changes, read-only pull
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
@@ -91,7 +91,7 @@ type Out = {
       "conflicts": 1,
       "error": "example",
       "folderId": "fld_a1b2c3",
-      "fromDevice": "Imran's MacBook",
+      "fromDevice": "Ilian's MacBook",
       "kind": "google_drive",
       "lagSeconds": 1,
       "lastSyncAt": 1760000000000,

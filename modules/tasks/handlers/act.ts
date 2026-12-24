@@ -4,6 +4,8 @@
 // CONTRACT NOTE for module gate (P-L6_02): a held act is a task of kind approve whose source is { kind: 'gate', id: <holdId> }. After tasks.create the Gate writes
 // two reserved working notes, decision_id and payload_hash (tasks.working_notes.set, once each); the claims below carry them. gate.release unseals the token
 // with ctx.seal.unseal, checks the claims (task, hold, decision, hash, device) and expiry, and only then re-invokes the parked capability.
+import { refuseHandover } from "./read-words.ts";
+import { shownDigest } from "../shown.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 import {
   NOT_ARCHIVED,
@@ -20,22 +22,28 @@ import {
   raise,
   readPolicy,
   sameAssignee,
-  touch,
+  touchAndTell,
   visibleTo,
   whoIs,
   whoOn,
 } from "../projections.ts";
 import type { Assignee, Task, TasksCtx } from "../projections.ts";
 import {
+  ANSWERED_BY,
   KIND_ACTIONS,
   afterReview,
+  checkMaker,
   checkMove,
   commitMove,
+  guardBudgetCard,
   guardGateSlots,
+  guardPersonOnly,
+  keptFrom,
   submitTarget,
   checkOutside,
   mayStartWaiting,
 } from "./state.ts";
+import { keepsPerson } from "./own-work.ts";
 import type { Policy } from "../projections.ts";
 import { syncThread } from "./thread.ts";
 import { markResumed } from "./resume.ts";
@@ -157,6 +165,9 @@ export function readApprovalToken(ctx: TasksCtx, token: string): ApprovalClaims 
 export async function act(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   if (!visibleTo(ctx, t)) raise(ctx, "permission.not_found", "That task is not available.");
+  // a held request is for a person to decide: an agent (or any caller but a person or the host) pressing it is refused outright, so it never makes a second card for the same act
+  if (t.source?.kind === "gate" && ctx.principal.kind !== "person" && !isTrustedService(ctx.principal))
+    raise(ctx, "permission.no_grant", "A held request is for a person to decide.");
   const who = whoOn(ctx, t, "act");
   const key = String(input.action ?? "");
   const note = typeof input.note === "string" ? input.note.trim() : "";
@@ -187,10 +198,21 @@ export async function act(ctx: TasksCtx, input: In): Promise<unknown> {
       allowed,
     });
   const def = t.actions.find((a) => a.key === key) ?? KIND_ACTIONS[t.kind].find((a) => a.key === key);
-  if (def?.note === "required" && !note)
-    raise(ctx, "validation.precondition_failed", "Add a note so the sender knows what to change.", {
+  // a choice picked on a question is the answer: a note is only needed where nothing was given
+  const answered = key === "answer" && input.answer !== undefined && input.answer !== null;
+  if (def?.note === "required" && !note && !answered)
+    raise(ctx, "validation.precondition_failed", key === "answer" ? "Pick a choice or write the answer." : "Add a note so the sender knows what to change.", {
       reason: "note_required",
     });
+  // Allow is on the words the person read: a page that still shows older ones says so by what it sends back, or by sending nothing
+  const shown = key === "approve" ? shownDigest(t) : undefined;
+  if (shown !== undefined && input.digest !== shown)
+    raise(
+      ctx,
+      "validation.precondition_failed",
+      input.digest === undefined ? "Open this and read it, then allow it. Nothing was sent." : "This changed since you read it, so nothing was sent. Read it again, then allow it.",
+      { reason: "changed" },
+    );
   const asked = chatAsk(t);
   // a plan sent back is finished as a request: the agent hears why and proposes again, as a new task
   // a held act or request that is not approved ends there (Canceled, shown as "Not approved"): there is no work to go back to, and it leaves Needs you
@@ -217,6 +239,7 @@ export async function act(ctx: TasksCtx, input: In): Promise<unknown> {
 
   const policy: Policy = readPolicy(ctx.db);
   if (to === "doing") await mayStartWaiting(ctx, t);
+  await checkMaker(ctx, t, to);
   const checked = checkMove(ctx, t, to, { note }, policy); // nothing is written or released before every rule has passed
 
   const result: Record<string, unknown> = { action: key };
@@ -225,11 +248,19 @@ export async function act(ctx: TasksCtx, input: In): Promise<unknown> {
       if (!ctx.call) raise(ctx, "internal.unavailable", "Approvals are not available right now.", { service: "call" });
       if (ctx.principal.kind === "person" && !ctx.device)
         raise(ctx, "validation.precondition_failed", "Approve from a signed-in device.", { reason: "device_required" });
-      const token = mintApprovalToken(ctx, await heldTaskReady(ctx, t));
+      const ready = await heldTaskReady(ctx, t);
+      // pressed before the held mail was ready, there was nothing to compare with yet: compare again now
+      const late = shownDigest(ready);
+      if (late !== undefined && input.digest !== late)
+        raise(ctx, "validation.precondition_failed", "Open this and read it, then allow it. Nothing was sent.", { reason: "changed" });
+      const token = mintApprovalToken(ctx, ready);
       const r = (await ctx.call("gate.release", { holdId: gate.id, taskId: t.id, approvalToken: token })) as {
         result?: unknown;
       } | null;
       result.released = true;
+      // the Gate wrote on this task while it sent (when queued mail leaves): keep it, or saving the copy read before the send would take it away
+      const leaves = getTask(ctx, t.id).workingNotes["gate.leaves_at"];
+      if (leaves !== undefined) t.workingNotes = { ...t.workingNotes, "gate.leaves_at": leaves };
       if (r && r.result !== undefined) result.sent = r.result;
     } else if (ctx.call) {
       await ctx.call("gate.deny", clean({ holdId: gate.id, taskId: t.id, mode: "send_back", note }));
@@ -239,11 +270,11 @@ export async function act(ctx: TasksCtx, input: In): Promise<unknown> {
   // a question or a plan is decided in its chat, one way wherever the press came from: the block closes, the card follows, and the agent that asked is woken
   if (asked) result.answered = await decideInChat(ctx, t, asked, key, input.answer, note);
   if (input.answer !== undefined && (t.kind === "answer" || t.kind === "unblock")) {
-    t.workingNotes = { ...t.workingNotes, answer: JSON.stringify(input.answer) };
+    t.workingNotes = { ...t.workingNotes, answer: JSON.stringify(input.answer), ...answeredBy(ctx) };
     result.answer = input.answer;
   } else if (note !== "" && (t.kind === "answer" || t.kind === "unblock") && key !== "dismiss" && key !== "cannot") {
     // an answer typed as a note is the answer: the agent that asked reads it from the task
-    t.workingNotes = { ...t.workingNotes, answer: JSON.stringify(note) };
+    t.workingNotes = { ...t.workingNotes, answer: JSON.stringify(note), ...answeredBy(ctx) };
   }
   if (edits && Object.keys(edits).length > 0) t.workingNotes = { ...t.workingNotes, edits: JSON.stringify(edits) };
 
@@ -282,6 +313,11 @@ export async function act(ctx: TasksCtx, input: In): Promise<unknown> {
   }
   return { task: out(ctx, t), result };
 }
+
+/** Who gave the answer, kept beside it: the one who pressed, never the person an agent works for, so an agent's answer is not read as a person's. */
+const answeredBy = (ctx: TasksCtx): Record<string, string> => ({
+  [ANSWERED_BY]: JSON.stringify({ kind: ctx.principal.kind, id: ctx.principal.id }),
+});
 
 // ---- a request another module owns ----
 
@@ -356,6 +392,7 @@ async function nextHolder(ctx: TasksCtx, t: Task, person: string): Promise<Assig
 export async function delegate(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   guardGateSlots(ctx, t);
+  guardPersonOnly(ctx, t);
   if (!isOpen(t.state))
     raise(ctx, "validation.precondition_failed", "A finished task cannot be handed over.", { reason: "closed" });
   if (!isRequest(t.kind))
@@ -368,6 +405,7 @@ export async function delegate(ctx: TasksCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.precondition_failed", "Only the person this request is waiting on can hand it over.", {
       reason: "wrong_actor",
     });
+  guardBudgetCard(ctx, t);
   const to = input.to as Assignee;
   if (!to || typeof to.id !== "string" || to.id.trim() === "")
     raise(ctx, "validation.bad_input", "Say who gets it.", { errors: ["/to/id: required"] });
@@ -382,6 +420,7 @@ export async function delegate(ctx: TasksCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.precondition_failed", "It is with them already.", { reason: "same_holder" });
   await checkOutside(ctx, [passedTo]);
   const policy = readPolicy(ctx.db);
+  if (!policy.allowSelfReview) keepsPerson(ctx, t, slot, passedTo);
   if (
     slot === "approver" &&
     policy.requireHumanApprover &&
@@ -391,13 +430,13 @@ export async function delegate(ctx: TasksCtx, input: In): Promise<unknown> {
       reason: "human_approver_required",
     });
   }
+  await refuseHandover(ctx, t, passedTo);
   const from = ctx.principal.id;
   t[slot] = passedTo;
   delete t.takenBy;
   delete t.takenAt;
   const note = typeof input.note === "string" && input.note.trim() ? input.note.trim() : undefined;
-  touch(ctx, ctx.db, t);
-  emitTask(ctx, ctx.db, "task.delegated", t, { from, to, passedTo }, clean({ type: "delegated", by: from, note }));
+  touchAndTell(ctx, ctx.db, "task.delegated", t, { from, to, passedTo }, clean({ type: "delegated", by: from, note }));
   await syncThread(ctx, t);
   return { task: out(ctx, t), passedTo };
 }
@@ -405,6 +444,10 @@ export async function delegate(ctx: TasksCtx, input: In): Promise<unknown> {
 export async function escalate(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   guardGateSlots(ctx, t);
+  guardPersonOnly(ctx, t);
+  if (keptFrom(ctx, t))
+    raise(ctx, "validation.precondition_failed", "This waits for somebody else, and only a person passes it on.", { reason: "wrong_actor" });
+  guardBudgetCard(ctx, t);
   const slot = isOpen(t.state) ? actionableSlot(t.state) : null;
   if (!slot) raise(ctx, "validation.precondition_failed", "A finished task is not escalated.", { reason: "closed" });
   const holder = t[slot];
@@ -415,12 +458,12 @@ export async function escalate(ctx: TasksCtx, input: In): Promise<unknown> {
   const target = await nextHolder(ctx, t, person);
   if (!target || sameAssignee(target, holder))
     raise(ctx, "validation.precondition_failed", "There is nobody to pass it to.", { reason: "no_delegate" });
+  await refuseHandover(ctx, t, target);
   t[slot] = target;
   delete t.takenBy;
   delete t.takenAt;
   delete t.snoozedUntil;
-  touch(ctx, ctx.db, t);
-  emitTask(
+  touchAndTell(
     ctx,
     ctx.db,
     "task.escalated",
@@ -451,6 +494,8 @@ export function findStuck(ctx: TasksCtx, o: { idleMs?: number } = {}): Stuck[] {
   const rows = allTasks(ctx.db, `c.state NOT IN ('done', 'canceled') AND ${NOT_ARCHIVED}`);
   const idx = openIndex(ctx.db);
   const result: Stuck[] = [];
+  // a task that already asked a person something is that one question, not also a quiet task: nobody hears the same thing twice
+  const asking = new Set(rows.filter((t) => t.kind === "unblock").map((t) => t.parentTaskId));
   for (const t of rows) {
     if (t.snoozedUntil !== undefined && t.snoozedUntil > now) continue;
     const notify = t.responsible ?? t.createdBy;
@@ -467,7 +512,7 @@ export function findStuck(ctx: TasksCtx, o: { idleMs?: number } = {}): Stuck[] {
         since: t.updatedAt,
         notify: parent?.responsible ?? parent?.createdBy ?? notify,
       });
-    } else if (t.state === "doing" && t.assigned.kind === "agent" && now - t.updatedAt >= idle) {
+    } else if (t.state === "doing" && t.assigned.kind === "agent" && !asking.has(t.id) && now - t.updatedAt >= idle) {
       result.push({ taskId: t.id, why: "idle_agent", since: t.updatedAt, notify });
     } else if (
       (t.state === "in_review" || t.state === "awaiting_approval") &&

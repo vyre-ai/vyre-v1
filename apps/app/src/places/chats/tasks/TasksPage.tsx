@@ -66,7 +66,7 @@ import { CalendarView, Timeline } from "./Timeline.tsx";
 import { offered } from "../../../shell/session/private-agents.ts";
 import { AwayLine } from "./AwayLine.tsx";
 import { AliveLine, StillCard } from "./Living.tsx";
-import { canTake, movesFor } from "./moves.ts";
+import { canTake, pressableMoves } from "./moves.ts";
 import type { Move } from "./moves.ts";
 import { useTaskPeople } from "./people.ts";
 import { giveWithCare, guestNote } from "./guest.ts";
@@ -231,7 +231,7 @@ export function TasksPage({ rt, openTask, openAgent, openChat, window }: TasksPa
               (e: unknown) => say(failure(e, "It could not be taken.")),
             ),
         });
-      for (const m of movesFor(row, rt.me.id))
+      for (const m of pressableMoves(row, rt.me.id))
         items.push({
           label: m.label,
           ...(m.to ? { leading: <StatusDot state={m.to} size={14} /> } : {}),
@@ -436,7 +436,7 @@ export function TasksPage({ rt, openTask, openAgent, openChat, window }: TasksPa
       const row = item.task as unknown as TaskRow;
       const items: MenuEntry[] = [{ label: "Open", onSelect: () => openTask(row.id) }, { separator: true }];
       if (canTake(row)) items.push({ label: "Take it", onSelect: () => actNeed(item, "take") });
-      for (const m of movesFor(item.task, rt.me.id))
+      for (const m of pressableMoves(item.task, rt.me.id))
         items.push({ label: m.label, ...(m.danger ? { danger: true } : {}), onSelect: () => runMove(row, m) });
       menu.show(items, at.x, at.y, "context", { label: item.task.title });
     },
@@ -897,7 +897,7 @@ export function TasksPage({ rt, openTask, openAgent, openChat, window }: TasksPa
                     ref={addRef}
                     testID="task-quick-add"
                     label="Add a task"
-                    placeholder="Add a task: Call Omar friday @sara #portal"
+                    placeholder="Add a task: Call the bank friday @name #label"
                     value={quick}
                     onChangeText={setQuick}
                     onSubmit={addTask}

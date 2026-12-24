@@ -1,0 +1,2 @@
+- A routine keeps its hour on the clock of the person it is for. "Every Monday at 9" stays 9 when the clocks change in spring and autumn. Routines you already have go on at the same moments as before.
+- Before an agent sets a routine, it says whose time zone the hour is in, and the question shows it: "every Monday at 9 am Eastern Time". The Routines tab, the agent page and Home show the time on your own clock.

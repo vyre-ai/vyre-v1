@@ -1,5 +1,5 @@
 // How the engine names an agent to whoever is reading: the one resolver (owner ruling 3 Nov). access.principals.get names every agent for its reader: an agent the reader may see by its own name, someone else's private
-// agent (their assistant, an outside agent they connected) as its person, "Imran Ibarra (Agent)". It is a read, never a permission probe: a call that is refused must not be the way a name is found (rc.43: a plain
+// agent (their assistant, an outside agent they connected) as its person, "Ilian Ibarra (Agent)". It is a read, never a permission probe: a call that is refused must not be the way a name is found (rc.43: a plain
 // turn refused no call, and agents.get on a private agent was refused and its answer thrown away). Never a raw id: an agent nobody can name reads "An agent".
 type Call = (cap: string, input: unknown) => Promise<unknown>;
 

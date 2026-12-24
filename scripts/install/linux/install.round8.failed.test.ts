@@ -56,6 +56,17 @@ test("when neither version comes back, the update names the damaged database and
     );
     assert.equal(valueIn(path.join(dir, "data", "space", "events.db")), "U", "nothing was restored automatically");
     assert.ok(fs.existsSync(backup), "the backup is there to restore");
+    assert.doesNotMatch(r.stderr, /first try/, "this was the first try: there is one backup to name");
+    // an earlier try was cut off, and its backup is kept: that one is named too, it is from before any try touched the data
+    const kept = path.join(dir, "backups-first.tar.gz");
+    fs.writeFileSync(kept, "x");
+    fs.writeFileSync(path.join(dir, "state/keep-backup"), `${kept}\n`);
+    const again = runUpdate(dir, env);
+    assert.equal(again.status, 5, again.stderr + again.stdout);
+    assert.ok(
+      again.stderr.includes(`An earlier try may have changed the data already. The backup from before the first try is still here:\n    vyre-server restore ${kept} --yes\n`),
+      again.stderr,
+    );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

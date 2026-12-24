@@ -72,6 +72,8 @@ const weigh = (x: unknown): number => encoder.encode(JSON.stringify(x)).length;
 
 /** A device holds one connection; while it races two endpoints it holds two. */
 export const MAX_PER_DEVICE = 2;
+/** A browser is one device with many tabs, each with its own link. Past this the oldest is told there are too many, and waits before it tries again. */
+export const MAX_WEB_TABS = 32;
 
 /** How long one pull of the stream may take, aimed for: the event loop is held for the whole of it (one pull of 500 changes of records of 100 fields was 450 ms on a Space of 9,400 matters). */
 export const PULL_TARGET_MS = 15;
@@ -299,7 +301,8 @@ export function createLiveHub(d: LiveDeps): LiveHub {
       const same = [...live].filter(
         (x) => x.who.person === who.person && x.who.device === who.device && x.mode() === "live",
       );
-      for (const old of same.slice(0, Math.max(0, same.length - MAX_PER_DEVICE))) old.close("replaced");
+      const web = who.deviceClass === "web";
+      for (const old of same.slice(0, Math.max(0, same.length - (web ? MAX_WEB_TABS : MAX_PER_DEVICE)))) old.close(web ? "too many open tabs" : "replaced");
       // A web page keeps no copy of rows (it re-reads what is on screen), so its history is skipped: it starts at the head and from there gets
       // every new change with its rows, packed by weight like any device. (Before 17 Nov 2026 it got the whole change feed from cursor 0, tens of MB
       // on a big Space; the first fix sent it no rows at all, which stopped records from appearing live on the open screen.)

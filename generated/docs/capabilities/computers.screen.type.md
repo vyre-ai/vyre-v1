@@ -12,7 +12,7 @@ Type text on the desktop; secrets only as #Handle.field references
 | Risk | medium |
 | Resource | computer (/computerId) |
 | Gate | none |
-| Idempotency | none |
+| Idempotency | natural |
 | Offline | online |
 | Audit | none |
 | Team Space only | no |
@@ -27,6 +27,7 @@ Type text on the desktop; secrets only as #Handle.field references
 type In = {
   computerId?: string;
   text: string;
+  step?: string;
 };
 ```
 
@@ -56,6 +57,7 @@ type Out = {
   "name": "example",
   "input": {
     "computerId": "cmt_a1b2c3",
+    "step": "example",
     "text": "example"
   },
   "output": {

@@ -51,10 +51,10 @@ const NOTES: Note[] = [
     labels: ["Lab 8"],
     pinned: true,
     color: "lilac",
-    share: { people: [{ personId: "usr_aliza", role: "edit" }], space: "off" },
+    share: { people: [{ personId: "usr_alina", role: "edit" }], space: "off" },
   }),
   note("n2", {
-    title: "Weinberger intake call",
+    title: "Halloway intake call",
     body: "Joe wants PI leads routed by county",
     labels: ["Clients"],
     pinned: true,
@@ -74,7 +74,7 @@ const NOTES: Note[] = [
   note("n6", {
     title: "Reel ideas",
     labels: ["Lab 8"],
-    owner: "usr_aliza",
+    owner: "usr_alina",
     mine: false,
     share: { people: [{ personId: "usr_me", role: "edit" }], space: "off" },
   }),
@@ -84,7 +84,7 @@ const NOTES: Note[] = [
       title: "Custom fields: create, map to forms",
       siteName: "Lawmatics Help Center",
     },
-    body: "For the Weinberger field list",
+    body: "For the Halloway field list",
     labels: ["Clients"],
   }),
   note("n7", { title: "GT+ pricing", labels: ["Sales"], share: { people: [], space: "view" } }),
@@ -93,7 +93,7 @@ const ids = (ns: readonly Note[]): string[] => ns.map((n) => n.noteId);
 const who: Who = {
   meId: "usr_me",
   nameOf: (id) =>
-    (({ usr_me: "Imran Ibarra", usr_aliza: "Aliza", usr_andrea: "Andrea" }) as Record<string, string>)[id] ?? id,
+    (({ usr_me: "Ilian Ibarra", usr_alina: "Alina", usr_andrea: "Andrea" }) as Record<string, string>)[id] ?? id,
   spaceName: "Northwind Academy",
 };
 
@@ -148,13 +148,13 @@ test("the filter button says Labels, the one row, or the first and how many more
 
 test("who sees a note, in words, and what agents may read", () => {
   assert.deepEqual(shareWords(NOTES[1]!, who), { icon: "lock", short: "", long: "Private" });
-  assert.deepEqual(shareWords(NOTES[0]!, who), { icon: "people", short: "Aliza", long: "Shared with Aliza" });
+  assert.deepEqual(shareWords(NOTES[0]!, who), { icon: "people", short: "Alina", long: "Shared with Alina" });
   assert.equal(shareWords(NOTES[6]!, who).long, "Shared with Northwind Academy");
-  assert.equal(shareWords(NOTES[4]!, who).long, "Shared with you by Aliza · you can edit");
+  assert.equal(shareWords(NOTES[4]!, who).long, "Shared with you by Alina · you can edit");
   assert.match(agentWords(NOTES[1]!, who), /^Private\. Only you see it\./);
   assert.match(agentWords(NOTES[0]!, who), /Agents in channels cannot\.$/);
   assert.match(agentWords(NOTES[6]!, who), /any chat or channel in the Space/);
-  assert.match(agentWords(NOTES[4]!, who), /^Aliza shared it with you/);
+  assert.match(agentWords(NOTES[4]!, who), /^Alina shared it with you/);
   assert.match(askWords(NOTES[1]!), /private note here/);
   assert.equal(askWords(NOTES[0]!), "Vyre reads it here because you can see it.");
 });
@@ -221,7 +221,7 @@ test("a record type's fields: its title field, its summary, then text fields, fo
     ["name", "notes", "email", "phone"],
   );
   assert.deepEqual(fillFromNote(client, NOTES[1]!), {
-    name: "Weinberger intake call",
+    name: "Halloway intake call",
     notes: "Joe wants PI leads routed by county",
   });
   assert.deepEqual(fillFromNote(client, note("x")), { name: "" });

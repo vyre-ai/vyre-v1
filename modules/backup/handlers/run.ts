@@ -157,6 +157,8 @@ export interface BackupDrivers {
   openTarget?: (cfg: TargetConfig, ctx: BackupCtx) => Promise<BackupTarget>;
   /** Where backup.run writes when the admin has chosen no target: a folder on this server's own disk (the host supplies it; nothing is written off-site). */
   defaultTarget?: TargetConfig;
+  /** The copy of the data a newer release made before it first opened an older Space. Listed beside the backups; an admin may delete it, and the server removes it after 30 days or once someone has been erased since. */
+  preUpgrade?: { list(): HostBackup[]; remove(name: string): boolean };
 }
 
 /** A backup `vyre-server` took into the shared folder (tar.gz): listed, deleted and checked here; restored with `vyre-server restore`. */
@@ -1101,6 +1103,9 @@ export async function list(ctx: BackupCtx, input: { cursor?: string; limit?: num
   } catch {
     /* an unreadable folder leaves the server's own backups, which are still shown */
   }
+  // the copy a newer release made of the data before it first opened an older Space (30 days, or until someone is erased)
+  const pre = drivers?.preUpgrade?.list() ?? [];
+  if (pre.length > 0) all = [...all, ...pre.map(preUpgradeRow)].sort((x, y) => y.at - x.at);
   const { offset, size } = page(input.cursor, input.limit);
   const rows = all.slice(offset, offset + size);
   const more = offset + size < all.length;
@@ -1114,6 +1119,28 @@ export async function hostNameOf(ctx: BackupCtx, backupId: string): Promise<stri
   if (!t) return undefined;
   const list = (await (await openTarget(ctx, t.target)).listHost?.()) ?? [];
   return list.find((h) => hostRow(h).backupId === backupId)?.name;
+}
+
+const PRE_UPGRADE_ID = "bkp_preup_";
+/** The pre-upgrade copy as a list row. It holds the data as it was before the upgrade, erased people included if they were erased later, so the row says when it goes. */
+export function preUpgradeRow(h: HostBackup): {
+  backupId: string;
+  at: number;
+  sizeBytes: number;
+  seq: number;
+  kind: Kind;
+  verified: boolean;
+  target: string;
+} {
+  return {
+    backupId: `${PRE_UPGRADE_ID}${h.name.replace(/[^A-Za-z0-9]/g, "_")}`,
+    at: h.at,
+    sizeBytes: h.sizeBytes,
+    seq: 0,
+    kind: "pre_update",
+    verified: false,
+    target: "kept on this server's disk before the upgrade, removed after 30 days or when someone is erased; restore by the steps in its RESTORE.txt",
+  };
 }
 
 /** A host backup as a list row: kind from its file name (vyre-manual-, vyre-pre-..., vyre-scheduled-), an id that names the file, never verified here. */
@@ -1155,6 +1182,12 @@ export async function run(ctx: BackupCtx, _input: Record<string, unknown>) {
 }
 
 export async function del(ctx: BackupCtx, input: { backupId: string }) {
+  if (input.backupId.startsWith(PRE_UPGRADE_ID)) {
+    const copy = drivers?.preUpgrade?.list().find((c) => preUpgradeRow(c).backupId === input.backupId);
+    if (!copy || !drivers?.preUpgrade?.remove(copy.name))
+      return failWith(ctx.trace.traceId, "validation.not_found", "There is no backup with that id.", { backupId: input.backupId });
+    return { deleted: true };
+  }
   const hostName = await hostNameOf(ctx, input.backupId);
   if (hostName) {
     // the copy taken before an update or a restore is the one the server keeps as the way back: it is removed from vyre-server, which knows which one it is still guarding

@@ -1,4 +1,5 @@
 import { eraseTables, eraseWhere, tryAll, tryRun } from "../../lib/erase-agent.ts";
+import { keyHostLineIn, runFailureClause } from "../../lib/words/failure.ts";
 import { scrubShapes } from "../../lib/secret-shapes.ts";
 import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 // Notifications module (lane L6). The host loads these handlers once the host/modules.json row is live (ARCH 12.4, ruling 25).
@@ -8,6 +9,7 @@ import { pushPort, setPushPort } from "./handlers/push.ts";
 import {
   clearForSubject,
   dayOf,
+  endAwayByActivity,
   resendKindEmail,
   send,
   sendOne,
@@ -15,8 +17,10 @@ import {
   tellEmailGaveUp,
 } from "./handlers/rules.ts";
 import { readSettings, syncSetting } from "./handlers/deliver.ts";
+import { holdKinds } from "./handlers/hold.ts";
 import type { NotifCtx } from "./projections.ts";
 import { registry } from "../../generated/registry.ts";
+import { roleIdOf } from "../../lib/seat.ts";
 
 export { handlers, setPushPort };
 
@@ -34,9 +38,9 @@ interface Ev {
   actor?: string;
   /** the event's id (the host's HookEvent has one): the fanout remembers who it reached for it */ id?: string;
 }
-type SendIn = Parameters<typeof send>[1];
+type SendIn = Parameters<typeof send>[1] & { costsBy?: number };
 
-/** The name a person reads for whoever acted: the server's one resolver, so someone's private agent reads "Imran Ibarra (Agent)", never a raw id. */
+/** The name a person reads for whoever acted: the server's one resolver, so someone's private agent reads "Ilian Ibarra (Agent)", never a raw id. */
 async function nameOf(ctx: NotifCtx, id: string | undefined): Promise<string> {
   if (!id || !ctx.call || id.startsWith("svc_")) return "Someone";
   const kind = id.startsWith("agt_")
@@ -72,7 +76,7 @@ async function peopleOf(ctx: NotifCtx, a: Assignee): Promise<string[]> {
             }
           ).group?.members
         : (
-            (await ctx.call("access.roles.get", { roleId: a.id })) as {
+            (await ctx.call("access.roles.get", { roleId: roleIdOf(a.id) })) as {
               holders?: Array<{ kind?: string; id?: string }>;
             }
           ).holders;
@@ -83,6 +87,14 @@ async function peopleOf(ctx: NotifCtx, a: Assignee): Promise<string[]> {
   } catch {
     return [];
   }
+}
+
+/** When waiting on this ask starts to cost, from the one place that can be trusted for it: the hold's own expiry when the ask is a held call, else the task's expiry when a person created the task. Anything else is no deadline. */
+async function costsByOf(ctx: NotifCtx, taskId: string, taskExpiry: unknown): Promise<number | undefined> {
+  const hold = (await holdKinds(ctx))?.get(taskId);
+  if (hold !== undefined) return hold.expiresAt;
+  const t = await taskOf(ctx, taskId);
+  return typeof taskExpiry === "number" && t?.createdBy?.startsWith("usr_") === true ? taskExpiry : undefined;
 }
 
 async function taskOf(
@@ -115,6 +127,14 @@ const firstFix = (notes: Record<string, string> | undefined): string => {
     return "see the task";
   }
 };
+
+async function runFailed(ctx: NotifCtx, taskId: string): Promise<boolean> {
+  const source = (await taskOf(ctx, taskId))?.source;
+  if (source?.kind !== "run" || !ctx.call) return false;
+  // a run that cannot be read is told of as any other ask: saying it twice is better than not at all
+  const got = (await ctx.call("runs.get", { runId: source.id }).catch(() => null)) as { run?: { status?: string } } | null;
+  return got?.run?.status === "failed";
+}
 
 /** Who a task event is for and what it says (lane l-tasks). Every person whose turn it is hears it once, by name; whoever acted never hears about their own move. */
 async function planTask(ctx: NotifCtx, e: Ev): Promise<SendIn[]> {
@@ -152,7 +172,18 @@ async function planTask(ctx: NotifCtx, e: Ev): Promise<SendIn[]> {
     // the words say what is asked: an answer, or something only this person can unblock, never "Approval needed"
     const kind =
       p.kind === "answer" ? "answer.requested" : p.kind === "unblock" ? "unblock.requested" : "approval.requested";
-    return to.map((id) => ({ to: id, kind, subject, title, collapseKey: `${kind}:${taskId}` }));
+    // what waiting costs is when the ask runs out, and only two kinds of ask say so truthfully: a held call (the Gate's own expiry for the hold) and a task a person made. A task an agent made carries whatever expiry its maker typed, so it never counts
+    // the card a failed run leaves behind is not told of: the failure has its own notice, and the card is closed with the run
+    if (p.kind === "unblock" && (await runFailed(ctx, taskId))) return [];
+    const costsBy = await costsByOf(ctx, taskId, p.expiresAt);
+    return to.map((id) => ({
+      to: id,
+      kind,
+      subject,
+      title,
+      collapseKey: `${kind}:${taskId}`,
+      ...(costsBy !== undefined ? { costsBy } : {}),
+    }));
   }
   if (e.name === "task.assigned") {
     const to = not(await peopleOf(ctx, p.to as Assignee));
@@ -204,6 +235,17 @@ async function planTask(ctx: NotifCtx, e: Ev): Promise<SendIn[]> {
   if (e.name === "task.nudged") {
     const to = typeof p.notify === "string" && p.notify.startsWith("usr_") ? p.notify : "";
     if (to === "" || p.why === "idle_agent") return []; // an agent that went quiet is the engine's to escalate, with an Unblock task
+    if (p.why === "still_unseen") {
+      // whoever asked hears that it was not seen, by name; several tasks for the same person collapse into one line
+      const holder = (await taskOf(ctx, taskId))?.assigned?.id;
+      return [{ to, kind: "task.unseen", subject, title: String(p.title ?? ""), data: { from: await nameOf(ctx, holder) }, collapseKey: `task.unseen:${holder}` }];
+    }
+    if (p.why === "unseen") {
+      // an ordinary task, not a clock that runs out: it waits for working hours and follows a mute. One line however many tasks wait
+      const asker = (await taskOf(ctx, taskId))?.createdBy; // muting whoever asked silences it, person or agent
+      const data = asker?.startsWith("agt_") ? { agentId: asker } : { fromId: asker };
+      return [{ to, kind: "task.waiting", subject, title: String(p.title ?? ""), data, collapseKey: `task.waiting:${to}` }];
+    }
     return [
       {
         to,
@@ -423,6 +465,17 @@ export function plan(ctx: NotifCtx, e: Ev): Promise<SendIn | SendIn[] | undefine
       collapseKey: `health.degraded:${e.name}`,
     });
   }
+  // meanings waiting for a yes: every admin hears it once that week (numbers decides when)
+  if (e.name === "numbers.review_due") {
+    const count = Number(p.count);
+    const title = `${count === 1 ? "A meaning waits" : `${count} meanings wait`} for your yes on the Dashboard: ${String(p.names ?? "")}`;
+    return toAdmins(ctx, {
+      kind: "numbers.review",
+      subject: { type: "space", id: ctx.space },
+      title: title.slice(0, 200),
+      collapseKey: "numbers.review",
+    });
+  }
   // an AI incident goes to the person who owns it, at once (an Interrupt that respects no hours)
   if (
     (e.name === "incident.opened" || e.name === "incident.assigned") &&
@@ -516,7 +569,7 @@ export function plan(ctx: NotifCtx, e: Ev): Promise<SendIn | SendIn[] | undefine
     };
   }
   if (e.name === "access.shared_with" && typeof p.to === "string") {
-    // "Imran shared Dex with you", with the line the sharer wrote, in the Inbox
+    // "Ilian shared Dex with you", with the line the sharer wrote, in the Inbox
     const r = p.resource as { type?: string; id?: string } | undefined;
     return {
       to: p.to,
@@ -530,7 +583,24 @@ export function plan(ctx: NotifCtx, e: Ev): Promise<SendIn | SendIn[] | undefine
       collapseKey: `item.shared:${r?.id ?? ""}:${p.to}`,
     } as never;
   }
-  if (e.name === "run.failed")
+  // An automation is told of once per trouble, by name, when its keeper is (automation.trouble). Its own run.failed comes with every failed run.
+  if (e.name === "automation.trouble")
+    return {
+      to: String(p.ownerId),
+      kind: "run.failed",
+      subject: { type: "run", id: String(p.runId) },
+      data: { name: p.name, message: keyHostLineIn(p.code, p.message) ?? runFailureClause(typeof p.code === "string" && p.code ? p.code : undefined, typeof p.message === "string" ? p.message : undefined), ...(typeof p.failures === "number" ? { failures: p.failures } : {}) },
+      runId: String(p.runId),
+    };
+  // its planned time passed without a run, so there is no run to open: the automation is
+  if (e.name === "automation.time_missed")
+    return {
+      to: String(p.ownerId),
+      kind: "run.failed",
+      subject: { type: "automation", id: String(p.automationId) },
+      data: { name: p.name, message: p.reason === "unreadable" ? String(p.why) : `it did not run at its planned time, because ${String(p.why)}` },
+    };
+  if (e.name === "run.failed" && !String(p.kind).startsWith("automation"))
     return {
       to: String(p.owner),
       kind: "run.failed",
@@ -558,13 +628,29 @@ export function plan(ctx: NotifCtx, e: Ev): Promise<SendIn | SendIn[] | undefine
       })),
     );
   }
+  if (e.name === "mcp.setup_used") {
+    // the person who gave the grant reads each act in their catch-up: the agent by name, then what it did in words (never a title or a value)
+    const giver = String(p.giver ?? "");
+    if (!giver.startsWith("usr_")) return [];
+    const did = String(p.did ?? "did something").trim();
+    return nameOf(ctx, String(p.agentId ?? "")).then((agent) => ({
+      to: giver,
+      kind: "setup.used",
+      subject: { type: "agent", id: String(p.agentId ?? "") },
+      title: `Your setup grant: ${agent} ${did.charAt(0).toLowerCase()}${did.slice(1)}`.slice(0, 200),
+      collapseKey: `setup.used:${String(p.agentId ?? "")}:${String(p.cap ?? "")}:${String(p.at ?? "")}`,
+    }));
+  }
   if (e.name === "member.joined") {
+    // an agent that invited somebody has no Inbox to read this in
+    if (!String(p.invitedBy).startsWith("usr_")) return [];
     // the line names the person, never their id: the directory answers, and "A new member" stands in when it cannot
     const filed = (name: string, space: string) => ({
       to: String(p.invitedBy),
       kind: "member.joined",
       title: name,
-      data: { name, space },
+      // who it is about: a guest chose their own name, so the line is from outside (host/src/seams/text-source.ts)
+      data: { name, space, personId: String(p.personId) },
     });
     const call = ctx.call;
     if (!call) return filed("A new member", "the Space");
@@ -586,8 +672,18 @@ export function plan(ctx: NotifCtx, e: Ev): Promise<SendIn | SendIn[] | undefine
 /** How long the fanout remembers who it reached for an event (a redelivery after a stop or a crash comes at the next start). */
 const FANOUT_KEEP_MS = 30 * 86_400_000;
 
+/** The events that are a person doing something in the app: posting, approving, rejecting, finishing. An agent doing it for them is not the person (L58). */
+const ACTS = ["message.received", "task.approved", "task.rejected", "task.completed"];
+
 /** Async consumers by name: the events each one reads and what it does with one. */
 export const consumers = {
+  "notifications.away_ends": {
+    on: ACTS,
+    // Away ends when the person acts, on any device (DESIGN-kernel L58); what an agent does for them leaves it as it is
+    async run(ctx: NotifCtx, event: Ev): Promise<string[]> {
+      return event.actor?.startsWith("usr_") && (await endAwayByActivity(ctx, event.actor)) ? [event.actor] : [];
+    },
+  },
   "notifications.fanout": {
     on: [
       "task.requested",
@@ -596,18 +692,22 @@ export const consumers = {
       "task.due",
       "task.nudged",
       "run.failed",
+      "automation.trouble",
+      "automation.time_missed",
       "run.succeeded",
       "member.joined",
       "member.join_requested",
       "access.granted",
       "access.declined",
       "machine.alert",
+      "numbers.review_due",
       "access.shared_with",
       "space.deletion_scheduled",
       "space.deletion_cancelled",
       "ci.paused",
       "ci.blocked",
       "hook.admin_asked",
+      "mcp.setup_used",
       "health.changed",
       "backup.failed",
       "update.failed",

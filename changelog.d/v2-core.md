@@ -1,0 +1,3 @@
+- What an agent reads from outside (a mail, a web page, a form, a customer's file) now keeps that mark when an agent copies, shortens or passes it on, also when the server stops in the middle. An agent that has read such words needs a person's yes before it sends, spends or opens access. Work inside the Space asks nothing more than before.
+- A stranger's words are marked however they reach a chat, also as a skill kept in an agent's folder or as a saved list. An agent asks before it puts a stranger's skill into its skills.
+- A chat continued from an imported Claude Code or Codex chat now counts as holding words from outside, so what an agent sends from it waits for a yes.

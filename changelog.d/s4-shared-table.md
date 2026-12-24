@@ -1,0 +1,1 @@
+There is now one shared table for Vyre 2.0 screens (Leads, Pipeline, the data tables, the phone): it picks the columns that fit the width, draws only the rows in view so thousands stay fast, sorts and finds, edits a value in place, and shows where a value came from. It is not yet in the app's shell, so nothing changes on screen until a screen mounts it.

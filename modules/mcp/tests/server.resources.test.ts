@@ -23,14 +23,14 @@ const outside: McpCaller = {
   sessionId: "ses_out",
   space: "spc_1",
   principal: { kind: "agent", id: "agt_cc" },
-  actingFor: "usr_imran",
+  actingFor: "usr_ilian",
 };
 const driver: McpCaller = {
   kind: "driver",
   sessionId: "ses_drv",
   space: "spc_1",
   principal: { kind: "agent", id: "agt_intake" },
-  actingFor: "usr_imran",
+  actingFor: "usr_ilian",
   threadId: "thr_1",
 };
 
@@ -290,7 +290,7 @@ test("resources/list is the caller's own things by name, with how long to keep i
   for (const x of res.resources) assert.ok(routeOf(x.uri), `${x.uri} can be read`);
   assert.deepEqual(r.noted, [], "the reads a list is built from are not put on the app's activity one by one");
   assert.ok(
-    r.seen.every((c) => c.principal === "agt_cc" && c.actingFor === "usr_imran" && c.origin === "mcp"),
+    r.seen.every((c) => c.principal === "agt_cc" && c.actingFor === "usr_ilian" && c.origin === "mcp"),
     "each read is the agent acting for its person",
   );
   const shapes = await r.ask("resources/templates/list");
@@ -316,7 +316,7 @@ test("resources/read is the read tool's answer; a file is its text, a picture it
   assert.equal(c.mimeType, "application/json");
   assert.equal(JSON.parse(c.text).record.fields.name, "Harbor Studio");
   assert.deepEqual(r.noted.at(-1), { tool: "records_get", outcome: "ok" });
-  assert.deepEqual(r.seen.at(-1), { cap: "records.get", principal: "agt_cc", actingFor: "usr_imran", origin: "mcp" });
+  assert.deepEqual(r.seen.at(-1), { cap: "records.get", principal: "agt_cc", actingFor: "usr_ilian", origin: "mcp" });
 
   const file = (await r.ask("resources/read", { uri: "vyre://file/fil_pricing" })).json.result.contents[0];
   assert.deepEqual(file, { uri: "vyre://file/fil_pricing", mimeType: "text/markdown", text: "# Pricing\n12 per unit" });

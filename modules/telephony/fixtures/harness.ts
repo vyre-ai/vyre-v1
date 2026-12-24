@@ -184,6 +184,10 @@ export function harness() {
     }),
     "twilio.number.configure": (i) => ({ number: { sid: i["sid"], e164: NUM_E164, capabilities: ["voice", "sms"] } }),
     "twilio.number.release": () => ({ released: true }),
+    // nothing is on legal hold unless a test says so
+    "host.hook.call.governance.on_hold": () => ({ held: [], overridden: false }),
+    "host.hook.call.files.held": () => ({ held: false }),
+    "host.hook.call.inbox.held": () => ({ held: false }),
     "twilio.call.create": () => ({ sid: CALL_SID }),
     "twilio.call.update": () => ({ status: "in-progress" }),
     "twilio.recording.start": () => ({ recordingSid: REC_SID }),
@@ -281,6 +285,7 @@ function def(cap: string) {
 
 /** Errors of a value against the frozen contract of a capability (its input or output schema); empty means it conforms. */
 export function contractErrors(cap: string, side: "in" | "out", value: unknown): string[] {
+  if (cap.startsWith("host.hook.call.")) return []; // the server's own calls between modules have no published contract
   const d = def(cap);
   if (!d) return [`${cap} is not in the registry`];
   return validate(side === "in" ? d.input : d.output, value, "", registry.$defs);

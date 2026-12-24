@@ -4,11 +4,12 @@
     "home.activity@1": "530a9d8161ecbac2035c3a509ea46c1ab076befb46134ddeadc1e20380c8cd70",
     "home.at_risk@1": "bb7b22d587f3d9416834dd74bb55338890929dee0da14db01f967f58d79f2184",
     "home.away_digest@1": "24b333a40b173d9466fe6c00bcd46f198f89ec4ed36883ba8e9bf6e79423bb84",
-    "home.checklist@1": "401f110aee6bc486c17c2a57396bc629db834848de2ec5bfe55aa8d9c39b5e18",
+    "home.checklist@1": "c7d3633fa3513005ddb9751967204ef38abb7e6764c5eec851b6187f21abfb0b",
     "home.digest@1": "9b389e3f67cebc9a0404da9d14bf7291d0546ce01ac9704110e839d27930132a",
     "home.dismiss_checklist@1": "3c78fc6bc2df9838199c5e73b51de192cc3965c438fbea9e7893f4ae66a7d87f",
     "home.mark_digest_seen@1": "ca86c86836967f9f364b3baccd0bc83cc28aabfc9c675043ee8fcb20d8abec72",
     "home.routines_today@1": "c3ba8d916092accd70410fdc58414994143b14c900b390af09c54eb404f04508",
+    "home.undo_item@1": "a3af2cd80fe2a58793fe1db36ab8ae73d0875f3e489587782a92d32b1b02cf1d",
     "home.write_digest@1": "415a76b3c126364e13372b9efccc433df5a95ee9a57002d25e0a42e8f80daf27"
   },
   "events": {

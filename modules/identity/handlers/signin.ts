@@ -39,6 +39,12 @@ type SpaceRow = {
 };
 const ok = { ok: true } as const;
 
+/** Nobody owns the Space while a claim link is unused and unexpired and its person has no account. A stale row (an owner who got an account another way, a restore, an upgrade) never hides the sign-in form. */
+function unclaimed(ctx: IdentityCtx): boolean {
+  const rows = ctx.db.all(`SELECT person_id, expires_at FROM identity_codes WHERE kind = ? AND used_at IS NULL`, "claim") as { person_id: string; expires_at: number }[];
+  return rows.some((r) => r.expires_at > ctx.now() && !accountById(ctx, r.person_id));
+}
+
 export async function signInOptions(ctx: IdentityCtx, _input: Record<string, never>) {
   const row = ctx.db.all(
     `SELECT name, logo_file_id, fingerprint, github, second_factor_required, sso_json FROM identity_space WHERE id = ?`,
@@ -54,6 +60,7 @@ export async function signInOptions(ctx: IdentityCtx, _input: Record<string, nev
     github: !!ctx.github && policy.allowGithub && !policy.requireSso,
     sso: ctx.sso ? ctx.sso.providers() : [],
     secondFactorRequired: policy.secondFactor === "required",
+    ...(unclaimed(ctx) ? { unclaimed: true } : {}),
   };
 }
 
@@ -226,9 +233,16 @@ export async function signOut(ctx: IdentityCtx, input: { sessionId?: string }) {
 export async function whoami(ctx: IdentityCtx, _input: Record<string, never>) {
   const a = me(ctx);
   const dir = ctx.directory?.of(a.person_id) ?? { roles: [], groups: [] };
+  const mailRow = ctx.db.all("SELECT email, verified FROM identity_emails WHERE person_id = ?", a.person_id)[0] as
+    | { email: string; verified: number }
+    | undefined;
+  // an address nobody proved is not shown as who the person is
+  const mail = mailRow !== undefined && Number(mailRow.verified) === 1 ? mailRow.email : undefined;
   return {
     principal: { kind: "person" as const, id: a.person_id },
     name: a.name,
+    ...(mail ? { email: mail } : {}),
+    emailVerified: mail !== undefined,
     roles: dir.roles,
     groups: dir.groups,
     ...(dir.permissions ? { permissions: dir.permissions } : {}),

@@ -1,6 +1,7 @@
 // A Space admin who holds no Manage grant on a project changes its roles (issue 877). projects.members.set lets a Space owner or admin through its first check, but the grants then written
 // ran as the caller and were refused at access.share. The host writes them now, only for a grant that carries the project's own source. Run on a server-role daemon with the real access module: the owner
-// makes a project and invites an admin and two members; the admin, who was never given the project, sets and removes a role and the grants land; a plain member still cannot change any role.
+// makes a project and invites an admin and two members; the admin, who is in the project as a Member and does not manage it, sets and removes a role and the grants land; from outside its closed chat they
+// add nobody, and a plain member still cannot change any role.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { bootHour, invite, join } from "./support/member-hour.ts";
@@ -23,7 +24,7 @@ async function levelOn(who: Person, type: string, id: string): Promise<string | 
 }
 
 test("the owner makes a project; an admin and two members join", async () => {
-  admin = h.person("Bilal", "bilal", "bilal@firm.test", "bilal horse battery staple 9");
+  admin = h.person("Boris", "boris", "boris@firm.test", "boris horse battery staple 9");
   aina = h.person("Aina", "aina", "aina@firm.test", "aina horse battery staple 9");
   cara = h.person("Cara", "cara", "cara@firm.test", "cara horse battery staple 9");
   const inv = await h.owner.call("members.invites.create", { role: "rol_admin", email: admin.email });
@@ -38,6 +39,15 @@ test("the owner makes a project; an admin and two members join", async () => {
 });
 
 test("an admin with no Manage on the project sets a role and the grants land; removing it takes them back", async () => {
+  // the project's chat is closed: from outside an admin brings nobody into it, and nothing is half written
+  await admin.refused(
+    "projects.members.set",
+    { projectId, principal: cara.personId, role: "member", idempotencyKey: "pr-outside" },
+    /^permission\.no_grant/,
+    "an admin who is not in the chat adds nobody to it",
+  );
+  assert.equal(await levelOn(cara, "project", projectId), undefined, "the refused add left no grant");
+  await h.owner.call("projects.members.set", { projectId, principal: admin.personId, role: "member" });
   const set = await admin.call("projects.members.set", {
     projectId,
     principal: cara.personId,

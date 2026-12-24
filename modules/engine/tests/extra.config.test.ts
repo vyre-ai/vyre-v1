@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { FLAG_DEFAULT, bindSandboxStopper, flagOn, wrappedRuntimeKey } from "../handlers/extra/config.ts";
 import { extraHandlers } from "../handlers/extra/index.ts";
 import { NEEDS_SANDBOX, providerState } from "../handlers/extra/models.ts";
-import { assertEventsConform, codeOf, contractErrors, harness } from "../fixtures/harness.ts";
+import { assertEventsConform, codeOf, contractErrors, asServer, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 import type { EngineCtx } from "../projections.ts";
 
@@ -411,14 +411,14 @@ test("review: sampled turns wait for a person; fine closes them, flagged opens a
     [1, "msg_a"],
     [2, "msg_b"],
   ] as const) {
-    H["engine.turn.enqueue"](ctx, {
+    H["engine.turn.enqueue"](asServer(ctx), {
       threadId: "thr_r",
       agentId: "agt_intake",
       kind: "message",
       messageId: msg,
       from: "usr_dana",
     });
-    const { turn } = H["engine.turn.start"](ctx, {
+    const { turn } = H["engine.turn.start"](asServer(ctx), {
       threadId: "thr_r",
       agentId: "agt_intake",
       qseq: q,
@@ -427,7 +427,7 @@ test("review: sampled turns wait for a person; fine closes them, flagged opens a
       model: "claude-sonnet-5-5",
     });
     h.advance(1000);
-    await H["engine.turn.finish"](ctx, { turnId: turn.turnId, outcome: "completed" });
+    await H["engine.turn.finish"](asServer(ctx), { turnId: turn.turnId, outcome: "completed" });
   }
   const waiting = H["engine.review.list"](ctx, { state: "waiting" });
   assert.deepEqual(contractErrors("engine.review.list", "out", waiting), []);

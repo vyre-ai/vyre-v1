@@ -9,14 +9,14 @@ const text = (h: string): string => h.replace(/<[^>]*>/g, " ").replace(/\s+/g, "
 
 test("a Space server over https is checked at launch behind the calm loading state; an address with no key door goes straight in", () => {
   const checked = renderToStaticMarkup(
-    <KeyGate baseUrl="https://team.example.com" token="t" name="Imran">
+    <KeyGate baseUrl="https://team.example.com" token="t" name="Ilian">
       <p>the shell</p>
     </KeyGate>,
   );
   assert.match(checked, /data-testid="lock-checking"/);
   assert.doesNotMatch(text(checked), /the shell/, "no shell flash before it is known whether the key is held");
   const plain = renderToStaticMarkup(
-    <KeyGate baseUrl="http://10.0.0.2:7777" token="t" name="Imran">
+    <KeyGate baseUrl="http://10.0.0.2:7777" token="t" name="Ilian">
       <p>the shell</p>
     </KeyGate>,
   );
@@ -25,7 +25,7 @@ test("a Space server over https is checked at launch behind the calm loading sta
 
 test("on this computer a calm loading state shows until the daemon answers: no blank page, no shell flash behind the lock", () => {
   const html = renderToStaticMarkup(
-    <KeyGate baseUrl="http://127.0.0.1:1" token="t" name="Imran">
+    <KeyGate baseUrl="http://127.0.0.1:1" token="t" name="Ilian">
       <p>the shell</p>
     </KeyGate>,
   );
@@ -168,7 +168,7 @@ test("an Unlock sheet asked for on a Space server carries its own words and the 
 test("signed in means unlocked: the gate goes in when the node holds the key or this app can hand it over, and stays signed in (never signs out, never locks) when no key exists on this device", async () => {
   const { gateState } = await import("./KeyGate.tsx");
   const mk = (o: {
-    st: "held" | "locked" | "unreachable";
+    st: "held" | "locked" | "unreachable" | "signedout";
     restored?: boolean;
     handed?: boolean;
     pw?: "yes" | "no" | "unknown";
@@ -200,6 +200,7 @@ test("signed in means unlocked: the gate goes in when the node holds the key or 
   assert.equal(await mk({ st: "locked", pw: "no" }), "nopassword");
   assert.equal(await mk({ st: "locked", pw: "unknown" }), "open");
   assert.equal(await mk({ st: "unreachable" }), "wait", "a daemon still starting is waited for");
+  assert.equal(await mk({ st: "signedout" }), "open", "a sign-in that ran out goes straight on to signing in");
   assert.equal(
     await mk({ st: "unreachable", own: false }),
     "open",

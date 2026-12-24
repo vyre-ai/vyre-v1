@@ -11,7 +11,7 @@ Add a custom domain: returns the DNS records to set; TLS is automatic
 | Grant level | edit |
 | Risk | medium |
 | Resource | site (/siteId) |
-| Gate | none |
+| Gate | authority (public) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

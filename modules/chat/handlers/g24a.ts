@@ -1,16 +1,18 @@
 // Thread reads and housekeeping (spec 2.5, 3.2; ARCH 6.1): get, list, close, reopen, rename, agents, members, work folder, plan mode, read cursor.
 //   The pipeline has already checked the capability level on the thread. Here a private chat (or Ask pane) also answers to its members, so another person gets "not found", never "not yours".
 //   The read cursor lives in chat_thread_read (one row per thread and person). Channels count unread messages from it through unreadOf.
+import { refuseClosedWords } from "./card-check.ts";
+import { broughtBack } from "./channel-agent-out.ts";
 import {
   addAgent,
   addMember,
   agentsOf,
   askerOf,
+  channelBy,
   encOf,
   ensure,
   isMember,
   membersOf,
-  messageBy,
   raise,
   refOf,
   threadBy,
@@ -20,13 +22,21 @@ import { messageAsMe } from "./floor.ts";
 import { refuseUnseenAgents } from "../projections.ts";
 import type { ChatCtx, Mode, ThreadKind, ThreadRec } from "../projections.ts";
 import { isHostService } from "../../../lib/trust.ts";
-import { canSpeak, channelManageDenied, mayGovernChannel, rootOf } from "./post.ts";
+import { givenTo } from "./given.ts";
+import { canSpeak, channelManageDenied, isPrivateRoot, mayGovernChannel, mayLetSelfIn, rootOf } from "./may-read.ts";
 import { floorOfPerson, readFloor } from "./floor.ts";
 import { mentions } from "./pace.ts";
 import { applyMode } from "./modes.ts";
+import { load, out, touch } from "./load.ts";
 import { followMode, placeOf } from "./follow.ts";
 import { markRenamed } from "./title-state.ts";
+import { linkProject, mustSeePlace, projectFor, setProjectOf } from "./link.ts";
+import { listWithState } from "./line.ts";
+import { letGuestIn } from "./guest-in.ts";
+import { closingBy, markDone, reopenThread } from "./done.ts";
+import type { Closing } from "./done.ts";
 import { grantsOf, leaveThreads, revokeGrants, shareOwnedWith, trashOwned } from "./owned.ts";
+import { endManaging, noteLeft, sayLetIn } from "./taken-out.ts";
 
 type Row = Record<string, unknown>;
 const MAX_AGENTS = 20;
@@ -68,35 +78,6 @@ export function unreadOf(ctx: Pick<ChatCtx, "db">, threadId: string, person: str
   )[0]?.["n"];
   return Number(n ?? 0);
 }
-
-// ---- shared -----------------------------------------------------------------------------------------------------------------------------------------
-
-/** The thread, or "not found" when it does not exist or is a private chat of other people. */
-export function load(ctx: ChatCtx, threadId: string, o: { govern?: boolean } = {}): ThreadRec {
-  ensure(ctx.db);
-  const t = threadBy(ctx.db, threadId);
-  // governance of an invite-only channel (adding or removing people) reaches the channel's main thread only, and nothing in it to read
-  const governing =
-    o.govern === true &&
-    t !== null &&
-    t.kind === "channel" &&
-    t.channelId !== undefined &&
-    mayGovernChannel(ctx, t.channelId);
-  if (!t || (!canSpeak(ctx, t) && !governing))
-    raise(ctx, "validation.not_found", "That chat does not exist or is not yours.");
-  return t;
-}
-
-export const out = (ctx: ChatCtx, id: string) => ({ thread: threadOut(ctx.db, threadBy(ctx.db, id)!) });
-export const touch = (ctx: ChatCtx, id: string, set: string, ...args: unknown[]): void => {
-  ctx.db.run(
-    `UPDATE chat_thread SET ${set}, version = version + 1, updated_at = ? WHERE id = ?`,
-    ...args,
-    ctx.now(),
-    id,
-  );
-};
-const isPrivateRoot = (root: ThreadRec): boolean => root.kind === "chat" || root.kind === "ask";
 
 // ---- reads ------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -236,23 +217,23 @@ function listRow(ctx: ChatCtx, t: ThreadRec, asker: string): Record<string, unkn
 
 // ---- close and reopen -------------------------------------------------------------------------------------------------------------------------------
 
-export async function close(ctx: ChatCtx, input: { threadId: string }) {
+export async function close(ctx: ChatCtx, input: { threadId: string; how?: Closing }) {
   const t = load(ctx, input.threadId);
+  const how = closingBy(ctx, input.how);
   if (t.closedAt !== undefined) return out(ctx, t.id);
   if (t.kind === "channel") raise(ctx, "validation.bad_input", "A channel is archived, not closed.");
-  if (ctx.db.all("SELECT 1 AS x FROM chat_block WHERE thread = ? AND state = 'waiting'", t.id).length > 0) {
+  // work that is done settles what it asked itself; a person closing a thread with a question open has not answered it
+  if (how === "person" && ctx.db.all("SELECT 1 AS x FROM chat_block WHERE thread = ? AND state = 'waiting'", t.id).length > 0) {
     raise(ctx, "validation.bad_input", "Something in this chat still waits for an answer. Answer it first.");
   }
-  touch(ctx, t.id, "closedAt = ?", ctx.now());
-  ctx.emit("thread.closed", t.id, { threadId: t.id });
+  markDone(ctx, t, how);
   return out(ctx, t.id);
 }
 
 export async function reopen(ctx: ChatCtx, input: { threadId: string }) {
   const t = load(ctx, input.threadId);
   if (t.closedAt === undefined) return out(ctx, t.id);
-  touch(ctx, t.id, "closedAt = NULL");
-  ctx.emit("thread.reopened", t.id, { threadId: t.id });
+  reopenThread(ctx, t, ctx.principal.kind === "person" ? "person" : "wake");
   return out(ctx, t.id);
 }
 
@@ -276,6 +257,7 @@ export async function setFolder(ctx: ChatCtx, input: { threadId: string; folderI
   if (input.folderId !== null && !/^fld_[a-z0-9]+$/.test(input.folderId))
     raise(ctx, "validation.bad_input", "That is not a folder.");
   if ((input.folderId ?? undefined) === t.folderId) return out(ctx, t.id);
+  mustSeePlace(ctx, input);
   touch(ctx, t.id, "folderId = ?", input.folderId);
   ctx.emit("thread.updated", t.id, { threadId: t.id, fields: ["folderId"] });
   return out(ctx, t.id);
@@ -322,12 +304,12 @@ export async function addAgentTo(ctx: ChatCtx, input: { threadId: string; agentI
     for (const a of now) if (a.mode === "lead" && a.agentId !== input.agentId) setMode(ctx, t.id, a.agentId, "listen");
   }
   if (have) setMode(ctx, t.id, input.agentId, mode);
-  else addAgent(ctx, t.id, { agentId: input.agentId, mode, addedBy: by });
+  else if (addAgent(ctx, t.id, { agentId: input.agentId, mode, addedBy: by })) await broughtBack(ctx, t, input.agentId);
   ctx.emit("agent.engaged", t.id, { threadId: t.id, agentId: input.agentId, mode, by });
   return out(ctx, t.id);
 }
 
-function setMode(ctx: ChatCtx, thread: string, agentId: string, mode: Mode): void {
+export function setMode(ctx: ChatCtx, thread: string, agentId: string, mode: Mode): void {
   ctx.db.run(
     "UPDATE chat_thread_agent SET mode = ?, version = version + 1, updated_at = ? WHERE thread = ? AND agentId = ? AND deleted_at IS NULL",
     mode,
@@ -391,19 +373,20 @@ async function membersAddAs(
   ctx: ChatCtx,
   input: { threadId: string; personId: string; fromStart?: boolean; mentionedIn?: string },
 ) {
-  const t = load(ctx, input.threadId, { govern: true });
+  const t = load(ctx, input.threadId, { govern: true, lettingIn: input.personId });
   if (!input.personId.startsWith("usr_"))
     raise(ctx, "validation.bad_input", "That is not a person.", { personId: input.personId });
   const root = rootOf(ctx, t);
   // a channel's main thread takes people only through the channel's rules: the same Manage check as channels.members.add, whatever door is used
-  if (t.kind === "channel" && t.channelId !== undefined && channelManageDenied(ctx, t.channelId))
+  const lettingSelfIn = input.personId === askerOf(ctx) && mayLetSelfIn(ctx);
+  if (t.kind === "channel" && t.channelId !== undefined && !lettingSelfIn && channelManageDenied(ctx, t.channelId))
     raise(ctx, "permission.role_lacks_permission", "Only a channel manager adds people to a channel.");
   const asker = askerOf(ctx);
   // "Include earlier messages" is a person's choice: an agent, an outside actor or an Automation step that asks for it gets the default (reading from now on in a private chat), never more history for someone
   const explicitStart = ctx.principal.kind === "person" ? input.fromStart : undefined;
   // Owner ruling (4 Nov 2026): a private chat gains people, and becomes a group chat. The newcomer reads from now on unless the adder says "Include earlier messages"; a goal chat shows its history.
   // A channel's own people keep reading everything it holds.
-  const fromStart = explicitStart ?? (!isPrivateRoot(root) || root.scopeType === "goal");
+  let fromStart = explicitStart ?? (!isPrivateRoot(root) || root.scopeType === "goal");
   // nobody grants more than they read themselves: "earlier messages" means from the adder's own floor (0 when the adder reads all of it)
   const adderFloor = readFloor(ctx, root);
   const known = isMember(ctx.db, t.id, input.personId);
@@ -441,7 +424,18 @@ async function membersAddAs(
       mentionedIn: input.mentionedIn,
       personId: input.personId,
     });
+  // a guest added to a channel gets the access with it, and reads from now on unless earlier messages were asked for
+  const guest =
+    t.kind === "channel" && t.channelId !== undefined
+      ? await letGuestIn(ctx, { channelId: t.channelId, mainThread: t.id }, input.personId, undefined)
+      : false;
+  if (guest && explicitStart === undefined) fromStart = false;
   addMember(ctx, t.id, input.personId);
+  // an agent's look at the Forum is in no list only while nobody but its own person reads it (thread.ts)
+  if (t.kind === "chat" && t.scopeType === "forum" && !t.listed) {
+    ctx.db.run("UPDATE chat_thread SET listed = 1, version = version + 1, updated_at = ? WHERE id = ?", ctx.now(), t.id);
+    ctx.emit("thread.updated", t.id, { threadId: t.id, fields: ["listed"] });
+  }
   // the newcomer's floor: now (or the mentioning message) unless earlier messages were asked for, and then the adder's own floor; never earlier than what the adder reads
   const from = !fromStart ? (mentioned ? mentioned.createdAt : ctx.now()) : adderFloor;
   if (from > 0)
@@ -451,6 +445,8 @@ async function membersAddAs(
       t.id,
       input.personId,
     );
+  if (input.personId === asker && t.kind === "channel" && t.channelId !== undefined && channelBy(ctx.db, t.channelId)?.visibility === "invite")
+    await sayLetIn(ctx, t.id, asker);
   // the agents this chat made for itself are visible to everyone who reads the chat
   await shareOwnedWith(ctx, t.id, input.personId);
   ctx.emit("channel.member_added", input.personId, {
@@ -490,6 +486,8 @@ export async function membersRemove(ctx: ChatCtx, input: { threadId: string; per
   }
   if (membersOf(ctx.db, t.id).filter((p) => p.startsWith("usr_")).length <= 1)
     raise(ctx, "validation.bad_input", "A chat keeps at least one person.");
+  const channel = t.kind === "channel" && t.channelId !== undefined ? channelBy(ctx.db, t.channelId) : null;
+  if (channel) await endManaging(ctx, channel, input.personId);
   // out of the chat, and out of what it gave them in every thread under it they can no longer read, in the person's queue (owned.ts leaveThreads): a grant still being written cannot land afterwards
   await leaveThreads(ctx, t.id, input.personId, () => {
     ctx.db.run(
@@ -499,6 +497,7 @@ export async function membersRemove(ctx: ChatCtx, input: { threadId: string; per
       t.id,
       input.personId,
     );
+    noteLeft(ctx, t.id, input.personId);
     return true;
   });
   ctx.emit("channel.member_removed", input.personId, {
@@ -574,40 +573,38 @@ export async function markUnreadFrom(ctx: ChatCtx, input: { threadId: string; se
 }
 
 /** Move a chat into a project. A plain chat only (a channel, a thread under a chat and the like keep the place they have); the person needs Manage on the chat (the pipeline checked it) and edit on the project. */
-export async function move(ctx: ChatCtx, input: { threadId: string; projectId: string }) {
+/**
+ * A plain chat in a project is about that project: its scope says so (scopeType project, scopeId the project), which is what budgets and cost rows read to count it as the project's. A chat that already has another
+ * scope (a task's, a goal's) keeps it, and an Ask pane keeps what it is about. Moving out clears only a scope this move set.
+ */
+function setProjectScope(ctx: ChatCtx, t: ThreadRec, projectId: string | null): void {
+  if (t.kind !== "chat") return;
+  if (projectId !== null && (t.scopeType === undefined || t.scopeType === "project"))
+    ctx.db.run("UPDATE chat_thread SET scopeType = 'project', scopeId = ? WHERE id = ?", projectId, t.id);
+  else if (projectId === null && t.scopeType === "project")
+    ctx.db.run("UPDATE chat_thread SET scopeType = NULL, scopeId = NULL WHERE id = ?", t.id);
+}
+
+export async function move(ctx: ChatCtx, input: { threadId: string; projectId: string | null }) {
   const t = load(ctx, input.threadId);
   if (t.kind !== "chat" && t.kind !== "ask")
     raise(ctx, "validation.precondition_failed", "Only a chat moves into a project.");
-  if (!ctx.call) raise(ctx, "internal.unavailable", "Projects are not available just now.");
-  let project: { project?: { recordId?: string } } | null | undefined;
-  try {
-    project = (await ctx.call("projects.get", { projectId: input.projectId })) as { project?: { recordId?: string } };
-  } catch {
-    project = null;
+  // Taking a chat out of its project needs nothing more than Manage on the chat; its record goes with it when it was the project's own.
+  if (input.projectId === null) {
+    if (t.projectId === undefined && t.recordId === undefined) return out(ctx, t.id);
+    setProjectOf(ctx, t, null);
+    setProjectScope(ctx, t, null);
+    ctx.emit("thread.updated", t.id, { threadId: t.id, fields: ["projectId", "recordId"] });
+    return out(ctx, t.id);
   }
-  const recordId = project?.project?.recordId;
-  if (!recordId) raise(ctx, "validation.not_found", "That project does not exist or you cannot see it.");
-  const host = ctx as ChatCtx & {
-    authorize?: (
-      action: { perm: string | null; level: string },
-      resource: { type: string; id: string | null },
-    ) => { effect?: string };
-  };
-  const resource = { type: "project", id: input.projectId };
-  const effect =
-    typeof host.authorize === "function"
-      ? host.authorize({ perm: null, level: "edit" }, resource).effect
-      : (
-          (await ctx.call("access.check", {
-            principal: { kind: "person", id: askerOf(ctx) },
-            action: { level: "edit" },
-            resource,
-          })) as { decision?: { effect?: string } } | null | undefined
-        )?.decision?.effect;
-  if (effect !== "allow") raise(ctx, "permission.role_lacks_permission", "You cannot add things to that project.");
-  if (t.recordId === recordId) return out(ctx, t.id);
-  touch(ctx, t.id, "recordId = ?", recordId);
-  ctx.emit("thread.updated", t.id, { threadId: t.id, fields: ["recordId"] });
+  const { recordId } = await projectFor(ctx, input.projectId);
+  if (t.recordId === recordId && t.projectId === input.projectId) {
+    setProjectScope(ctx, t, input.projectId);
+    return out(ctx, t.id);
+  }
+  setProjectOf(ctx, t, { projectId: input.projectId, recordId });
+  setProjectScope(ctx, t, input.projectId);
+  ctx.emit("thread.updated", t.id, { threadId: t.id, fields: ["projectId", "recordId"] });
   return out(ctx, t.id);
 }
 
@@ -617,7 +614,7 @@ export const g24aHandlers = {
   "threads.list": list,
   "threads.close": close,
   "threads.reopen": reopen,
-  "threads.update": update,
+  "threads.update": refuseClosedWords(update),
   "threads.add_agent": addAgentTo,
   "threads.remove_agent": removeAgent,
   "threads.members.add": membersAdd,
@@ -627,4 +624,7 @@ export const g24aHandlers = {
   "threads.mark_read": markRead,
   "threads.mark_unread_from": markUnreadFrom,
   "threads.move": move,
+  "threads.assign_project": linkProject,
+  "threads.list_with_state": listWithState,
+  "threads.given_to": givenTo,
 };

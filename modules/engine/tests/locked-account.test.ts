@@ -95,3 +95,16 @@ test("a turn that runs on the person's own computer keeps their sign-in even tho
   });
   assert.equal((await server(q))?.ref, "#Team", "on the server the key is not there, so the next account answers");
 });
+
+test("a question about the shared key is open in this chat: the closed sign-in is no way round it", async () => {
+  const posts: unknown[] = [];
+  const wrapped = skipLocked({
+    resolve: async (x) => (x.unavailable?.includes("#Claude_Code") ? TEAM : CLAUDE),
+    held: () => false,
+    asked: (x, ref) => x.threadId === "thr_1" && ref === "#Team",
+    postAs: async (_a, post) => (posts.push(post), {}),
+  });
+  assert.equal((await wrapped(q))?.fellBack, true, "marked as a fallback, so the yes is still needed");
+  assert.equal(posts.length, 0, "no line saying the key answered: it has not");
+  assert.equal((await wrapped({ ...q, threadId: "thr_2" }))?.fellBack, undefined, "another chat was not asked");
+});

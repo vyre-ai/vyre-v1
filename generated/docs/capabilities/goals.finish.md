@@ -45,8 +45,9 @@ type Out = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -98,6 +99,9 @@ type Out = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -206,6 +210,7 @@ type Out = {
           "input": {},
           "kind": "records",
           "label": "Luma, Lab 8 registrations",
+          "number": "booked call",
           "path": "meta.total",
           "server": "example",
           "tool": "example",
@@ -225,9 +230,12 @@ type Out = {
       "id": "gol_a1b2c3",
       "lastCheckinAt": 1760000000000,
       "leadAgentId": "agt_a1b2c3",
+      "mayControl": true,
       "nextCheckinAt": 1760000000000,
       "outcome": "example",
       "owner": "usr_a1b2c3",
+      "pausedAt": 1760000000000,
+      "pausedBy": "example",
       "permissions": [
         {
           "act": "send",

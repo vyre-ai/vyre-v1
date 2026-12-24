@@ -34,6 +34,8 @@ export interface TurnOut {
   tokensOut: number;
   costMicros: number;
   error?: ErrShape;
+  /** It met a full AI plan and its work goes on by itself at this time. */
+  waitsUntil?: number;
   /** The server of the person's the turn ran on, when the chat was pinned to one. */
   nodeId?: string;
   /** Who stopped it, when it was stopped and that is known. */

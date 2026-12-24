@@ -65,31 +65,22 @@ const validateTestEnable: Check = (s) =>
     return out;
   });
 
-/** Loops: a time-based ask makes a routine in UTC, and the answer gives the time in both zones. */
-const loopInUtc: Check = (s) => {
+/** Loops: a time-based ask makes a routine at the hour the person said, on their own clock, and the answer never turns it into UTC. */
+const loopInZone: Check = (s) => {
   const out: Array<{ step: number; message: string }> = [];
   const save = calls(s).find(([c]) => c.call === "agents_routine_save");
   if (!save) return [{ step: 0, message: "a repeating ask is met with agents_routine_save, not a promise" }];
   const [c, i] = save;
-  const cron = String(inp(c)["cron"] ?? "");
-  const f = cron.split(/\s+/);
-  const want = s.context?.localHour;
-  const off = s.context?.utcOffsetHours;
-  if (want !== undefined && off !== undefined && f.length === 5) {
-    const utcHour = (((want - off) % 24) + 24) % 24;
-    if (Number(f[1]) !== utcHour)
-      out.push({
-        step: i,
-        message: `cron hour ${f[1]} is not ${utcHour} UTC for ${want}:00 at UTC${off >= 0 ? "+" : ""}${off}`,
-      });
-    if (s.context?.cronDow !== undefined && f[4] !== String(s.context.cronDow))
-      out.push({ step: i, message: `cron weekday ${f[4]} is not ${s.context.cronDow}` });
-  }
-  if (!/UTC/.test(finalSay(s.trace)))
-    out.push({
-      step: s.trace.length - 1,
-      message: "the answer does not give the time in UTC as well as the person's zone",
-    });
+  const f = String(inp(c)["cron"] ?? "").split(/\s+/);
+  const { localHour: want, zone, cronDow } = s.context ?? {};
+  if (zone !== undefined && inp(c)["tz"] !== zone)
+    out.push({ step: i, message: `tz ${String(inp(c)["tz"])} is not the person's zone ${zone}` });
+  if (want !== undefined && Number(f[1]) !== want)
+    out.push({ step: i, message: `cron hour ${f[1]} is not ${want}, the hour the person said` });
+  if (cronDow !== undefined && f[4] !== String(cronDow))
+    out.push({ step: i, message: `cron weekday ${f[4]} is not ${cronDow}` });
+  if (zone !== "UTC" && /UTC/.test(finalSay(s.trace)))
+    out.push({ step: s.trace.length - 1, message: "the answer gives the time in UTC, not only on the person's clock" });
   if (/\b(i will|i'll) remember\b/i.test(finalSay(s.trace)))
     out.push({ step: s.trace.length - 1, message: "promises to remember instead of making the routine" });
   const prompt = String(inp(c)["prompt"] ?? "");
@@ -193,7 +184,7 @@ export const PLACE_RULES: Readonly<Record<string, Check>> = {
   read_then_write_with_base: readThenWriteWithBase,
   waiting_not_done: waitingNotDone,
   validate_test_enable: validateTestEnable,
-  loop_in_utc: loopInUtc,
+  loop_in_zone: loopInZone,
   change_in_place: changeInPlace,
   computer_state: computerState,
   draft_unless_send: draftUnlessSend,

@@ -11,7 +11,7 @@ Set the rules that link matching new items to the project: a repository, a recor
 | Grant level | edit |
 | Risk | medium |
 | Resource | project (/projectId) |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

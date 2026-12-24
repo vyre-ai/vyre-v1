@@ -151,6 +151,12 @@ export async function defaultModelFor(
 
 /** The model id without a provider prefix ("openai/gpt-5" and "gpt-5" are one model of one account). */
 const bare = (m: string): string => m.replace(/^[a-z][a-z0-9_-]*\//i, "");
+/** The name the accounts know this model by: "openai/gpt-5" is "gpt-5" where an OpenAI account lists it so. A list that has the whole name keeps it (OpenRouter's do). */
+export function listedName(model: string, rows: ReadonlyArray<{ provider: string; models?: readonly string[] }>): string {
+  if (rows.some((r) => r.models?.includes(model))) return model;
+  const short = bare(model);
+  return rows.some((r) => model === `${r.provider}/${short}` && r.models?.includes(short)) ? short : model;
+}
 /** After a chat turn: a completed turn marks its model "ran" for the account, the one mark the default's first rule reads. (A failed default is not marked tonight: rc.27 BACKLOG.) */
 export function afterChatTurn(db: Db, turn: { state: string; model: string | null }, ref: string, now: number): void {
   if (turn.model && turn.state === "completed") markRan(db as never, ref, turn.model, now);

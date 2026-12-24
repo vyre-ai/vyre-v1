@@ -19,11 +19,11 @@ export const SUBSCRIPTIONS: readonly AiOption[] = [
 ];
 /** Paste an API key. */
 export const API_KEYS: readonly AiOption[] = [
-  { key: "opencode-go", label: "OpenCode Go", help: "One key, open models" },
   { key: "anthropic", label: "Anthropic", help: "Claude API key" },
   { key: "openai", label: "OpenAI", help: "OpenAI API key" },
   { key: "xai", label: "xAI", help: "Grok API key" },
   { key: "openrouter", label: "OpenRouter", help: "One key, many models" },
+  { key: "opencode-go", label: "OpenCode Go", help: "One key, open models" },
 ];
 
 export type SignInFlow = Flow;
@@ -62,5 +62,27 @@ export async function saveApiKey(
   } catch (e) {
     // the message never repeats the key
     throw new Error(ownAiRefusal(e, home) ?? "Could not save this key. Check it and try again.");
+  }
+}
+
+/** The same key for everyone in the Space (the Space AI key, as Console saves it). Answers the id of the account it became. */
+export async function saveCompanyKey(
+  call: CapCall,
+  providerKey: string,
+  key: string,
+  idempotencyKey: string,
+): Promise<string> {
+  if (!API_KEYS.some((o) => o.key === providerKey)) throw new Error("Choose the provider this key belongs to.");
+  const value = key.trim();
+  if (value === "") throw new Error("Paste your API key.");
+  try {
+    const out = (await call("providers.space_key.set", { providerKey, apiKey: value, idempotencyKey })) as {
+      providerId?: string;
+    };
+    return out.providerId ?? providerKey;
+  } catch (e) {
+    // the Space says which provider refused it; its words are shown unless they repeat the key
+    const why = e instanceof Error ? e.message : "";
+    throw new Error(why !== "" && !why.includes(value) ? why : "Could not save this key. Check it and try again.");
   }
 }

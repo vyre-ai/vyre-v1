@@ -584,7 +584,7 @@ test("seams.generic: a periodic job is put on the scheduler under its name and r
     assert.ok(names.includes("hooks.pump"), "the pump backstop is scheduled");
     assert.deepEqual(
       d.hooks!.consumers.map((c) => c.name),
-      ["runs.alerts"],
+      ["runs.alerts", "access.request_cards"],
     );
     await d.hooks!.runPeriodic("runs.escalations");
     assert.deepEqual(ran, [`${d.space}:svc_host:number:1`]);

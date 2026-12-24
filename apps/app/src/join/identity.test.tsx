@@ -46,10 +46,10 @@ const session = (
   ({
     baseUrl,
     token: `tok_${spaceId}`,
-    personId: "usr_imran",
+    personId: "usr_ilian",
     marker: "m",
     ...(username ? { username } : {}),
-    displayName: "Imran Ibarra",
+    displayName: "Ilian Ibarra",
     def: def(spaceId, name, kind),
   }) as unknown as StoredSession;
 
@@ -83,15 +83,15 @@ const carry = (keys: unknown) => (password: string, spaceId: string) =>
   );
 
 test("the known account: the Personal Space's, never the Space being set up, and a provider sign-in last", () => {
-  const mine = session("http://127.0.0.1:7801", "spc_personal", "Personal", "personal", "imran");
-  const team = session("https://acme.example", "spc_acme", "Acme", "team", "imran.i");
+  const mine = session("http://127.0.0.1:7801", "spc_personal", "Personal", "personal", "ilian");
+  const team = session("https://acme.example", "spc_acme", "Acme", "team", "ilian.i");
   assert.equal(knownIdentity([team, mine])?.spaceId, "spc_personal", "the Personal Space first");
   assert.equal(knownIdentity([team, mine], { spaceId: "spc_personal" })?.spaceId, "spc_acme");
   assert.equal(knownIdentity([mine], { baseUrl: "http://127.0.0.1:7801" }), null);
   // rc.17: a session from a Google, Microsoft or GitHub sign-in has no username; it is offered after any whose password this device has seen
   const sso = session("https://x.example", "spc_x", "X", "team");
   assert.deepEqual(knownIdentity([sso]), {
-    name: "Imran Ibarra",
+    name: "Ilian Ibarra",
     baseUrl: "https://x.example",
     token: "tok_spc_x",
     spaceId: "spc_x",
@@ -100,8 +100,8 @@ test("the known account: the Personal Space's, never the Space being set up, and
   });
   assert.equal(knownIdentity([sso, team])?.spaceId, "spc_acme", "an account opened with its password comes first");
   assert.deepEqual(knownIdentity([mine]), {
-    username: "imran",
-    name: "Imran Ibarra",
+    username: "ilian",
+    name: "Ilian Ibarra",
     baseUrl: "http://127.0.0.1:7801",
     token: "tok_spc_personal",
     spaceId: "spc_personal",
@@ -129,8 +129,8 @@ test("claim with the existing account: the same person key and wraps, a Space ke
     {
       token: "clm_abcdefgh",
       spaceId: "spc_northwind",
-      name: "Imran Ibarra",
-      username: "imran",
+      name: "Ilian Ibarra",
+      username: "ilian",
       password: PASSWORD,
       recoveryCode: "",
       deviceName: "Vyre desktop",
@@ -140,7 +140,7 @@ test("claim with the existing account: the same person key and wraps, a Space ke
   assert.equal(out.token, "vst_owner");
   const sent = calls[0]!.input;
   assert.equal(calls[0]!.cap, "identity.claim_owner");
-  assert.equal(sent["username"], "imran");
+  assert.equal(sent["username"], "ilian");
   assert.equal(sent["password"], PASSWORD, "the same password signs in to the new Space");
   const k = sent["keys"] as {
     personKeyByPassword: string;
@@ -187,7 +187,7 @@ test("claim with the existing account: a wrong password is one plain line and no
         token: "clm_abcdefgh",
         spaceId: "spc_northwind",
         name: "I",
-        username: "imran",
+        username: "ilian",
         password: "wrong password",
         recoveryCode: "",
         deviceName: "d",
@@ -235,8 +235,8 @@ test("join with the existing account: members.accept gets the same wraps and key
         },
       },
       {
-        username: "imran",
-        displayName: "Imran Ibarra",
+        username: "ilian",
+        displayName: "Ilian Ibarra",
         password: PASSWORD,
         deviceName: "Vyre desktop",
         ai: { choice: "none" },
@@ -256,7 +256,7 @@ test("join with the existing account: members.accept gets the same wraps and key
     assert.equal(stored.def.spaceId, "spc_acme");
     assert.equal(persisted.length, 1, "the Space is stored, so the switcher lists it");
     const k = accepted[0]!["keys"] as Record<string, unknown> & { spaceKeys: { epoch: number; wrapped: string }[] };
-    assert.equal(accepted[0]!["username"], "imran");
+    assert.equal(accepted[0]!["username"], "ilian");
     assert.equal(k["personKeyByPassword"], keys.personKeyByPassword);
     assert.equal(k["publicKey"], keys.publicKey);
     assert.equal(k["privateKeyWrapped"], keys.privateKeyWrapped);
@@ -277,14 +277,14 @@ test("claim screen: with an account on this device it opens on Continue as, aski
       space="Northwind"
       newCode={() => CODE}
       onClaim={async () => undefined}
-      known={{ username: "imran", name: "Imran Ibarra" }}
+      known={{ username: "ilian", name: "Ilian Ibarra" }}
       onClaimAs={async (pw) => {
         tried.push(pw);
         throw new CarryError("password", CARRY_LINE.password);
       }}
     />,
   );
-  assert.match(textOf(root as never), /Continue as imran/);
+  assert.match(textOf(root as never), /Continue as ilian/);
   assert.ok(find(root as never, "claim-as-password"));
   assert.equal(find(root as never, "claim-name"), null, "no name, username or new password");
   assert.equal(find(root as never, "claim-confirm"), null);
@@ -335,7 +335,7 @@ const withStored = (sessions: Record<string, unknown>, run: () => void): void =>
 };
 
 test("claim route: the account signed in on this device is offered; none in a fresh browser", () => {
-  const mine = session("http://127.0.0.1:7801", "spc_personal", "Personal", "personal", "imran");
+  const mine = session("http://127.0.0.1:7801", "spc_personal", "Personal", "personal", "ilian");
   const route = (): string =>
     renderToStaticMarkup(
       <ClaimRoute
@@ -347,7 +347,7 @@ test("claim route: the account signed in on this device is offered; none in a fr
         deviceClass="desktop"
       />,
     );
-  withStored({ [mine.baseUrl]: mine }, () => assert.ok(route().includes("Continue as imran")));
+  withStored({ [mine.baseUrl]: mine }, () => assert.ok(route().includes("Continue as ilian")));
   withStored({}, () => {
     const out = route();
     assert.ok(out.includes('data-testid="claim-name"'));
@@ -370,7 +370,7 @@ test("a claim link in a browser can hand off to the desktop app, which routes it
     null,
     "a Space on this computer is claimed here already",
   );
-  assert.equal(claimAppLink("https://imran.vyre.run", "clm_abcdefgh", "#s=spc_northwind"), null, "not a phone address");
+  assert.equal(claimAppLink("https://ilian.vyre.run", "clm_abcdefgh", "#s=spc_northwind"), null, "not a phone address");
   const params = Object.fromEntries(new URL(link!).searchParams);
   const route = routeDesktopLink({ action: "claim", params });
   assert.deepEqual(route, {

@@ -28,6 +28,8 @@ export function createClient(transport: Transport) {
       automation_senders: call("access.automation_senders", 1),
       check: call("access.check", 1),
       clears: call("access.clears", 1),
+      client_link: call("access.client_link", 1),
+      company_holds: call("access.company_holds", 1),
       connector_builder: {
         grant: call("access.connector_builder.grant", 1),
         status: call("access.connector_builder.status", 1),
@@ -77,6 +79,7 @@ export function createClient(transport: Transport) {
       propose_change: call("access.propose_change", 1),
       provider_check: call("access.provider_check", 1),
       reach: call("access.reach", 1),
+      reach_grant: call("access.reach_grant", 1),
       record_marks: call("access.record_marks", 1),
       request: call("access.request", 1),
       requests: {
@@ -104,6 +107,7 @@ export function createClient(transport: Transport) {
       },
       share: call("access.share", 1),
       shares_of: call("access.shares_of", 1),
+      tv_lists: call("access.tv_lists", 1),
       unshare: call("access.unshare", 1),
       view_as: call("access.view_as", 1),
     },
@@ -124,17 +128,22 @@ export function createClient(transport: Transport) {
       delete: call("agents.delete", 1),
       delete_for_good: call("agents.delete_for_good", 1),
       delete_preview: call("agents.delete_preview", 1),
+      draft: call("agents.draft", 1),
       erased: call("agents.erased", 1),
+      exists: call("agents.exists", 1),
       get: call("agents.get", 1),
       guide: {
         get: call("agents.guide.get", 1),
       },
       instruction: {
         append: call("agents.instruction.append", 1),
+        list: call("agents.instruction.list", 1),
+        remove: call("agents.instruction.remove", 1),
       },
       limits: {
         get: call("agents.limits.get", 1),
       },
+      line: call("agents.line", 1),
       list: call("agents.list", 1),
       memory_key: {
         get: call("agents.memory_key.get", 1),
@@ -143,6 +152,7 @@ export function createClient(transport: Transport) {
       outside: {
         connect: call("agents.outside.connect", 1),
         enqueue: call("agents.outside.enqueue", 1),
+        give_back: call("agents.outside.give_back", 1),
         seen: call("agents.outside.seen", 1),
         usable: call("agents.outside.usable", 1),
       },
@@ -180,6 +190,9 @@ export function createClient(transport: Transport) {
         list: call("agents.suggestions.list", 1),
       },
       summary: call("agents.summary", 1),
+      team: {
+        set: call("agents.team.set", 1),
+      },
       template: {
         apply: call("agents.template.apply", 1),
         get: call("agents.template.get", 1),
@@ -218,6 +231,7 @@ export function createClient(transport: Transport) {
       },
       analytics: call("automations.analytics", 1),
       code_reach: call("automations.code_reach", 1),
+      confirm_mine: call("automations.confirm_mine", 1),
       connect_options: call("automations.connect_options", 1),
       connector_card: call("automations.connector_card", 1),
       connector_levels: call("automations.connector_levels", 1),
@@ -508,6 +522,7 @@ export function createClient(transport: Transport) {
         decide: call("chat.round.decide", 1),
         discuss: call("chat.round.discuss", 1),
       },
+      rule_line: call("chat.rule_line", 1),
       screen: {
         get: call("chat.screen.get", 1),
       },
@@ -518,6 +533,7 @@ export function createClient(transport: Transport) {
       title_make: call("chat.title_make", 1),
       transcript: {
         append: call("chat.transcript.append", 1),
+        brief: call("chat.transcript.brief", 1),
         get: call("chat.transcript.get", 1),
         purge: call("chat.transcript.purge", 1),
         read: call("chat.transcript.read", 1),
@@ -526,6 +542,7 @@ export function createClient(transport: Transport) {
         summary: call("chat.transcript.summary", 1),
       },
       unpin: call("chat.unpin", 1),
+      waiting_line: call("chat.waiting_line", 1),
     },
     chats: {
       presence: call("chats.presence", 1),
@@ -571,6 +588,10 @@ export function createClient(transport: Transport) {
       sweep: call("company.sweep", 1),
     },
     computers: {
+      act: {
+        apply: call("computers.act.apply", 1),
+      },
+      agent_tabs: call("computers.agent_tabs", 1),
       browser: {
         ask_signin: call("computers.browser.ask_signin", 1),
         give_back: call("computers.browser.give_back", 1),
@@ -594,7 +615,9 @@ export function createClient(transport: Transport) {
         click: call("computers.chrome.click", 1),
         console: call("computers.chrome.console", 1),
         eval: call("computers.chrome.eval", 1),
+        eval_net: call("computers.chrome.eval_net", 1),
         fill: call("computers.chrome.fill", 1),
+        held: call("computers.chrome.held", 1),
         inspect: call("computers.chrome.inspect", 1),
         net: call("computers.chrome.net", 1),
         open: call("computers.chrome.open", 1),
@@ -604,6 +627,8 @@ export function createClient(transport: Transport) {
         screenshot: call("computers.chrome.screenshot", 1),
         search: call("computers.chrome.search", 1),
         send: call("computers.chrome.send", 1),
+        send_delete: call("computers.chrome.send_delete", 1),
+        send_pay: call("computers.chrome.send_pay", 1),
         snapshot: call("computers.chrome.snapshot", 1),
         sources: call("computers.chrome.sources", 1),
         state: call("computers.chrome.state", 1),
@@ -762,6 +787,12 @@ export function createClient(transport: Transport) {
         remove: call("contacts.suppression.remove", 1),
       },
     },
+    dashboard: {
+      discard: call("dashboard.discard", 1),
+      get: call("dashboard.get", 1),
+      publish: call("dashboard.publish", 1),
+      save: call("dashboard.save", 1),
+    },
     devices: {
       epoch: call("devices.epoch", 1),
       epoch_bump: call("devices.epoch_bump", 1),
@@ -872,6 +903,10 @@ export function createClient(transport: Transport) {
       accounts: {
         list: call("engine.accounts.list", 1),
       },
+      checkpoint: {
+        get: call("engine.checkpoint.get", 1),
+        set: call("engine.checkpoint.set", 1),
+      },
       compact: call("engine.compact", 1),
       complete: call("engine.complete", 1),
       crew: {
@@ -935,6 +970,10 @@ export function createClient(transport: Transport) {
       },
       models_catalog: call("engine.models_catalog", 1),
       my_ai: call("engine.my_ai", 1),
+      my_model: {
+        get: call("engine.my_model.get", 1),
+        set: call("engine.my_model.set", 1),
+      },
       now: call("engine.now", 1),
       pause: call("engine.pause", 1),
       placement: {
@@ -983,13 +1022,22 @@ export function createClient(transport: Transport) {
       set_mode: call("engine.set_mode", 1),
       set_model: call("engine.set_model", 1),
       spend: {
+        agent_gate: call("engine.spend.agent_gate", 1),
+        ask_raise: call("engine.spend.ask_raise", 1),
+        by_project: call("engine.spend.by_project", 1),
+        by_space: call("engine.spend.by_space", 1),
         caps: {
           set: call("engine.spend.caps.set", 1),
         },
+        charge: call("engine.spend.charge", 1),
         get: call("engine.spend.get", 1),
+        limit: call("engine.spend.limit", 1),
+        limits_of: call("engine.spend.limits_of", 1),
         pause_all: call("engine.spend.pause_all", 1),
         raise: call("engine.spend.raise", 1),
+        record_tool: call("engine.spend.record_tool", 1),
         resume_all: call("engine.spend.resume_all", 1),
+        used: call("engine.spend.used", 1),
       },
       step_turn: call("engine.step_turn", 1),
       stop: call("engine.stop", 1),
@@ -1116,7 +1164,6 @@ export function createClient(transport: Transport) {
       revoke_external: call("files.revoke_external", 1),
       save: call("files.save", 1),
       share: call("files.share", 1),
-      share_external: call("files.share_external", 1),
       shared_with_me: call("files.shared_with_me", 1),
       star: call("files.star", 1),
       trash: {
@@ -1165,9 +1212,22 @@ export function createClient(transport: Transport) {
       unpublish: call("forms.unpublish", 1),
       update: call("forms.update", 1),
     },
+    forum: {
+      feed: call("forum.feed", 1),
+      file: call("forum.file", 1),
+      get: call("forum.get", 1),
+      post: call("forum.post", 1),
+      react: call("forum.react", 1),
+      reply: call("forum.reply", 1),
+      take_skill: call("forum.take_skill", 1),
+    },
     gate: {
       acts: {
         list: call("gate.acts.list", 1),
+      },
+      agent_lines: {
+        get: call("gate.agent_lines.get", 1),
+        set: call("gate.agent_lines.set", 1),
       },
       allow: {
         list: call("gate.allow.list", 1),
@@ -1185,9 +1245,20 @@ export function createClient(transport: Transport) {
         take: call("gate.grants.take", 1),
       },
       holds: {
+        chat: call("gate.holds.chat", 1),
         get: call("gate.holds.get", 1),
         list: call("gate.holds.list", 1),
         revise: call("gate.holds.revise", 1),
+      },
+      keys: {
+        list: call("gate.keys.list", 1),
+        release: call("gate.keys.release", 1),
+      },
+      left: {
+        add: call("gate.left.add", 1),
+        clear: call("gate.left.clear", 1),
+        done: call("gate.left.done", 1),
+        list: call("gate.left.list", 1),
       },
       links: {
         known: call("gate.links.known", 1),
@@ -1203,6 +1274,9 @@ export function createClient(transport: Transport) {
       },
       taint: {
         mark: call("gate.taint.mark", 1),
+      },
+      text: {
+        outside: call("gate.text.outside", 1),
       },
     },
     git: {
@@ -1292,7 +1366,12 @@ export function createClient(transport: Transport) {
     goals: {
       activity: call("goals.activity", 1),
       ask: call("goals.ask", 1),
+      board: {
+        add: call("goals.board.add", 1),
+        list: call("goals.board.list", 1),
+      },
       brief: call("goals.brief", 1),
+      budget_card: call("goals.budget_card", 1),
       checklist: {
         tick: call("goals.checklist.tick", 1),
       },
@@ -1300,19 +1379,27 @@ export function createClient(transport: Transport) {
       confirm: call("goals.confirm", 1),
       count: call("goals.count", 1),
       create: call("goals.create", 1),
+      criteria: {
+        check: call("goals.criteria.check", 1),
+        set: call("goals.criteria.set", 1),
+      },
       extend: call("goals.extend", 1),
       finish: call("goals.finish", 1),
       folder: call("goals.folder", 1),
       get: call("goals.get", 1),
       go: call("goals.go", 1),
+      key_back: call("goals.key_back", 1),
       list: call("goals.list", 1),
       mark_stuck: call("goals.mark_stuck", 1),
       number: {
         set: call("goals.number.set", 1),
       },
       pause: call("goals.pause", 1),
+      pending_raise: call("goals.pending_raise", 1),
       plan: call("goals.plan", 1),
       progress: call("goals.progress", 1),
+      project_budgets: call("goals.project_budgets", 1),
+      quiet_until: call("goals.quiet_until", 1),
       report: call("goals.report", 1),
       resume: call("goals.resume", 1),
       search_past: call("goals.search_past", 1),
@@ -1480,10 +1567,12 @@ export function createClient(transport: Transport) {
       dismiss_checklist: call("home.dismiss_checklist", 1),
       mark_digest_seen: call("home.mark_digest_seen", 1),
       routines_today: call("home.routines_today", 1),
+      undo_item: call("home.undo_item", 1),
       write_digest: call("home.write_digest", 1),
     },
     hooks: {
       allow_always: call("hooks.allow_always", 1),
+      allow_keep: call("hooks.allow_keep", 1),
       allow_once: call("hooks.allow_once", 1),
       allow_remove: call("hooks.allow_remove", 1),
       ask_admin: call("hooks.ask_admin", 1),
@@ -1507,6 +1596,24 @@ export function createClient(transport: Transport) {
       list_objects: call("hubspot.list_objects", 1),
       push_object: call("hubspot.push_object", 1),
       test_connection: call("hubspot.test_connection", 1),
+    },
+    huddles: {
+      beat: call("huddles.beat", 1),
+      bring: call("huddles.bring", 1),
+      get: call("huddles.get", 1),
+      guest_act: call("huddles.guest_act", 1),
+      guest_view: call("huddles.guest_view", 1),
+      heard: call("huddles.heard", 1),
+      ice: call("huddles.ice", 1),
+      leave: call("huddles.leave", 1),
+      mute: call("huddles.mute", 1),
+      read_reply: call("huddles.read_reply", 1),
+      relay_check: call("huddles.relay_check", 1),
+      relay_secret: call("huddles.relay_secret", 1),
+      say: call("huddles.say", 1),
+      signal: call("huddles.signal", 1),
+      speaking: call("huddles.speaking", 1),
+      start: call("huddles.start", 1),
     },
     identity: {
       change_password: call("identity.change_password", 1),
@@ -1638,6 +1745,11 @@ export function createClient(transport: Transport) {
       update: call("kits.update", 1),
       versions: call("kits.versions", 1),
     },
+    license: {
+      activate: call("license.activate", 1),
+      install: call("license.install", 1),
+      status: call("license.status", 1),
+    },
     logs: {
       client_upload: call("logs.client_upload", 1),
       export: call("logs.export", 1),
@@ -1723,6 +1835,7 @@ export function createClient(transport: Transport) {
       },
       send: call("mail.send", 1),
       send_as: call("mail.send_as", 1),
+      send_cancel: call("mail.send_cancel", 1),
       send_preview: call("mail.send_preview", 1),
       setup: {
         status: call("mail.setup.status", 1),
@@ -1788,6 +1901,10 @@ export function createClient(transport: Transport) {
         decline: call("mcp.oauth.decline", 1),
         replayed: call("mcp.oauth.replayed", 1),
         request: call("mcp.oauth.request", 1),
+        waiting: call("mcp.oauth.waiting", 1),
+      },
+      script: {
+        run: call("mcp.script.run", 1),
       },
       session: {
         close: call("mcp.session.close", 1),
@@ -1797,6 +1914,7 @@ export function createClient(transport: Transport) {
         list: call("mcp.sessions.list", 1),
       },
       setup: {
+        note: call("mcp.setup.note", 1),
         set: call("mcp.setup.set", 1),
       },
       tool: {
@@ -1870,6 +1988,7 @@ export function createClient(transport: Transport) {
         list: call("members.joins.list", 1),
         retry: call("members.joins.retry", 1),
       },
+      list: call("members.list", 1),
       reactivate: call("members.reactivate", 1),
       remove: call("members.remove", 1),
       remove_preview: call("members.remove_preview", 1),
@@ -2014,6 +2133,12 @@ export function createClient(transport: Transport) {
       add: call("mounts.add", 1),
       browse: call("mounts.browse", 1),
       company_drive: call("mounts.company_drive", 1),
+      database_add: call("mounts.database_add", 1),
+      database_change: call("mounts.database_change", 1),
+      database_list: call("mounts.database_list", 1),
+      database_remove: call("mounts.database_remove", 1),
+      database_rows: call("mounts.database_rows", 1),
+      database_tables: call("mounts.database_tables", 1),
       doc_insert_text: call("mounts.doc_insert_text", 1),
       doc_replace_text: call("mounts.doc_replace_text", 1),
       editors: call("mounts.editors", 1),
@@ -2189,6 +2314,7 @@ export function createClient(transport: Transport) {
       update: call("notes.update", 1),
     },
     notifications: {
+      act: call("notifications.act", 1),
       away: {
         clear: call("notifications.away.clear", 1),
         get: call("notifications.away.get", 1),
@@ -2227,6 +2353,21 @@ export function createClient(transport: Transport) {
       },
       send: call("notifications.send", 1),
       unseen_by_thread: call("notifications.unseen_by_thread", 1),
+      urgent_words: {
+        get: call("notifications.urgent_words.get", 1),
+        set: call("notifications.urgent_words.set", 1),
+      },
+    },
+    numbers: {
+      approve: call("numbers.approve", 1),
+      dismiss: call("numbers.dismiss", 1),
+      get: call("numbers.get", 1),
+      list: call("numbers.list", 1),
+      mine: call("numbers.mine", 1),
+      suggest: call("numbers.suggest", 1),
+      things: call("numbers.things", 1),
+      type: call("numbers.type", 1),
+      value: call("numbers.value", 1),
     },
     plugins: {
       agent_template: {
@@ -2292,6 +2433,7 @@ export function createClient(transport: Transport) {
       account_disable: call("portal.account_disable", 1),
       accounts: call("portal.accounts", 1),
       file_link: call("portal.file_link", 1),
+      file_open: call("portal.file_open", 1),
       link_record: call("portal.link_record", 1),
       post: call("portal.post", 1),
       rules: call("portal.rules", 1),
@@ -2819,6 +2961,7 @@ export function createClient(transport: Transport) {
       image: call("spaces.image", 1),
       leave: call("spaces.leave", 1),
       matrix: call("spaces.matrix", 1),
+      mine: call("spaces.mine", 1),
       onboarding: {
         complete: call("spaces.onboarding.complete", 1),
         dismiss: call("spaces.onboarding.dismiss", 1),
@@ -2969,6 +3112,7 @@ export function createClient(transport: Transport) {
       connect: call("talk.connect", 1),
       disconnect: call("talk.disconnect", 1),
       session: call("talk.session", 1),
+      session_end: call("talk.session_end", 1),
       space: {
         check: call("talk.space.check", 1),
         configure: call("talk.space.configure", 1),
@@ -2976,6 +3120,7 @@ export function createClient(transport: Transport) {
         disconnect: call("talk.space.disconnect", 1),
         status: call("talk.space.status", 1),
       },
+      speak: call("talk.speak", 1),
       status: call("talk.status", 1),
     },
     tasks: {
@@ -3100,6 +3245,9 @@ export function createClient(transport: Transport) {
         start: call("terminal.job.start", 1),
         stop: call("terminal.job.stop", 1),
       },
+      key: {
+        allow: call("terminal.key.allow", 1),
+      },
       keys: call("terminal.keys", 1),
       list: call("terminal.list", 1),
       log: {
@@ -3122,6 +3270,7 @@ export function createClient(transport: Transport) {
       stream: call("terminal.stream", 1),
       take_over: call("terminal.take_over", 1),
       workspace: call("terminal.workspace", 1),
+      workspace_list: call("terminal.workspace_list", 1),
     },
     threads: {
       add_agent: call("threads.add_agent", 1),
@@ -3133,14 +3282,20 @@ export function createClient(transport: Transport) {
         set: call("threads.agent_settings.set", 1),
       },
       archive: call("threads.archive", 1),
+      assign_project: call("threads.assign_project", 1),
       close: call("threads.close", 1),
+      continue_from: call("threads.continue_from", 1),
       delete: call("threads.delete", 1),
       erase: call("threads.erase", 1),
+      fold: call("threads.fold", 1),
       follow: call("threads.follow", 1),
       get: call("threads.get", 1),
+      given_to: call("threads.given_to", 1),
       invite_guest: call("threads.invite_guest", 1),
       leave: call("threads.leave", 1),
       list: call("threads.list", 1),
+      list_with_state: call("threads.list_with_state", 1),
+      main: call("threads.main", 1),
       make_channel: call("threads.make_channel", 1),
       mark_read: call("threads.mark_read", 1),
       mark_unread_from: call("threads.mark_unread_from", 1),
@@ -3155,6 +3310,8 @@ export function createClient(transport: Transport) {
         remove: call("threads.outside_agent.remove", 1),
       },
       poke: call("threads.poke", 1),
+      promote: call("threads.promote", 1),
+      read_summary: call("threads.read_summary", 1),
       remove_agent: call("threads.remove_agent", 1),
       reopen: call("threads.reopen", 1),
       restore: call("threads.restore", 1),
@@ -3162,8 +3319,23 @@ export function createClient(transport: Transport) {
       set_folder: call("threads.set_folder", 1),
       set_mode: call("threads.set_mode", 1),
       set_plan_mode: call("threads.set_plan_mode", 1),
+      set_reach: call("threads.set_reach", 1),
+      settle_replies: call("threads.settle_replies", 1),
+      start: call("threads.start", 1),
       unarchive: call("threads.unarchive", 1),
       update: call("threads.update", 1),
+    },
+    tv: {
+      add: call("tv.add", 1),
+      change: call("tv.change", 1),
+      code: call("tv.code", 1),
+      move: call("tv.move", 1),
+      pair: call("tv.pair", 1),
+      remove: call("tv.remove", 1),
+      screen: call("tv.screen", 1),
+      screens: call("tv.screens", 1),
+      show: call("tv.show", 1),
+      stop: call("tv.stop", 1),
     },
     twilio: {
       a2p: {
@@ -3235,6 +3407,9 @@ export function createClient(transport: Transport) {
         update: call("vault.folders.update", 1),
       },
       generate: call("vault.generate", 1),
+      handle: {
+        check: call("vault.handle.check", 1),
+      },
       health: call("vault.health", 1),
       import: call("vault.import", 1),
       import_parse: call("vault.import_parse", 1),
@@ -3258,6 +3433,10 @@ export function createClient(transport: Transport) {
         list: call("vault.items.list", 1),
         match: call("vault.items.match", 1),
       },
+      key_expiry: {
+        sweep: call("vault.key_expiry.sweep", 1),
+      },
+      key_used: call("vault.key_used", 1),
       login: {
         check: call("vault.login.check", 1),
       },
@@ -3283,6 +3462,7 @@ export function createClient(transport: Transport) {
       text_check: call("vault.text_check", 1),
       unshare: call("vault.unshare", 1),
       use: call("vault.use", 1),
+      watch_run: call("vault.watch_run", 1),
     },
     views: {
       delete: call("views.delete", 1),
@@ -3291,6 +3471,13 @@ export function createClient(transport: Transport) {
       publish: call("views.publish", 1),
       save: call("views.save", 1),
       share_external: call("views.share_external", 1),
+    },
+    watchdog: {
+      rules: {
+        add: call("watchdog.rules.add", 1),
+        list: call("watchdog.rules.list", 1),
+        remove: call("watchdog.rules.remove", 1),
+      },
     },
     webhooks: {
       create: call("webhooks.create", 1),

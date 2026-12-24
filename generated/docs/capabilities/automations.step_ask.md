@@ -37,6 +37,7 @@ type In = {
 ```ts
 type Out = {
   ok: boolean;
+  yesOf?: string;
 };
 ```
 
@@ -61,7 +62,8 @@ type Out = {
     "threadId": "thr_a1b2c3"
   },
   "output": {
-    "ok": true
+    "ok": true,
+    "yesOf": "example"
   }
 }
 ```

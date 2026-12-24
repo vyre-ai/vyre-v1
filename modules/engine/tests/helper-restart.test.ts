@@ -36,7 +36,7 @@ function scene() {
     watch(e);
     await new Promise<void>((r) => setTimeout(r, 30));
   };
-  return { posts, watch, turn, send };
+  return { db: h.db, posts, watch, turn, send };
 }
 
 test("a helper whose turn the server lost mid-way tells the chat that started it, for the person it ran for", async () => {
@@ -56,10 +56,12 @@ test("a helper whose turn the server lost mid-way tells the chat that started it
   const p = s.posts[0]!.post as {
     actingFor: string;
     threadId: string;
+    from?: string;
     body: string;
     blocks: Array<{ type: string; data: { status: string; threadId: string } }>;
   };
   assert.deepEqual([p.actingFor, p.threadId], ["usr_dana", "thr_parent"]);
+  assert.equal(p.from, "thr_helper", "the words were written in the helper's chat");
   assert.match(p.body, /^Helper "Read the lease" was stopped when the server restarted/);
   assert.doesNotMatch(p.body, /found/);
   assert.deepEqual(
@@ -100,4 +102,40 @@ test("a helper that finished normally still reports what it found, and a turn no
   });
   await s.send({ kind: "final", threadId: "thr_helper", turnId: "trn_unknown", agentId: "agt_lead", messageId: null });
   assert.equal(s.posts.length, 1, "no record of who it ran for: nothing is posted for nobody");
+});
+
+test("a finished Job tells the chat that gave it, and says its words were written in the Job's own chat (kernel law 6)", async () => {
+  const s = scene();
+  s.db.run(
+    "INSERT INTO engine_crew_job (job_id, thread_id, lead_thread_id, project_id, agent_id, asker, title, branch, base_branch, repo_path, state, started_at) VALUES ('crw_1', 'thr_helper', 'thr_lead', 'prj_1', 'agt_lead', 'usr_dana', 'T', 'crew/x', 'main', '/r', 'working', 1)",
+  );
+  s.turn("trn_job1");
+  const turn = { threadId: "thr_helper", turnId: "trn_job1", agentId: "agt_lead" };
+  await s.send({ kind: "start", ...turn, asker: "usr_dana" });
+  await s.send({ kind: "end", ...turn, state: "done" });
+  await s.send({ kind: "final", ...turn, messageId: "msg_1" });
+  assert.deepEqual(
+    s.posts.map((p) => [p.post["threadId"], p.post["from"]]),
+    [["thr_lead", "thr_helper"]],
+  );
+});
+
+test("a Job a goal's budget stopped goes on by itself, so it stays working; one that asks something waits", async () => {
+  for (const [code, state] of [
+    ["engine.goal_budget", "working"],
+    ["engine.goal_budget_busy", "working"],
+    [undefined, "waiting"],
+  ] as const) {
+    const s = scene();
+    s.db.run(
+      "INSERT INTO engine_crew_job (job_id, thread_id, lead_thread_id, project_id, agent_id, asker, title, branch, base_branch, repo_path, state, started_at) VALUES ('crw_1', 'thr_helper', 'thr_lead', 'prj_1', 'agt_lead', 'usr_dana', 'T', 'crew/x', 'main', '/r', 'working', 1)",
+    );
+    s.turn("trn_job1");
+    const turn = { threadId: "thr_helper", turnId: "trn_job1", agentId: "agt_lead" };
+    await s.send({ kind: "start", ...turn, asker: "usr_dana" });
+    await s.send({ kind: "end", ...turn, state: "waiting", ...(code ? { code } : {}) });
+    await s.send({ kind: "final", ...turn, messageId: null });
+    assert.equal((s.db.all("SELECT state FROM engine_crew_job")[0] as { state: string }).state, state);
+    assert.equal(s.posts.length, 0, "it is not over, so the lead hears no result");
+  }
 });

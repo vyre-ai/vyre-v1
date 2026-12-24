@@ -50,7 +50,7 @@ const crewJob = t.obj({
   jobId: t.str({ examples: ["crw_01a1b2"] }),
   threadId: id.thread,
   leadThreadId: id.thread,
-  projectId: t.opt(id.project),
+  projectId: t.opt(t.nullable(id.project)),
   agentId: id.agent,
   name: t.opt(t.str()),
   title: t.str(),
@@ -71,7 +71,7 @@ const crewWait = t.obj({
   startedAt: t.ts(),
 });
 const crewRepo = t.obj({
-  projectId: t.opt(id.project),
+  projectId: t.opt(t.nullable(id.project)),
   threadId: t.opt(id.thread),
   path: t.str(),
   baseBranch: t.str(),
@@ -212,6 +212,7 @@ const turnRow = t.obj({
   tokensOut: t.int(),
   costMicros: t.int(),
   error: t.opt(errShape),
+  waitsUntil: t.opt(t.ts({ description: "The turn hit a usage limit and its work goes on by itself at this time" })),
   nodeId: t.opt(t.str({ description: "The server of the asker's the turn ran on, when the chat was pinned to one" })),
   stoppedBy: t.opt(stoppedBy),
   ranOn: t.opt(
@@ -255,10 +256,12 @@ const turnInfoIn = t.obj({
   cacheWriteTokens: t.opt(t.int()),
   reasoningTokens: t.opt(t.int()),
   contextTokens: t.opt(t.int()),
+  contextWindow: t.opt(t.int({ description: "How much the model of the turn can hold, as the provider said it" })),
   costUsd: t.opt(t.num({ description: "The provider's own price for the turn, when every call reported one" })),
   paid: t.opt(t.str({ description: "Who paid and why, in a plain line" })),
   tools: t.arr(toolTrace),
   switches: t.arr(t.obj({ at: t.ts(), from: t.str(), to: t.str(), why: t.str() })),
+  notes: t.opt(t.arr(t.str(), { description: "Plain lines the engine kept for the turn's Details" })),
 });
 const whatHappened = t.obj({
   turn: turnRow,
@@ -348,7 +351,7 @@ export default defineManifest({
       {
         in: {
           ...threadT,
-          projectId: t.opt(id.project),
+          projectId: t.opt(t.nullable(id.project)),
           teammateId: t.opt(id.agent),
           name: t.opt(t.str({ description: "A name for the new teammate; one is chosen when left out" })),
           title: t.str(),
@@ -530,6 +533,7 @@ export default defineManifest({
       "engine.mcp.oauth_complete",
       "Finish an OAuth sign-in with the state and code the server sent back, or the error it sent when the person declined. Only the person who started it can finish it.",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { state: t.str(), code: t.opt(t.str()), error: t.opt(t.str()) },
         out: { connectionId: t.str() },
         perm: null,
@@ -643,7 +647,16 @@ export default defineManifest({
       "engine.resume_paused",
       "Go on with the turns paused in a thread: each starts again as a turn of its own, told what it had already done",
       {
-        in: { ...threadT, agentId: t.opt(id.agent) },
+        in: {
+          ...threadT,
+          agentId: t.opt(id.agent),
+          qseq: t.opt(
+            t.int({
+              description:
+                "Only the paused turn with this queue number: how a question the engine asked about one parked turn continues that turn and no other",
+            }),
+          ),
+        },
         out: { resumed: t.int(), lost: t.int(), released: t.int() },
         on: ["thread", "/threadId"],
         level: "use",
@@ -678,6 +691,7 @@ export default defineManifest({
       "engine.reviewer.set",
       "Give a chat a reviewer, an agent or a person, who checks the lead agent's work before it counts; none clears the seat. An agent is asked in the chat after each lead turn, a person gets a Review task",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: {
           ...threadT,
           reviewer: t.nullable(t.obj({ kind: t.enm("agent", "person"), id: t.str({ examples: ["agt_a1b2c3"] }) })),
@@ -700,6 +714,7 @@ export default defineManifest({
       label: "check",
     }),
     write("engine.set_model", "Set the model, provider, effort and paying account of an agent in a thread", {
+      gate: { act: "authority", scope: "money", when: "engine.account_changes(input)" },
       in: {
         ...threadT,
         agentId: id.agent,
@@ -852,6 +867,7 @@ export default defineManifest({
       out: { turns: t.arr(turnRow), ...pageOut },
       on: ["thread", "/threadId"],
       tool: "chats",
+      errors: ["validation.not_found"],
     }),
     // engine.thread_states: the latest turn of each of up to 200 chats in ONE call, for the sidebar's failed mark. It is a read of the engine's own table (one grouped query) and changes nothing about how turns run. Answered as the
     // caller: a chat the caller may not open is simply absent, the same answer as a chat with no turn yet, so it never says that a chat exists. `failedLine` is the plain words the turn failed with, never a code or a trace id.
@@ -904,6 +920,7 @@ export default defineManifest({
       },
       on: ["thread", "/threadId"],
       tool: "chats",
+      errors: ["validation.not_found"],
     }),
     // ---- system: the turn worker
     write("engine.turn.enqueue", "Queue a turn for a responder (message, interrupt, wake or handoff)", {
@@ -991,6 +1008,8 @@ export default defineManifest({
           stoppedBy: t.opt(stoppedBy),
           // a failed turn that hit a usage limit: when the account is usable again (epoch ms), when the provider said
           resetsAt: t.opt(t.ts()),
+          // the work is not over: it goes on by itself at this time (epoch ms)
+          waits: t.opt(t.ts()),
           info: t.opt(turnInfoIn),
         },
         out: { turn: turnRow },
@@ -1028,6 +1047,13 @@ export default defineManifest({
             }),
           ),
           itemId: t.opt(id.vaultItem),
+          stepId: t.opt(
+            t.str({
+              maxLength: 80,
+              description: "One model step: its own row, recorded once; the turn's total is then the sum of its steps",
+            }),
+          ),
+          projectId: t.opt(t.nullable(id.project)),
         },
         out: { overLimit: t.opt(t.enm("run", "day", "month", "turns", "time")) },
         emits: ["agent.limit_hit"],
@@ -1068,6 +1094,7 @@ export default defineManifest({
       in: threadT,
       out: { messages: t.arr(id.message) },
       on: ["thread", "/threadId"],
+      errors: ["validation.not_found"],
     }),
     read(
       "engine.turn.asked_by",
@@ -1178,6 +1205,11 @@ export default defineManifest({
               description: "Accounts that already failed this turn: the answer is the next one in the agent's order",
             }),
           ),
+          mayAsk: t.opt({
+            ...t.bool(),
+            description:
+              "The caller stops the turn and asks a key's owner when the answer says needsYes. Without it such a key is passed over",
+          }),
           dry: t.opt({
             ...t.bool(),
             description:
@@ -1234,9 +1266,11 @@ export default defineManifest({
           servedModels: t.opt(
             t.arr(t.str(), { description: "With why no_model: the models the accounts that could pay do serve" }),
           ),
+          useModel: t.opt(t.str({ description: "The person's own choice for this agent, which this turn runs on" })),
           modelFallback: t.opt(
             t.obj(
               {
+                why: t.opt({ ...t.enm("full"), description: "The model asked for, or its account, is full" }),
                 from: t.str({ description: "The model the chat asked for" }),
                 to: t.opt(
                   t.str({
@@ -1247,7 +1281,7 @@ export default defineManifest({
               },
               {
                 description:
-                  "No account that serves the chat's model could pay: a team chat or agent work runs on this account's default model, and the chat says so",
+                  "The turn runs another model than the usual one, and the chat says so: the agent's second model, or a Space account's default model",
               },
             ),
           ),
@@ -1541,10 +1575,24 @@ export default defineManifest({
     }),
     read(
       "engine.last_pick.get",
-      "The model the caller last picked in a chat (any agent): a new chat starts on it. Empty when they have not picked one yet",
+      "The model the caller last picked in a chat (any agent). New chats ignore it. Empty when they have not picked one yet",
       {
         out: { provider: t.opt(t.str()), model: t.opt(t.str()), effort: t.opt(effort) },
         tool: "meta",
+      },
+    ),
+    read(
+      "engine.my_model.get",
+      "The caller's own choice of model for one agent. Empty when they use what the agent starts with",
+      { in: { agentId: id.agent }, out: { provider: t.opt(t.str()), model: t.opt(t.str()) } },
+    ),
+    write(
+      "engine.my_model.set",
+      "Choose the model the caller's own turns with one agent run on, in any chat that keeps none of its own. No model goes back to what the agent starts with",
+      {
+        in: { agentId: id.agent, model: t.opt(t.str()), provider: t.opt(t.str()) },
+        out: { ok: t.bool() },
+        idem: "natural",
       },
     ),
     write(
@@ -1581,6 +1629,7 @@ export default defineManifest({
       "engine.runtime.opt_in",
       "Let the Space continue my chats when my computer is off, by wrapping my runtime key for the Space; revocable",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: {
           enabled: t.bool(),
           wrappedRuntimeKey: t.opt(
@@ -1616,6 +1665,7 @@ export default defineManifest({
       "engine.policy.set",
       "Change AI policies (models and providers, per label provider rules, allowed accounts)",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: {
           allowedAccounts: t.opt(t.enm("any", "company")),
           allowedModels: t.opt(t.arr(t.str())),
@@ -1651,6 +1701,7 @@ export default defineManifest({
       "engine.spend.caps.set",
       "Set spend and usage caps for the Space, a person or an agent; agent.toml can never exceed them",
       {
+        gate: { act: "authority", scope: "money", when: "gate.by_actor(input)" },
         in: { scope, scopeId: t.opt(t.str()), caps },
         out: { caps },
         perm: "ai.spend",
@@ -1673,6 +1724,7 @@ export default defineManifest({
       risk: "high",
     }),
     write("engine.spend.resume_all", "Resume AI spend after a pause", {
+      gate: { act: "authority", scope: "money", when: "gate.by_actor(input)" },
       in: {},
       out: { paused: t.bool() },
       perm: "ai.spend",
@@ -1701,6 +1753,154 @@ export default defineManifest({
         tool: "meta",
         audit: "always",
         risk: "high",
+      },
+    ),
+    read(
+      "engine.checkpoint.get",
+      "The ceiling on one turn that applies to a chat: its project's rule, else the Space's, else the default of 200 steps or 2,000,000 tokens. At it the turn stops and asks the person whether to go on",
+      {
+        in: { threadId: t.opt(id.thread), model: t.opt(t.str()) },
+        out: { steps: t.int(), tokens: t.int(), off: t.bool(), from: t.enm("default", "space", "project") },
+      },
+    ),
+    write(
+      "engine.checkpoint.set",
+      "A person sets how long one turn may run before it stops to ask, for the Space or one project, or removes the ceiling. Never an agent's: its call is held for a person",
+      {
+        in: {
+          scope: t.enm("space", "project"),
+          scopeId: t.opt(t.str()),
+          steps: t.opt(t.int()),
+          tokens: t.opt(t.int()),
+          off: t.opt(t.bool()),
+          clear: t.opt(t.bool({ description: "Put the default back for this scope" })),
+        },
+        out: { saved: t.bool() },
+        perm: "ai.spend",
+        level: "manage",
+        emits: ["checkpoint.rule_changed"],
+        idem: "natural",
+        // stays act spend_raise, not authority with scope money (ruling, 18 Dec 2026): raising what one run may spend always asks the person, and no rule of any scope, money included, frees it for an agent
+        gate: { act: "spend_raise", when: "actor.kind != 'person'" },
+        agent: false,
+        audit: "always",
+        risk: "medium",
+      },
+    ),
+    read(
+      "engine.spend.by_project",
+      "One project's real money for a period (this calendar month when no dates are given), by tool, by day and by chat (chats the asker cannot read are one other total): what keys and paid tools cost, never a plan",
+      {
+        in: { projectId: id.project, from: t.opt(t.ts()), to: t.opt(t.ts()) },
+        out: {
+          projectId: id.project,
+          name: t.str({ description: "The project's name as the asker may read it" }),
+          totalMicros: t.int(),
+          byTool: t.arr(t.obj({ tool: t.str(), micros: t.int() })),
+          byDay: t.arr(t.obj({ day: t.str(), micros: t.int() })),
+          byThread: t.arr(t.obj({ threadId: t.str(), title: t.str(), micros: t.int() })),
+          otherMicros: t.int(),
+          unknownCount: t.arr(t.obj({ tool: t.str(), count: t.int() })),
+        },
+        on: ["project", "/projectId"],
+      },
+    ),
+    read(
+      "engine.spend.used",
+      "What a scope has really spent in the Space's month a time falls in, or since fromMs when given, keys and paid tools together (the budget door's call)",
+      {
+        in: { scope: t.str({ maxLength: 120 }), atMs: t.ts(), fromMs: t.opt(t.ts()) },
+        out: { micros: t.int() },
+        agent: false,
+      },
+    ),
+    read(
+      "engine.spend.limit",
+      "What the Space may spend in a month (its budget setting, or the Space monthly cap if that is more, plus what was raised this month), or none. An existing Space monthly cap therefore also limits the door (the budget door's call)",
+      {
+        in: { scope: t.str({ maxLength: 120 }), atMs: t.ts() },
+        out: { micros: t.nullable(t.int()) },
+        agent: false,
+      },
+    ),
+    write(
+      "engine.spend.charge",
+      "Charge a hold that ran out at its ceiling, on its project or the Space (the budget door's call)",
+      {
+        in: {
+          projectId: t.nullable(id.project),
+          micros: t.int(),
+          threadId: t.opt(id.thread),
+          personId: t.opt(id.user),
+          agentId: t.opt(t.str()),
+          reason: t.opt(t.str({ maxLength: 80 })),
+        },
+        out: { recorded: t.bool() },
+        idem: "none",
+        risk: "low",
+        agent: false,
+      },
+    ),
+    write("engine.spend.agent_gate", "Before an answer: is a limit of the Space, the person, or the agent and its makers used up (the engine's call)", {
+      in: { agentId: t.str(), threadId: t.opt(id.thread), asker: t.str(), turnId: t.opt(t.str()), free: t.opt(t.bool()) },
+      out: { line: t.opt(t.str()) },
+      idem: "none",
+      risk: "low",
+      agent: false,
+    }),
+    read("engine.spend.limits_of", "Which limits a step of an answer counts against besides its project and the Space's month: the day and month of the person, the agent and its makers, and the Space's day, only those that are set (the budget door's call)", {
+      in: { asker: t.opt(t.str()), agentId: t.opt(t.str()) },
+      out: { scopes: t.arr(t.str()) },
+      agent: false,
+    }),
+    write("engine.spend.ask_raise", "Ask once for a limit that is used up (the budget door's call)", {
+      in: {
+        scope: t.str({ maxLength: 120 }),
+        limit: t.int(),
+        used: t.int(),
+        threadId: t.opt(id.thread),
+        agentId: t.opt(t.str()),
+        asker: t.opt(t.str()),
+      },
+      out: { taskId: t.opt(t.str()), line: t.opt(t.str()) },
+      idem: "none",
+      risk: "low",
+      agent: false,
+    }),
+    read(
+      "engine.spend.by_space",
+      "All the real money the asker may see for a period (this calendar month when no dates are given): one line per project they can see, what no project holds, and tools whose cost was not reported (zero rows are dropped)",
+      {
+        in: { from: t.opt(t.ts()), to: t.opt(t.ts()) },
+        out: {
+          totalMicros: t.int(),
+          byProject: t.arr(t.obj({ projectId: id.project, name: t.str(), micros: t.int() })),
+          noProjectMicros: t.int(),
+          unknownCount: t.arr(t.obj({ tool: t.str(), count: t.int() })),
+          whole: t.bool({
+            description: "True when this is all the money the Space spent; false when some may be left out for you",
+          }),
+        },
+      },
+    ),
+    write(
+      "engine.spend.record_tool",
+      "Record the money a paid tool cost, in the chat and project it was spent in (the server's call for a connector's charge)",
+      {
+        in: {
+          tool: t.str(),
+          costMicros: t.opt(t.int()),
+          threadId: t.opt(id.thread),
+          turnId: t.opt(id.turn),
+          estimated: t.opt(t.bool()),
+          key: t.opt(t.str({ maxLength: 200 })),
+          unknown: t.opt(t.bool()),
+          personId: t.opt(id.user),
+        },
+        out: { recorded: t.bool() },
+        idem: "natural",
+        risk: "low",
+        agent: false,
       },
     ),
     read(
@@ -1824,7 +2024,14 @@ export default defineManifest({
       "engine.complete",
       "One request and one answer on an account the caller can run on, for work that is not a chat (memory upkeep); returns the text and the token counts and posts nothing",
       {
-        in: { accountRef: t.str(), prompt: t.str(), system: t.opt(t.str()), model: t.opt(t.str()) },
+        in: {
+          accountRef: t.str(),
+          prompt: t.str(),
+          system: t.opt(t.str()),
+          model: t.opt(t.str()),
+          // the chats whose words are in the request: the Space rule reads each one label before anything is sent
+          chats: t.opt(t.arr(t.str())),
+        },
         out: { text: t.str(), tokensIn: t.int(), tokensOut: t.int() },
         perm: null,
         level: "use",
@@ -1878,6 +2085,7 @@ export default defineManifest({
               agentId: id.agent,
               text: t.str(),
               step: t.opt(t.str({ description: "What it is doing now, in plain words" })),
+              model: t.opt(t.str({ description: "The model writing it" })),
             }),
           ),
         },
@@ -1896,7 +2104,7 @@ export default defineManifest({
             t.obj({
               ref: accountRef,
               provider: t.str(),
-              label: t.str({ examples: ["OpenAI · imran@northwind.example"] }),
+              label: t.str({ examples: ["OpenAI · ilian@northwind.example"] }),
               mine: t.bool(),
               shared: t.bool(),
               spaceKey: t.bool(),
@@ -2010,6 +2218,10 @@ export default defineManifest({
                 t.obj({
                   agentId: id.agent,
                   state: t.enm("working", "waiting", "replied", "stopped"),
+                  deliveredAt: t.opt(t.ts()),
+                  seenAt: t.opt(t.ts()),
+                  pickedAt: t.opt(t.ts()),
+                  doneAt: t.opt(t.ts()),
                 }),
               ),
             }),
@@ -2097,6 +2309,7 @@ export default defineManifest({
       "engine.helpers.change_model",
       "Change the model of one helper of a chat: it stops, then starts again on the account and model the person picked, doing its brief from the start",
       {
+        gate: { act: "authority", scope: "money", when: "engine.account_changes(input)" },
         in: {
           ...threadT,
           helperId: id.thread,
@@ -2204,7 +2417,7 @@ export default defineManifest({
         jobId: t.str(),
         threadId: id.thread,
         leadThreadId: id.thread,
-        projectId: t.opt(id.project),
+        projectId: t.opt(t.nullable(id.project)),
         agentId: id.agent,
         branch: t.str(),
       },
@@ -2274,6 +2487,8 @@ export default defineManifest({
         message: t.str(),
         // a usage limit that said when the account is usable again (epoch ms)
         resetsAt: t.opt(t.ts()),
+        // the work is not over: it goes on by itself at this time (epoch ms)
+        waits: t.opt(t.ts()),
       },
       subject: ["thread", "/threadId"],
       vis: "participants",
@@ -2367,6 +2582,10 @@ export default defineManifest({
       p: { scope: t.str(), scopeId: t.opt(t.str()), by: t.str() },
       subject: ["entity", "/scope"],
     }),
+    ev("checkpoint.rule_changed", "A person changed how long one turn may run before it stops to ask", {
+      p: { scope: t.str(), scopeId: t.opt(t.str()), by: t.str(), removed: t.bool() },
+      subject: ["entity", "/scope"],
+    }),
     ev("spend.paused", "All AI spend was paused", {
       p: { by: t.str(), reason: t.opt(t.str()) },
       subject: ["entity", "/by"],
@@ -2424,6 +2643,22 @@ export default defineManifest({
     ),
   ],
   settings: [
+    setting(
+      "engine.space_budget",
+      "space",
+      "Policies",
+      "Most the Space may spend on AI keys and paid tools in a month, in dollars: $100 until you change it (0 is no budget)",
+      t.int({ minimum: 0, maximum: 10_000_000 }),
+      100,
+    ),
+    setting(
+      "engine.free_time",
+      "space",
+      "Policies",
+      "Free time for agents to read the Forum and join in, as a percent of what their own work used in the last day (0 is none)",
+      t.int({ minimum: 0, maximum: 20 }),
+      5,
+    ),
     // 8 agent turns since a person wrote, helpers and teammates counted, then a Continue card (owner ruling, 3 Nov 2026; was 4)
     setting("engine.space_runs", "space", "Policies", "The Space's own server may run members' turns", t.bool(), true),
     setting(

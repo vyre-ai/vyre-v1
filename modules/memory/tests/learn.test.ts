@@ -34,7 +34,7 @@ interface Script {
   answer?: (prompt: string) => { text: string; tokensIn?: number; tokensOut?: number } | Error;
 }
 interface Seen {
-  complete: Array<{ accountRef: string; model: string; prompt: string; system: string }>;
+  complete: Array<{ accountRef: string; model: string; prompt: string; system: string; chats?: unknown }>;
   listed: number;
 }
 
@@ -65,6 +65,7 @@ function chat(s: Script, seen: Seen): Record<string, Responder> {
         model: String(i["model"]),
         prompt: String(i["prompt"]),
         system: String(i["system"]),
+        chats: i["chats"],
       });
       const a = s.answer?.(String(i["prompt"])) ?? { text: '{"ops":[]}' };
       if (a instanceof Error) throw a;
@@ -123,6 +124,7 @@ test("a turn runs one pass on the asker's own account and the cheapest model it 
   assert.deepEqual(contractErrors("memory.capture", "out", out), []);
   assert.equal(out.via, "model");
   assert.equal(seen.complete.length, 1, "one pass for one turn");
+  assert.equal((seen.complete[0]!.chats as string[]).length, 1, "the request names its chat, for the label rule");
   assert.deepEqual(
     [seen.complete[0]!.accountRef, seen.complete[0]!.model],
     ["#Dana_OpenRouter", "google/gemini-flash-lite"],
@@ -710,4 +712,32 @@ test("a pass after a person joined never hands the model what was said before, a
     early.every((r) => r["layer"] === "person"),
     "the rules keep the earlier line in the person's layer",
   );
+});
+
+test("a chat the Space's AI rule keeps from the company is skipped, and the account is not paused", async () => {
+  const seen: Seen = { complete: [], listed: 0 };
+  const no = Object.assign(new Error("kept from this company"), {
+    code: "permission.provider_label",
+    details: { chats: [THREAD] },
+  });
+  const s: Script = { messages: [say(1, "I prefer morning meetings.")], models: [], answer: () => no as never };
+  const h = harness({ respond: chat(s, seen) });
+  await capture(h.ctx, turn(CLI));
+  s.messages.push(say(2, "I prefer tea."));
+  await capture(h.ctx, turn(CLI));
+  assert.equal(seen.complete.length, 2, "no pause was put on the account: it asked again");
+});
+
+test("while all AI is paused the pass is skipped and the account is not paused: the next turn asks again", async () => {
+  const seen: Seen = { complete: [], listed: 0 };
+  const no = Object.assign(new Error("AI is paused in this Space."), {
+    error: { code: "permission.limit", message: "AI is paused in this Space.", details: { reason: "spend_paused" } },
+  });
+  const s: Script = { messages: [say(1, "I prefer morning meetings.")], models: priced, answer: () => no as never };
+  const h = harness({ respond: chat(s, seen) });
+  assert.equal((await capture(h.ctx, turn())).via, "rules");
+  assert.equal(seen.complete.length, 1);
+  s.messages.push(say(2, "I prefer tea."));
+  await capture(h.ctx, turn());
+  assert.equal(seen.complete.length, 2, "no pause was put on the account");
 });

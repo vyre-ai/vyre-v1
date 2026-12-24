@@ -9,7 +9,6 @@ import {
   ChatBrain,
   configureAgent,
   connectedAccounts,
-  withLastPick,
   isMissingCap,
   modeOf,
   panelUsage,
@@ -465,18 +464,6 @@ test("the person's own accounts are listed, shown and pinned before a Space acco
     connectedAccounts(rows).map((a) => a.ref),
     ["#mine_oc", "#mine_cl", "#space_oc"],
   );
-});
-
-test("a chat with no pick of its own shows the last pick before its first turn; a pick of its own is kept; Auto counts", () => {
-  const bare = { ...thread, agents: [{ agentId: "agt_intake", mode: "lead" }] } as unknown as Thread;
-  assert.equal(withLastPick(bare, null), bare);
-  const shown = withLastPick(bare, { model: "glm-5", provider: "opencode-go", effort: "high" });
-  assert.deepEqual(
-    [shown.agents[0]!.model, shown.agents[0]!.provider, shown.agents[0]!.effort],
-    ["glm-5", "opencode-go", "high"],
-  );
-  assert.equal(withLastPick(thread, { model: "glm-5" }).agents[0]!.model, "claude-sonnet-5-5", "its own pick wins");
-  assert.equal(withLastPick(bare, { model: "auto" }).agents[0]!.model, "auto");
 });
 
 test("a model reads the way its provider names it everywhere: the listed title wins, and GLM and GPT keep their capitals", async () => {

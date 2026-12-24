@@ -1,0 +1,3 @@
+- A form link or signed record link is now the whole address, with Copy link; with no public address the screen says so.
+- Turn on in Automations says what is missing and offers Connect for an AI account.
+- The Intake clerk of the law firm Kit is no longer given a tool its role refuses.

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { harness, codeOf, reasonOf } from "../fixtures/db.ts";
 import type { Harness } from "../fixtures/db.ts";
 import { alice, bob, bot, cara, finance, owner, newTask, NOW, DAY } from "../fixtures/seed.ts";
+import { findTask } from "../projections.ts";
 
 const HOUR = 3_600_000;
 const svc = { id: "svc_host", kind: "service" as const };
@@ -453,17 +454,21 @@ test("followers and working notes", async () => {
   await h.call("tasks.followers.remove", { taskId: id, follower: bob.id }, me);
   assert.equal(h.events.length, 0);
 
-  const n = await h.call("tasks.working_notes.set", { taskId: id, key: "client", value: "Lee" }, { id: alice.id });
+  // notes are instructions the agents on the task read: only someone on the task (here its assignee and its creator) writes or deletes them; someone else who can see it does not
+  const nid = await mk(h, { assigned: { kind: "person", id: alice.id } });
+  h.events.length = 0;
+  await refused(h.call("tasks.working_notes.set", { taskId: nid, key: "brief", value: "x" }, { id: bob.id }), "validation.precondition_failed");
+  await refused(h.call("tasks.working_notes.set", { taskId: nid, key: "brief", value: "x" }, { id: bot.id, kind: "agent" }), "validation.precondition_failed");
+  assert.equal(h.events.length, 0, "a refused note changes nothing");
+  const n = await h.call("tasks.working_notes.set", { taskId: nid, key: "client", value: "Lee" }, { id: alice.id });
   assert.deepEqual(n.task.workingNotes, { client: "Lee" });
-  assert.deepEqual(h.events[0]!.payload, { taskId: id, key: "client", by: alice.id });
-  await h.call(
-    "tasks.working_notes.set",
-    { taskId: id, key: "court", value: "Superior" },
-    { id: bot.id, kind: "agent" },
-  );
-  const d = await h.call("tasks.working_notes.delete", { taskId: id, key: "client" }, { id: alice.id });
+  assert.deepEqual(h.events[0]!.payload, { taskId: nid, key: "client", by: alice.id });
+  await h.call("tasks.working_notes.set", { taskId: nid, key: "court", value: "Superior" }, me);
+  await refused(h.call("tasks.working_notes.delete", { taskId: nid, key: "client" }, { id: bob.id }), "validation.precondition_failed");
+  const d = await h.call("tasks.working_notes.delete", { taskId: nid, key: "client" }, { id: alice.id });
   assert.deepEqual(d.task.workingNotes, { court: "Superior" });
-  await h.call("tasks.working_notes.delete", { taskId: id, key: "client" }, { id: alice.id });
+  h.events.length = 0;
+  await h.call("tasks.working_notes.delete", { taskId: nid, key: "client" }, { id: alice.id });
   assert.equal(h.events.length, 0);
   await refused(h.call("tasks.working_notes.set", { taskId: id, key: "  ", value: "x" }, me), "validation.bad_input");
 });
@@ -679,4 +684,84 @@ test("a Space can require a person to approve, and nobody approves their own wor
     "wrong_actor",
   );
 });
+test("an agent can not finish a review or an approval by moving the task, whoever gave it to the agent", async () => {
+  const forOwner = { id: "agt_bot", kind: "agent" as const, actingFor: owner.id };
+  const cases: [string, Record<string, unknown>, typeof me & { kind?: "agent"; actingFor?: string }, string][] = [
+    ["the owner's own review", { kind: "review", assigned: owner }, me, "self_review"],
+    ["one the agent made itself", { kind: "review", assigned: bot }, forOwner, "self_review"],
+    ["one another agent of the owner handed over", { kind: "review", assigned: bot }, { id: "agt_bot2", kind: "agent", actingFor: owner.id }, "self_review"],
+    ["one an agent handed over for nobody", { kind: "review", assigned: bot }, { id: "agt_bot2", kind: "agent" }, "wrong_actor"],
+    ["an approval of its owner", { kind: "approve", assigned: owner, approver: owner }, me, "self_review"],
+  ];
+  for (const [what, over, by, why] of cases) {
+    const h = harness();
+    const id = await mk(h, over, by);
+    const before = findTask(h.db, id)!.state;
+    await refused(h.call("tasks.transition", { taskId: id, to: "done" }, forOwner), "validation.precondition_failed", why);
+    assert.equal(findTask(h.db, id)!.state, before, what);
+  }
+  // handed-in work: the agent that is its reviewer decides it from the request too, also when it only passes it on
+  for (const [approver, to] of [[undefined, "done"], [cara, "awaiting_approval"]] as const) {
+    const h = harness();
+    const id = await mk(h, { reviewer: bot, ...(approver ? { approver } : {}) });
+    await h.call("tasks.transition", { taskId: id, to: "in_review" }, { id: alice.id });
+    await refused(h.call("tasks.transition", { taskId: id, to }, forOwner), "validation.precondition_failed", "use_act");
+    assert.equal((await get(h, id)).state, "in_review");
+  }
+});
+
+test("an agent can not send somebody's review back by moving it; the agent named to review it can", async () => {
+  const forOwner = { id: "agt_bot", kind: "agent" as const, actingFor: owner.id };
+  const h = harness();
+  const review = await mk(h, { kind: "review", assigned: owner });
+  const back = { to: "doing", note: "one more look" };
+  await refused(h.call("tasks.transition", { taskId: review, ...back }, forOwner), "validation.precondition_failed", "use_act");
+  assert.equal((await get(h, review)).state, "in_review");
+  for (const [reviewer, ok] of [[owner, false], [bot, true]] as const) {
+    const id = await mk(h, { reviewer });
+    await h.call("tasks.transition", { taskId: id, to: "in_review" }, { id: alice.id });
+    if (ok) assert.equal((await h.call("tasks.transition", { taskId: id, ...back }, forOwner)).task.state, "doing");
+    else await refused(h.call("tasks.transition", { taskId: id, ...back }, forOwner), "validation.precondition_failed", "use_act");
+  }
+});
+
+test("a person's yes on the card is that person's decision: own work and a Space that wants people to approve do not refuse it", async () => {
+  const forOwner = { id: "agt_bot", kind: "agent" as const, actingFor: owner.id };
+  const h = harness();
+  const mine = async (): Promise<string> => {
+    const id = await mk(h, { assigned: bot, reviewer: owner });
+    await h.call("tasks.transition", { taskId: id, to: "in_review" }, forOwner);
+    return id;
+  };
+  const id = await mine();
+  const pass = { taskId: id, verdict: "approve" };
+  await refused(h.call("tasks.review", pass, forOwner), "validation.precondition_failed", "self_review");
+  const saidYes = (id: string): typeof forOwner => {
+    const who = { ...forOwner, approvedBy: id };
+    return who;
+  };
+  await refused(h.call("tasks.review", pass, saidYes(alice.id)), "validation.precondition_failed", "self_review");
+  assert.equal((await h.call("tasks.review", pass, saidYes(owner.id))).task.state, "done");
+});
+
+test("what an agent may still move itself: its own plain work to done, and a person their own review", async () => {
+  const h = harness();
+  const mine = await mk(h, { assigned: bot });
+  await h.call("tasks.transition", { taskId: mine, to: "doing" }, { id: "agt_bot", kind: "agent" });
+  assert.equal(
+    (await h.call("tasks.transition", { taskId: mine, to: "done" }, { id: "agt_bot", kind: "agent" })).task.state,
+    "done",
+  );
+  const review = await mk(h, { kind: "review", assigned: alice });
+  assert.equal((await h.call("tasks.transition", { taskId: review, to: "done" }, { id: alice.id })).task.state, "done");
+});
 // P-H_02 final run: this file shows its own ok line in the run on the last commit.
+
+test("an agent can not review for a person who is not the reviewer: refused at once, as that person's yes would not count", async () => {
+  const h = harness();
+  const id = await mk(h, { reviewer: cara });
+  await h.call("tasks.transition", { taskId: id, to: "in_review" }, { id: alice.id });
+  for (const verdict of ["approve", "send_back"])
+    await refused(h.call("tasks.review", { taskId: id, verdict, note: "ok", ...(verdict === "send_back" ? { fixes: ["Shorter"] } : {}) }, { id: "agt_bot", kind: "agent", actingFor: alice.id } as never), "validation.precondition_failed", "wrong_actor");
+  assert.equal((await get(h, id)).state, "in_review");
+});

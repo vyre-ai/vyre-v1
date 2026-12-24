@@ -22,6 +22,7 @@ import { SignInPanel } from "../../ai-signin/SignInPanel.tsx";
 import { startFlow } from "../../ai-signin/flow.ts";
 import type { Flow as SignInFlow } from "../../ai-signin/flow.ts";
 import { isAskedAccount, useAskedAccount } from "./asked-account.ts";
+import { backupAccountChoice, fallbackWithAccount, fallbackWithModel } from "./backup.ts";
 import { OutsideAgents } from "./OutsideAgents.tsx";
 import { MODELS, NOTIFICATIONS, useIsPersonal, useSettingsData, useScreenQuery } from "./data.tsx";
 import { ROW_HELP, clock, labelOf, moneyLabel, rowHelp, sectionsFor } from "./model.ts";
@@ -364,6 +365,8 @@ export const KIND_LABELS: Readonly<Record<string, string>> = {
   "task.returned": "A task sent back to you",
   "task.finished": "Tasks finished",
   "task.due": "Tasks due",
+  "task.unseen": "Tasks nobody has seen",
+  "task.waiting": "A task still waiting on you",
   "reply.followed": "Replies to you",
   "reply.thread": "Replies in a chat",
   "digest.away": "While you were away",
@@ -379,8 +382,11 @@ export const KIND_LABELS: Readonly<Record<string, string>> = {
   "member.joined": "People who joined",
   "member.join_requested": "People asking to join",
   "limit.hit": "A limit was reached",
+  "rule.broken": "A Watchdog rule was broken",
   "vault.rotation_due": "Keys to rotate",
   "machine.alert": "Machine alerts",
+  "license.reminder": "Time to enter the license code",
+  "numbers.review": "Meanings waiting for a yes",
   "ci.paused": "Builds paused",
   "space.deletion_scheduled": "Space deletion scheduled",
   "space.deletion_cancelled": "Space deletion cancelled",
@@ -393,6 +399,8 @@ export const ADMIN_KINDS: ReadonlySet<string> = new Set([
   "member.join_requested",
   "limit.hit",
   "machine.alert",
+  "license.reminder",
+  "numbers.review",
   "vault.rotation_due",
   "hook.asked",
 ]);
@@ -784,15 +792,21 @@ export function AiPage({ rows, found }: PageProps): ReactElement {
   const last = useRead<CapMap["engine.last_pick.get"]["out"]>("engine.last_pick.get");
   const cur = defaultModelValue(last, d, options);
   const fb = d?.fallback[0] ? `${d.fallback[0].provider}/${d.fallback[0].model}` : "";
-  const setDefault = (v: string, slot: "model" | "fallback"): void => {
-    const [provider, model] = v.split("/");
-    if (!provider || !model || !d) return;
-    const input = slot === "model" ? { provider, model } : { fallback: [{ provider, model }] };
+  const save = (input: CapMap["engine.defaults.set"]["in"]): void => {
     void data
       .call("engine.defaults.set", input)
       .then(() => saved.saved("Saved"))
       .catch((e: unknown) => saved.failed(e instanceof Error ? e.message : "That did not save."));
   };
+  const setDefault = (v: string, slot: "model" | "fallback"): void => {
+    // a router names a model as maker/model, so only the first slash parts the provider from it
+    const at = v.indexOf("/");
+    const provider = v.slice(0, at);
+    const model = v.slice(at + 1);
+    if (at < 1 || !model || !d) return;
+    save(slot === "model" ? { provider, model } : { fallback: fallbackWithModel(d.fallback, provider, model) });
+  };
+  const backup = d && accounts.status === "ready" ? backupAccountChoice(d.fallback, accounts.data.accounts) : null;
   const use: ReactElement[] = [];
   if (usage.status === "ready") {
     let top = 1;
@@ -982,6 +996,22 @@ export function AiPage({ rows, found }: PageProps): ReactElement {
                 />
               }
             />
+            {d && backup ? (
+              <SettingsRow
+                id="model.backup-account"
+                label="Backup account"
+                sub="Used only when your other accounts are full"
+                control={
+                  <Choice
+                    value={backup.value}
+                    options={backup.options}
+                    label="Backup account"
+                    testID="ctl-backup-account"
+                    onChange={(v) => save({ fallback: fallbackWithAccount(d.fallback, v) })}
+                  />
+                }
+              />
+            ) : null}
           </>
         )}
       </Section>

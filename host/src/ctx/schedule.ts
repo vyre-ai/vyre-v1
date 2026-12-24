@@ -21,6 +21,8 @@ export interface ScheduledCall {
   actingFor?: string;
   /** trace of the call that scheduled it, so the later run joins the same trace tree; absent when the caller started no trace (a top-level call mints its own inside the pipeline) */
   traceId?: string;
+  /** a person's yes that travels with the job: the call that scheduled it was approved and put itself off (gate keepYes) */
+  yes?: string;
   /** failed runs so far */
   tries: number;
 }
@@ -30,6 +32,8 @@ export interface ScheduleSeed {
   principal: { kind: Ctx["principal"]["kind"]; id: string };
   actingFor?: string | undefined;
   trace?: { traceId: string } | undefined;
+  /** set by the pipeline on an approved call: the yes to keep with a job that runs this same capability later */
+  yesFor?: ((cap: string, input: unknown) => Promise<string | undefined>) | undefined;
 }
 
 export interface ScheduleOptions {
@@ -100,6 +104,7 @@ interface Row {
   acting_for: string | null;
   trace_id: string;
   tries: number;
+  yes: string | null;
 }
 
 export class ScheduleQueue {
@@ -119,6 +124,8 @@ export class ScheduleQueue {
       run_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'pending', claimed_at INTEGER, tries INTEGER NOT NULL DEFAULT 0,
       last_error TEXT, created_at INTEGER NOT NULL
     )`);
+    if (!this.db.all("PRAGMA table_info(host_schedule)").some((r) => (r as { name?: unknown }).name === "yes"))
+      this.db.run("ALTER TABLE host_schedule ADD COLUMN yes TEXT");
     this.db.run("CREATE INDEX IF NOT EXISTS host_schedule_due ON host_schedule (state, run_at)");
   }
 
@@ -178,8 +185,10 @@ export class ScheduleQueue {
     if (json === undefined || json.length > MAX_INPUT)
       throw fail("validation.too_large", traceId, { message: "A scheduled input is limited to 64 KB." });
     const id = `sch_${mintUuid(now).replaceAll("-", "")}`;
+    // only a job that runs as the caller can carry the caller's yes
+    const yes = opts === undefined ? await seed.yesFor?.(cap, JSON.parse(json)) : undefined;
     this.db.run(
-      "INSERT INTO host_schedule (id, space, cap, input, principal_kind, principal_id, acting_for, trace_id, run_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO host_schedule (id, space, cap, input, principal_kind, principal_id, acting_for, trace_id, run_at, created_at, yes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       id,
       seed.space,
       cap,
@@ -190,6 +199,7 @@ export class ScheduleQueue {
       seed.trace?.traceId ?? "",
       runAt,
       now,
+      yes ?? null,
     );
     return id;
   }
@@ -272,7 +282,7 @@ export class ScheduleQueue {
     const now = this.now();
     const lease = this.o.leaseMs ?? 120_000;
     const due = this.db.all(
-      "SELECT id, space, cap, input, principal_kind, principal_id, acting_for, trace_id, tries FROM host_schedule WHERE (state = 'pending' AND run_at <= ?) OR (state = 'running' AND claimed_at <= ?) ORDER BY run_at, rowid LIMIT ?",
+      "SELECT id, space, cap, input, principal_kind, principal_id, acting_for, trace_id, tries, yes FROM host_schedule WHERE (state = 'pending' AND run_at <= ?) OR (state = 'running' AND claimed_at <= ?) ORDER BY run_at, rowid LIMIT ?",
       now,
       now - lease,
       this.o.batch ?? 50,
@@ -306,6 +316,7 @@ export class ScheduleQueue {
         input,
         principal: { kind: r.principal_kind as Ctx["principal"]["kind"], id: r.principal_id },
         ...(r.acting_for ? { actingFor: r.acting_for } : {}),
+        ...(r.yes ? { yes: r.yes } : {}),
         ...(r.trace_id ? { traceId: r.trace_id } : {}),
         tries: r.tries,
       };

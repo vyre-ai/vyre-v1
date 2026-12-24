@@ -1,13 +1,13 @@
 // The one card for every held outward act: a message to a person, an email, a text, a post in a channel, and a send in the person's own Chrome (lane l-chrome2a, owner bug rc.20).
-//   Header   the recipient's avatar and name and the channel in plain words ("Dex wants to message Aliza Rizvi"), and, only when it does not go now, when ("Sends at 9:00").
+//   Header   the recipient's avatar and name and the channel in plain words ("Dex wants to message Alina Ashby"), and, only when it does not go now, when ("Sends at 9:00").
 //   Body     what it says, drawn by the chat's own block renderer (bold, lists, links), in full; past about twelve lines it is cut with "Show all".
 //   Edit     the body becomes the shared MarkdownEditor in place, with Save and Cancel. Saving keeps it held and the card says "Edited by you".
 //   Buttons  Deny, Edit, then Allow (primary, it sends, right-most, the Card library's order): the one approval vocabulary (Allow, Always allow, Deny). Deny asks for a reason, optional, that goes back to the agent. After Allow the card reads
-//            "Sent to Aliza · 04:38", after Deny "Not sent".
+//            "Sent to Alina · 04:38", after Deny "Not sent".
 // It knows nothing of the Gate or of Chrome: the caller says what Allow, Save and Deny do. No internal field name is ever drawn.
 import { useState } from "react";
 import type { ReactElement } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import {
   CARD_INSET,
   Card,
@@ -38,7 +38,7 @@ export interface HeldCardProps {
   /** Who the agent is, for "<agent> wants to ...". */
   agent: string;
   to: readonly HeldRecipient[];
-  /** The channel and who, in plain words: "message Aliza Rizvi", "email aliza@example.com", "text +14155550123", "post in this chat". */
+  /** The channel and who, in plain words: "message Alina Ashby", "email alina@example.com", "text +14155550123", "post in this chat". */
   verb: string;
   /** Only when it does not go now: "Sends at 9:00". */
   schedule?: string | null | undefined;
@@ -69,13 +69,15 @@ export interface HeldCardProps {
   fold?: string;
   /** What the Subject line is called ("Title" for an event). */
   subjectLabel?: string;
-  /** What it says, as Markdown. */
+  /** What it says, word for word. It is drawn exactly as written: what goes out is these characters, so formatting drawn from them could hide some. */
   body: string;
+  /** A chat message or post, whose readers see the Markdown drawn the same way: only then is it drawn here. */
+  markdown?: boolean;
   /** The act has been edited by the person: the card says so. */
   edited?: boolean;
   /** waiting: held; sent and dropped: answered. */
   state: "waiting" | "sent" | "dropped";
-  /** The line an answered card reads: "Sent to Aliza · 04:38". */
+  /** The line an answered card reads: "Sent to Alina · 04:38". */
   doneLine?: string | undefined;
   /** Whether Edit is offered. */
   editable: boolean;
@@ -87,8 +89,10 @@ export interface HeldCardProps {
   stoppedNote?: string | undefined;
   onSend(): Promise<void>;
   onSave?(saved: HeldSaved): Promise<void>;
+  /** Edit was pressed: the words in the editor are the card's words as they are now. */
+  onEdit?(): void;
   onDrop(reason: string): Promise<void>;
-  /** A quiet item in the card's "..." menu: always let this agent do this (its words, e.g. "Always allow Dex to message Aliza"). Pressing it keeps the rule and sends. */
+  /** A quiet item in the card's "..." menu: always let this agent do this (its words, e.g. "Always allow Dex to message Alina"). Pressing it keeps the rule and sends. */
   alwaysLabel?: string;
   onAlways?: () => Promise<void>;
   /** The editor the body turns into. The shared MarkdownEditor unless a test or a screenshot puts its own in (a browser's TipTap cannot be typed into under test). */
@@ -98,6 +102,10 @@ export interface HeldCardProps {
 export type HeldEditor = (p: { value: string; onChange: (markdown: string) => void; label: string }) => ReactElement;
 const SharedEditor: HeldEditor = ({ value, onChange, label }) => (
   <MarkdownEditor value={value} onChange={onChange} label={label} bare minHeight={120} autoFocus />
+);
+/** Plain words are edited as plain words: a Markdown editor would add backslashes to them. */
+const PlainEditor: HeldEditor = ({ value, onChange, label }) => (
+  <TextInput value={value} onChangeText={onChange} accessibilityLabel={label} multiline autoFocus style={st.plain} />
 );
 
 /** How many lines of the body show before "Show all". */
@@ -127,6 +135,9 @@ export function HeldCard(p: HeldCardProps): ReactElement {
   const [done, setDone] = useState<"sent" | "dropped" | null>(null);
   const state = done ?? p.state;
   const long = linesOf(p.body) > BODY_LINES;
+  // the yes is offered only once everything it covers can be read
+  const folded = long && !all;
+  const Body = p.markdown ? MarkdownText : PlainText;
   const run = (f: () => Promise<void>, after?: () => void): void => {
     setBusy(true);
     setError("");
@@ -217,7 +228,7 @@ export function HeldCard(p: HeldCardProps): ReactElement {
                 Edited by you
               </Text>
             ) : null}
-            {p.onAlways && p.alwaysLabel && !editing && !denying ? (
+            {p.onAlways && !folded && p.alwaysLabel && !editing && !denying ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="More"
@@ -230,7 +241,7 @@ export function HeldCard(p: HeldCardProps): ReactElement {
           </>
         }
       />
-      {menu && p.onAlways && p.alwaysLabel && !editing && !denying ? (
+      {menu && p.onAlways && !folded && p.alwaysLabel && !editing && !denying ? (
         <View style={st.menu}>
           <Pressable
             accessibilityRole="button"
@@ -335,7 +346,7 @@ export function HeldCard(p: HeldCardProps): ReactElement {
       </View>
       {editing ? (
         <View style={st.editor} testID={`${p.testID}-editor`}>
-          {(p.editor ?? SharedEditor)({
+          {(p.editor ?? (p.markdown ? SharedEditor : PlainEditor))({
             value: draft.body,
             onChange: (md) => setDraft((d) => ({ ...d, body: md })),
             label: p.fold ? "Edit the agenda" : "Edit the message",
@@ -361,7 +372,7 @@ export function HeldCard(p: HeldCardProps): ReactElement {
             testID={`${p.testID}-body`}
             style={[st.body, long && !all && { maxHeight: BODY_LINES * LINE_PX, overflow: "hidden" }]}
           >
-            <MarkdownText text={p.body} />
+            <Body text={p.body} />
           </View>
           {long ? (
             <Pressable accessibilityRole="button" onPress={() => setAll((x) => !x)} testID={`${p.testID}-all`}>
@@ -382,7 +393,7 @@ export function HeldCard(p: HeldCardProps): ReactElement {
           </Pressable>
           {earlierOpen ? (
             <View testID={`${p.testID}-earlier-text`} style={st.body}>
-              <MarkdownText text={p.earlier.text} />
+              <Body text={p.earlier.text} />
             </View>
           ) : null}
         </View>
@@ -420,6 +431,7 @@ export function HeldCard(p: HeldCardProps): ReactElement {
                     onPress: () => {
                       setDraft({ body: p.body, subject: p.subject ?? "", to: p.to.map((r) => r.name).join(", ") });
                       setEditing(true);
+                      p.onEdit?.();
                     },
                     testID: `${p.testID}-edit`,
                   },
@@ -427,12 +439,16 @@ export function HeldCard(p: HeldCardProps): ReactElement {
               : []),
             { label: "Deny", onPress: () => setDenying(true), testID: `${p.testID}-drop` },
           ]}
-          primary={{
-            label: "Allow",
-            icon: <Glyph name="check" size={13} color="var(--accent-ink)" />,
-            onPress: () => run(p.onSend, () => setDone("sent")),
-            testID: `${p.testID}-send`,
-          }}
+          primary={
+            folded
+              ? { label: "Show all", onPress: () => setAll(true), testID: `${p.testID}-showall` }
+              : {
+                  label: "Allow",
+                  icon: <Glyph name="check" size={13} color="var(--accent-ink)" />,
+                  onPress: () => run(p.onSend, () => setDone("sent")),
+                  testID: `${p.testID}-send`,
+                }
+          }
         />
       ) : null}
       {error ? (
@@ -444,7 +460,12 @@ export function HeldCard(p: HeldCardProps): ReactElement {
   );
 }
 
+function PlainText({ text }: { text: string }): ReactElement {
+  return <Text style={st.value}>{text}</Text>;
+}
+
 const st = StyleSheet.create({
+  plain: { minHeight: 120, fontSize: 13, lineHeight: 20, color: "var(--ink)" as string },
   faces: { flexDirection: "row", alignItems: "center" },
   faceNext: { marginLeft: -6 },
   sub: { fontSize: 12, color: "var(--ink-3)" as string },
